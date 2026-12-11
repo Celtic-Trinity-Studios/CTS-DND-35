@@ -1,1 +1,5 @@
-2026/05/03-06:48:35.182 ef2c Delete type=3 #1
+2026/05/04-07:49:33.285 dde4 Recovering log #3
+2026/05/04-07:49:33.299 dde4 Level-0 table #5: started
+2026/05/04-07:49:33.335 dde4 Level-0 table #5: 2767880 bytes OK
+2026/05/04-07:49:33.340 dde4 Delete type=0 #3
+2026/05/04-07:49:33.341 dde4 Delete type=3 #2

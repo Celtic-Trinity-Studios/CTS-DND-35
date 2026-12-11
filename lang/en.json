@@ -264,6 +264,6 @@
     "Help.FixRow4Issue": "Player cannot trade",
     "Help.FixRow4Check": "They must own their character (Foundry permissions).",
 
-    "Help.DocFileNote": "The same text ships as WORLD-FEATURES.md under systems/CTS-DND-35/docs if you want to read or search it outside Foundry."
+    "Help.DocFileNote": "The same text ships as WORLD-FEATURES.md under systems/cts-dnd-35/docs if you want to read or search it outside Foundry."
   }
 }

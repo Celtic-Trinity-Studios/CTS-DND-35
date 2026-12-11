@@ -135,7 +135,7 @@ Hooks.once("init", function () {
   registerCtsSidebarTabs();
 
   // System settings
-  game.settings.register("CTS-DND-35", "enableGestalt", {
+  game.settings.register("cts-dnd-35", "enableGestalt", {
     name: "Enable Gestalt Character Creation",
     hint: "Allow selecting and allocating a secondary class in the Character Wizard.",
     scope: "world",
@@ -144,7 +144,7 @@ Hooks.once("init", function () {
     default: false,
   });
 
-  game.settings.register("CTS-DND-35", "actorSheetVisualTheme", {
+  game.settings.register("cts-dnd-35", "actorSheetVisualTheme", {
     name: game.i18n.localize("CTSDND35.ActorSheetVisualTheme"),
     hint: game.i18n.localize("CTSDND35.ActorSheetVisualThemeHint"),
     scope: "client",
@@ -164,7 +164,7 @@ Hooks.once("init", function () {
     },
   });
 
-  game.settings.register("CTS-DND-35", "enforceFiveFootSquares", {
+  game.settings.register("cts-dnd-35", "enforceFiveFootSquares", {
     name: "Enforce 5-foot square grid",
     hint: "Automatically keeps scene grid distance at 5 and units at ft for D&D 3.5 movement scale.",
     scope: "world",
@@ -173,7 +173,7 @@ Hooks.once("init", function () {
     default: true,
   });
 
-  game.settings.register("CTS-DND-35", "encumbranceMode", {
+  game.settings.register("cts-dnd-35", "encumbranceMode", {
     name: game.i18n.localize("CTSDND35.EncumbranceMode"),
     hint: game.i18n.localize("CTSDND35.EncumbranceModeHint"),
     scope: "world",
@@ -187,7 +187,7 @@ Hooks.once("init", function () {
     default: "merge",
   });
 
-  game.settings.register("CTS-DND-35", "enforceD35Diagonals", {
+  game.settings.register("cts-dnd-35", "enforceD35Diagonals", {
     name: "Use D&D 3.5 diagonal movement (5-10-5)",
     hint: "Sets Foundry's diagonal movement rule to alternating 5/10 feet (3.5 standard).",
     scope: "world",
@@ -196,7 +196,7 @@ Hooks.once("init", function () {
     default: true,
   });
 
-  game.settings.register("CTS-DND-35", "showThreatRings", {
+  game.settings.register("cts-dnd-35", "showThreatRings", {
     name: "Show threatened reach",
     hint: "Draws a ring around each token out to its reach. Medium reach 5 ft. covers the adjacent squares.",
     scope: "world",
@@ -209,7 +209,7 @@ Hooks.once("init", function () {
   registerSceneLighting();
 
   try {
-    game.settings.registerMenu("CTS-DND-35", "systemHelp", {
+    game.settings.registerMenu("cts-dnd-35", "systemHelp", {
       name: game.i18n.localize("CTSDND35.Help.MenuName"),
       label: game.i18n.localize("CTSDND35.Help.MenuLabel"),
       hint: game.i18n.localize("CTSDND35.Help.MenuHint"),
@@ -223,7 +223,7 @@ Hooks.once("init", function () {
 
   // Register Actor sheet application classes
   foundry.documents.collections.Actors.unregisterSheet("core", foundry.appv1.sheets.ActorSheet);
-  foundry.documents.collections.Actors.registerSheet("CTS-DND-35", CTSDND35ActorSheet, {
+  foundry.documents.collections.Actors.registerSheet("cts-dnd-35", CTSDND35ActorSheet, {
     types: ["character", "npc"],
     makeDefault: true,
     label: "CTSDND35.SheetActorDefault",
@@ -231,7 +231,7 @@ Hooks.once("init", function () {
 
   // Register Item sheet application classes
   foundry.documents.collections.Items.unregisterSheet("core", foundry.appv1.sheets.ItemSheet);
-  foundry.documents.collections.Items.registerSheet("CTS-DND-35", CTSDND35ItemSheet, {
+  foundry.documents.collections.Items.registerSheet("cts-dnd-35", CTSDND35ItemSheet, {
     types: ["weapon", "armor", "equipment", "consumable", "feat", "feature", "spell", "class", "race", "buff", "attack", "faction"],
     makeDefault: true,
     label: "CTSDND35.SheetItemDefault",
@@ -272,7 +272,7 @@ Hooks.once("ready", async function () {
 
   if (!game.user?.isGM) return;
 
-  if (game.settings.get("CTS-DND-35", "enforceD35Diagonals")) {
+  if (game.settings.get("cts-dnd-35", "enforceD35Diagonals")) {
     try {
       await game.settings.set("core", "gridDiagonals", _getD35DiagonalRuleValue());
     } catch (err) {
@@ -280,7 +280,7 @@ Hooks.once("ready", async function () {
     }
   }
 
-  if (game.settings.get("CTS-DND-35", "enforceFiveFootSquares")) {
+  if (game.settings.get("cts-dnd-35", "enforceFiveFootSquares")) {
     for (const scene of game.scenes ?? []) {
       const patch = _buildFiveFootGridPatch(scene.toObject());
       if (!patch) continue;
@@ -294,13 +294,13 @@ Hooks.once("ready", async function () {
 });
 
 Hooks.on("preCreateScene", function (_scene, createData) {
-  if (!game.settings.get("CTS-DND-35", "enforceFiveFootSquares")) return;
+  if (!game.settings.get("cts-dnd-35", "enforceFiveFootSquares")) return;
   const patch = _buildFiveFootGridPatch(createData);
   if (patch) foundry.utils.mergeObject(createData, patch);
 });
 
 Hooks.on("preUpdateScene", function (scene, changedData) {
-  if (!game.settings.get("CTS-DND-35", "enforceFiveFootSquares")) return;
+  if (!game.settings.get("cts-dnd-35", "enforceFiveFootSquares")) return;
   const nextData = foundry.utils.mergeObject(scene.toObject(), changedData, { inplace: false });
   const patch = _buildFiveFootGridPatch(nextData);
   if (patch) foundry.utils.mergeObject(changedData, patch);

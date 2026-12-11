@@ -36,7 +36,7 @@ export class MerchantApp extends Application {
   static get defaultOptions() {
     return foundry.utils.mergeObject(super.defaultOptions, {
       classes: ["cts-dnd-35", "merchant-app"],
-      template: "systems/CTS-DND-35/templates/merchant-app.hbs",
+      template: "systems/cts-dnd-35/templates/merchant-app.hbs",
       width: 580,
       height: 680,
       resizable: true,
@@ -218,7 +218,7 @@ export class MerchantApp extends Application {
 
     return new Promise((resolve) => {
       MerchantApp._pending.set(requestId, resolve);
-      game.socket.emit("system.CTS-DND-35", payload);
+      game.socket.emit("system.cts-dnd-35", payload);
       window.setTimeout(() => {
         if (MerchantApp._pending.has(requestId)) {
           MerchantApp._pending.delete(requestId);

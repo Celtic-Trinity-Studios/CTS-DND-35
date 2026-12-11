@@ -9,7 +9,7 @@
     {{#if isStep1}}
     <div class="wizard-step-head">
       <h3>Level {{nextLevel}} Advancement</h3>
-      {{> "systems/CTS-DND-35/templates/apps/wizard-availability-toggle.hbs"}}
+      {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
     </div>
     <p class="notes">Current level: {{totalLevel}} | New class level after gain: {{classLevelAfterGain}}</p>
 
@@ -73,7 +73,7 @@
     {{#if isStep2}}
     <div class="wizard-step-head">
       <h3 style="margin-top:0;">Skill Allocation</h3>
-      {{> "systems/CTS-DND-35/templates/apps/wizard-availability-toggle.hbs"}}
+      {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
     </div>
     <p class="notes">Points remaining: <strong>{{skillPointRemaining}}</strong> / {{skillPointBudget}}</p>
 
@@ -111,7 +111,7 @@
     {{#if isStep3}}
     <div class="wizard-step-head">
       <h3>Feat & Spell Selection</h3>
-      {{> "systems/CTS-DND-35/templates/apps/wizard-availability-toggle.hbs"}}
+      {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
     </div>
     {{#if requiresFeatChoice}}
     <p class="notes">This level grants a feat choice. Choose one to continue.</p>

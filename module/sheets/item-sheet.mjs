@@ -27,7 +27,7 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
 
   /** @override */
   get template() {
-    return `systems/CTS-DND-35/templates/item/item-${this.item.type}-sheet.hbs`;
+    return `systems/cts-dnd-35/templates/item/item-${this.item.type}-sheet.hbs`;
   }
 
   /* -------------------------------------------- */

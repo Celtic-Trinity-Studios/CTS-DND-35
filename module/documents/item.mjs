@@ -163,7 +163,7 @@ export class CTSDND35Item extends Item {
     }
 
     const scene = actor.getActiveTokens?.()[0]?.document?.parent || canvas?.scene;
-    const lightNote = concealmentNote(scene?.getFlag?.("CTS-DND-35", "lighting"), actor.system?.traits?.senses);
+    const lightNote = concealmentNote(scene?.getFlag?.("cts-dnd-35", "lighting"), actor.system?.traits?.senses);
     if (lightNote) lines.push(lightNote);
 
     if (derived.damageFormula && derived.damageFormula !== "0") {

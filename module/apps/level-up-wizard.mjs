@@ -39,7 +39,7 @@ export class LevelUpWizard extends Application {
     return foundry.utils.mergeObject(super.defaultOptions, {
       id: "level-up-wizard",
       classes: ["cts-dnd-35", "wizard"],
-      template: "systems/CTS-DND-35/templates/apps/level-up-wizard.hbs",
+      template: "systems/cts-dnd-35/templates/apps/level-up-wizard.hbs",
       width: 720,
       height: 820,
       title: "Level Up Wizard",
@@ -61,7 +61,7 @@ export class LevelUpWizard extends Application {
 
   async _loadClassChoices() {
     if (this.classChoices.length) return;
-    const pack = game.packs.get("CTS-DND-35.srd-classes");
+    const pack = game.packs.get("cts-dnd-35.srd-classes");
     if (!pack) return;
     const docs = await pack.getDocuments();
     this.classChoices = docs.map((doc) => ({
@@ -79,7 +79,7 @@ export class LevelUpWizard extends Application {
 
   async _loadFeatChoices() {
     if (this.featChoices.length) return;
-    const pack = game.packs.get("CTS-DND-35.srd-feats");
+    const pack = game.packs.get("cts-dnd-35.srd-feats");
     if (!pack) return;
     const docs = await pack.getDocuments();
     this.featChoices = docs.map((doc) => ({
@@ -92,7 +92,7 @@ export class LevelUpWizard extends Application {
 
   async _loadSpellChoices() {
     if (this.spellChoices.length) return;
-    const pack = game.packs.get("CTS-DND-35.srd-spells");
+    const pack = game.packs.get("cts-dnd-35.srd-spells");
     if (!pack) return;
     const docs = await pack.getDocuments();
     this.spellChoices = docs.map((doc) => ({

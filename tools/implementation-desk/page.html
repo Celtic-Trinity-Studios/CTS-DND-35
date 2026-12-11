@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Feature desk · CTS D&amp;D 3.5</title>
+  <title>Test checklist · CTS D&amp;D 3.5</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23e0b15a' width='16' height='16' rx='3'/%3E%3C/svg%3E">
   <style>
     :root {
@@ -284,6 +284,12 @@
       line-height: 1;
     }
     button.tick[aria-pressed="true"] { background: var(--brass); }
+    button.tick.fail {
+      background: transparent;
+      color: var(--bad);
+      border-color: var(--bad);
+      font-weight: 700;
+    }
     button.tick.later {
       color: var(--park);
       border-color: #6d6288;
@@ -297,7 +303,9 @@
       min-width: 0;
     }
     button.body .title { display: block; }
+    .item.pass button.body .title,
     .item.done button.body .title { color: var(--muted); }
+    .item.fail button.body .title { color: var(--bad); }
     .gapline {
       display: block;
       color: var(--faint);
@@ -317,10 +325,10 @@
       border: 1px solid var(--line);
       white-space: nowrap;
     }
-    .badge.missing { color: var(--bad); border-color: rgba(239, 139, 114, .45); }
-    .badge.partial { color: var(--brass); border-color: rgba(224, 177, 90, .5); }
-    .badge.present { color: var(--good); border-color: rgba(143, 206, 171, .45); }
-    .badge.out { color: var(--park); border-color: rgba(196, 182, 228, .5); }
+    .badge.todo { color: var(--brass-ink); }
+    .badge.pass { color: var(--good); border-color: rgba(143, 206, 171, .45); }
+    .badge.fail { color: var(--bad); border-color: rgba(239, 139, 114, .45); }
+    .badge.later { color: var(--park); border-color: rgba(196, 182, 228, .5); }
     .noted { color: var(--brass); font-size: 11px; }
     .drawer { padding: 0 12px 14px 52px; }
     .drawer .gap { margin: 0 0 8px; max-width: 78ch; color: var(--ink); }
@@ -433,14 +441,14 @@
     <button class="brand" id="home" type="button">
       <div class="mark">3.5</div>
       <div>
-        <strong>Feature desk</strong>
-        <span>What still needs building</span>
+        <strong>Test checklist</strong>
+        <span>Try each feature, then tick it if it works</span>
       </div>
     </button>
     <nav class="pages" aria-label="Pages">
       <button type="button" data-page="list" role="tab">Checklist</button>
-      <button type="button" data-page="tick" role="tab">Tick through</button>
-      <button type="button" data-page="roadmap" role="tab">Roadmap</button>
+      <button type="button" data-page="tick" role="tab">Test one</button>
+      <button type="button" data-page="roadmap" role="tab">Test order</button>
       <button type="button" data-page="notes" role="tab">Notes</button>
     </nav>
     <div class="header-actions">
@@ -464,27 +472,25 @@
     <aside class="nav" id="nav" aria-label="Areas"></aside>
     <div class="content-col">
       <div class="toolbar">
-        <input id="q" type="search" placeholder="Search rules" aria-label="Search rules" autocomplete="off">
+        <input id="q" type="search" placeholder="Search features" aria-label="Search features" autocomplete="off">
         <div class="chips" role="group" aria-label="Filter">
-          <button type="button" data-filter="todo" aria-pressed="true">To do</button>
-          <button type="button" data-filter="missing">Not built</button>
-          <button type="button" data-filter="partial">Partly there</button>
-          <button type="button" data-filter="checked">Checked</button>
-          <button type="button" data-filter="insystem">Already in</button>
-          <button type="button" data-filter="parked">Parked</button>
+          <button type="button" data-filter="todo" aria-pressed="true">Still to test</button>
+          <button type="button" data-filter="pass">Passed</button>
+          <button type="button" data-filter="fail">Not working</button>
           <button type="button" data-filter="all">All</button>
+          <button type="button" data-filter="parked">Parked</button>
         </div>
         <div id="result-count" aria-live="polite"></div>
       </div>
       <div class="scroller" id="list-scroll">
         <div class="banner" id="rebuild-banner" hidden>
-          <span>The checklist was rebuilt from the gap analysis. Checks and notes already saved in this browser were kept.</span>
+          <span>The checklist was rebuilt. Test results and notes already saved in this browser were kept.</span>
           <button class="ghost" id="dismiss-rebuild" type="button">Dismiss</button>
         </div>
         <div class="intro" id="intro">
           <p id="intro-lead"></p>
           <details>
-            <summary>How these areas differ from the audit</summary>
+            <summary>How the areas are grouped</summary>
             <ul id="regroup-list"></ul>
           </details>
           <div class="cat-actions">
@@ -492,7 +498,7 @@
           </div>
         </div>
         <div id="list"></div>
-        <p class="keys">Keys: J and K move, X checks, P parks, Enter opens tick-through, / searches.</p>
+        <p class="keys">Keys: J and K move, X marks tested and working, F marks not working, P parks, Enter opens the one-at-a-time test, / searches.</p>
         <p class="footer-note" id="list-foot"></p>
       </div>
     </div>
@@ -511,9 +517,9 @@
       <div class="sheet">
         <p class="eyebrow">Notes</p>
         <h1>Scratch space</h1>
-        <p class="meta">Kept with your checks in this browser. Per-rule notes live on each row.</p>
-        <label class="block">Working notes
-          <textarea id="note-working" spellcheck="true" placeholder="What you are in the middle of"></textarea>
+        <p class="meta">Kept with your test results in this browser. Each feature also has its own note for what you saw.</p>
+        <label class="block">Test session
+          <textarea id="note-working" spellcheck="true" placeholder="Which character you are using, what you are in the middle of"></textarea>
         </label>
         <div class="split">
           <label class="block">Decisions
@@ -538,10 +544,10 @@
       throw new Error("missing desk data");
     }
 
-    const KEY = "cts-dnd35-feature-desk-v1";
+    const KEY = "cts-dnd35-test-checklist-v1";
     const byId = new Map(DATA.items.map((item) => [item.id, item]));
     const catById = (id) => DATA.categories.find((cat) => cat.id === id);
-    const AUDIT_LABEL = { missing: "Not built", partial: "Partly there", present: "In the system", out: "Out of scope" };
+    const STATE_LABEL = { todo: "Still to test", pass: "Tested and working", fail: "Tested, not working", later: "Parked" };
 
     const openDrawers = new Set();
     const openAreaNotes = new Set();
@@ -557,7 +563,7 @@
         notes: { working: "", decisions: "", questions: "" },
         categoryNotes: {},
         include: {},
-        ui: { filter: "todo", cat: "pipeline", scope: "main", tickId: null, hideIntro: false },
+        ui: { filter: "todo", cat: "all", scope: "main", tickId: null, hideIntro: false },
         seenBuild: null,
       };
       try {
@@ -577,7 +583,14 @@
       }
     }
 
+    function normalizeUi(state) {
+      const filters = new Set(["todo", "pass", "fail", "all", "parked"]);
+      if (!filters.has(state.ui.filter)) state.ui.filter = "todo";
+      if (!state.ui.cat) state.ui.cat = "all";
+    }
+
     const state = load();
+    normalizeUi(state);
 
     function save() {
       const label = document.getElementById("saved-flag");
@@ -591,8 +604,10 @@
 
     function baseState(item) {
       const saved = state.items[item.id] && state.items[item.id].state;
-      if (saved === "todo" || saved === "done" || saved === "later") return saved;
-      if (item.audit === "present") return "done";
+      if (saved === "pass" || saved === "done") return "pass";
+      if (saved === "fail") return "fail";
+      if (saved === "later") return "later";
+      if (saved === "todo") return "todo";
       if (item.audit === "out") return "later";
       return "todo";
     }
@@ -600,10 +615,8 @@
     function inPool(item) {
       const cat = catById(item.cat);
       if (cat && cat.parked && !state.include[item.cat]) return false;
-      const st = baseState(item);
-      if (st === "later") return false;
-      if (item.audit === "present" && st !== "todo") return false;
-      return st === "todo" || st === "done";
+      if (baseState(item) === "later") return false;
+      return true;
     }
 
     function pool() {
@@ -615,20 +628,17 @@
       if (!q) return true;
       const note = (state.items[item.id] && state.items[item.id].note) || "";
       const cat = catById(item.cat);
-      const hay = [item.title, item.gap, note, item.sectionTitle, cat ? cat.title : ""].join(" ").toLowerCase();
+      const hay = [item.title, item.how, item.gap, note, item.sectionTitle, cat ? cat.title : ""].join(" ").toLowerCase();
       return hay.includes(q);
     }
 
     function filterOk(item) {
       const st = baseState(item);
-      const saved = state.items[item.id] && state.items[item.id].state;
       const f = state.ui.filter;
       if (f === "all") return true;
       if (f === "todo") return st === "todo";
-      if (f === "missing") return st === "todo" && item.audit === "missing";
-      if (f === "partial") return st === "todo" && item.audit === "partial";
-      if (f === "checked") return st === "done" && !(item.audit === "present" && !saved);
-      if (f === "insystem") return item.audit === "present" && st === "done";
+      if (f === "pass") return st === "pass";
+      if (f === "fail") return st === "fail";
       if (f === "parked") return st === "later";
       return true;
     }
@@ -647,7 +657,7 @@
     function listed(item) {
       const searching = query.trim().length > 0;
       if (!searching && state.ui.cat !== "all" && item.cat !== state.ui.cat) return false;
-      if (!searching && hiddenOptional(item)) return false;
+      if (!searching && state.ui.filter !== "parked" && hiddenOptional(item)) return false;
       if (!searchMatch(item)) return false;
       if (filterOk(item)) return true;
       if (searching && state.ui.filter === "todo" && baseState(item) === "later") return true;
@@ -663,9 +673,8 @@
       return DATA.items.filter(listed).sort((a, b) => {
         const rank = (item) => {
           const st = baseState(item);
-          const auditRank = { missing: 0, partial: 1, present: 2, out: 3 }[item.audit] ?? 4;
-          const stateRank = st === "todo" ? 0 : st === "later" ? 1 : 2;
-          return stateRank * 10 + auditRank;
+          const stateRank = st === "fail" ? 0 : st === "todo" ? 1 : st === "later" ? 2 : 3;
+          return stateRank;
         };
         return rank(a) - rank(b) || a.order - b.order;
       });
@@ -682,8 +691,7 @@
         if (!searchMatch(item)) return false;
         if (scope.startsWith("step:")) return item.roadmap === scope.slice(5);
         if (scope.startsWith("cat:")) return item.cat === scope.slice(4);
-        if (state.ui.filter === "missing" && item.audit !== "missing") return false;
-        if (state.ui.filter === "partial" && item.audit !== "partial") return false;
+        if (state.ui.filter === "fail" && baseState(item) !== "fail") return false;
         if (state.ui.cat !== "all" && item.cat !== state.ui.cat) return false;
         return inPool(item) || (state.ui.cat !== "all" && item.cat === state.ui.cat);
       }).sort((a, b) => workRank(a) - workRank(b) || a.order - b.order);
@@ -762,30 +770,22 @@
     }
 
     function groupLabel(item) {
-      const st = baseState(item);
-      if (st === "later") return "Parked";
-      if (st === "done" && item.audit === "present") return "Already in the system";
-      if (st === "done") return "Checked off";
-      if (item.audit === "missing") return "Not built";
-      if (item.audit === "partial") return "Partly there";
-      if (item.audit === "present") return "Reopened";
-      return "Out of scope";
+      return STATE_LABEL[baseState(item)] || "Still to test";
     }
 
     function updateStat() {
       const rows = pool();
       const todo = rows.filter((item) => baseState(item) === "todo").length;
-      const done = rows.filter((item) => baseState(item) === "done").length;
-      const rawPct = rows.length ? (done / rows.length) * 100 : 100;
+      const passed = rows.filter((item) => baseState(item) === "pass").length;
+      const failed = rows.filter((item) => baseState(item) === "fail").length;
+      const rawPct = rows.length ? (passed / rows.length) * 100 : 0;
       const pct = rawPct > 0 && rawPct < 1 ? 1 : Math.round(rawPct);
       const stat = document.getElementById("stat");
       stat.replaceChildren(
-        el("b", { text: todo ? todo + " to do" : "All caught up" }),
-        el("span", { text: done + " checked · " + pct + "%" })
+        el("b", { text: todo ? todo + " still to test" : "Every feature passed" }),
+        el("span", { text: passed + " passed" + (failed ? " · " + failed + " not working" : "") + " · " + pct + "%" })
       );
-      const missing = rows.filter((item) => baseState(item) === "todo" && item.audit === "missing").length;
-      const partial = rows.filter((item) => baseState(item) === "todo" && item.audit === "partial").length;
-      stat.title = missing + " not built, " + partial + " partly there, " + done + " checked. Start ticking.";
+      stat.title = todo + " still to test, " + passed + " passed, " + failed + " not working. Tick a row only after you have tried it.";
       document.getElementById("meter-bar").style.width = pct + "%";
     }
 
@@ -817,6 +817,7 @@
           lastGroup = cat.group;
         }
         const raw = DATA.items.filter((item) => item.cat === cat.id && baseState(item) === "todo").length;
+        const parkedRows = DATA.items.filter((item) => item.cat === cat.id && baseState(item) === "later").length;
         const optional = cat.parked && !state.include[cat.id];
         const button = el("button", {
           class: "area" + (optional ? " off" : ""),
@@ -824,7 +825,8 @@
           onClick: () => { state.ui.cat = cat.id; save(); refreshAll(); },
         });
         if (state.ui.cat === cat.id) button.setAttribute("aria-current", "true");
-        button.append(el("span", { class: "name", text: cat.short }), el("small", { text: optional ? raw + " · opt" : String(raw) }));
+        const countLabel = optional ? (raw ? raw + " · opt" : parkedRows + " parked") : String(raw);
+        button.append(el("span", { class: "name", text: cat.short }), el("small", { text: countLabel }));
         nav.append(button);
       }
     }
@@ -852,7 +854,7 @@
         const actions = el("div", { class: "cat-actions" });
         actions.append(el("button", {
           class: "ghost",
-          text: "Tick through these",
+          text: "Test these",
           onClick: () => {
             state.ui.scope = "cat:" + cat.id;
             state.ui.cat = cat.id;
@@ -901,7 +903,7 @@
         if (dormant) {
           section.append(el("p", {
             class: "meta",
-            text: "Nothing in this area is on your list. Put a row back if you mean to build it.",
+            text: "Listed here, and off the main count until you include this area.",
           }));
         }
 
@@ -928,36 +930,36 @@
 
     function renderItem(item) {
       const st = baseState(item);
-      const wrap = el("article", { class: "item" + (st === "done" ? " done" : "") + (openDrawers.has(item.id) ? " open" : ""), "data-id": item.id });
+      const wrap = el("article", { class: "item " + st + (openDrawers.has(item.id) ? " open" : ""), "data-id": item.id });
       const row = el("div", { class: "row" });
       const tick = el("button", {
-        class: "tick" + (st === "later" ? " later" : ""),
-        "aria-pressed": st === "done" ? "true" : "false",
-        "aria-label": st === "done" ? "Put back on the list" : st === "later" ? "Put on the list" : "Mark done",
-        text: st === "done" ? "✓" : st === "later" ? "–" : "",
+        class: "tick" + (st === "later" ? " later" : "") + (st === "fail" ? " fail" : ""),
+        "aria-pressed": st === "pass" ? "true" : "false",
+        "aria-label": st === "pass" ? "Clear the pass" : "Mark tested and working",
+        text: st === "pass" ? "✓" : st === "fail" ? "!" : st === "later" ? "–" : "",
         onClick: () => onCheck(item),
       });
       const body = el("button", { class: "body", onClick: () => toggleDrawer(item.id) });
       body.append(el("span", { class: "title", text: item.title }));
-      if (item.gap) body.append(el("span", { class: "gapline", text: item.gap }));
+      const hint = item.how || item.gap;
+      if (hint) body.append(el("span", { class: "gapline", text: hint }));
       const side = el("div", { class: "side" });
       const note = (state.items[item.id] && state.items[item.id].note) || "";
       if (note.trim()) side.append(el("span", { class: "noted", text: "Note" }));
-      side.append(el("span", { class: "badge " + item.audit, text: AUDIT_LABEL[item.audit] || item.audit }));
+      side.append(el("span", { class: "badge " + st, text: STATE_LABEL[st] || st }));
       row.append(tick, body, side);
       wrap.append(row);
 
       if (openDrawers.has(item.id)) {
         const drawer = el("div", { class: "drawer" });
-        if (item.gap) drawer.append(el("p", { class: "gap", text: item.gap }));
-        else drawer.append(el("p", { class: "gap", text: "The audit lists this with no further detail." }));
+        drawer.append(el("p", { class: "gap", text: item.how || "Try this on a character in Foundry. Tick it only after the result matches the rule." }));
         const cat = catById(item.cat);
-        let meta = "Audit §" + item.section + " · " + item.sectionTitle;
-        if (item.moved && cat) meta += " · listed under " + cat.short;
+        let meta = "§" + item.section + " · " + item.sectionTitle;
+        if (item.moved && cat) meta += " · " + cat.short;
         drawer.append(el("p", { class: "meta", text: meta }));
         const box = el("textarea", {
           spellcheck: "true",
-          placeholder: "What you tried, what is left, decisions",
+          placeholder: "What you did, what the sheet showed, what is wrong",
           value: note,
           "aria-label": "Notes for " + item.title,
         });
@@ -971,14 +973,18 @@
           if (!box.value.trim() && flag) flag.remove();
         });
         const actions = el("div", { class: "drawer-actions" });
-        if (st === "later") {
-          actions.append(el("button", { class: "ghost", text: "Put on the list", onClick: () => onCheck(item) }));
-        } else {
+        if (st !== "fail") {
+          actions.append(el("button", { class: "ghost", text: "Not working", onClick: () => markItem(item, "fail") }));
+        }
+        if (st !== "todo") {
+          actions.append(el("button", { class: "ghost", text: "Clear result", onClick: () => markItem(item, "todo") }));
+        }
+        if (st !== "later") {
           actions.append(el("button", { class: "ghost", text: "Park", onClick: () => park(item) }));
         }
         actions.append(el("button", {
           class: "ghost",
-          text: "Open in tick-through",
+          text: "Test this one",
           onClick: () => {
             state.ui.scope = "cat:" + item.cat;
             state.ui.tickId = item.id;
@@ -1011,12 +1017,20 @@
       const index = rows.indexOf(item.id);
       const snap = snapshot(item.id);
       const st = baseState(item);
-      const next = st === "todo" ? "done" : "todo";
+      const next = st === "pass" ? "todo" : "pass";
       setItemState(item.id, next);
-      activeId = next === "done" && (state.ui.filter === "todo" || state.ui.filter === "missing" || state.ui.filter === "partial")
+      activeId = next === "pass" && state.ui.filter === "todo"
         ? (rows[index + 1] || rows[index - 1] || null)
         : item.id;
-      toast((next === "done" ? "Checked: " : "Back on the list: ") + item.title, () => restore(snap));
+      toast((next === "pass" ? "Tested and working: " : "Back to untested: ") + item.title, () => restore(snap));
+      refreshAll();
+    }
+
+    function markItem(item, next) {
+      const snap = snapshot(item.id);
+      setItemState(item.id, next);
+      const label = next === "fail" ? "Not working: " : next === "pass" ? "Tested and working: " : "Cleared: ";
+      toast(label + item.title, () => restore(snap));
       refreshAll();
     }
 
@@ -1039,7 +1053,7 @@
         root.replaceChildren(
           el("p", { class: "eyebrow", text: scopeLabel() }),
           el("h1", { text: "Nothing left in this queue" }),
-          el("p", { class: "tick-gap", text: "Everything in this view is checked, parked, or already in the system." }),
+          el("p", { class: "tick-gap", text: "Nothing in this view is still waiting for a test." }),
           el("div", { class: "tick-actions" }, [
             el("button", { class: "primary", text: "Back to the checklist", onClick: () => go("list") }),
             el("button", { class: "ghost", text: "Widen to the main list", onClick: () => { state.ui.scope = "main"; state.ui.cat = "all"; state.ui.filter = "todo"; save(); renderTick(true); updateStat(); renderNav(); syncChips(); } }),
@@ -1065,18 +1079,24 @@
         }));
       }
       root.append(eyebrow);
-      root.append(el("p", { class: "eyebrow", text: (AUDIT_LABEL[item.audit] || "") + " · Audit §" + item.section }));
+      root.append(el("p", { class: "eyebrow", text: STATE_LABEL[st] + " · §" + item.section + " " + item.sectionTitle }));
       root.append(el("h1", { text: item.title }));
-      root.append(el("p", { class: "tick-gap", text: item.gap || "The audit lists this with no further detail." }));
+      root.append(el("p", { class: "tick-gap", text: item.how || "Try this on a character. Pass it only if the sheet or the chat result matches the rule." }));
       if (item.moved && cat) {
         root.append(el("p", { class: "meta", text: "Filed under " + cat.short + " · from §" + item.section + " " + item.sectionTitle }));
       }
       const actions = el("div", { class: "tick-actions" });
       actions.append(el("button", {
         class: "primary",
-        text: st === "done" ? "Checked" : "Done",
-        disabled: st === "done",
-        onClick: () => markFromTick("done"),
+        text: st === "pass" ? "Passed" : "Tested and working",
+        disabled: st === "pass",
+        onClick: () => markFromTick("pass"),
+      }));
+      actions.append(el("button", {
+        class: "ghost",
+        text: st === "fail" ? "Marked not working" : "Not working",
+        disabled: st === "fail",
+        onClick: () => markFromTick("fail"),
       }));
       actions.append(el("button", { class: "ghost", text: "Skip", onClick: () => moveTick(1) }));
       if (st === "later") {
@@ -1084,14 +1104,14 @@
       } else {
         actions.append(el("button", { class: "ghost", text: "Park", onClick: () => markFromTick("later") }));
       }
-      if (st === "done" || st === "later") {
-        actions.append(el("button", { class: "ghost", text: "Back to to-do", onClick: () => { setItemState(item.id, "todo"); renderTick(true); refreshQuiet(); } }));
+      if (st === "pass" || st === "fail" || st === "later") {
+        actions.append(el("button", { class: "ghost", text: "Clear result", onClick: () => { setItemState(item.id, "todo"); renderTick(true); refreshQuiet(); } }));
       }
       root.append(actions);
       const box = el("textarea", {
         id: "tick-note",
         spellcheck: "true",
-        placeholder: "Notes for this rule",
+        placeholder: "What you tried and what happened",
         value: (state.items[item.id] && state.items[item.id].note) || "",
         "aria-label": "Notes for " + item.title,
       });
@@ -1108,7 +1128,7 @@
         el("button", { class: "ghost", id: "tick-next", text: "Next", onClick: () => moveTick(1) })
       );
       root.append(foot);
-      root.append(el("p", { class: "keys", text: "Keys: X marks done, P parks, arrow keys move. Notes stay when you move on." }));
+      root.append(el("p", { class: "keys", text: "Keys: X means tested and working, F means not working, P parks, arrow keys move. Notes stay when you move on." }));
       paintTickPosition(queue, id);
       tickPainted = id;
     }
@@ -1145,7 +1165,8 @@
       setItemState(id, nextState);
       state.ui.tickId = follow;
       save();
-      toast((nextState === "done" ? "Checked: " : "Parked: ") + item.title, () => restore(snap));
+      const verb = nextState === "pass" ? "Tested and working: " : nextState === "fail" ? "Not working: " : "Parked: ";
+      toast(verb + item.title, () => restore(snap));
       renderTick(true);
       refreshQuiet();
     }
@@ -1159,11 +1180,11 @@
     function renderRoadmap() {
       const root = document.getElementById("roadmap-root");
       root.replaceChildren();
-      root.append(el("p", { class: "eyebrow", text: "Build order" }));
-      root.append(el("h1", { text: "Nine steps, then the rest" }));
+      root.append(el("p", { class: "eyebrow", text: "Suggested test order" }));
+      root.append(el("h1", { text: "Test the sheet in this order" }));
       root.append(el("p", {
         class: "tick-gap",
-        text: "The audit reads like the rulebook. This page reads like the work. Each row still names its audit section, so nothing was dropped.",
+        text: "Start with bonuses, armor, and attacks, then spells and the rest of play. A row stays here until you mark it tested and working.",
       }));
       DATA.roadmap.forEach((step, index) => {
         const rows = DATA.items.filter((item) => item.roadmap === step.id);
@@ -1173,34 +1194,34 @@
         const body = el("div");
         body.append(el("h2", { text: step.title }));
         body.append(el("p", { text: step.blurb }));
-        body.append(el("p", { class: "meta", text: open.length ? open.length + " still open" : "Nothing open on the main list" }));
+        body.append(el("p", { class: "meta", text: open.length ? open.length + " still to test" : "Nothing left to test in this step" }));
         const list = el("ul");
         for (const item of open) {
           const li = el("li");
           const button = el("button", { onClick: () => openStepItem(step.id, item.id) });
-          button.append(item.title, el("span", { text: AUDIT_LABEL[item.audit] + (item.gap ? " — " + item.gap : "") }));
+          button.append(item.title, el("span", { text: item.how || "" }));
           li.append(button);
           list.append(li);
         }
-        if (!open.length) list.append(el("li", {}, [el("span", { class: "meta", text: "Checked, parked, or already in the system." })]));
+        if (!open.length) list.append(el("li", {}, [el("span", { class: "meta", text: "Passed, or not on the main list." })]));
         body.append(list);
-        const parked = rows.filter((item) => inPool(item) && baseState(item) === "done").length;
-        const already = rows.filter((item) => item.audit === "present" && baseState(item) === "done").length;
-        if (parked || already) {
-          body.append(el("p", { class: "meta", text: parked + " checked in this step · " + already + " already in the system" }));
+        const passed = rows.filter((item) => inPool(item) && baseState(item) === "pass").length;
+        const failed = rows.filter((item) => inPool(item) && baseState(item) === "fail").length;
+        if (passed || failed) {
+          body.append(el("p", { class: "meta", text: passed + " passed" + (failed ? " · " + failed + " not working" : "") }));
         }
         block.append(body);
         root.append(block);
       });
 
-      root.append(el("h2", { text: "Also to build" }));
+      root.append(el("h2", { text: "Also to test" }));
       root.append(el("p", { text: DATA.offpathBlurb }));
       const offCats = DATA.categories.filter((cat) => DATA.items.some((item) => item.cat === cat.id && !item.roadmap && baseState(item) === "todo" && inPool(item)));
-      if (!offCats.length) root.append(el("p", { class: "meta", text: "Nothing else is open on the main list." }));
+      if (!offCats.length) root.append(el("p", { class: "meta", text: "Nothing else is waiting on the main list." }));
       for (const cat of offCats) {
         const open = DATA.items.filter((item) => item.cat === cat.id && !item.roadmap && baseState(item) === "todo" && inPool(item));
         const details = el("details");
-        details.append(el("summary", { text: cat.short + " · " + open.length + " open" }));
+        details.append(el("summary", { text: cat.short + " · " + open.length + " still to test" }));
         const list = el("ul");
         for (const item of open) {
           const li = el("li");
@@ -1228,7 +1249,7 @@
     }
 
     function show(page) {
-      if (page === "tick" && !["todo", "missing", "partial", "all"].includes(state.ui.filter)) {
+      if (page === "tick" && !["todo", "fail", "all"].includes(state.ui.filter)) {
         state.ui.filter = "todo";
       }
       for (const name of ["list", "tick", "roadmap", "notes"]) {
@@ -1255,19 +1276,20 @@
     }
 
     function summaryText() {
-      const lines = ["# CTS D&D 3.5 feature desk", ""];
+      const lines = ["# CTS D&D 3.5 test checklist", ""];
       const rows = pool();
       const todo = rows.filter((item) => baseState(item) === "todo").length;
-      const done = rows.filter((item) => baseState(item) === "done").length;
-      lines.push(todo + " to do · " + done + " checked", "");
+      const passed = rows.filter((item) => baseState(item) === "pass").length;
+      const failed = rows.filter((item) => baseState(item) === "fail").length;
+      lines.push(todo + " still to test · " + passed + " passed · " + failed + " not working", "");
       for (const cat of DATA.categories) {
         const items = DATA.items.filter((item) => item.cat === cat.id && (inPool(item) || ((state.items[item.id] && state.items[item.id].note) || "").trim()));
         if (!items.length) continue;
         lines.push("## " + cat.title, "");
         for (const item of items) {
           const st = baseState(item);
-          const mark = st === "done" ? "x" : " ";
-          lines.push("- [" + mark + "] " + item.title + " — " + (AUDIT_LABEL[item.audit] || item.audit));
+          const mark = st === "pass" ? "x" : st === "fail" ? "!" : " ";
+          lines.push("- [" + mark + "] " + item.title);
           const note = (state.items[item.id] && state.items[item.id].note || "").trim();
           if (note) lines.push("  - " + note.replace(/\s+/g, " "));
         }
@@ -1436,7 +1458,8 @@
         if (page === "tick") {
           if (event.key === "ArrowRight") { event.preventDefault(); moveTick(1); }
           if (event.key === "ArrowLeft") { event.preventDefault(); moveTick(-1); }
-          if (event.key === "x" || event.key === "X") { event.preventDefault(); markFromTick("done"); }
+          if (event.key === "x" || event.key === "X") { event.preventDefault(); markFromTick("pass"); }
+          if (event.key === "f" || event.key === "F") { event.preventDefault(); markFromTick("fail"); }
           if (event.key === "p" || event.key === "P") { event.preventDefault(); markFromTick("later"); }
           return;
         }
@@ -1457,6 +1480,10 @@
           event.preventDefault();
           const item = byId.get(activeId);
           if (item) onCheck(item);
+        } else if (event.key === "f" || event.key === "F") {
+          event.preventDefault();
+          const item = byId.get(activeId);
+          if (item) markItem(item, "fail");
         } else if (event.key === "p" || event.key === "P") {
           event.preventDefault();
           const item = byId.get(activeId);
@@ -1512,7 +1539,7 @@
         save();
       }
       const foot = document.getElementById("list-foot");
-      foot.textContent = "Rows generated from " + DATA.source + ". To pick up audit edits: node tools/implementation-desk/build.mjs";
+      foot.textContent = "Every row is a feature to try in Foundry. A tick means you tested it and it worked. Out-of-scope books stay under Books until you include them.";
       fillNotes();
       bind();
       if (!location.hash) location.hash = "#checklist";

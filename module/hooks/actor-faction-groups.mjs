@@ -7,7 +7,7 @@ import { actorFactionFilterTokens, syncActorGroupsFromFactionItems } from "../ut
 import { getItemAndActorFromHookArgs, getUpdateItemHookContext } from "../utils/item-hook-args.mjs";
 import { isFactionBulkPushActive } from "../utils/faction-bulk-push-guard.mjs";
 
-const STORAGE_KEY_BASE = "CTS-DND-35.actorGroupDirectoryFilter";
+const STORAGE_KEY_BASE = "cts-dnd-35.actorGroupDirectoryFilter";
 /** @type {WeakMap<HTMLSelectElement, HTMLElement>} */
 const directoryRootByFilterSelect = new WeakMap();
 
@@ -32,7 +32,7 @@ function _collectUsedGroups() {
 }
 
 function _presetLines() {
-  const raw = game.settings?.get?.("CTS-DND-35", "factionGroupPresets") ?? "";
+  const raw = game.settings?.get?.("cts-dnd-35", "factionGroupPresets") ?? "";
   return raw
     .split(/\r?\n/)
     .map((s) => s.trim())
@@ -166,7 +166,7 @@ function _scheduleFactionGroupSync(actor) {
 }
 
 export function registerActorFactionGroupHooks() {
-  game.settings.register("CTS-DND-35", "factionGroupPresets", {
+  game.settings.register("cts-dnd-35", "factionGroupPresets", {
     name: game.i18n.localize("CTSDND35.FactionPresetsName"),
     hint: game.i18n.localize("CTSDND35.FactionPresetsHint"),
     scope: "world",

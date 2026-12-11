@@ -24,7 +24,7 @@ const CATEGORIES = [
     group: "First",
     short: "One bonus path",
     title: "Start here — one bonus path",
-    blurb: "Feats, items, buffs, and conditions should change AC, saves, skills, and attacks through one stacking path. Later rules get much smaller once this exists.",
+    blurb: "Test stacking. Add two bonuses of the same type and one of a different type, then read AC, saves, skills, and attacks.",
   },
   {
     id: "armor",
@@ -38,7 +38,7 @@ const CATEGORIES = [
     group: "Play",
     short: "The character",
     title: "The character",
-    blurb: "Scores, hit points, senses, movement, and identity that are still incomplete.",
+    blurb: "Test scores, hit points, senses, movement, and the identity fields on the character.",
   },
   {
     id: "levels",
@@ -52,7 +52,7 @@ const CATEGORIES = [
     group: "Play",
     short: "Skills",
     title: "Skills",
-    blurb: "Synergies, take 10, opposed checks, and the individual skills that still have no procedure.",
+    blurb: "Test synergies, take 10, opposed checks, and each skill procedure.",
   },
   {
     id: "feats",
@@ -66,14 +66,14 @@ const CATEGORIES = [
     group: "Play",
     short: "Attacking",
     title: "Attacking",
-    blurb: "The attack roll, extra attacks, critical hits, and damage that is still applied by hand.",
+    blurb: "Test the attack roll, extra attacks, critical hits, and the damage card.",
   },
   {
     id: "defense",
     group: "Play",
     short: "Defense",
     title: "Defense",
-    blurb: "What is left of AC, saves, damage reduction, energy, and miss chance after the shared bonus path.",
+    blurb: "Test AC, saves, damage reduction, energy, and miss chance.",
   },
   {
     id: "round",
@@ -129,7 +129,7 @@ const CATEGORIES = [
     group: "Play",
     short: "Authoring",
     title: "Authoring",
-    blurb: "Formula help and documented hooks, so the remaining gaps can be scripted.",
+    blurb: "Test formula keys and the documented hooks a macro would call.",
   },
   {
     id: "psionics",
@@ -145,7 +145,7 @@ const CATEGORIES = [
     parked: true,
     short: "Other books",
     title: "Other books",
-    blurb: "Epic, incarnum, the Tomes, and setting books. Left off on purpose. Put one on the list only if you mean to build it.",
+    blurb: "Epic, incarnum, the Tomes, and setting books. Listed here and left off the main count. Include one only if you mean to test it.",
   },
 ];
 
@@ -375,6 +375,27 @@ function parseGap(markdown) {
   return items;
 }
 
+const HOW = {
+  pipeline: "On a character, add two bonuses of the same type and one of a different type. Pass when same-type bonuses do not stack and different types do.",
+  armor: "Equip the armor or change the load, then read AC, speed, skills, and spell failure. Pass when those numbers follow the armor and encumbrance rules.",
+  character: "Set the score, flag, or sense this row names and read the derived number. Pass when it matches the character rule.",
+  levels: "Level the class or spend the experience this row names. Pass when hit dice, skills, features, or the experience bar update.",
+  skills: "Make the skill check this row names, including take 10 or an opposed check if that is the rule. Pass when the modifier and the result match.",
+  feats: "Add the feat or class feature, then make the roll it should change. Pass when the bonus, the extra option, or the prerequisite check is right.",
+  attacking: "Roll the attack this row names and read the chat card. Pass when the attack bonus, threat range, damage, and notes match the combat rule.",
+  defense: "Force the save, the reduction, or the miss chance this row names. Pass when the remaining damage or the save total is right.",
+  round: "Start a turn and take the action this row names. Pass when actions, attacks of opportunity, movement, or durations update.",
+  conditions: "Apply the condition and try to act or be hit. Pass when attack, AC, movement, and actions match that condition.",
+  gear: "Add or equip the item and use it. Pass when the slot, the price, the quantity, or the combat note is right.",
+  spells: "Prepare or cast the spell and read the card. Pass when the difficulty class, the slot, failure chance, and save notes match the spell.",
+  psionics: "Set manifester level and power points, then spend or manifest. Pass when the pool and the difficulty class follow the psionics rule. Off the main count until you include it.",
+  monsters: "Open the creature and use the special this row names. Pass when challenge rating, attacks, or the special ability resolve.",
+  place: "Use the token or the scene action this row names. Pass when reach, light, cover, or the hazard matches the table.",
+  town: "Run the downtime, price, or social check this row names. Pass when the result matches the rule.",
+  authoring: "Create or edit the record this row names. Pass when it shows on the sheet or in the compendium the way you entered it.",
+  books: "Out of scope. Leave it parked unless you decide to test a book this system does not claim to support.",
+};
+
 function assign(items) {
   const hits = RULES.map(() => []);
   for (const item of items) {
@@ -391,6 +412,7 @@ function assign(items) {
       item.moved = false;
     }
     item.roadmap = roadmapOf(item.cat, item.section);
+    item.how = HOW[item.cat] || HOW.character;
     if (!CATEGORIES.some((cat) => cat.id === item.cat)) {
       throw new Error(`Unknown category ${item.cat} on ${item.title}`);
     }
@@ -425,7 +447,7 @@ const byCat = items.reduce((bag, item) => {
 const data = {
   builtAt: new Date().toISOString(),
   source: "docs/MECHANICS-GAP-ANALYSIS.md",
-  intro: "Every row is a D&D 3.5 rule the gap analysis still calls missing or only partly built. Areas follow the order you would build them, not the rulebook’s chapters. Badges are the audit — it can lag the code, so reopen anything that is not actually done. Checks and notes stay in this browser. Export a backup if you will open this file somewhere else.",
+  intro: "This is the test list for a workable D&D 3.5 game. Every in-scope feature starts unchecked. Tick a row only after you have tried it in Foundry and it worked. If it fails, mark it not working and write what you saw. Out-of-scope books stay under Books and do not count until you include them. Results and notes stay in this browser.",
   regroup: [
     { title: "One bonus path", text: "pulls typed bonuses, stacking, and active effects out of skills, feats, attacks, and defense." },
     { title: "Armor and load", text: "pulls check penalty, weight, and speed loss out of skills, the character, and gear." },
@@ -433,7 +455,7 @@ const data = {
     { title: "Talk and coin", text: "joins social downtime with prices and crafting. Faction trade that already works stays here as in the system." },
     { title: "The old UX grab-bag", text: "is split: threat goes to the battlefield, the combat tracker to the round, ammunition to gear, treasure to monsters." },
   ],
-  offpathBlurb: "These still need building. They are real rules, and they are not on the nine steps because they do not unblock the rest: identity, leveling detail, skill special cases, feat catalogs, leftover gear, town procedures, and wilderness hazards.",
+  offpathBlurb: "Test these after the main steps. They are real rules, and they are not on the nine steps: identity, leveling detail, skill special cases, feat catalogs, leftover gear, town procedures, and wilderness hazards.",
   categories: CATEGORIES,
   roadmap: ROADMAP,
   items,

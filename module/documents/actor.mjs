@@ -496,7 +496,7 @@ export class CTSDND35Actor extends Actor {
 
     const mode =
       typeof game !== "undefined" && game.settings?.get
-        ? game.settings.get("CTS-DND-35", "encumbranceMode")
+        ? game.settings.get("cts-dnd-35", "encumbranceMode")
         : "merge";
     const loadBandForRules = mode === "manual" ? "light" : weightBand;
     const loadFx = CTSDND35.loadEncumbranceEffects[loadBandForRules] || CTSDND35.loadEncumbranceEffects.light;

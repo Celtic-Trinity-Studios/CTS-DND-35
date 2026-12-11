@@ -3,7 +3,7 @@
  * can be `undefined` before the client schema hydrates — never treat that as "off".
  */
 export function isDirectoryTypeToolbarsEnabled() {
-  const v = game.settings?.get?.("CTS-DND-35", "directoryTypeToolbars");
+  const v = game.settings?.get?.("cts-dnd-35", "directoryTypeToolbars");
   return v !== false;
 }
 

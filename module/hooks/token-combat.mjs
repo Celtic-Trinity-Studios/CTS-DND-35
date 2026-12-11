@@ -9,7 +9,7 @@ import { actorForPersist } from "../utils/persist-actor.mjs";
 function drawThreat(token) {
   let show = true;
   try {
-    show = game.settings.get("CTS-DND-35", "showThreatRings") !== false;
+    show = game.settings.get("cts-dnd-35", "showThreatRings") !== false;
   } catch {
     show = true;
   }
@@ -93,7 +93,7 @@ export function detectFlanking(actor) {
 function visionModeForScene(vision, scene) {
   const modes = globalThis.CONFIG?.Canvas?.visionModes || {};
   let mode = modes[vision.visionMode] ? vision.visionMode : "basic";
-  const band = lightingPreset(scene?.getFlag?.("CTS-DND-35", "lighting"))?.band;
+  const band = lightingPreset(scene?.getFlag?.("cts-dnd-35", "lighting"))?.band;
   if (band === "magical" && mode !== "blindsight") mode = "basic";
   return mode;
 }

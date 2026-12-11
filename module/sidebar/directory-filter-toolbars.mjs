@@ -91,7 +91,7 @@ function buildHideRules(hostSelector, rowAttr, value) {
 const TOOLBAR_DEFS = [
   {
     kind: "items",
-    storageKey: "CTS-DND-35.itemsDirectoryTypeFilter",
+    storageKey: "cts-dnd-35.itemsDirectoryTypeFilter",
     hostClass: "cts-host-items",
     filterAttr: "data-cts-items-filter",
     rowAttr: "data-cts-item-type",
@@ -119,7 +119,7 @@ const TOOLBAR_DEFS = [
   },
   {
     kind: "actors",
-    storageKey: "CTS-DND-35.actorDirectoryTypeFilter",
+    storageKey: "cts-dnd-35.actorDirectoryTypeFilter",
     hostClass: "cts-host-actors",
     filterAttr: "data-cts-actors-filter",
     rowAttr: "data-cts-actor-type",
@@ -156,7 +156,7 @@ const TOOLBAR_DEFS = [
   },
   {
     kind: "macros",
-    storageKey: "CTS-DND-35.macrosDirectoryTypeFilter",
+    storageKey: "cts-dnd-35.macrosDirectoryTypeFilter",
     hostClass: "cts-host-macros",
     filterAttr: "data-cts-macros-filter",
     rowAttr: "data-cts-macro-type",
@@ -247,7 +247,7 @@ function capitalize(s) {
 /* ------------------------------------------------------------------ */
 
 const SCENES_STATE = {
-  storageKey: "CTS-DND-35.scenesDirectoryNavFilter",
+  storageKey: "cts-dnd-35.scenesDirectoryNavFilter",
   hostClass: "cts-host-scenes",
   filterAttr: "data-cts-scenes-nav-filter",
   rowAttr: "data-cts-scene-nav",

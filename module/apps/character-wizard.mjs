@@ -95,7 +95,7 @@ export class CharacterWizard extends Application {
     return foundry.utils.mergeObject(super.defaultOptions, {
       id: "character-wizard",
       classes: ["cts-dnd-35", "wizard"],
-      template: "systems/CTS-DND-35/templates/apps/character-wizard.hbs",
+      template: "systems/cts-dnd-35/templates/apps/character-wizard.hbs",
       width: 1120,
       height: 900,
       title: "Create Character Wizard",
@@ -107,7 +107,7 @@ export class CharacterWizard extends Application {
     await this._hydrateFromActor();
     await this._loadSpellChoices();
     const context = super.getData() ?? {};
-    const allowGestalt = game.settings.get("CTS-DND-35", "enableGestalt");
+    const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
     const showUnavailable = this.state.showUnavailable !== false;
     context.actor = this.actor;
     context.state = this.state;
@@ -394,7 +394,7 @@ export class CharacterWizard extends Application {
 
   async _loadFeatChoices() {
     if (this.featChoices.length) return;
-    const pack = game.packs.get("CTS-DND-35.srd-feats");
+    const pack = game.packs.get("cts-dnd-35.srd-feats");
     if (!pack) return;
 
     const docs = await pack.getDocuments();
@@ -411,7 +411,7 @@ export class CharacterWizard extends Application {
 
   async _loadClassChoices() {
     if (this.classChoices.length) return;
-    const pack = game.packs.get("CTS-DND-35.srd-classes");
+    const pack = game.packs.get("cts-dnd-35.srd-classes");
     if (!pack) return;
 
     const docs = await pack.getDocuments();
@@ -432,7 +432,7 @@ export class CharacterWizard extends Application {
 
   async _loadSpellChoices() {
     if (this.spellChoices.length) return;
-    const pack = game.packs.get("CTS-DND-35.srd-spells");
+    const pack = game.packs.get("cts-dnd-35.srd-spells");
     if (!pack) return;
     const docs = await pack.getDocuments();
     this.spellChoices = docs
@@ -669,7 +669,7 @@ export class CharacterWizard extends Application {
   }
 
   _isClassSkillForSelected(skillKey) {
-    const allowGestalt = game.settings.get("CTS-DND-35", "enableGestalt");
+    const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
     const primary = this.classSkillMap[this.state.classes.primary] || [];
     const secondary = allowGestalt ? (this.classSkillMap[this.state.classes.secondary] || []) : [];
     return primary.includes(skillKey) || secondary.includes(skillKey);
@@ -705,7 +705,7 @@ export class CharacterWizard extends Application {
   }
 
   _selectedClassRequirements() {
-    const allowGestalt = game.settings.get("CTS-DND-35", "enableGestalt");
+    const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
     const uuids = [this.state.classes.primary];
     if (allowGestalt) uuids.push(this.state.classes.secondary);
     return uuids
@@ -905,7 +905,7 @@ export class CharacterWizard extends Application {
 
     html.find(".set-secondary-class").click((ev) => {
       ev.preventDefault();
-      if (!game.settings.get("CTS-DND-35", "enableGestalt")) return;
+      if (!game.settings.get("cts-dnd-35", "enableGestalt")) return;
       const uuid = this.state.activeClassUuid;
       if (!uuid) return;
       const choice = this.classChoices.find((c) => c.uuid === uuid);
@@ -1054,7 +1054,7 @@ export class CharacterWizard extends Application {
       const which = ev.currentTarget.dataset.which;
       const skill = ev.currentTarget.dataset.skill;
       if (!which || !skill) return;
-      if (which === "secondary" && !game.settings.get("CTS-DND-35", "enableGestalt")) return;
+      if (which === "secondary" && !game.settings.get("cts-dnd-35", "enableGestalt")) return;
       const classUuid = which === "primary" ? this.state.classes.primary : this.state.classes.secondary;
       const classSkills = this.classSkillMap[classUuid] || [];
       const nextCost = getSkillPointCost(classSkills.includes(skill), 1);
@@ -1072,7 +1072,7 @@ export class CharacterWizard extends Application {
       const which = ev.currentTarget.dataset.which;
       const skill = ev.currentTarget.dataset.skill;
       if (!which || !skill) return;
-      if (which === "secondary" && !game.settings.get("CTS-DND-35", "enableGestalt")) return;
+      if (which === "secondary" && !game.settings.get("cts-dnd-35", "enableGestalt")) return;
       const current = this.state.skillRanks[which][skill] || 0;
       this.state.skillRanks[which][skill] = Math.max(0, current - 1);
       this.render();
@@ -1124,7 +1124,7 @@ export class CharacterWizard extends Application {
 
   async _applyToActor() {
     const { basics, abilities } = this.state;
-    const allowGestalt = game.settings.get("CTS-DND-35", "enableGestalt");
+    const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
     const raceDef = CTSDND35.races[basics.race];
     if (!this.state.classes.primary) {
       ui.notifications.warn("Choose a primary class before finishing character creation.");

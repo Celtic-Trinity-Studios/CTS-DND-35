@@ -39,7 +39,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
   /** @override */
   get template() {
-    return `systems/CTS-DND-35/templates/actor/actor-${this.actor.type}-sheet.hbs`;
+    return `systems/cts-dnd-35/templates/actor/actor-${this.actor.type}-sheet.hbs`;
   }
 
   /* -------------------------------------------- */
@@ -115,7 +115,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const spellBuckets = context.items?.spells ?? {};
     context.hasActorSpells = Object.keys(spellBuckets).some((lvl) => (spellBuckets[lvl]?.length ?? 0) > 0);
 
-    context.sheetVisualTheme = game.settings.get("CTS-DND-35", "actorSheetVisualTheme") || "angled";
+    context.sheetVisualTheme = game.settings.get("cts-dnd-35", "actorSheetVisualTheme") || "angled";
     context.procedures = PROCEDURES;
 
     context.editable = this.isEditable;

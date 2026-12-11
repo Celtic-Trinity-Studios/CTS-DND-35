@@ -7,7 +7,7 @@ export class CTSDND35HelpMenuApp extends foundry.appv1.api.FormApplication {
       id: "cts-dnd-35-help-menu",
       title: game.i18n.localize("CTSDND35.Help.Title"),
       classes: ["cts-dnd-35", "help-app"],
-      template: "systems/CTS-DND-35/templates/help-app.hbs",
+      template: "systems/cts-dnd-35/templates/help-app.hbs",
       width: 680,
       height: 760,
       submitOnChange: false,

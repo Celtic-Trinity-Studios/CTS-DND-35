@@ -9,7 +9,7 @@ export class CTSDND35HelpApp extends Application {
     return foundry.utils.mergeObject(super.defaultOptions, {
       id: "cts-dnd-35-help",
       classes: ["cts-dnd-35", "help-app"],
-      template: "systems/CTS-DND-35/templates/help-app.hbs",
+      template: "systems/cts-dnd-35/templates/help-app.hbs",
       width: 680,
       height: 760,
       resizable: true,

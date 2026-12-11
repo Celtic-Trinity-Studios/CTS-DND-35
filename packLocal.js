@@ -23,19 +23,20 @@ function parseSpellLevel(levelStr) {
     return match ? parseInt(match[0], 10) : 0;
 }
 
-/** Core `icons/svg/*` paths (Foundry install). `raw_spells.json` has no per-spell `img` field; set `row.img` to a URL/path if you add art. */
-function spellIconForSchool(school) {
-    const s = String(school || "").toLowerCase();
-    if (s.includes("abjur")) return "icons/svg/shield.svg";
-    if (s.includes("conjur")) return "icons/svg/chest.svg";
-    if (s.includes("divin")) return "icons/svg/mystery-man.svg";
-    if (s.includes("enchant")) return "icons/svg/book.svg";
-    if (s.includes("evoc")) return "icons/svg/lightning.svg";
-    if (s.includes("illus")) return "icons/svg/holy-shield.svg";
-    if (s.includes("necro")) return "icons/svg/combat.svg";
-    if (s.includes("trans")) return "icons/svg/upgrade.svg";
-    if (s.includes("univers")) return "icons/svg/book.svg";
-    return "icons/svg/book.svg";
+const COMPENDIUM_IMAGES = {
+    classes: "systems/cts-dnd-35/assets/compendium/srd-classes.png",
+    domains: "systems/cts-dnd-35/assets/compendium/srd-domains.png",
+    equipment: "systems/cts-dnd-35/assets/compendium/srd-equipment.png",
+    feats: "systems/cts-dnd-35/assets/compendium/srd-feats.png",
+    items: "systems/cts-dnd-35/assets/compendium/srd-items.png",
+    monsters: "systems/cts-dnd-35/assets/compendium/srd-monsters.png",
+    powers: "systems/cts-dnd-35/assets/compendium/srd-powers.png",
+    spells: "systems/cts-dnd-35/assets/compendium/srd-spells.png"
+};
+
+function compendiumImageFor(kind, row) {
+    if (typeof row?.img === "string" && row.img.trim()) return row.img.trim();
+    return COMPENDIUM_IMAGES[kind] || "icons/svg/item-bag.svg";
 }
 
 function stripHtml(value) {
@@ -130,7 +131,7 @@ async function packData() {
             _id: generateId(),
             name: row.name,
             type: "spell",
-            img: (typeof row.img === "string" && row.img.trim()) ? row.img.trim() : spellIconForSchool(row.school),
+            img: compendiumImageFor("spells", row),
             system: {
                 description: row.full_text || row.description || "", source: row.reference || "",
                 spellLevel: parseSpellLevel(row.level), school: row.school || "",
@@ -157,7 +158,7 @@ async function packData() {
     batch = featsDb.batch();
     for (const row of rawFeats) {
         const item = {
-            _id: generateId(), name: row.name, type: "feat", img: "icons/svg/upgrade.svg",
+            _id: generateId(), name: row.name, type: "feat", img: compendiumImageFor("feats", row),
             system: {
                 description: row.full_text || row.benefit || "", source: row.reference || "",
                 featType: (row.type || "general").toLowerCase(), prerequisites: row.prerequisite || "",
@@ -182,7 +183,7 @@ async function packData() {
     for (const row of rawMonsters) {
         let crMatch = row.challenge_rating ? row.challenge_rating.match(/[\d\/]+/) : null;
         const actor = {
-            _id: generateId(), name: row.name, type: "npc", img: "icons/svg/mystery-man.svg",
+            _id: generateId(), name: row.name, type: "npc", img: compendiumImageFor("monsters", row),
             system: {
                 abilities: { str:{value:10,mod:0,bonus:0}, dex:{value:10,mod:0,bonus:0}, con:{value:10,mod:0,bonus:0}, int:{value:10,mod:0,bonus:0}, wis:{value:10,mod:0,bonus:0}, cha:{value:10,mod:0,bonus:0} },
                 attributes: {
@@ -214,7 +215,7 @@ async function packData() {
         const hdMatch = row.hit_die ? row.hit_die.match(/d(\d+)/) : null;
         const progression = parseClassProgressionTables(row.full_text || "");
         const item = {
-            _id: generateId(), name: row.name, type: "class", img: "icons/svg/combat.svg",
+            _id: generateId(), name: row.name, type: "class", img: compendiumImageFor("classes", row),
             system: {
                 description: row.full_text || "", source: row.reference || "",
                 level: 0, hitDie: hdMatch ? `d${hdMatch[1]}` : "d8", bab: "med",
@@ -273,7 +274,7 @@ async function packData() {
                 acp:parseInt(row.armor_check_penalty)||0, spellFailure:parseInt(row.arcane_spell_failure_chance)||0, enhancement:0, material:"", equipped:false, size:"med" };
         }
         const item = {
-            _id: generateId(), name: row.name, type, img: type==="weapon"?"icons/svg/sword.svg":type==="armor"?"icons/svg/shield.svg":"icons/svg/chest.svg",
+            _id: generateId(), name: row.name, type, img: compendiumImageFor("equipment", row),
             system: { description: row.full_text||"", source: row.reference||"", quantity:1, weight:parseFloat(row.weight)||0,
                 price: row.cost ? parseFloat(row.cost.replace(/[^0-9.]/g,''))||0 : 0, identified:true, ...extra }
         };
@@ -289,7 +290,7 @@ async function packData() {
     batch = itemsDb.batch();
     for (const row of rawItems) {
         const item = {
-            _id: generateId(), name: row.name, type: "equipment", img: "icons/svg/item-bag.svg",
+            _id: generateId(), name: row.name, type: "equipment", img: compendiumImageFor("items", row),
             system: { description: row.full_text||"", source: row.reference||"", equipmentType:"wondrous", equipped:false, slot:"slotless",
                 quantity:1, weight:parseFloat(row.weight)||0, price: row.price ? parseFloat(row.price.replace(/[^0-9.]/g,''))||0 : 0, identified:true }
         };
@@ -305,7 +306,7 @@ async function packData() {
     batch = domainsDb.batch();
     for (const row of rawDomains) {
         const item = {
-            _id: generateId(), name: row.name, type: "feature", img: "icons/svg/holy-shield.svg",
+            _id: generateId(), name: row.name, type: "feature", img: compendiumImageFor("domains", row),
             system: { description: row.full_text||"", source: row.reference||"", featureType:"domain", classSource:"Cleric",
                 activation:{type:"",cost:1}, duration:{value:"",units:""}, range:{value:null,units:""}, target:{value:"",type:""},
                 uses:{value:0,max:0,per:""}, actionType:"", attackBonus:"", damage:{parts:[]}, save:{ability:"",dc:null},
@@ -323,7 +324,7 @@ async function packData() {
     batch = powersDb.batch();
     for (const row of rawPowers) {
         const item = {
-            _id: generateId(), name: row.name, type: "spell", img: "icons/svg/lightning.svg",
+            _id: generateId(), name: row.name, type: "spell", img: compendiumImageFor("powers", row),
             system: { description: row.full_text||row.description||"", source: row.reference||"",
                 spellLevel: parseSpellLevel(row.level), school: row.discipline||"",
                 components:{verbal:false,somatic:false,material:false,focus:false,divineFocus:false},

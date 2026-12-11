@@ -52,7 +52,7 @@
       {{#if isStep2}}
       <div class="wizard-step-head">
         <h3>Select a Race for your Character</h3>
-        {{> "systems/CTS-DND-35/templates/apps/wizard-availability-toggle.hbs"}}
+        {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
       </div>
       <div class="wizard-split">
         <div class="wizard-scroll-list wizard-choice-list">
@@ -83,7 +83,7 @@
       {{#if isStep3}}
       <div class="wizard-step-head">
         <h3>Select a Class for your Character</h3>
-        {{> "systems/CTS-DND-35/templates/apps/wizard-availability-toggle.hbs"}}
+        {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
       </div>
       <div class="form-group">
         <label>Search</label>
@@ -126,7 +126,7 @@
       {{#if isStep4}}
       <div class="wizard-step-head">
         <h3>Select an Alignment for your Character</h3>
-        {{> "systems/CTS-DND-35/templates/apps/wizard-availability-toggle.hbs"}}
+        {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
       </div>
       <div class="wizard-split">
         <div class="wizard-scroll-list wizard-choice-list wizard-grid-list">
@@ -197,7 +197,7 @@
       {{#if isStep6}}
       <div class="wizard-step-head">
         <h3>Allocate Skill Points</h3>
-        {{> "systems/CTS-DND-35/templates/apps/wizard-availability-toggle.hbs"}}
+        {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
       </div>
       <p class="notes">
         {{primaryClassLabel}} points: <strong>{{skillBudget.primaryRemaining}}</strong> / {{skillBudget.primary}}
@@ -238,7 +238,7 @@
       {{#if isStep7}}
       <div class="wizard-step-head">
         <h3>Feats</h3>
-        {{> "systems/CTS-DND-35/templates/apps/wizard-availability-toggle.hbs"}}
+        {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
       </div>
       <p class="notes">{{#if featsRemaining}}Choose feats.{{else}}No more feats may be added.{{/if}} Remaining: <strong>{{featsRemaining}}</strong> / {{featSlots}}</p>
       <div class="wizard-split wizard-feat-split">
@@ -306,7 +306,7 @@
       {{#if isStep8}}
       <div class="wizard-step-head">
         <h3>Starting Spells</h3>
-        {{> "systems/CTS-DND-35/templates/apps/wizard-availability-toggle.hbs"}}
+        {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
       </div>
       {{#if isSpontaneousCaster}}
       <p class="notes">Known picks: <strong>{{spellPickCount}}</strong> / {{spellPickCap}}</p>

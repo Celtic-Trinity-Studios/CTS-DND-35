@@ -6,7 +6,7 @@ import { MerchantApp } from "../apps/merchant-app.mjs";
 import { executeMerchantBuy, executeMerchantSell } from "../utils/merchant-transactions.mjs";
 
 export function registerMerchantSockets() {
-  game.socket.on("system.CTS-DND-35", async (data) => {
+  game.socket.on("system.cts-dnd-35", async (data) => {
     if (!data) return;
 
     if (data.type === "merchantResponse" && data.targetUserId === game.user.id) {
@@ -28,7 +28,7 @@ export function registerMerchantSockets() {
         data.quantity,
         data.userId,
       );
-      game.socket.emit("system.CTS-DND-35", {
+      game.socket.emit("system.cts-dnd-35", {
         type: "merchantResponse",
         requestId: data.requestId,
         result,
@@ -45,7 +45,7 @@ export function registerMerchantSockets() {
         data.quantity,
         data.userId,
       );
-      game.socket.emit("system.CTS-DND-35", {
+      game.socket.emit("system.cts-dnd-35", {
         type: "merchantResponse",
         requestId: data.requestId,
         result,

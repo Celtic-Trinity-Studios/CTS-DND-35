@@ -50,7 +50,7 @@ function registerVisionModes() {
 
 function currentPresetId() {
   try {
-    return canvas.scene?.getFlag("CTS-DND-35", "lighting") || "";
+    return canvas.scene?.getFlag("cts-dnd-35", "lighting") || "";
   } catch {
     return "";
   }
@@ -61,7 +61,7 @@ function injectLightingPicker(app, element) {
   const tab = root?.querySelector?.('[data-tab="environment"]');
   if (!tab || tab.querySelector(".cts-lighting")) return;
   const scene = app.document;
-  const current = scene?.getFlag?.("CTS-DND-35", "lighting") || "";
+  const current = scene?.getFlag?.("cts-dnd-35", "lighting") || "";
   const preset = LIGHTING_PRESETS[current];
   const fieldset = document.createElement("fieldset");
   fieldset.className = "cts-lighting";
@@ -141,7 +141,7 @@ export function registerSceneLighting() {
   });
 
   Hooks.on("updateScene", (scene, changes) => {
-    const lighting = changes?.flags?.["CTS-DND-35"];
+    const lighting = changes?.flags?.["cts-dnd-35"];
     if (!lighting || !Object.prototype.hasOwnProperty.call(lighting, "lighting")) return;
     refreshSensesOnScene(scene);
   });

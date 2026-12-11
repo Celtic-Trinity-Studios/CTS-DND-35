@@ -159,7 +159,7 @@ export async function applyLightingPreset(scene, id) {
   await scene.update({
     tokenVision: true,
     environment,
-    "flags.CTS-DND-35.lighting": id,
+    "flags.cts-dnd-35.lighting": id,
   }, { animateDarkness: 600 });
   ui.controls?.render?.({ reset: true });
 }
