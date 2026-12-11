@@ -14,7 +14,9 @@ function drawThreat(token) {
     show = true;
   }
   const existing = token.children?.find?.((child) => child?.name === "cts-threat");
-  if (!show) {
+  const active = Boolean(token.hover || token.controlled);
+  const gridType = canvas.grid?.type ?? canvas.scene?.grid?.type;
+  if (!show || !active || gridType === 0) {
     existing?.destroy?.();
     return;
   }
@@ -30,7 +32,8 @@ function drawThreat(token) {
   }
   graphic.clear?.();
   const grid = canvas.grid?.size || 100;
-  const feet = Number(canvas.scene?.grid?.distance) || 5;
+  const rawFeet = Number(canvas.scene?.grid?.distance);
+  const feet = Number.isFinite(rawFeet) && rawFeet >= 5 ? rawFeet : 5;
   const wide = Math.max(1, Math.floor(Number(token.document?.width) || 1));
   const tall = Math.max(1, Math.floor(Number(token.document?.height) || wide));
   const squares = Math.max(1, Math.ceil(reach / feet));
@@ -40,8 +43,8 @@ function drawThreat(token) {
         if (gx >= 0 && gx < wide && gy >= 0 && gy < tall) continue;
         const dx = gx < 0 ? -gx : gx >= wide ? gx - wide + 1 : 0;
         const dy = gy < 0 ? -gy : gy >= tall ? gy - tall + 1 : 0;
-        const diagonal = dx > 0 && dy > 0 ? Math.floor((dx + dy) / 2) : 0;
-        const distance = (dx + dy - diagonal) * feet;
+        const steps = Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2);
+        const distance = steps * feet;
         if (distance <= 0 || distance > reach) continue;
         if (typeof graphic.drawRect === "function") graphic.drawRect(gx * grid, gy * grid, grid, grid);
         else if (typeof graphic.rect === "function") graphic.rect(gx * grid, gy * grid, grid, grid);
@@ -49,11 +52,11 @@ function drawThreat(token) {
     }
   };
   if (typeof graphic.lineStyle === "function") {
-    graphic.lineStyle(2, 0xc45c26, 0.85);
+    graphic.lineStyle(2, 0xc45c26, 0.75);
     paint();
   } else if (typeof graphic.rect === "function") {
     paint();
-    graphic.stroke?.({ width: 2, color: 0xc45c26, alpha: 0.85 });
+    graphic.stroke?.({ width: 2, color: 0xc45c26, alpha: 0.75 });
   }
 }
 
@@ -144,13 +147,17 @@ function sensesChanged(changes) {
 }
 
 export function registerTokenCombatHooks() {
-  Hooks.on("refreshToken", (token) => {
+  const safeDrawThreat = (token) => {
     try {
       drawThreat(token);
     } catch (err) {
       console.warn("CTS DND 3.5 | Threat ring failed.", err);
     }
-  });
+  };
+
+  Hooks.on("refreshToken", safeDrawThreat);
+  Hooks.on("hoverToken", safeDrawThreat);
+  Hooks.on("controlToken", safeDrawThreat);
 
   Hooks.on("updateActor", (actor, changes) => {
     if (!sensesChanged(changes)) return;

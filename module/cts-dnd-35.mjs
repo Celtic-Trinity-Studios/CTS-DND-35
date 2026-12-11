@@ -198,7 +198,7 @@ Hooks.once("init", function () {
 
   game.settings.register("cts-dnd-35", "showThreatRings", {
     name: "Show threatened reach",
-    hint: "Draws a ring around each token out to its reach. Medium reach 5 ft. covers the adjacent squares.",
+    hint: "Draws a reach overlay around a token when hovered or selected. Medium reach 5 ft. covers the adjacent squares.",
     scope: "world",
     config: true,
     type: Boolean,
