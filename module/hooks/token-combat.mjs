@@ -5,6 +5,7 @@
 import { visionFromSenses } from "../helpers/table-combat.mjs";
 import { lightingPreset } from "../helpers/lighting.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
+import { registerMoveRangeHooks } from "./token-movement-range.mjs";
 
 function drawThreat(token) {
   let show = true;
@@ -158,6 +159,7 @@ export function registerTokenCombatHooks() {
   Hooks.on("refreshToken", safeDrawThreat);
   Hooks.on("hoverToken", safeDrawThreat);
   Hooks.on("controlToken", safeDrawThreat);
+  registerMoveRangeHooks();
 
   Hooks.on("updateActor", (actor, changes) => {
     if (!sensesChanged(changes)) return;
