@@ -573,3 +573,41 @@ export function formatCombatChatSentence({
   if (missReason === "fumble") return `${lead}critically misses (natural 1).`;
   return `${lead}misses.`;
 }
+
+/**
+ * Parse a user-entered manual die/damage value (e.g. from physical dice rolled outside Foundry).
+ * Returns null when blank or not a finite number; otherwise returns an integer clamped to [min, max].
+ * @param {string|number|null|undefined} raw
+ * @param {{ min?: number, max?: number }} [bounds]
+ * @returns {number|null}
+ */
+export function parseManualRollValue(raw, { min = 0, max = Infinity } = {}) {
+  if (raw === null || raw === undefined) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num)) return null;
+  const intVal = Math.floor(num);
+  return Math.min(max, Math.max(min, intVal));
+}
+
+/**
+ * Determine whether a Combatant document represents the given attacker (token or actor).
+ * Prefers tokenId when both sides have one so unlinked duplicate tokens are distinguished accurately.
+ * @param {object|null|undefined} combatant
+ * @param {{ actorId?: string|null, actorUuid?: string|null, tokenId?: string|null }} [attacker]
+ * @returns {boolean}
+ */
+export function isCombatantForAttacker(combatant, { actorId = null, actorUuid = null, tokenId = null } = {}) {
+  if (!combatant) return false;
+  if (combatant.tokenId && tokenId) {
+    return combatant.tokenId === tokenId;
+  }
+  if (combatant.actor?.uuid && actorUuid) {
+    return combatant.actor.uuid === actorUuid;
+  }
+  if (combatant.actorId && actorId) {
+    return combatant.actorId === actorId;
+  }
+  return false;
+}

@@ -9,6 +9,8 @@ import {
   evaluateAttackRoll,
   formatCombatChatSentence,
   getTargetDefense,
+  isCombatantForAttacker,
+  parseManualRollValue,
   resolveIncomingDamage,
   tokenDistanceFt,
 } from "../module/helpers/combat-resolution.mjs";
@@ -269,6 +271,46 @@ assert.equal(
     damageSummary: "7 slashing",
   }),
   "Aragorn attacks with Longsword and rolls 19 (7 slashing damage).",
+);
+
+// parseManualRollValue
+assert.equal(parseManualRollValue("", { min: 1, max: 20 }), null);
+assert.equal(parseManualRollValue("   ", { min: 1, max: 20 }), null);
+assert.equal(parseManualRollValue(null, { min: 1, max: 20 }), null);
+assert.equal(parseManualRollValue(undefined, { min: 1, max: 20 }), null);
+assert.equal(parseManualRollValue("abc", { min: 1, max: 20 }), null);
+assert.equal(parseManualRollValue("14", { min: 1, max: 20 }), 14);
+assert.equal(parseManualRollValue("1", { min: 1, max: 20 }), 1);
+assert.equal(parseManualRollValue("20", { min: 1, max: 20 }), 20);
+assert.equal(parseManualRollValue("0", { min: 1, max: 20 }), 1);
+assert.equal(parseManualRollValue("25", { min: 1, max: 20 }), 20);
+assert.equal(parseManualRollValue("14.9", { min: 1, max: 20 }), 14);
+assert.equal(parseManualRollValue("0", { min: 0 }), 0);
+assert.equal(parseManualRollValue("-5", { min: 0 }), 0);
+assert.equal(parseManualRollValue("42", { min: 0 }), 42);
+
+// isCombatantForAttacker
+assert.equal(isCombatantForAttacker(null, { actorId: "a1" }), false);
+assert.equal(
+  isCombatantForAttacker({ tokenId: "t1", actorId: "a1" }, { tokenId: "t1", actorId: "a1" }),
+  true,
+);
+// Distinct unlinked tokens sharing the same base actorId
+assert.equal(
+  isCombatantForAttacker({ tokenId: "t1", actorId: "a1" }, { tokenId: "t2", actorId: "a1" }),
+  false,
+);
+assert.equal(
+  isCombatantForAttacker({ actor: { uuid: "Actor.a1" } }, { actorUuid: "Actor.a1" }),
+  true,
+);
+assert.equal(
+  isCombatantForAttacker({ actorId: "a1" }, { actorId: "a1" }),
+  true,
+);
+assert.equal(
+  isCombatantForAttacker({ actorId: "a1" }, { actorId: "a2" }),
+  false,
 );
 
 console.log("combat-resolution.test.mjs: all assertions passed");

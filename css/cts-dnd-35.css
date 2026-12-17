@@ -2506,6 +2506,24 @@ button.cts-open-system-help {
 .cts-cw-toggles {
   align-items: center;
   justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.cts-cw-manual-row {
+  align-items: flex-end;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--cts-border);
+}
+
+.cts-cw-field-manual input {
+  width: 78px;
+  text-align: center;
+}
+
+.cts-cw-manual-clear-wrap {
+  margin-left: auto;
+  padding-bottom: 4px;
 }
 
 .cts-cw-check {
@@ -2743,6 +2761,44 @@ button.cts-open-system-help {
   padding: 24px;
   text-align: center;
   color: var(--cts-text-light);
+}
+
+.cts-cw-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cts-border);
+}
+
+.cts-cw-turn-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--cts-text-light);
+  min-width: 0;
+}
+
+.cts-cw-turn-status.is-active {
+  color: var(--cts-primary);
+  font-weight: 700;
+}
+
+.cts-cw-turn-muted {
+  font-style: italic;
+}
+
+.cts-cw-end-turn {
+  width: auto !important;
+  white-space: nowrap;
+  padding: 4px 12px !important;
+}
+
+.cts-cw-end-turn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Critical Hit & Fumble house-rule chat cards & settings */

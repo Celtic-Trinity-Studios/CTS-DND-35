@@ -12,6 +12,8 @@ import {
   formatCombatChatSentence,
   formatSigned,
   getTargetDefense,
+  isCombatantForAttacker,
+  parseManualRollValue,
   resolveIncomingDamage,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
@@ -80,6 +82,11 @@ export class CombatWindow extends BaseApplication {
       acMode: "auto",
       flankingOverride: null, // null = follow auto-detect
       autoApplyDamage: true,
+      manualRolls: false,
+      manualD20: "",
+      manualConfirm: "",
+      manualDamage: "",
+      manualClearAfter: true,
     };
     /** @type {Array<object>} */
     this.history = [];
@@ -348,7 +355,55 @@ export class CombatWindow extends BaseApplication {
       },
       history: this.history,
       hasHistory: this.history.length > 0,
+      turn: this._getTurnState(attacker, attackerToken),
     });
+  }
+
+  _getTurnState(attacker, attackerToken) {
+    const combat = game.combat;
+    const hasActiveCombat = Boolean(combat?.started && combat.combatant);
+    const defaultLabel = game.i18n.localize("CTSDND35.CombatWindow.EndTurn");
+    if (!hasActiveCombat) {
+      const noCombat = game.i18n.localize("CTSDND35.CombatWindow.NoActiveCombat");
+      return {
+        hasActiveCombat: false,
+        isAttackersTurn: false,
+        canEndTurn: false,
+        statusLabel: noCombat,
+        buttonLabel: defaultLabel,
+        buttonTitle: noCombat,
+      };
+    }
+
+    const current = combat.combatant;
+    const currentName = current.name || current.actor?.name || "Combatant";
+    const isAttackersTurn = isCombatantForAttacker(current, {
+      actorId: attacker?.id ?? null,
+      actorUuid: attacker?.uuid ?? null,
+      tokenId: attackerToken?.id ?? null,
+    });
+    const isGM = Boolean(game.user?.isGM);
+    const canEndTurn = Boolean(isGM || (isAttackersTurn && (current.isOwner || attacker?.isOwner)));
+    const statusLabel = game.i18n.format("CTSDND35.CombatWindow.ActiveTurn", {
+      round: combat.round || 1,
+      name: currentName,
+    });
+    const buttonLabel =
+      isGM && !isAttackersTurn
+        ? game.i18n.format("CTSDND35.CombatWindow.EndTurnOf", { name: currentName })
+        : defaultLabel;
+    const buttonTitle = canEndTurn
+      ? buttonLabel
+      : game.i18n.localize("CTSDND35.CombatWindow.NotYourTurn");
+
+    return {
+      hasActiveCombat: true,
+      isAttackersTurn,
+      canEndTurn,
+      statusLabel,
+      buttonLabel,
+      buttonTitle,
+    };
   }
 
   /** @override */
@@ -427,6 +482,12 @@ export class CombatWindow extends BaseApplication {
       this.state.flankingOverride = null;
       softRender();
     });
+
+    register("updateCombat", softRender);
+    register("createCombat", softRender);
+    register("deleteCombat", softRender);
+    register("updateCombatant", softRender);
+    register("deleteCombatant", softRender);
   }
 
   /** @override */
@@ -475,6 +536,32 @@ export class CombatWindow extends BaseApplication {
       this.state.autoApplyDamage = Boolean(ev.currentTarget.checked);
     });
 
+    html.on("change", ".cts-cw-manual-rolls", (ev) => {
+      this.state.manualRolls = Boolean(ev.currentTarget.checked);
+      this.render(false);
+    });
+
+    html.on("input", ".cts-cw-manual-d20", (ev) => {
+      this.state.manualD20 = String(ev.currentTarget.value ?? "");
+    });
+
+    html.on("input", ".cts-cw-manual-damage", (ev) => {
+      this.state.manualDamage = String(ev.currentTarget.value ?? "");
+    });
+
+    html.on("input", ".cts-cw-manual-confirm", (ev) => {
+      this.state.manualConfirm = String(ev.currentTarget.value ?? "");
+    });
+
+    html.on("change", ".cts-cw-manual-clear", (ev) => {
+      this.state.manualClearAfter = Boolean(ev.currentTarget.checked);
+    });
+
+    html.on("click", ".cts-cw-end-turn", async (ev) => {
+      ev.preventDefault();
+      await this._endTurn();
+    });
+
     html.on("click", ".cts-cw-roll-attack", async (ev) => {
       ev.preventDefault();
       if (this._rolling) return;
@@ -500,6 +587,132 @@ export class CombatWindow extends BaseApplication {
       this.history = [];
       this.render(false);
     });
+  }
+
+  async _endTurn() {
+    const combat = game.combat;
+    if (!combat?.started || !combat.combatant) return;
+    const attacker = await this._getAttackerActor();
+    const attackerToken = this._getAttackerToken();
+    const turn = this._getTurnState(attacker, attackerToken);
+    if (!turn.canEndTurn) {
+      ui.notifications?.warn(turn.buttonTitle);
+      return;
+    }
+    try {
+      await combat.nextTurn();
+    } catch (err) {
+      console.warn("CTS DND 3.5 | Could not end turn from Combat Window.", err);
+      ui.notifications?.warn("Could not advance the combat turn.");
+    }
+  }
+
+  /**
+   * Prompt for a manually rolled numeric value when manual rolls mode is enabled and the inline field is blank.
+   * @returns {Promise<{ mode: "manual", value: number } | { mode: "roll" } | { mode: "cancel" }>}
+   */
+  async _promptManualValue({ title, label, hint = "", min = 1, max = 20, allowCancel = false }) {
+    const DialogV2 = foundry?.applications?.api?.DialogV2;
+    if (!DialogV2?.wait) return { mode: "roll" };
+
+    const maxAttr = Number.isFinite(max) ? `max="${max}"` : "";
+    const content = `
+      <div class="form-group">
+        <label>${_escapeHtml(label)}</label>
+        <input type="number" name="value" min="${min}" ${maxAttr} step="1" autofocus />
+      </div>
+      ${hint ? `<p class="notes">${_escapeHtml(hint)}</p>` : ""}
+    `;
+
+    const result = await DialogV2.wait({
+      window: { title },
+      content,
+      buttons: [
+        {
+          action: "use",
+          label: game.i18n.localize("CTSDND35.CombatWindow.ManualPromptUse"),
+          icon: "fas fa-check",
+          default: true,
+          callback: (_event, button, dialog) => {
+            const root = dialog?.element ?? button?.form;
+            const raw = root?.querySelector?.('input[name="value"]')?.value ?? "";
+            const parsed = parseManualRollValue(raw, { min, max });
+            if (parsed === null) return { mode: "roll" };
+            return { mode: "manual", value: parsed };
+          },
+        },
+        {
+          action: "roll",
+          label: game.i18n.localize("CTSDND35.CombatWindow.ManualPromptRoll"),
+          icon: "fas fa-dice-d20",
+          callback: () => ({ mode: "roll" }),
+        },
+      ],
+      rejectClose: false,
+    });
+
+    if (result && typeof result === "object" && result.mode) return result;
+    return allowCancel ? { mode: "cancel" } : { mode: "roll" };
+  }
+
+  async _resolveDieRoll({
+    formula,
+    rollData = {},
+    manualMode = false,
+    presetValue = null,
+    min = 1,
+    max = 20,
+    title,
+    label,
+    hint = "",
+    allowCancel = false,
+    rolls,
+  }) {
+    if (manualMode) {
+      if (presetValue !== null) {
+        return { cancelled: false, manual: true, value: presetValue, roll: null };
+      }
+      const res = await this._promptManualValue({ title, label, hint, min, max, allowCancel });
+      if (res.mode === "cancel") return { cancelled: true, manual: false, value: null, roll: null };
+      if (res.mode === "manual") return { cancelled: false, manual: true, value: res.value, roll: null };
+    }
+    const roll = new foundry.dice.Roll(formula, rollData);
+    await roll.evaluate();
+    rolls.push(roll);
+    return { cancelled: false, manual: false, value: roll.total, roll };
+  }
+
+  async _resolveD20({
+    bonus = 0,
+    rollData = {},
+    manualMode = false,
+    presetNatural = null,
+    title,
+    label,
+    hint = "",
+    allowCancel = false,
+    rolls,
+  }) {
+    const formula = bonus === 0 ? "1d20" : `1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`;
+    const res = await this._resolveDieRoll({
+      formula,
+      rollData,
+      manualMode,
+      presetValue: presetNatural,
+      min: 1,
+      max: 20,
+      title,
+      label,
+      hint,
+      allowCancel,
+      rolls,
+    });
+    if (res.cancelled) return { cancelled: true, manual: false, natural: 0, total: 0 };
+    if (res.manual) {
+      return { cancelled: false, manual: true, natural: res.value, total: res.value + bonus };
+    }
+    const natural = res.roll?.terms?.find((t) => t.faces === 20)?.results?.[0]?.result ?? res.value;
+    return { cancelled: false, manual: false, natural, total: res.value };
   }
 
   async _executeAttack(attackId, fullAttack = false) {
@@ -544,6 +757,12 @@ export class CombatWindow extends BaseApplication {
       const cfSettings = getCritFumbleSettings();
       let fumbleEndedTurn = false;
       let ammoLeft = attack.quantity;
+      let anyResolved = false;
+
+      const manualMode = Boolean(this.state.manualRolls);
+      const presetD20 = manualMode ? parseManualRollValue(this.state.manualD20, { min: 1, max: 20 }) : null;
+      const presetConfirm = manualMode ? parseManualRollValue(this.state.manualConfirm, { min: 1, max: 20 }) : null;
+      const presetDamage = manualMode ? parseManualRollValue(this.state.manualDamage, { min: 0, max: 999999 }) : null;
 
       for (let i = 0; i < bonuses.length; i++) {
         if (attack.consumeAmmo && attack.item && ammoLeft <= 0) {
@@ -572,23 +791,42 @@ export class CombatWindow extends BaseApplication {
         }
 
         const bonus = bonuses[i] + tempAttack + flankBonus;
-        const atkFormula = `1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`;
-        const atkRoll = new foundry.dice.Roll(atkFormula, rollData);
-        await atkRoll.evaluate();
-        rolls.push(atkRoll);
-
-        const natural = atkRoll.terms.find((t) => t.faces === 20)?.results?.[0]?.result ?? 0;
+        const swingTag = bonuses.length > 1 ? ` #${i + 1}` : "";
+        const atkRes = await this._resolveD20({
+          bonus,
+          rollData,
+          manualMode,
+          presetNatural: i === 0 ? presetD20 : null,
+          title: `${attack.name}${swingTag} — Attack Roll`,
+          label: `Natural d20 (1–20)`,
+          hint: `Attack bonus ${formatSigned(bonus)} will be added automatically.`,
+          allowCancel: true,
+          rolls,
+        });
+        if (atkRes.cancelled) break;
+        const atkTotal = atkRes.total;
+        const natural = atkRes.natural;
+        anyResolved = true;
 
         let concealmentRollVal = null;
+        let concealmentManual = false;
         if (defense?.concealment > 0) {
-          const cRoll = new foundry.dice.Roll("1d100");
-          await cRoll.evaluate();
-          rolls.push(cRoll);
-          concealmentRollVal = cRoll.total;
+          const cRes = await this._resolveDieRoll({
+            formula: "1d100",
+            manualMode,
+            min: 1,
+            max: 100,
+            title: `${attack.name}${swingTag} — Concealment`,
+            label: `d100 (1–100)`,
+            hint: `Target has ${defense.concealment}% concealment (≤ ${defense.concealment} misses).`,
+            rolls,
+          });
+          concealmentRollVal = cRes.value;
+          concealmentManual = cRes.manual;
         }
 
         const evalRes = evaluateAttackRoll({
-          total: atkRoll.total,
+          total: atkTotal,
           natural,
           targetAc: defense ? defense.ac : null,
           threat: attack.threat,
@@ -602,10 +840,11 @@ export class CombatWindow extends BaseApplication {
         let swingFumbled = false;
         const extraChatHtml = [];
         const notes = [];
+        if (atkRes.manual) notes.push("Manual d20");
         if (flankBonus) notes.push("Flanking +2");
         if (tempAttack) notes.push(`Mod ${formatSigned(tempAttack)}`);
         if (defense?.concealment > 0 && concealmentRollVal != null) {
-          notes.push(`Concealment ${defense.concealment}%: rolled ${concealmentRollVal}`);
+          notes.push(`Concealment ${defense.concealment}%: rolled ${concealmentRollVal}${concealmentManual ? " (manual)" : ""}`);
         }
 
         if (cfSettings.enabled && evalRes.hit && evalRes.isNat20) {
@@ -614,36 +853,56 @@ export class CombatWindow extends BaseApplication {
           } else {
             let negated = false;
             if (defense?.fortification > 0) {
-              const fortRoll = new foundry.dice.Roll("1d100");
-              await fortRoll.evaluate();
-              rolls.push(fortRoll);
-              if (fortRoll.total <= defense.fortification) {
+              const fortRes = await this._resolveDieRoll({
+                formula: "1d100",
+                manualMode,
+                min: 1,
+                max: 100,
+                title: `${attack.name}${swingTag} — Fortification`,
+                label: `d100 (1–100)`,
+                hint: `Target has ${defense.fortification}% fortification (≤ ${defense.fortification} negates crit).`,
+                rolls,
+              });
+              if (fortRes.value <= defense.fortification) {
                 negated = true;
-                notes.push(`Fortification ${defense.fortification}% negated crit (${fortRoll.total})`);
+                notes.push(`Fortification ${defense.fortification}% negated crit (${fortRes.value}${fortRes.manual ? ", manual" : ""})`);
               } else {
-                notes.push(`Fortification ${defense.fortification}% bypassed (${fortRoll.total})`);
+                notes.push(`Fortification ${defense.fortification}% bypassed (${fortRes.value}${fortRes.manual ? ", manual" : ""})`);
               }
             }
             if (!negated) {
               confirmedCrit = true;
-              const confirmRoll = new foundry.dice.Roll(atkFormula, rollData);
-              await confirmRoll.evaluate();
-              rolls.push(confirmRoll);
-              const confNat = confirmRoll.terms.find((t) => t.faces === 20)?.results?.[0]?.result ?? 0;
+              const confRes = await this._resolveD20({
+                bonus,
+                rollData,
+                manualMode,
+                presetNatural: i === 0 ? presetConfirm : null,
+                title: `${attack.name}${swingTag} — Nat 20 Confirm`,
+                label: `Confirm d20 (1–20)`,
+                hint: `Bonus ${formatSigned(bonus)} will be added automatically.`,
+                rolls,
+              });
+              const confNat = confRes.natural;
+              if (confRes.manual) notes.push("Manual confirm");
 
               let thirdNat = null;
               if (confNat === 20) {
-                notes.push(`Confirm: ${confirmRoll.total} (Nat 20!)`);
-                const thirdRoll = new foundry.dice.Roll("1d20");
-                await thirdRoll.evaluate();
-                rolls.push(thirdRoll);
-                thirdNat = thirdRoll.terms.find((t) => t.faces === 20)?.results?.[0]?.result ?? thirdRoll.total;
-                notes.push(`3rd die: ${thirdNat}`);
+                notes.push(`Confirm: ${confRes.total} (Nat 20!)`);
+                const thirdRes = await this._resolveD20({
+                  bonus: 0,
+                  manualMode,
+                  title: `${attack.name}${swingTag} — Triple Nat 20 Check`,
+                  label: `3rd d20 (1–20)`,
+                  hint: `A 3rd natural 20 triggers auto-kill!`,
+                  rolls,
+                });
+                thirdNat = thirdRes.natural;
+                notes.push(`3rd die: ${thirdNat}${thirdRes.manual ? " (manual)" : ""}`);
               }
 
               const seq = evaluateNat20Sequence({
                 confirmNatural: confNat,
-                confirmTotal: confirmRoll.total,
+                confirmTotal: confRes.total,
                 targetAc: defense ? defense.ac : null,
                 thirdNatural: thirdNat,
               });
@@ -662,39 +921,47 @@ export class CombatWindow extends BaseApplication {
                 notes.push("TRIPLE NAT 20 — AUTO-KILL!");
                 extraChatHtml.push(`<div class="cts-cf-banner cts-cf-banner--kill">TRIPLE NATURAL 20 — AUTO-KILL!${killNote}</div>`);
               } else if (seq.drawEffect) {
-                if (confNat !== 20) notes.push(`Confirm: ${confirmRoll.total} (hit — crit effect)`);
+                if (confNat !== 20) notes.push(`Confirm: ${confRes.total} (hit — crit effect)`);
                 else notes.push("2nd Nat 20 confirms — crit effect");
                 const effect = await drawCritFumbleEffect("crit");
                 if (effect?.roll) rolls.push(effect.roll);
                 if (effect) extraChatHtml.push(await renderEffectHtml("crit", effect));
               } else if (seq.needsManualConfirm) {
-                notes.push(`Confirm: ${confirmRoll.total} (draw crit effect if hits)`);
+                notes.push(`Confirm: ${confRes.total} (draw crit effect if hits)`);
                 extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="crit">Draw Critical Effect</button>`);
               } else {
-                notes.push(`Confirm: ${confirmRoll.total} (missed — crit ×${attack.multiplier}, no extra effect)`);
+                notes.push(`Confirm: ${confRes.total} (missed — crit ×${attack.multiplier}, no extra effect)`);
               }
             }
           }
         } else if (cfSettings.enabled && evalRes.isNat1 && evalRes.missReason === "fumble") {
           swingFumbled = true;
           fumbleEndedTurn = true;
-          const confirmRoll = new foundry.dice.Roll(atkFormula, rollData);
-          await confirmRoll.evaluate();
-          rolls.push(confirmRoll);
+          const confRes = await this._resolveD20({
+            bonus,
+            rollData,
+            manualMode,
+            presetNatural: i === 0 ? presetConfirm : null,
+            title: `${attack.name}${swingTag} — Fumble Check`,
+            label: `Fumble confirm d20 (1–20)`,
+            hint: `Bonus ${formatSigned(bonus)} will be added automatically.`,
+            rolls,
+          });
+          if (confRes.manual) notes.push("Manual confirm");
           const seq = evaluateNat1Sequence({
-            confirmTotal: confirmRoll.total,
+            confirmTotal: confRes.total,
             targetAc: defense ? defense.ac : null,
           });
           if (seq.drawEffect) {
-            notes.push(`Fumble check: ${confirmRoll.total} (below AC — fumble effect)`);
+            notes.push(`Fumble check: ${confRes.total} (below AC — fumble effect)`);
             const effect = await drawCritFumbleEffect("fumble");
             if (effect?.roll) rolls.push(effect.roll);
             if (effect) extraChatHtml.push(await renderEffectHtml("fumble", effect));
           } else if (seq.needsManualConfirm) {
-            notes.push(`Fumble check: ${confirmRoll.total} (draw fumble effect if below AC)`);
+            notes.push(`Fumble check: ${confRes.total} (draw fumble effect if below AC)`);
             extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="fumble">Draw Fumble Effect</button>`);
           } else {
-            notes.push(`Fumble check: ${confirmRoll.total} (saved — no extra effect)`);
+            notes.push(`Fumble check: ${confRes.total} (saved — no extra effect)`);
           }
           const remaining = bonuses.length - i - 1;
           const lostNote = remaining > 0 ? ` (${remaining} remaining attack${remaining === 1 ? "" : "s"} lost)` : "";
@@ -703,28 +970,43 @@ export class CombatWindow extends BaseApplication {
         } else if (evalRes.isThreat) {
           let negated = false;
           if (defense?.fortification > 0) {
-            const fortRoll = new foundry.dice.Roll("1d100");
-            await fortRoll.evaluate();
-            rolls.push(fortRoll);
-            if (fortRoll.total <= defense.fortification) {
+            const fortRes = await this._resolveDieRoll({
+              formula: "1d100",
+              manualMode,
+              min: 1,
+              max: 100,
+              title: `${attack.name}${swingTag} — Fortification`,
+              label: `d100 (1–100)`,
+              hint: `Target has ${defense.fortification}% fortification (≤ ${defense.fortification} negates crit).`,
+              rolls,
+            });
+            if (fortRes.value <= defense.fortification) {
               negated = true;
-              notes.push(`Fortification ${defense.fortification}% negated crit (${fortRoll.total})`);
+              notes.push(`Fortification ${defense.fortification}% negated crit (${fortRes.value}${fortRes.manual ? ", manual" : ""})`);
             } else {
-              notes.push(`Fortification ${defense.fortification}% bypassed (${fortRoll.total})`);
+              notes.push(`Fortification ${defense.fortification}% bypassed (${fortRes.value}${fortRes.manual ? ", manual" : ""})`);
             }
           }
           if (!negated) {
-            const confirmRoll = new foundry.dice.Roll(atkFormula, rollData);
-            await confirmRoll.evaluate();
-            rolls.push(confirmRoll);
-            const confNat = confirmRoll.terms.find((t) => t.faces === 20)?.results?.[0]?.result ?? 0;
+            const confRes = await this._resolveD20({
+              bonus,
+              rollData,
+              manualMode,
+              presetNatural: i === 0 ? presetConfirm : null,
+              title: `${attack.name}${swingTag} — Crit Confirm`,
+              label: `Confirm d20 (1–20)`,
+              hint: `Bonus ${formatSigned(bonus)} will be added automatically.`,
+              rolls,
+            });
+            const confNat = confRes.natural;
+            if (confRes.manual) notes.push("Manual confirm");
             if (defense) {
-              confirmedCrit = confNat !== 1 && (confNat === 20 || confirmRoll.total >= defense.ac);
+              confirmedCrit = confNat !== 1 && (confNat === 20 || confRes.total >= defense.ac);
               notes.push(
-                `Crit confirm: ${confirmRoll.total}${confirmedCrit ? ` (confirmed ×${attack.multiplier})` : " (not confirmed)"}`,
+                `Crit confirm: ${confRes.total}${confirmedCrit ? ` (confirmed ×${attack.multiplier})` : " (not confirmed)"}`,
               );
             } else {
-              notes.push(`Crit confirm: ${confirmRoll.total} (×${attack.multiplier} if hits)`);
+              notes.push(`Crit confirm: ${confRes.total} (×${attack.multiplier} if hits)`);
             }
           }
         } else if (evalRes.hit && natural >= attack.threat && defense?.critImmune) {
@@ -747,12 +1029,23 @@ export class CombatWindow extends BaseApplication {
           const dmgFormula = composeDamageFormula(attack.damageFormula, tempDamage, dmgMult);
           if (dmgFormula && dmgFormula !== "0") {
             try {
-              const dmgRoll = new foundry.dice.Roll(dmgFormula, rollData);
-              await dmgRoll.evaluate();
-              rolls.push(dmgRoll);
+              const hitHeadline = confirmedCrit ? `CRIT ×${attack.multiplier}` : target ? "HIT" : "Damage";
+              const dmgRes = await this._resolveDieRoll({
+                formula: dmgFormula,
+                rollData,
+                manualMode,
+                presetValue: i === 0 ? presetDamage : null,
+                min: 0,
+                max: 999999,
+                title: `${attack.name}${swingTag} — ${hitHeadline} Damage`,
+                label: `Total damage rolled (${dmgFormula})`,
+                hint: `Enter total rolled damage. DR and resistances still apply.`,
+                rolls,
+              });
+              if (dmgRes.manual) notes.push("Manual dmg");
               if (defense) {
                 const mitigated = resolveIncomingDamage({
-                  rawAmount: dmgRoll.total,
+                  rawAmount: dmgRes.value,
                   damageType: attack.damageType,
                   derived: attack.derived,
                   targetDefense: defense,
@@ -760,7 +1053,7 @@ export class CombatWindow extends BaseApplication {
                 finalDamage = mitigated.finalAmount;
                 for (const mn of mitigated.notes) notes.push(mn);
               } else {
-                finalDamage = Math.max(0, Math.floor(Number(dmgRoll.total) || 0));
+                finalDamage = Math.max(0, Math.floor(Number(dmgRes.value) || 0));
               }
               const typeStr = attack.damageType ? ` ${attack.damageType}` : "";
               const nlStr = attack.nonlethal ? " nonlethal" : "";
@@ -826,7 +1119,7 @@ export class CombatWindow extends BaseApplication {
           targetName: targetName || "No target",
           targetTokenId: targetToken?.id ?? null,
           targetActorUuid: target?.uuid ?? null,
-          rollTotal: atkRoll.total,
+          rollTotal: atkTotal,
           natural,
           bonusLabel: formatSigned(bonus),
           acText,
@@ -855,17 +1148,25 @@ export class CombatWindow extends BaseApplication {
           swingFumbled,
           missReason: evalRes.missReason,
           damageSummary,
-          rollTotal: atkRoll.total,
+          rollTotal: atkTotal,
         });
         const appliedNote = applyResult?.ok ? " · damage applied" : "";
         const noteChat = notes.length ? ` · ${notes.join("; ")}` : "";
         chatLines.push(
           `<p class="cts-chat-narrative">${swingPrefix ? `<strong>${swingPrefix}</strong>` : ""}${_escapeHtml(sentence)}</p>` +
-            `<p class="notes"><strong>${outcomeLabel}</strong> — <strong>${atkRoll.total}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(acText)}${_escapeHtml(appliedNote)}${_escapeHtml(noteChat)}</p>`,
+            `<p class="notes"><strong>${outcomeLabel}</strong> — <strong>${atkTotal}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(acText)}${_escapeHtml(appliedNote)}${_escapeHtml(noteChat)}</p>`,
         );
         for (const block of extraChatHtml) chatLines.push(block);
 
         if (swingFumbled || autoKilled) break;
+      }
+
+      if (!anyResolved && !chatLines.length) return;
+
+      if (manualMode && this.state.manualClearAfter) {
+        this.state.manualD20 = "";
+        this.state.manualConfirm = "";
+        this.state.manualDamage = "";
       }
 
       const speaker = foundry.documents.BaseChatMessage.getSpeaker({ actor: attacker, token: attackerToken?.document ?? attackerToken });

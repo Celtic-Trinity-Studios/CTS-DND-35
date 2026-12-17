@@ -104,11 +104,37 @@
         <input type="checkbox" class="cts-cw-flanking" {{#if flanking}}checked{{/if}} />
         <span>Flanking (+2 melee){{#if autoFlanking}} <em>(auto)</em>{{/if}}</span>
       </label>
+      <label class="cts-cw-check" title="{{localize 'CTSDND35.CombatWindow.ManualRollsHint'}}">
+        <input type="checkbox" class="cts-cw-manual-rolls" {{#if state.manualRolls}}checked{{/if}} />
+        <span>{{localize "CTSDND35.CombatWindow.ManualRolls"}}</span>
+      </label>
       <label class="cts-cw-check">
         <input type="checkbox" class="cts-cw-auto-apply" {{#if state.autoApplyDamage}}checked{{/if}} />
         <span>Deal damage automatically on hit</span>
       </label>
     </div>
+
+    {{#if state.manualRolls}}
+    <div class="cts-cw-control-row cts-cw-manual-row">
+      <label class="cts-cw-field cts-cw-field-manual" title="Natural d20 roll (1–20). Attack bonus and modifiers are added automatically.">
+        <span>{{localize "CTSDND35.CombatWindow.ManualD20"}}</span>
+        <input type="number" class="cts-cw-manual-d20" value="{{state.manualD20}}" min="1" max="20" step="1" placeholder="{{localize 'CTSDND35.CombatWindow.ManualPromptPlaceholder'}}" />
+      </label>
+      <label class="cts-cw-field cts-cw-field-manual" title="Total damage rolled (leave blank to prompt or roll on hit). DR and resistances still apply.">
+        <span>{{localize "CTSDND35.CombatWindow.ManualDamage"}}</span>
+        <input type="number" class="cts-cw-manual-damage" value="{{state.manualDamage}}" min="0" step="1" placeholder="{{localize 'CTSDND35.CombatWindow.ManualPromptPlaceholder'}}" />
+      </label>
+      <label class="cts-cw-field cts-cw-field-manual" title="Optional natural d20 for crit confirmation or fumble check (1–20).">
+        <span>{{localize "CTSDND35.CombatWindow.ManualConfirm"}}</span>
+        <input type="number" class="cts-cw-manual-confirm" value="{{state.manualConfirm}}" min="1" max="20" step="1" placeholder="{{localize 'CTSDND35.CombatWindow.ManualPromptPlaceholder'}}" />
+      </label>
+      <label class="cts-cw-check cts-cw-manual-clear-wrap">
+        <input type="checkbox" class="cts-cw-manual-clear" {{#if state.manualClearAfter}}checked{{/if}} />
+        <span>{{localize "CTSDND35.CombatWindow.ManualClearAfter"}}</span>
+      </label>
+    </div>
+    <p class="cts-cw-note"><i class="fas fa-dice-d20"></i> {{localize "CTSDND35.CombatWindow.ManualRollsHint"}}</p>
+    {{/if}}
 
     {{#if lightingNote}}
     <p class="cts-cw-note"><i class="fas fa-moon"></i> {{lightingNote}}</p>
@@ -211,6 +237,21 @@
       {{/if}}
     </section>
   </div>
+
+  {{!-- Footer: Turn status + End Turn --}}
+  <footer class="cts-cw-footer">
+    <div class="cts-cw-turn-status {{#if turn.isAttackersTurn}}is-active{{/if}}">
+      {{#if turn.hasActiveCombat}}
+      <i class="fas fa-hourglass-half"></i>
+      <span>{{turn.statusLabel}}</span>
+      {{else}}
+      <span class="cts-cw-turn-muted">{{localize "CTSDND35.CombatWindow.NoActiveCombat"}}</span>
+      {{/if}}
+    </div>
+    <button type="button" class="cts-btn {{#if turn.isAttackersTurn}}{{else}}secondary{{/if}} cts-cw-end-turn" {{#unless turn.canEndTurn}}disabled{{/unless}} title="{{turn.buttonTitle}}">
+      <i class="fas fa-forward-step"></i> {{turn.buttonLabel}}
+    </button>
+  </footer>
   {{else}}
   <div class="cts-cw-no-attacker">
     <p>Select a token on the canvas to open combat.</p>
