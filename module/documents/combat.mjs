@@ -9,6 +9,7 @@ import {
   classifyCombatant,
   compareCombatants,
 } from "../helpers/combat-xp.mjs";
+import { findNextActiveTurn } from "../helpers/combat-resolution.mjs";
 import { CombatXpDialog } from "../apps/combat-xp-dialog.mjs";
 
 const SYSTEM_ID = "cts-dnd-35";
@@ -31,6 +32,37 @@ export class CTSDND35Combat extends Combat {
   /** @override */
   _sortCombatants(a, b) {
     return compareCombatants(a, b);
+  }
+
+  /** @override */
+  async nextTurn() {
+    const turns = this.turns ?? [];
+    if (!turns.length || this.turn === null || this.turn === undefined) {
+      return super.nextTurn();
+    }
+
+    const next = findNextActiveTurn(turns, this.turn);
+    if (!next) {
+      ui.notifications?.info(game.i18n.localize("CTSDND35.Combat.NoActiveCombatants"));
+      return this;
+    }
+
+    if (next.skippedCount === 0) {
+      return super.nextTurn();
+    }
+
+    const round = this.round ?? 1;
+    const nextRound = next.wrapped ? round + 1 : round;
+    const roundTime = Number(CONFIG?.time?.roundTime) || 0;
+    const turnTime = Number(CONFIG?.time?.turnTime) || 0;
+    const advanceTime = next.wrapped
+      ? roundTime
+      : Math.max(1, next.turn - this.turn) * turnTime;
+
+    const updateData = { round: nextRound, turn: next.turn };
+    const updateOptions = { direction: 1, worldTime: { delta: advanceTime } };
+    Hooks.callAll(next.wrapped ? "combatRound" : "combatTurn", this, updateData, updateOptions);
+    return this.update(updateData, updateOptions);
   }
 
   /** @override */

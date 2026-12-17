@@ -7,9 +7,11 @@ import {
   computeDamageApplication,
   describeHealthState,
   evaluateAttackRoll,
+  findNextActiveTurn,
   formatCombatChatSentence,
   getTargetDefense,
   isCombatantForAttacker,
+  isCombatantTurnSkipped,
   parseManualRollValue,
   resolveIncomingDamage,
   tokenDistanceFt,
@@ -312,5 +314,72 @@ assert.equal(
   isCombatantForAttacker({ actorId: "a1" }, { actorId: "a2" }),
   false,
 );
+
+// isCombatantTurnSkipped
+assert.equal(isCombatantTurnSkipped(null), true);
+assert.equal(isCombatantTurnSkipped({ isDefeated: true }), true);
+assert.equal(isCombatantTurnSkipped({ defeated: true }), true);
+assert.equal(isCombatantTurnSkipped({ actor: { statuses: new Set(["dead"]) } }), true);
+assert.equal(isCombatantTurnSkipped({ actor: { statuses: new Set(["unconscious"]) } }), true);
+assert.equal(isCombatantTurnSkipped({ actor: { statuses: new Set(["dying"]) } }), true);
+assert.equal(
+  isCombatantTurnSkipped({ actor: { system: { details: { status: { conditions: { unconscious: true } } } } } }),
+  true,
+);
+assert.equal(
+  isCombatantTurnSkipped({ actor: { system: { details: { status: { vitality: "dead" } } } } }),
+  true,
+);
+assert.equal(
+  isCombatantTurnSkipped({ actor: { system: { attributes: { hp: { value: -10, max: 10, nonlethal: 0 } } } } }),
+  true,
+);
+assert.equal(
+  isCombatantTurnSkipped({ actor: { system: { attributes: { hp: { value: -3, max: 10, nonlethal: 0 } } } } }),
+  true,
+);
+assert.equal(
+  isCombatantTurnSkipped({ actor: { system: { attributes: { hp: { value: 5, max: 10, nonlethal: 6 } } } } }),
+  true,
+);
+// Undead destroyed at 0 HP
+assert.equal(
+  isCombatantTurnSkipped({
+    actor: { system: { attributes: { hp: { value: 0, max: 12, nonlethal: 0 } }, details: { creatureType: "undead" } } },
+  }),
+  true,
+);
+// Living disabled (0 HP, 0 NL) and staggered (NL === HP) still act
+assert.equal(
+  isCombatantTurnSkipped({ actor: { system: { attributes: { hp: { value: 0, max: 10, nonlethal: 0 } } } } }),
+  false,
+);
+assert.equal(
+  isCombatantTurnSkipped({ actor: { system: { attributes: { hp: { value: 5, max: 10, nonlethal: 5 } } } } }),
+  false,
+);
+// Fresh uninitialized 0/0 actor is not skipped
+assert.equal(
+  isCombatantTurnSkipped({ actor: { system: { attributes: { hp: { value: 0, max: 0, nonlethal: 0 } } } } }),
+  false,
+);
+// Healthy combatant
+assert.equal(
+  isCombatantTurnSkipped({ actor: { system: { attributes: { hp: { value: 8, max: 10, nonlethal: 2 } } } } }),
+  false,
+);
+
+// findNextActiveTurn
+const alive = { actor: { system: { attributes: { hp: { value: 10, max: 10 } } } } };
+const dead = { isDefeated: true };
+const ko = { actor: { statuses: new Set(["unconscious"]) } };
+
+assert.deepEqual(findNextActiveTurn([alive, dead, alive], 0), { turn: 2, wrapped: false, skippedCount: 1 });
+assert.deepEqual(findNextActiveTurn([alive, alive, dead], 1), { turn: 0, wrapped: true, skippedCount: 1 });
+assert.deepEqual(findNextActiveTurn([dead, alive, ko], 1), { turn: 1, wrapped: true, skippedCount: 2 });
+assert.deepEqual(findNextActiveTurn([alive, alive], 0), { turn: 1, wrapped: false, skippedCount: 0 });
+assert.equal(findNextActiveTurn([dead, ko], 0), null);
+assert.equal(findNextActiveTurn([], 0), null);
+assert.deepEqual(findNextActiveTurn([dead, alive], null), { turn: 1, wrapped: false, skippedCount: 1 });
 
 console.log("combat-resolution.test.mjs: all assertions passed");

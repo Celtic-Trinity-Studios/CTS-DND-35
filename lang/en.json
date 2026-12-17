@@ -309,6 +309,7 @@
     "Combat.EndPrompt": "Would you like to distribute experience points before ending this encounter?",
     "Combat.EndAndAwardXp": "End & Award XP",
     "Combat.EndWithoutXp": "End Without XP",
+    "Combat.NoActiveCombatants": "All remaining combatants are dead or unconscious.",
 
     "CombatXp.Title": "Distribute Encounter XP",
     "CombatXp.ChatHeading": "Experience Awarded",

@@ -6,6 +6,7 @@
 import { applyEnergyToDamage, buildWeaponDerived } from "./combat-rules.mjs";
 import { applyDamageReduction, sneakDiceForClasses } from "./open-rules.mjs";
 import { critImmuneType } from "./phb-rest.mjs";
+import { computeVitalityFromHp } from "./status-effects.mjs";
 import { analyzeFeats, resolveRoundModifiers, resolveTwf } from "./table-combat.mjs";
 
 export const UNARMED_ATTACK_ID = "__unarmed__";
@@ -614,4 +615,85 @@ export function isCombatantForAttacker(combatant, { actorId = null, actorUuid = 
     return combatant.actorId === actorId;
   }
   return false;
+}
+
+const SKIP_TURN_CONDITIONS = new Set(["dead", "unconscious", "dying"]);
+const SKIP_TURN_VITALITIES = new Set(["dead", "unconscious", "dying", "stable"]);
+
+/**
+ * Determine whether a combatant should be skipped when advancing turns because they
+ * are defeated, dead, unconscious, or dying (including nonlethal unconsciousness).
+ * Disabled (0 HP, 0 nonlethal) and staggered (nonlethal === HP) combatants can still act.
+ * @param {object|null|undefined} combatant
+ * @returns {boolean}
+ */
+export function isCombatantTurnSkipped(combatant) {
+  if (!combatant) return true;
+  if (combatant.isDefeated || combatant.defeated) return true;
+
+  const actor = combatant.actor;
+  if (!actor) return false;
+
+  const statuses = actor.statuses;
+  if (statuses && typeof statuses.has === "function") {
+    for (const key of SKIP_TURN_CONDITIONS) {
+      if (statuses.has(key)) return true;
+    }
+  }
+
+  const status = actor.system?.details?.status;
+  const conditions = status?.conditions;
+  if (conditions && typeof conditions === "object") {
+    for (const key of SKIP_TURN_CONDITIONS) {
+      if (truthy(conditions[key])) return true;
+    }
+  }
+
+  const vitality = String(status?.vitality || "").toLowerCase();
+  if (SKIP_TURN_VITALITIES.has(vitality)) return true;
+
+  const hp = actor.system?.attributes?.hp;
+  if (hp && typeof hp === "object") {
+    const computed = computeVitalityFromHp({
+      hpValue: hp.value,
+      hpMax: hp.max,
+      nonlethal: hp.nonlethal,
+      creatureType: actor.system?.details?.creatureType || "",
+      currentVitality: vitality || "normal",
+    });
+    if (SKIP_TURN_VITALITIES.has(computed.vitality)) return true;
+    if (computed.conditions.some((c) => SKIP_TURN_CONDITIONS.has(c))) return true;
+  }
+
+  return false;
+}
+
+/**
+ * Find the next turn index in `turns` after `currentTurn` that is not skipped.
+ * Wraps to index 0 (`wrapped: true`) if no later combatant is active.
+ * If only `currentTurn` is active, returns `{ turn: currentTurn, wrapped: true, skippedCount }`.
+ * Returns `null` if `turns` is empty or every combatant is skipped.
+ * @param {Array<object>} turns
+ * @param {number|null|undefined} currentTurn
+ * @param {(combatant: object) => boolean} [shouldSkip]
+ * @returns {{ turn: number, wrapped: boolean, skippedCount: number } | null}
+ */
+export function findNextActiveTurn(turns, currentTurn, shouldSkip = isCombatantTurnSkipped) {
+  if (!Array.isArray(turns) || turns.length === 0) return null;
+  const len = turns.length;
+  const start = Number.isInteger(currentTurn) && currentTurn >= 0 && currentTurn < len ? currentTurn : -1;
+
+  let skippedCount = 0;
+  for (let offset = 1; offset <= len; offset++) {
+    const idx = (start + offset) % len;
+    if (!shouldSkip(turns[idx])) {
+      return {
+        turn: idx,
+        wrapped: start >= 0 && idx <= start,
+        skippedCount,
+      };
+    }
+    skippedCount++;
+  }
+  return null;
 }
