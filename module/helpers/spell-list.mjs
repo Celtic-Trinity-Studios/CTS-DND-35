@@ -1,0 +1,421 @@
+/**
+ * Shared helpers for spell class-level lists and custom class spell lists.
+ * Pure functions so item sheets, character/level-up wizards, and tests share one path.
+ */
+
+const SPELL_CLASS_ALIASES = {
+  sor: "sorcerer",
+  sorc: "sorcerer",
+  sorcerer: "sorcerer",
+  wiz: "wizard",
+  wizard: "wizard",
+  clr: "cleric",
+  cleric: "cleric",
+  dru: "druid",
+  druid: "druid",
+  brd: "bard",
+  bard: "bard",
+  pal: "paladin",
+  paladin: "paladin",
+  rgr: "ranger",
+  ranger: "ranger",
+  ass: "assassin",
+  assassin: "assassin",
+  blg: "blackguard",
+  blackguard: "blackguard",
+  adept: "adept",
+  adp: "adept",
+};
+
+/** Common D&D 3.5 class-list labels offered as suggestions alongside world/compendium classes. */
+export const DEFAULT_SPELL_CLASS_SUGGESTIONS = [
+  "Sorcerer/Wizard",
+  "Bard",
+  "Cleric",
+  "Druid",
+  "Paladin",
+  "Ranger",
+  "Assassin",
+  "Blackguard",
+  "Adept",
+];
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function clampSpellLevel(value, fallback = 0) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(9, Math.max(0, Math.floor(n)));
+}
+
+function descriptionTextOf(spell) {
+  const raw = spell?.description ?? spell?.system?.description ?? "";
+  if (typeof raw === "string") return raw;
+  if (!raw || typeof raw !== "object") return "";
+  return String(raw.value ?? raw.content ?? raw.html ?? raw.text ?? "");
+}
+
+function storedClassLevelsOf(spell) {
+  return String(spell?.classLevels ?? spell?.system?.classLevels ?? "").trim();
+}
+
+/**
+ * Normalize a class name or SRD abbreviation for spell-list matching.
+ * Unknown/custom classes are preserved as trimmed lowercase text.
+ * @param {string} value
+ * @returns {string}
+ */
+export function normalizeSpellClassAlias(value) {
+  const raw = String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!raw) return "";
+  const compact = raw.replace(/\./g, "").replace(/\s+/g, "");
+  return SPELL_CLASS_ALIASES[compact] || raw;
+}
+
+const SRD_LEVEL_CELL_RE = /(<(?:b|strong)>\s*Level:\s*<\/(?:b|strong)>[\s\S]*?<td[^>]*>)([\s\S]*?)(<\/td>)/i;
+const INLINE_HTML_LEVEL_RE = /(<(?:b|strong)>\s*Level:\s*<\/(?:b|strong)>\s*)([^<\n]*)/i;
+const EMPTY_PARAGRAPH_LEVEL_RE = /<p[^>]*>\s*<(?:b|strong)>\s*Level:\s*<\/(?:b|strong)>\s*<\/p>\s*/i;
+const PLAIN_LEVEL_LINE_RE = /(^|\n)([ \t]*Level:[ \t]*)([^\n]*)/i;
+
+function stripInlineHtml(value) {
+  return String(value || "")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Extract the raw `Level:` value from a spell description (SRD HTML table, inline HTML, or plain text).
+ * @param {string} description
+ * @returns {string}
+ */
+export function extractSpellLevelLine(description) {
+  const desc = String(description || "");
+  if (!desc) return "";
+
+  const tableMatch = desc.match(SRD_LEVEL_CELL_RE);
+  if (tableMatch) return stripInlineHtml(tableMatch[2]);
+
+  const inlineMatch = desc.match(INLINE_HTML_LEVEL_RE);
+  if (inlineMatch) return stripInlineHtml(inlineMatch[2]);
+
+  const textOnly = desc
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(td|tr|p|div|li|h[1-6])>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ");
+  const plainMatch = textOnly.match(/level:\s*([^\n]+)/i);
+  return plainMatch ? plainMatch[1].replace(/\s+/g, " ").trim() : "";
+}
+
+/**
+ * Parse a comma-separated class/level line (e.g. `"Sorcerer/Wizard 3, Warlock 2"`).
+ * @param {string} text
+ * @returns {Array<{ label: string, level: number }>}
+ */
+export function parseSpellClassLevelEntries(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return [];
+  const entries = [];
+  const seen = new Map();
+  for (const part of raw.split(",")) {
+    const cleaned = part.replace(/\s+/g, " ").trim();
+    if (!cleaned) continue;
+    const match = cleaned.match(/^(.+?)\s+(\d+)$/);
+    if (!match) continue;
+    const label = match[1].trim();
+    if (!label) continue;
+    const level = clampSpellLevel(match[2], 0);
+    const key = label.toLowerCase();
+    if (seen.has(key)) {
+      entries[seen.get(key)].level = level;
+    } else {
+      seen.set(key, entries.length);
+      entries.push({ label, level });
+    }
+  }
+  return entries;
+}
+
+/**
+ * Format class/level entries into a canonical comma-separated string.
+ * @param {Array<{ label: string, level: number }>} entries
+ * @returns {string}
+ */
+export function formatSpellClassLevelEntries(entries) {
+  if (!Array.isArray(entries)) return "";
+  return entries
+    .map((entry) => {
+      const label = String(entry?.label || "").replace(/\s+/g, " ").trim();
+      if (!label) return "";
+      const level = clampSpellLevel(entry?.level, 0);
+      return `${label} ${level}`;
+    })
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * Return ordered `{ label, level }` entries for a spell.
+ * Reads the description's `Level:` line when present; otherwise falls back to `system.classLevels`.
+ * @param {object} spell
+ * @returns {Array<{ label: string, level: number }>}
+ */
+export function getSpellClassLevelEntries(spell) {
+  const descLine = extractSpellLevelLine(descriptionTextOf(spell));
+  if (descLine) {
+    const parsed = parseSpellClassLevelEntries(descLine);
+    if (parsed.length) return parsed;
+  }
+  const stored = storedClassLevelsOf(spell);
+  return stored ? parseSpellClassLevelEntries(stored) : [];
+}
+
+/**
+ * Build a lookup map of normalized class/list names to spell level for a spell.
+ * @param {object} spell
+ * @returns {Record<string, number>}
+ */
+export function spellClassLevelMap(spell) {
+  const entries = getSpellClassLevelEntries(spell);
+  const result = {};
+  for (const entry of entries) {
+    const lower = entry.label.toLowerCase().trim();
+    const level = clampSpellLevel(entry.level, 0);
+    if (!lower) continue;
+    result[lower] = level;
+    for (const part of lower.split("/")) {
+      const key = normalizeSpellClassAlias(part);
+      if (key) result[key] = level;
+    }
+  }
+  return result;
+}
+
+/**
+ * Update or insert the `Level:` line inside a spell description HTML/text string.
+ * Preserves SRD table formatting when present.
+ * @param {string} description
+ * @param {Array<{ label: string, level: number }>} entries
+ * @returns {string}
+ */
+export function upsertSpellLevelInDescription(description, entries) {
+  const desc = String(description || "");
+  const formatted = formatSpellClassLevelEntries(entries);
+  const escaped = escapeHtml(formatted);
+
+  if (SRD_LEVEL_CELL_RE.test(desc)) {
+    return desc.replace(SRD_LEVEL_CELL_RE, (_m, open, inner, close) => {
+      const trailingBr = /(<br\s*\/?>\s*)$/i.exec(inner)?.[1] || "";
+      return `${open}${escaped}${trailingBr}${close}`;
+    });
+  }
+
+  if (INLINE_HTML_LEVEL_RE.test(desc)) {
+    const replaced = desc.replace(INLINE_HTML_LEVEL_RE, (_m, prefix) => `${prefix}${escaped}`);
+    if (!formatted) return replaced.replace(EMPTY_PARAGRAPH_LEVEL_RE, "").trimStart();
+    return replaced;
+  }
+
+  if (PLAIN_LEVEL_LINE_RE.test(desc)) {
+    return desc.replace(PLAIN_LEVEL_LINE_RE, (_m, lead, prefix) => (formatted ? `${lead}${prefix}${formatted}` : lead));
+  }
+
+  if (!formatted) return desc;
+  const line = `<p><strong>Level:</strong> ${escaped}</p>`;
+  return desc.trim() ? `${line}\n${desc}` : line;
+}
+
+/**
+ * Normalize a class's `system.spellcasting.customSpells` list into a clean sorted array.
+ * @param {unknown} raw
+ * @returns {Array<{ name: string, level: number, uuid: string }>}
+ */
+export function normalizeCustomClassSpells(raw) {
+  let list = raw;
+  if (typeof list === "string") {
+    try {
+      list = JSON.parse(list);
+    } catch {
+      list = [];
+    }
+  }
+  if (list && !Array.isArray(list) && typeof list === "object") {
+    list = Object.values(list);
+  }
+  if (!Array.isArray(list)) return [];
+
+  const byKey = new Map();
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const name = String(item.name || "").replace(/\s+/g, " ").trim();
+    if (!name) continue;
+    const level = clampSpellLevel(item.level, 0);
+    const uuid = String(item.uuid || "").trim();
+    byKey.set(name.toLowerCase(), { name, level, uuid });
+  }
+
+  return Array.from(byKey.values()).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+}
+
+/**
+ * Parse a class's optional base spell list inheritance string (e.g. `"Wizard, Cleric"`).
+ * @param {string|string[]} raw
+ * @returns {string[]}
+ */
+export function parseClassSpellLists(raw) {
+  const parts = Array.isArray(raw) ? raw : String(raw || "").split(",");
+  const seen = new Set();
+  const out = [];
+  for (const part of parts) {
+    const cleaned = String(part || "").replace(/\s+/g, " ").trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+  }
+  return out;
+}
+
+function lookupClassNameInMap(levelMap, className) {
+  const raw = String(className || "").trim().toLowerCase();
+  if (!raw) return null;
+  let best = null;
+  const consider = (key) => {
+    if (!key) return;
+    if (Object.prototype.hasOwnProperty.call(levelMap, key)) {
+      const val = Number(levelMap[key]);
+      if (Number.isFinite(val) && (best === null || val < best)) best = val;
+    }
+  };
+  consider(raw);
+  const normalized = normalizeSpellClassAlias(raw);
+  consider(normalized);
+  if (raw.includes("/")) {
+    for (const part of raw.split("/")) {
+      consider(part.trim());
+      consider(normalizeSpellClassAlias(part));
+    }
+  }
+  if (normalized === "wizard" || normalized === "sorcerer") {
+    consider("sorcerer/wizard");
+  }
+  return best;
+}
+
+/**
+ * Resolve the spell level at which a class can cast a given spell, or `null` if not on its list.
+ * Precedence:
+ * 1. Explicit entry in `classDoc.system.spellcasting.customSpells` (matches UUID or name).
+ * 2. Lowest matching level in the spell's class-level map for `classDoc.name` or any entry in
+ *    `classDoc.system.spellcasting.spellLists`.
+ * @param {object} spell
+ * @param {object|string} classDocOrName
+ * @returns {number|null}
+ */
+export function resolveSpellLevelForClass(spell, classDocOrName) {
+  if (!spell || !classDocOrName) return null;
+
+  const isObj = typeof classDocOrName === "object";
+  const className = isObj ? String(classDocOrName.name || "") : String(classDocOrName);
+  const spellcasting = isObj ? classDocOrName.system?.spellcasting || {} : {};
+
+  if (isObj) {
+    const customSpells = normalizeCustomClassSpells(spellcasting.customSpells);
+    if (customSpells.length) {
+      const spellUuid = String(spell.uuid || "").trim();
+      const spellName = String(spell.name || "").trim().toLowerCase();
+      const hit = customSpells.find(
+        (entry) =>
+          (spellUuid && entry.uuid && entry.uuid === spellUuid) ||
+          (spellName && entry.name.toLowerCase() === spellName)
+      );
+      if (hit) return hit.level;
+    }
+  }
+
+  const levelMap = spellClassLevelMap(spell);
+  const candidates = [];
+  if (className.trim()) candidates.push(className.trim());
+  if (isObj) {
+    for (const listName of parseClassSpellLists(spellcasting.spellLists)) {
+      candidates.push(listName);
+    }
+  }
+
+  let best = null;
+  for (const candidate of candidates) {
+    const lvl = lookupClassNameInMap(levelMap, candidate);
+    if (lvl !== null && (best === null || lvl < best)) best = lvl;
+  }
+  return best;
+}
+
+/**
+ * Maximum spell level a class can cast at `classLevel`.
+ * Returns `-1` for non-casters or levels with no slots in a defined progression table.
+ * Returns `9` when a casting class has no progression table configured yet (e.g. a custom class).
+ * @param {object} classSystem
+ * @param {number} classLevel
+ * @returns {number}
+ */
+export function maxSpellLevelForClass(classSystem, classLevel) {
+  const spellcasting = classSystem?.spellcasting || {};
+  const type = String(spellcasting.type || "none").trim().toLowerCase();
+  if (!type || type === "none") return -1;
+
+  let progression = spellcasting.progression || spellcasting.spellsPerDayByLevel || {};
+  if (typeof progression === "string") {
+    try {
+      progression = JSON.parse(progression);
+    } catch {
+      progression = {};
+    }
+  }
+  if (!progression || typeof progression !== "object" || Object.keys(progression).length === 0) {
+    return 9;
+  }
+
+  const row = progression[classLevel] || progression[String(classLevel)] || {};
+  const perDay = row?.spellsPerDay || row?.perDay || {};
+  const levels = Object.entries(perDay)
+    .filter(([, n]) => Number(n) > 0)
+    .map(([lvl]) => Number(lvl))
+    .filter((n) => Number.isFinite(n));
+  return levels.length ? Math.max(...levels) : -1;
+}
+
+/**
+ * Merge compendium documents with world documents, letting world items override matching names.
+ * @template T
+ * @param {T[]} packDocs
+ * @param {T[]} worldDocs
+ * @returns {T[]}
+ */
+export function mergeChoiceListsWithWorld(packDocs = [], worldDocs = []) {
+  const byName = new Map();
+  for (const doc of packDocs) {
+    const key = String(doc?.name || "").trim().toLowerCase();
+    if (!key) continue;
+    byName.set(key, doc);
+  }
+  for (const doc of worldDocs) {
+    const key = String(doc?.name || "").trim().toLowerCase();
+    if (!key) continue;
+    byName.set(key, doc);
+  }
+  return Array.from(byName.values());
+}

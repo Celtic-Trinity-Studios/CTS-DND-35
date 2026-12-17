@@ -74,6 +74,51 @@
           <input type="text" name="system.spellcasting.ability" value="{{system.spellcasting.ability}}" placeholder="int, wis, cha" />
         </div>
       </div>
+      <div class="form-group">
+        <label>Base spell list(s)</label>
+        <input type="text" name="system.spellcasting.spellLists" value="{{system.spellcasting.spellLists}}" list="cts-class-list-options-{{item._id}}" placeholder="Optional — e.g. Wizard, Cleric (blank = own class only)" />
+        <datalist id="cts-class-list-options-{{item._id}}">
+          {{#each availableClassNames}}
+          <option value="{{this}}"></option>
+          {{/each}}
+        </datalist>
+      </div>
+      <div class="cts-spell-list-editor cts-class-spell-dropzone">
+        <h4>Custom spells this class can cast</h4>
+        {{#if editable}}
+        <div class="cts-spell-list-add">
+          <input type="text" class="cts-class-spell-name flex-grow" list="cts-class-spell-options-{{item._id}}" placeholder="Spell name (or drag a spell here)" />
+          <datalist id="cts-class-spell-options-{{item._id}}">
+            {{#each availableSpellNames}}
+            <option value="{{this}}"></option>
+            {{/each}}
+          </datalist>
+          <input type="number" class="cts-class-spell-level" value="1" min="0" max="9" step="1" title="Spell level for this class" />
+          <button type="button" class="cts-btn secondary cts-class-spell-add"><i class="fas fa-plus"></i> Add</button>
+        </div>
+        {{/if}}
+        {{#if customClassSpells.length}}
+        <ul class="cts-spell-list-rows">
+          {{#each customClassSpells}}
+          <li class="cts-spell-list-row" data-index="{{this.index}}">
+            {{#if this.uuid}}
+            <a class="cts-spell-list-label cts-class-spell-open flex-grow" data-uuid="{{this.uuid}}" title="Open spell">{{this.name}}</a>
+            {{else}}
+            <span class="cts-spell-list-label flex-grow">{{this.name}}</span>
+            {{/if}}
+            <label class="cts-spell-list-lvl-label">Lvl</label>
+            <input type="number" class="cts-class-spell-entry-level" data-index="{{this.index}}" value="{{this.level}}" min="0" max="9" step="1" {{#unless ../editable}}disabled{{/unless}} />
+            {{#if ../editable}}
+            <button type="button" class="cts-spell-list-remove cts-class-spell-remove" data-index="{{this.index}}" title="Remove spell"><i class="fas fa-trash"></i></button>
+            {{/if}}
+          </li>
+          {{/each}}
+        </ul>
+        {{else}}
+        <p class="notes">No custom spells added. Type a spell name above, drag a spell item here, or tag a spell with this class name on the spell sheet.</p>
+        {{/if}}
+        <p class="notes">Custom spells here also override the spell's default level for this class and work even when the SRD spell compendium is locked.</p>
+      </div>
       <p class="notes">Base saves and BAB on the actor add every class item. Editing a core class off the all-low stub uses the values in these dropdowns.</p>
     </div>
   </section>

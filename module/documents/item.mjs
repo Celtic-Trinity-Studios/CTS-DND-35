@@ -6,6 +6,7 @@
 import { applyEnergyToDamage, resolveClassCombatProgression } from "../helpers/combat-rules.mjs";
 import { concealmentNote } from "../helpers/lighting.mjs";
 import { applyDamageReduction } from "../helpers/open-rules.mjs";
+import { normalizeCustomClassSpells } from "../helpers/spell-list.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
 
 export class CTSDND35Item extends Item {
@@ -54,6 +55,7 @@ export class CTSDND35Item extends Item {
     systemData.spellLevel = Math.max(0, Math.floor(Number(systemData.spellLevel) || 0));
     systemData.school ??= "";
     systemData.components ??= {};
+    systemData.classLevels ??= "";
   }
 
   _prepareWeaponData(systemData) {
@@ -72,6 +74,9 @@ export class CTSDND35Item extends Item {
     systemData.hitDie ??= "d8";
     systemData.bab ??= "med";
     systemData.saves ??= { fort: "low", ref: "low", will: "low" };
+    systemData.spellcasting ??= {};
+    systemData.spellcasting.spellLists ??= "";
+    systemData.spellcasting.customSpells = normalizeCustomClassSpells(systemData.spellcasting.customSpells);
     systemData.appliedProgression = resolveClassCombatProgression(this.name, systemData);
   }
 

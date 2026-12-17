@@ -2215,3 +2215,74 @@ button.cts-open-system-help {
 .cts-lighting-choice.active {
   outline: 1px solid var(--color-warm-2, #c9a84c);
 }
+
+/* Item sheets: class custom spells & spell class-level editors */
+.cts-spell-list-editor {
+  margin: 10px 0 8px;
+  padding: 8px;
+  border: 1px solid var(--cts-border, #c8bfa8);
+  border-radius: var(--cts-radius, 4px);
+}
+
+.cts-spell-list-editor h4 {
+  margin: 0 0 6px;
+}
+
+.cts-spell-list-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.cts-spell-list-add input[type="number"],
+.cts-spell-list-row input[type="number"] {
+  width: 48px;
+  flex: 0 0 48px;
+  text-align: center;
+}
+
+.cts-spell-list-add button {
+  flex: 0 0 auto;
+  width: auto;
+  white-space: nowrap;
+  padding: 2px 8px;
+  line-height: 22px;
+}
+
+.cts-spell-list-rows {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--cts-border, #c8bfa8);
+  border-radius: var(--cts-radius, 4px);
+}
+
+.cts-spell-list-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--cts-border, #c8bfa8);
+}
+
+.cts-spell-list-row:last-child {
+  border-bottom: none;
+}
+
+.cts-spell-list-lvl-label {
+  flex: 0 0 auto;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
+.cts-spell-list-remove {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  line-height: 22px;
+  text-align: center;
+}

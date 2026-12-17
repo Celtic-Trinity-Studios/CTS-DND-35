@@ -9,6 +9,13 @@ import {
   getSpellcastingProgression,
   evaluateClassAvailability
 } from "../helpers/progression-rules.mjs";
+import {
+  maxSpellLevelForClass,
+  mergeChoiceListsWithWorld,
+  normalizeSpellClassAlias,
+  resolveSpellLevelForClass,
+  spellClassLevelMap
+} from "../helpers/spell-list.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 const GENDER_DESCRIPTIONS = {
   male: "Gender is primarily aesthetic in D&D 3.5 and does not change class abilities or mechanical options.",
@@ -412,9 +419,9 @@ export class CharacterWizard extends Application {
   async _loadClassChoices() {
     if (this.classChoices.length) return;
     const pack = game.packs.get("cts-dnd-35.srd-classes");
-    if (!pack) return;
-
-    const docs = await pack.getDocuments();
+    const packDocs = pack ? await pack.getDocuments() : [];
+    const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "class");
+    const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
     this.classChoices = docs
       .map((doc) => ({
         uuid: doc.uuid,
@@ -433,97 +440,34 @@ export class CharacterWizard extends Application {
   async _loadSpellChoices() {
     if (this.spellChoices.length) return;
     const pack = game.packs.get("cts-dnd-35.srd-spells");
-    if (!pack) return;
-    const docs = await pack.getDocuments();
+    const packDocs = pack ? await pack.getDocuments() : [];
+    const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "spell");
+    const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
     this.spellChoices = docs
       .map((doc) => ({
         uuid: doc.uuid,
         name: doc.name,
         spellLevel: Number(doc.system?.spellLevel) || 0,
+        classLevels: String(doc.system?.classLevels || ""),
         description: this._descriptionText(doc.system?.description)
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   _spellClassLevelMap(spell) {
-    const desc = String(spell?.description || "");
-    const result = {};
-    if (!desc) return result;
-    const htmlLevelCellMatch = desc.match(/<b>\s*Level:\s*<\/b>[\s\S]*?<td[^>]*>\s*([^<]+?)\s*(?:<br|<\/td>)/i);
-    const inlineLevelMatch = desc.match(/<b>\s*Level:\s*<\/b>\s*([^<\n]+)/i) || desc.match(/Level:\s*([^<\n]+)/i);
-    const textOnly = desc
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/(td|tr|p|div|li|h[1-6])>/gi, "\n")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&nbsp;/gi, " ");
-    const plainLevelMatch = textOnly.match(/level:\s*([^\n]+)/i);
-    const levelLine = String(htmlLevelCellMatch?.[1] || inlineLevelMatch?.[1] || plainLevelMatch?.[1] || "");
-    if (!levelLine) return result;
-
-    for (const entry of levelLine.split(",")) {
-      const cleaned = entry.replace(/\s+/g, " ").trim();
-      if (!cleaned) continue;
-      const levelMatch = cleaned.match(/(.+?)\s+(\d+)\s*$/i);
-      if (!levelMatch) continue;
-      const classesPart = levelMatch[1].toLowerCase().trim();
-      const level = Number(levelMatch[2]);
-      if (!Number.isFinite(level)) continue;
-      result[classesPart] = level;
-      for (const alias of classesPart.split("/")) {
-        const key = this._normalizeSpellClassAlias(alias);
-        if (key) result[key] = level;
-      }
-    }
-    return result;
+    return spellClassLevelMap(spell);
   }
 
   _normalizeSpellClassAlias(value) {
-    const raw = String(value || "").trim().toLowerCase();
-    const key = raw.replace(/\./g, "").replace(/\s+/g, "");
-    const map = {
-      sor: "sorcerer",
-      sorc: "sorcerer",
-      sorcerer: "sorcerer",
-      wiz: "wizard",
-      wizard: "wizard",
-      clr: "cleric",
-      cleric: "cleric",
-      dru: "druid",
-      druid: "druid",
-      brd: "bard",
-      bard: "bard",
-      pal: "paladin",
-      paladin: "paladin",
-      rgr: "ranger",
-      ranger: "ranger",
-      ass: "assassin",
-      assassin: "assassin"
-    };
-    return map[key] || raw;
+    return normalizeSpellClassAlias(value);
   }
 
-  _spellLevelForClass(spell, className) {
-    if (!className) return null;
-    const classKey = String(className).toLowerCase().trim();
-    const levelMap = this._spellClassLevelMap(spell);
-    if (Object.prototype.hasOwnProperty.call(levelMap, classKey)) {
-      return Number(levelMap[classKey]);
-    }
-    if ((classKey === "wizard" || classKey === "sorcerer") && Object.prototype.hasOwnProperty.call(levelMap, "sorcerer/wizard")) {
-      return Number(levelMap["sorcerer/wizard"]);
-    }
-    return null;
+  _spellLevelForClass(spell, classDocOrName) {
+    return resolveSpellLevelForClass(spell, classDocOrName);
   }
 
   _maxSpellLevelForClass(classDoc, classLevel) {
-    const progression = classDoc?.system?.spellcasting?.progression || {};
-    const row = progression?.[classLevel] || progression?.[String(classLevel)] || {};
-    const perDay = row?.spellsPerDay || {};
-    const levels = Object.entries(perDay)
-      .filter(([, n]) => Number(n) > 0)
-      .map(([lvl]) => Number(lvl))
-      .filter((n) => Number.isFinite(n));
-    return levels.length ? Math.max(...levels) : -1;
+    return maxSpellLevelForClass(classDoc?.system, classLevel);
   }
 
   _spellPickCapForClass(classDoc, classLevel) {
@@ -782,7 +726,7 @@ export class CharacterWizard extends Application {
         ? this.state.classLevels.primary
         : this.state.classLevels.secondary;
       const maxLvl = this._maxSpellLevelForClass(classDoc, classLevel || 0);
-      const classSpellLevel = this._spellLevelForClass(spell, classDoc.name);
+      const classSpellLevel = this._spellLevelForClass(spell, classDoc);
       if (classSpellLevel === null) continue;
       if (maxLvl < 0 || classSpellLevel > maxLvl) {
         if (tooHigh === null || classSpellLevel < tooHigh) tooHigh = classSpellLevel;
@@ -1134,16 +1078,18 @@ export class CharacterWizard extends Application {
       ui.notifications.warn("Skill points are overspent. Adjust allocations before finishing.");
       return;
     }
-    if (this.state.spellPickCap > 0 && this.state.selectedSpellUuids.length > this.state.spellPickCap) {
-      ui.notifications.warn(`You may pick at most ${this.state.spellPickCap} starting spells.`);
-      return;
-    }
-    const selectedByLevel = this._selectedSpellCountsByLevel();
-    for (const [lvl, count] of Object.entries(selectedByLevel)) {
-      const levelCap = Number(this.state.spellPickCapsByLevel?.[lvl]) || 0;
-      if (count > levelCap) {
-        ui.notifications.warn(`Too many level ${lvl} starting spells selected (${count}/${levelCap}).`);
+    if (this.state.spellPickCap > 0) {
+      if (this.state.selectedSpellUuids.length > this.state.spellPickCap) {
+        ui.notifications.warn(`You may pick at most ${this.state.spellPickCap} starting spells.`);
         return;
+      }
+      const selectedByLevel = this._selectedSpellCountsByLevel();
+      for (const [lvl, count] of Object.entries(selectedByLevel)) {
+        const levelCap = Number(this.state.spellPickCapsByLevel?.[lvl]) || 0;
+        if (count > levelCap) {
+          ui.notifications.warn(`Too many level ${lvl} starting spells selected (${count}/${levelCap}).`);
+          return;
+        }
       }
     }
 
@@ -1248,7 +1194,13 @@ export class CharacterWizard extends Application {
         const spellDoc = await fromUuid(uuid);
         if (!spellDoc) continue;
         if (existingSpellNames.has(spellDoc.name.toLowerCase())) continue;
-        spellItems.push(spellDoc.toObject());
+        const spellData = spellDoc.toObject();
+        const resolvedLevel = this._availableSpellLevelsByUuid?.[uuid];
+        if (resolvedLevel !== undefined) {
+          spellData.system = spellData.system || {};
+          spellData.system.spellLevel = Number(resolvedLevel) || 0;
+        }
+        spellItems.push(spellData);
       }
       if (spellItems.length) await this.actor.createEmbeddedDocuments("Item", spellItems);
     }

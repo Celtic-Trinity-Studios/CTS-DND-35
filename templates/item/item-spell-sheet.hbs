@@ -33,6 +33,38 @@
         <label>Caster class</label>
         <input type="text" name="system.casterClass" value="{{system.casterClass}}" placeholder="Wizard — blank uses the best match" />
       </div>
+      <div class="cts-spell-list-editor">
+        <h4>Class spell lists</h4>
+        {{#if spellClassEntries.length}}
+        <ul class="cts-spell-list-rows">
+          {{#each spellClassEntries}}
+          <li class="cts-spell-list-row" data-index="{{this.index}}">
+            <span class="cts-spell-list-label flex-grow">{{this.label}}</span>
+            <label class="cts-spell-list-lvl-label">Lvl</label>
+            <input type="number" class="cts-spell-class-entry-level" data-index="{{this.index}}" value="{{this.level}}" min="0" max="9" step="1" {{#unless ../editable}}disabled{{/unless}} />
+            {{#if ../editable}}
+            <button type="button" class="cts-spell-list-remove cts-spell-class-remove" data-index="{{this.index}}" title="Remove class"><i class="fas fa-trash"></i></button>
+            {{/if}}
+          </li>
+          {{/each}}
+        </ul>
+        {{else}}
+        <p class="notes">No classes listed yet.</p>
+        {{/if}}
+        {{#if editable}}
+        <div class="cts-spell-list-add">
+          <input type="text" class="cts-spell-class-name flex-grow" list="cts-spell-class-options-{{item._id}}" placeholder="Add class (e.g. Warlock)" />
+          <datalist id="cts-spell-class-options-{{item._id}}">
+            {{#each availableClassNames}}
+            <option value="{{this}}"></option>
+            {{/each}}
+          </datalist>
+          <input type="number" class="cts-spell-class-level" value="{{system.spellLevel}}" min="0" max="9" step="1" title="Spell level for this class" />
+          <button type="button" class="cts-btn secondary cts-spell-class-add"><i class="fas fa-plus"></i> Add</button>
+        </div>
+        <p class="notes">Adding or editing classes here also updates the <strong>Level:</strong> line in the spell description.</p>
+        {{/if}}
+      </div>
       <div class="flexrow" style="gap:8px;">
         <div class="form-group flex-grow">
           <label>Save</label>
