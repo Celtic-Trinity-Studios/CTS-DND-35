@@ -139,6 +139,17 @@ Hooks.once("init", function () {
   CONFIG.Actor.documentClass = CTSDND35Actor;
   CONFIG.Item.documentClass = CTSDND35Item;
 
+  CONFIG.Actor.trackableAttributes = {
+    character: {
+      bar: ["attributes.hp"],
+      value: ["attributes.ac.normal", "attributes.ac.touch", "attributes.ac.flatFooted"],
+    },
+    npc: {
+      bar: ["attributes.hp"],
+      value: ["attributes.ac.normal", "attributes.ac.touch", "attributes.ac.flatFooted"],
+    },
+  };
+
   CONFIG.Item.typeLabels = foundry.utils.mergeObject(CONFIG.Item.typeLabels ?? {}, {
     faction: game.i18n.localize("CTSDND35.ItemTypeFaction"),
   });
@@ -331,6 +342,13 @@ Hooks.once("init", function () {
     types: ["weapon", "armor", "equipment", "consumable", "feat", "feature", "spell", "class", "race", "buff", "attack", "faction"],
     makeDefault: true,
     label: "CTSDND35.SheetItemDefault",
+  });
+
+  Hooks.on("preCreateActor", (document, data) => {
+    if (data.type !== "character" && data.type !== "npc") return;
+    if (foundry.utils.getProperty(data, "prototypeToken.bar1.attribute") === undefined) {
+      document.updateSource({ "prototypeToken.bar1.attribute": "attributes.hp" });
+    }
   });
 
   Hooks.on("preCreateItem", (_document, data) => {

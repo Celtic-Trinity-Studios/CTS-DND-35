@@ -3,6 +3,73 @@ export function getSkillRankCap(totalLevel, isClassSkill) {
   return Math.floor((totalLevel + 3) / 2);
 }
 
+/**
+ * Parse a Hit Die label such as "d10", "D8", or 12 into its numeric die size (default 8).
+ * @param {string|number} hitDie
+ * @returns {number}
+ */
+export function parseHitDieSides(hitDie) {
+  const n = Number(String(hitDie ?? "").trim().replace(/^d/i, ""));
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 8;
+}
+
+/**
+ * Compute starting HP for D&D 3.5e character creation:
+ * level 1 grants max Hit Die + Con modifier (min 1);
+ * each additional level grants fixed average (floor(hd / 2) + 1) + Con modifier (min 1).
+ * In gestalt mode, each level uses the larger Hit Die of the chosen classes.
+ * @param {Array<{ hitDie?: string|number, level?: number }>} classes
+ * @param {number} conScore
+ * @param {{ gestalt?: boolean }} [options]
+ * @returns {number}
+ */
+export function computeStartingHp(classes, conScore = 10, { gestalt = false } = {}) {
+  const entries = (Array.isArray(classes) ? classes : [])
+    .map((c) => ({
+      hd: parseHitDieSides(c?.hitDie),
+      level: Math.max(0, Math.floor(Number(c?.level) || 0)),
+    }))
+    .filter((c) => c.level > 0);
+  if (!entries.length) return 0;
+
+  const conMod = Math.floor(((Number(conScore) || 10) - 10) / 2);
+  const levelHds = [];
+  if (gestalt && entries.length > 1) {
+    const maxLevel = Math.max(...entries.map((e) => e.level));
+    for (let lvl = 1; lvl <= maxLevel; lvl++) {
+      let best = 0;
+      for (const e of entries) {
+        if (lvl <= e.level && e.hd > best) best = e.hd;
+      }
+      if (best > 0) levelHds.push(best);
+    }
+  } else {
+    for (const e of entries) {
+      for (let i = 0; i < e.level; i++) levelHds.push(e.hd);
+    }
+  }
+
+  let total = 0;
+  for (let i = 0; i < levelHds.length; i++) {
+    const hd = levelHds[i];
+    const base = i === 0 ? hd : Math.floor(hd / 2) + 1;
+    total += Math.max(1, base + conMod);
+  }
+  return total;
+}
+
+/**
+ * Extract the parenthetical average HP from a 3.5e SRD Hit Dice string (e.g. "1d8+1 (5 hp)", "62d8+806 (1,362 hp)").
+ * @param {string} hitDiceText
+ * @returns {number}
+ */
+export function parseSrdHitDiceHp(hitDiceText) {
+  const match = String(hitDiceText ?? "").match(/\(([\d,]+)\s*hp\)/i);
+  if (!match) return 0;
+  const n = parseInt(match[1].replace(/,/g, ""), 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 const ALL_KNOWLEDGE_RE = /\bknowledge\s*\(\s*(?:all(?:\s+skills)?(?:,?\s*taken\s+individually)?|any)\s*\)/gi;
 const SKILL_NAME_ALIASES = {
   "knowledge (nobility and royalty)": "kno",

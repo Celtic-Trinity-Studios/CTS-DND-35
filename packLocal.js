@@ -182,12 +182,15 @@ async function packData() {
     const sizeMap = { "Fine": "fine", "Diminutive": "dim", "Tiny": "tiny", "Small": "sm", "Medium": "med", "Large": "lg", "Huge": "huge", "Gargantuan": "grg", "Colossal": "col" };
     for (const row of rawMonsters) {
         let crMatch = row.challenge_rating ? row.challenge_rating.match(/[\d\/]+/) : null;
+        const hpMatch = String(row.hit_dice || "").match(/\(([\d,]+)\s*hp\)/i);
+        const avgHp = hpMatch ? parseInt(hpMatch[1].replace(/,/g, ""), 10) || 0 : 0;
         const actor = {
             _id: generateId(), name: row.name, type: "npc", img: compendiumImageFor("monsters", row),
+            prototypeToken: { bar1: { attribute: "attributes.hp" }, displayBars: 40 },
             system: {
                 abilities: { str:{value:10,mod:0,bonus:0}, dex:{value:10,mod:0,bonus:0}, con:{value:10,mod:0,bonus:0}, int:{value:10,mod:0,bonus:0}, wis:{value:10,mod:0,bonus:0}, cha:{value:10,mod:0,bonus:0} },
                 attributes: {
-                    hp:{value:0,max:0,temp:0,nonlethal:0}, ac:{normal:10,touch:10,flatFooted:10,naturalArmor:0},
+                    hp:{value:avgHp,max:avgHp,temp:0,nonlethal:0}, ac:{normal:10,touch:10,flatFooted:10,naturalArmor:0},
                     init:{value:0,bonus:0,total:0}, bab:{value:0,total:0}, grapple:{value:0,total:0}, sr:{value:0,formula:""},
                     speed:{ land:{base:30,total:30}, fly:{base:0,total:0,maneuverability:"average"}, swim:{base:0,total:0}, climb:{base:0,total:0}, burrow:{base:0,total:0} },
                     savingThrows:{ fort:{base:0,ability:"con",bonus:0,total:0}, ref:{base:0,ability:"dex",bonus:0,total:0}, will:{base:0,ability:"wis",bonus:0,total:0} },

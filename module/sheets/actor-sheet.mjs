@@ -387,6 +387,19 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       this.render(false);
     });
 
+    html.on("change", "input[data-sync-field]", async (ev) => {
+      if (!this.isEditable) return;
+      const input = ev.currentTarget;
+      const field = input.dataset.syncField;
+      if (!field) return;
+      const raw = input.value;
+      const target = this.form?.querySelector(`[name="${field}"]`);
+      if (target) target.value = raw;
+      const parsed = input.type === "number" ? Number(raw) : raw;
+      if (input.type === "number" && !Number.isFinite(parsed)) return;
+      await this.actor.update({ [field]: parsed });
+    });
+
     html.find(".cts-add-temp-hp").click(async (ev) => {
       ev.preventDefault();
       const src = foundry.utils.deepClone(this.actor.system.attributes?.hp?.tempSources ?? []);

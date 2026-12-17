@@ -1,6 +1,7 @@
 import { CTSDND35 } from "../helpers/config.mjs";
 import {
   alignmentRequirementMatches,
+  computeStartingHp,
   evaluateFeatPrerequisites,
   getClassFeatureGrants,
   getKnownFeatNames,
@@ -1159,9 +1160,11 @@ export class CharacterWizard extends Application {
     ].filter((c) => c.uuid && c.level > 0);
 
     const grantedFeatures = [];
+    const chosenClassHpEntries = [];
     for (const cls of chosenClasses) {
       const classDoc = await fromUuid(cls.uuid);
       if (!classDoc) continue;
+      chosenClassHpEntries.push({ hitDie: classDoc.system?.hitDie || "d8", level: cls.level });
       const existing = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === classDoc.name.toLowerCase());
       if (existing) {
         await existing.update({ "system.level": cls.level });
@@ -1177,7 +1180,13 @@ export class CharacterWizard extends Application {
       }
       grantedFeatures.push(...getClassFeatureGrants(classDoc.system, 0, cls.level).map((f) => ({ ...f, className: classDoc.name })));
     }
-    await this.actor.update({ "system.spellcasting.classes": updates["system.spellcasting.classes"] });
+    const postClassUpdates = { "system.spellcasting.classes": updates["system.spellcasting.classes"] };
+    const startingHp = computeStartingHp(chosenClassHpEntries, finalAbilities.con, { gestalt: allowGestalt });
+    if (startingHp > 0) {
+      postClassUpdates["system.attributes.hp.max"] = startingHp;
+      postClassUpdates["system.attributes.hp.value"] = startingHp;
+    }
+    await this.actor.update(postClassUpdates);
 
     const featItems = [];
     const existingFeatNames = new Set(this.actor.items.filter((i) => i.type === "feat").map((i) => i.name.toLowerCase()));
