@@ -591,11 +591,12 @@ async function openFreshDb(dbPath) {
 
 async function packData() {
     const monstersOnly = process.argv.includes('--monsters-only');
+    const featsOnly = process.argv.includes('--feats-only');
     const basePath = path.join(__dirname, 'packs');
     let batch;
 
     // ===================== SPELLS =====================
-    if (!monstersOnly) {
+    if (!monstersOnly && !featsOnly) {
     console.log("Packing Spells...");
     const spellsDb = await openFreshDb(path.join(basePath, 'srd-spells'));
     const rawSpells = readJson('raw_spells.json');
@@ -625,13 +626,19 @@ async function packData() {
     }
     await batch.write(); await spellsDb.close();
     console.log(`  ${rawSpells.length} spells packed.`);
+    }
 
     // ===================== FEATS =====================
+    if (!monstersOnly) {
     console.log("Packing Feats...");
+    const { UA_OGL_FLAWS } = await import('./module/helpers/flaws.mjs');
     const featsDb = await openFreshDb(path.join(basePath, 'srd-feats'));
     const rawFeats = readJson('raw_feats.json');
     batch = featsDb.batch();
+    const seenFeatNames = new Set();
+    let featCount = 0;
     for (const row of rawFeats) {
+        if (row.type === "Type of Feat" && row.name === "Feat Name") continue;
         const item = {
             _id: generateId(), name: row.name, type: "feat", img: compendiumImageFor("feats", row),
             system: {
@@ -644,10 +651,34 @@ async function packData() {
                 quantity: 1, weight: 0, price: 0, identified: true
             }
         };
+        seenFeatNames.add(String(row.name || "").trim().toLowerCase());
         batch.put(`!items!${item._id}`, JSON.stringify(item));
+        featCount++;
+    }
+    let flawCount = 0;
+    for (const flaw of UA_OGL_FLAWS) {
+        if (seenFeatNames.has(flaw.name.toLowerCase())) continue;
+        const item = {
+            _id: generateId(), name: flaw.name, type: "feat", img: compendiumImageFor("feats", flaw),
+            system: {
+                description: flaw.description, source: flaw.source,
+                featType: "flaw", prerequisites: flaw.prerequisites,
+                activation: { type: "", cost: 1 }, duration: { value: "", units: "" },
+                range: { value: null, units: "" }, target: { value: "", type: "" },
+                uses: { value: 0, max: 0, per: "" }, actionType: "", attackBonus: "",
+                damage: { parts: [] }, save: { ability: "", dc: null }, critical: { range: 20, multiplier: 2 },
+                quantity: 1, weight: 0, price: 0, identified: true
+            }
+        };
+        batch.put(`!items!${item._id}`, JSON.stringify(item));
+        flawCount++;
     }
     await batch.write(); await featsDb.close();
-    console.log(`  ${rawFeats.length} feats packed.`);
+    console.log(`  ${featCount} feats and ${flawCount} UA OGL flaws packed (${featCount + flawCount} total).`);
+    if (featsOnly) {
+        console.log("\n✅ Feats compendium packed successfully!");
+        return;
+    }
     }
 
     // ===================== MONSTERS =====================

@@ -61,6 +61,20 @@ export function analyzeFeats(items = []) {
     improvedCritical: choices(feats, /^improved critical\b/i),
     manyshot: hasFeat(feats, /^manyshot$/i),
     pointBlankShot: hasFeat(feats, /^point blank shot$/i),
+    // Unearthed Arcana (OGL) character flaws (also match optional "(Flaw)" suffix on custom items)
+    flawFeeble: hasFeat(feats, /^feeble(?:\s*\(flaw\))?$/i),
+    flawFrail: hasFeat(feats, /^frail(?:\s*\(flaw\))?$/i),
+    flawInattentive: hasFeat(feats, /^inattentive(?:\s*\(flaw\))?$/i),
+    flawMeagerFortitude: hasFeat(feats, /^meager fortitude(?:\s*\(flaw\))?$/i),
+    flawMurkyEyed: hasFeat(feats, /^murky-eyed(?:\s*\(flaw\))?$/i),
+    flawNoncombatant: hasFeat(feats, /^noncombatant(?:\s*\(flaw\))?$/i),
+    flawPathetic: hasFeat(feats, /^pathetic(?:\s*\(flaw\))?$/i),
+    flawPoorReflexes: hasFeat(feats, /^poor reflexes(?:\s*\(flaw\))?$/i),
+    flawShaky: hasFeat(feats, /^shaky(?:\s*\(flaw\))?$/i),
+    flawSlow: hasFeat(feats, /^slow(?:\s*\(flaw\))?$/i),
+    flawUnreactive: hasFeat(feats, /^unreactive(?:\s*\(flaw\))?$/i),
+    flawVulnerable: hasFeat(feats, /^vulnerable(?:\s*\(flaw\))?$/i),
+    flawWeakWill: hasFeat(feats, /^weak will(?:\s*\(flaw\))?$/i),
   };
 }
 

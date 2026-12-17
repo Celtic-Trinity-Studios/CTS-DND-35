@@ -285,10 +285,13 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   const bab = Math.floor(Number(ctx.bab) || 0);
   const sizeAttack = Math.floor(Number(ctx.sizeAttack) || 0);
   const attackPenalty = Math.floor(Number(ctx.attackPenalty) || 0);
+  const meleeAttackPenalty = Math.floor(Number(ctx.meleeAttackPenalty) || 0);
+  const rangedAttackPenalty = Math.floor(Number(ctx.rangedAttackPenalty) || 0);
+  const rangeAttackPenalty = ranged ? rangedAttackPenalty : meleeAttackPenalty;
   const nonprof = proficient ? 0 : 4;
   const sizeFit = weaponSizePenalty(ctx.sizeKey || "med", system.weaponSize || ctx.sizeKey || "med");
   const masterwork = (system.masterwork === true || system.masterwork === "true") && enhancement <= 0 ? 1 : 0;
-  const full = bab + atkAbility + sizeAttack + enhancement + masterwork + misc - attackPenalty - nonprof - sizeFit.penalty;
+  const full = bab + atkAbility + sizeAttack + enhancement + masterwork + misc - attackPenalty - rangeAttackPenalty - nonprof - sizeFit.penalty;
 
   let attackBonuses;
   if (natural) attackBonuses = [secondary ? full - 5 : full];

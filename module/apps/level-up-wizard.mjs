@@ -1,4 +1,5 @@
 import { CTSDND35 } from "../helpers/config.mjs";
+import { isFlawItem } from "../helpers/flaws.mjs";
 import {
   evaluateFeatPrerequisites,
   getClassFeatureGrants,
@@ -90,8 +91,9 @@ export class LevelUpWizard extends Application {
   async _loadFeatChoices() {
     if (this.featChoices.length) return;
     const pack = game.packs.get("cts-dnd-35.srd-feats");
-    if (!pack) return;
-    const docs = await pack.getDocuments();
+    const packDocs = pack ? await pack.getDocuments() : [];
+    const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "feat");
+    const docs = mergeChoiceListsWithWorld(packDocs, worldDocs).filter((doc) => !isFlawItem(doc));
     this.featChoices = docs.map((doc) => ({
       uuid: doc.uuid,
       name: doc.name,

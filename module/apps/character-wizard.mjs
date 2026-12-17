@@ -1,5 +1,11 @@
 import { CTSDND35 } from "../helpers/config.mjs";
 import {
+  computeFeatSlotBudget,
+  evaluateFlawEligibility,
+  isFlawType,
+  normalizeMaxFlaws
+} from "../helpers/flaws.mjs";
+import {
   alignmentRequirementMatches,
   computeStartingHp,
   evaluateFeatPrerequisites,
@@ -51,6 +57,7 @@ export class CharacterWizard extends Application {
     super(options);
     this.actor = actor;
     this.featChoices = [];
+    this.flawChoices = [];
     this.spellChoices = [];
     this.classChoices = [];
     this.classSkillMap = {};
@@ -87,11 +94,15 @@ export class CharacterWizard extends Application {
         primary: this._initSkillRanks(),
         secondary: this._initSkillRanks()
       },
+      featTab: "feats",
       featSearch: "",
       featTypeFilter: "all",
       selectedFeatUuids: [],
       activeFeatUuid: "",
       featSlots: 1,
+      flawSearch: "",
+      selectedFlawUuids: [],
+      activeFlawUuid: "",
       spellSearch: "",
       selectedSpellUuids: [],
       activeSpellUuid: "",
@@ -263,25 +274,59 @@ export class CharacterWizard extends Application {
       : [];
 
     await this._loadFeatChoices();
+    const maxFlaws = normalizeMaxFlaws(game.settings.get("cts-dnd-35", "maxFlawsPerCharacter"));
+    const flawsEnabled = maxFlaws > 0;
+    if (!flawsEnabled) {
+      this.state.selectedFlawUuids = [];
+      this.state.featTab = "feats";
+    } else if (this.state.selectedFlawUuids.length > maxFlaws) {
+      this.state.selectedFlawUuids = this.state.selectedFlawUuids.slice(0, maxFlaws);
+    }
     const knownFeatNames = getKnownFeatNames(this.actor);
+    const allFeatUuids = new Set(this.featChoices.map((f) => f.uuid));
+    this.state.selectedFeatUuids = this.state.selectedFeatUuids.filter((uuid) => allFeatUuids.has(uuid));
     context.featChoices = this._filteredFeatsList(context.finalAbilities, knownFeatNames, showUnavailable);
-    const visibleFeatUuids = new Set(context.featChoices.filter((f) => showUnavailable || f.prereqOk).map((f) => f.uuid));
-    this.state.selectedFeatUuids = this.state.selectedFeatUuids.filter((uuid) => visibleFeatUuids.has(uuid));
+    const visibleFeatUuids = new Set(context.featChoices.map((f) => f.uuid));
     if (this.state.activeFeatUuid && !visibleFeatUuids.has(this.state.activeFeatUuid)) this.state.activeFeatUuid = "";
     context.showUnavailableOptions = showUnavailable;
     context.featTypes = Array.from(new Set(this.featChoices.map((f) => f.type).filter(Boolean))).sort();
     context.selectedFeats = this.state.selectedFeatUuids
       .map((uuid) => this.featChoices.find((f) => f.uuid === uuid))
       .filter(Boolean);
-    const active = this.featChoices.find((f) => f.uuid === this.state.activeFeatUuid);
+    const active = context.featChoices.find((f) => f.uuid === this.state.activeFeatUuid);
     context.activeFeat = active ?? null;
-    const baseFeatSlots = this.state.basics.race === "human" ? 2 : 1;
+
+    const allFlawUuids = new Set(this.flawChoices.map((f) => f.uuid));
+    this.state.selectedFlawUuids = this.state.selectedFlawUuids.filter((uuid) => allFlawUuids.has(uuid));
+    const baseSpeed = Number(currentRace.speed) || 30;
+    context.flawChoices = this._filteredFlawsList(context.finalAbilities, baseSpeed, knownFeatNames, showUnavailable);
+    const visibleFlawUuids = new Set(context.flawChoices.map((f) => f.uuid));
+    if (this.state.activeFlawUuid && !visibleFlawUuids.has(this.state.activeFlawUuid)) this.state.activeFlawUuid = "";
+    context.selectedFlaws = this.state.selectedFlawUuids
+      .map((uuid) => this.flawChoices.find((f) => f.uuid === uuid))
+      .filter(Boolean);
+    context.activeFlaw = context.flawChoices.find((f) => f.uuid === this.state.activeFlawUuid) ?? null;
+    context.flawsEnabled = flawsEnabled;
+    context.maxFlaws = maxFlaws;
+    context.flawsRemaining = Math.max(0, maxFlaws - this.state.selectedFlawUuids.length);
+    context.featTab = this.state.featTab === "flaws" && flawsEnabled ? "flaws" : "feats";
+    context.isFeatTabFeats = context.featTab === "feats";
+    context.isFeatTabFlaws = context.featTab === "flaws";
+
     const bonusFeatSlots =
       this._countBonusFeatGrants(primaryFeaturePreview) +
       this._countBonusFeatGrants(secondaryFeaturePreview);
-    context.featSlots = baseFeatSlots + bonusFeatSlots;
+    const featBudget = computeFeatSlotBudget({
+      isHuman: this.state.basics.race === "human",
+      bonusFeatSlots,
+      flawCount: this.state.selectedFlawUuids.length,
+      maxFlaws
+    });
+    context.featSlots = featBudget.total;
+    context.flawBonusFeats = featBudget.flawBonus;
     this.state.featSlots = context.featSlots;
     context.featsRemaining = context.featSlots - this.state.selectedFeatUuids.length;
+    context.featsOverspent = context.featsRemaining < 0;
     const spellSearch = this.state.spellSearch.toLowerCase().trim();
     const castingDocs = [primaryClassDoc, secondaryClassDoc].filter(Boolean);
     const annotatedSpells = this.spellChoices.map((spell) => {
@@ -383,7 +428,13 @@ export class CharacterWizard extends Application {
     });
     const featTaken = this.state.selectedFeatUuids?.length ?? 0;
     const featCap = context.featSlots ?? 0;
-    chips.push({ label: "Feats", value: featCap ? `${featTaken}/${featCap}` : `${featTaken}`, step: 7 });
+    const flawTaken = this.state.selectedFlawUuids?.length ?? 0;
+    const featSummary = featCap ? `${featTaken}/${featCap}` : `${featTaken}`;
+    chips.push({
+      label: "Feats",
+      value: flawTaken > 0 ? `${featSummary} · ${flawTaken}F` : featSummary,
+      step: 7
+    });
     const spellTaken = this.state.selectedSpellUuids?.length ?? 0;
     const spellCap = context.spellPickCap ?? 0;
     chips.push({
@@ -409,12 +460,12 @@ export class CharacterWizard extends Application {
   }
 
   async _loadFeatChoices() {
-    if (this.featChoices.length) return;
+    if (this.featChoices.length || this.flawChoices.length) return;
     const pack = game.packs.get("cts-dnd-35.srd-feats");
-    if (!pack) return;
-
-    const docs = await pack.getDocuments();
-    this.featChoices = docs
+    const packDocs = pack ? await pack.getDocuments() : [];
+    const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "feat");
+    const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
+    const mapped = docs
       .map((doc) => ({
         uuid: doc.uuid,
         name: doc.name,
@@ -423,6 +474,8 @@ export class CharacterWizard extends Application {
         prerequisites: doc.system?.prerequisites || ""
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
+    this.flawChoices = mapped.filter((entry) => isFlawType(entry.type));
+    this.featChoices = mapped.filter((entry) => !isFlawType(entry.type));
   }
 
   async _loadClassChoices() {
@@ -572,19 +625,29 @@ export class CharacterWizard extends Application {
     }
 
     const actorFeats = this.actor.items.filter((i) => i.type === "feat");
-    const selected = [];
-    for (const feat of actorFeats) {
+    const selectedFeats = [];
+    const selectedFlaws = [];
+    const matchIn = (list, feat) => {
       const sourceUuid = feat.flags?.core?.sourceId;
-      const bySource = this.featChoices.find((f) => f.uuid === sourceUuid);
-      if (bySource) {
-        selected.push(bySource.uuid);
+      return (
+        list.find((f) => f.uuid === sourceUuid) ||
+        list.find((f) => f.name.toLowerCase() === feat.name.toLowerCase()) ||
+        null
+      );
+    };
+    for (const feat of actorFeats) {
+      const flawHit = matchIn(this.flawChoices, feat);
+      if (flawHit) {
+        selectedFlaws.push(flawHit.uuid);
         continue;
       }
-      const byName = this.featChoices.find((f) => f.name.toLowerCase() === feat.name.toLowerCase());
-      if (byName) selected.push(byName.uuid);
+      const featHit = matchIn(this.featChoices, feat);
+      if (featHit) selectedFeats.push(featHit.uuid);
     }
-    this.state.selectedFeatUuids = [...new Set(selected)];
+    this.state.selectedFeatUuids = [...new Set(selectedFeats)];
     this.state.activeFeatUuid = this.state.selectedFeatUuids[0] || "";
+    this.state.selectedFlawUuids = [...new Set(selectedFlaws)];
+    this.state.activeFlawUuid = this.state.selectedFlawUuids[0] || "";
 
     this._hydratedFromActor = true;
   }
@@ -786,6 +849,36 @@ export class CharacterWizard extends Application {
     return list;
   }
 
+  _checkFlawEligibility(flaw, finalAbilities, baseSpeed, knownFeatNames) {
+    const prereqCheck = evaluateFeatPrerequisites({
+      prereqText: flaw.prerequisites,
+      abilities: Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }])),
+      bab: this.actor.system?.attributes?.bab?.total || 0,
+      totalLevel: 1,
+      knownFeatNames,
+      allFeatNames: this.featChoices.map((f) => f.name),
+      featName: flaw.name,
+      actor: this.actor,
+      skillCatalog: CTSDND35.skills
+    });
+    return evaluateFlawEligibility(flaw.name, {
+      abilities: finalAbilities,
+      baseSpeed,
+      prereqReasons: prereqCheck.reasons
+    });
+  }
+
+  _filteredFlawsList(finalAbilities, baseSpeed, knownFeatNames, showUnavailable) {
+    const q = (this.state.flawSearch || "").trim().toLowerCase();
+    let list = this.flawChoices.filter((flaw) => !q || flaw.name.toLowerCase().includes(q));
+    list = list.map((flaw) => {
+      const check = this._checkFlawEligibility(flaw, finalAbilities, baseSpeed, knownFeatNames);
+      return { ...flaw, eligible: check.ok, ineligibleReason: check.reasons.join("; ") };
+    });
+    if (!showUnavailable) list = list.filter((flaw) => flaw.eligible);
+    return list;
+  }
+
   _finalAbilitiesPlain() {
     const currentRace = CTSDND35.races[this.state.basics.race] || { abilities: {} };
     const out = {};
@@ -871,6 +964,37 @@ export class CharacterWizard extends Application {
     html.find(".feat-choice").click((ev) => {
       ev.preventDefault();
       this.state.activeFeatUuid = ev.currentTarget.dataset.uuid || "";
+      this.render();
+    });
+
+    html.find(".set-feat-tab").click((ev) => {
+      ev.preventDefault();
+      const tab = ev.currentTarget.dataset.featTab === "flaws" ? "flaws" : "feats";
+      if (this.state.featTab === tab) return;
+      this.state.featTab = tab;
+      this.render();
+    });
+
+    html.find(".flaw-choice").click((ev) => {
+      ev.preventDefault();
+      this.state.activeFlawUuid = ev.currentTarget.dataset.uuid || "";
+      this.render();
+    });
+
+    html.find(".add-flaw").click((ev) => {
+      ev.preventDefault();
+      const maxFlaws = normalizeMaxFlaws(game.settings.get("cts-dnd-35", "maxFlawsPerCharacter"));
+      if (maxFlaws <= 0) return;
+      const uuid = this.state.activeFlawUuid;
+      if (!uuid || this.state.selectedFlawUuids.includes(uuid)) return;
+      if (this.state.selectedFlawUuids.length >= maxFlaws) return;
+      const flaw = this.flawChoices.find((f) => f.uuid === uuid);
+      if (!flaw) return;
+      const finalAbilities = this._finalAbilitiesPlain();
+      const baseSpeed = Number(CTSDND35.races[this.state.basics.race]?.speed) || 30;
+      const check = this._checkFlawEligibility(flaw, finalAbilities, baseSpeed, getKnownFeatNames(this.actor));
+      if (!check.ok) return;
+      this.state.selectedFlawUuids.push(uuid);
       this.render();
     });
 
@@ -972,6 +1096,8 @@ export class CharacterWizard extends Application {
           this.state.featSearch = el.value;
         } else if (prop === "featTypeFilter") {
           this.state.featTypeFilter = el.value;
+        } else if (prop === "flawSearch") {
+          this.state.flawSearch = el.value;
         } else if (prop === "spellSearch") {
           this.state.spellSearch = el.value;
         } else if (prop.startsWith("skills.")) {
@@ -1038,6 +1164,13 @@ export class CharacterWizard extends Application {
       this.render();
     });
 
+    html.find(".remove-flaw").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid;
+      this.state.selectedFlawUuids = this.state.selectedFlawUuids.filter((u) => u !== uuid);
+      this.render();
+    });
+
     html.find(".set-availability-view").click((ev) => {
       ev.preventDefault();
       const show = ev.currentTarget.dataset.showUnavailable === "true";
@@ -1095,6 +1228,15 @@ export class CharacterWizard extends Application {
     }
     if (this._remainingSkillPoints("primary") < 0 || (allowGestalt && this._remainingSkillPoints("secondary") < 0)) {
       ui.notifications.warn("Skill points are overspent. Adjust allocations before finishing.");
+      return;
+    }
+    const maxFlaws = normalizeMaxFlaws(game.settings.get("cts-dnd-35", "maxFlawsPerCharacter"));
+    if (this.state.selectedFlawUuids.length > maxFlaws) {
+      ui.notifications.warn(`You may pick at most ${maxFlaws} flaws.`);
+      return;
+    }
+    if (this.state.selectedFeatUuids.length > this.state.featSlots) {
+      ui.notifications.warn(`Too many feats selected (${this.state.selectedFeatUuids.length}/${this.state.featSlots}). Remove a feat or take a flaw before finishing.`);
       return;
     }
     if (this.state.spellPickCap > 0) {
@@ -1181,8 +1323,18 @@ export class CharacterWizard extends Application {
       grantedFeatures.push(...getClassFeatureGrants(classDoc.system, 0, cls.level).map((f) => ({ ...f, className: classDoc.name })));
     }
     const postClassUpdates = { "system.spellcasting.classes": updates["system.spellcasting.classes"] };
-    const startingHp = computeStartingHp(chosenClassHpEntries, finalAbilities.con, { gestalt: allowGestalt });
+    let startingHp = computeStartingHp(chosenClassHpEntries, finalAbilities.con, { gestalt: allowGestalt });
+    const hasFrail = this.state.selectedFlawUuids.some((uuid) => {
+      const f = this.flawChoices.find((entry) => entry.uuid === uuid);
+      return f && /^frail(?:\s*\(flaw\))?$/i.test(String(f.name || "").trim());
+    });
     if (startingHp > 0) {
+      if (hasFrail) {
+        const totalLevels = allowGestalt
+          ? Math.max(0, ...chosenClassHpEntries.map((c) => Number(c.level) || 0))
+          : chosenClassHpEntries.reduce((sum, c) => sum + (Number(c.level) || 0), 0);
+        startingHp = Math.max(0, startingHp - totalLevels);
+      }
       postClassUpdates["system.attributes.hp.max"] = startingHp;
       postClassUpdates["system.attributes.hp.value"] = startingHp;
     }
@@ -1190,6 +1342,20 @@ export class CharacterWizard extends Application {
 
     const featItems = [];
     const existingFeatNames = new Set(this.actor.items.filter((i) => i.type === "feat").map((i) => i.name.toLowerCase()));
+    const raceSpeed = Number(raceDef?.speed) || 30;
+    for (const uuid of this.state.selectedFlawUuids) {
+      const flawDoc = await fromUuid(uuid);
+      if (!flawDoc) continue;
+      const flawMeta = this.flawChoices.find((f) => f.uuid === uuid);
+      if (flawMeta) {
+        const check = this._checkFlawEligibility(flawMeta, finalAbilities, raceSpeed, getKnownFeatNames(this.actor));
+        if (!check.ok) continue;
+      }
+      const key = flawDoc.name.toLowerCase();
+      if (existingFeatNames.has(key)) continue;
+      existingFeatNames.add(key);
+      featItems.push(flawDoc.toObject());
+    }
     for (const uuid of this.state.selectedFeatUuids) {
       const featDoc = await fromUuid(uuid);
       if (!featDoc) continue;

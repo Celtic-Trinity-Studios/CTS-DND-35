@@ -124,6 +124,8 @@ System Reference Document Copyright 2000-2003, Wizards of the Coast, Inc.; Autho
 Jonathan Tweet, Monte Cook, Skip Williams, Rich Baker, Andy Collins, David Noonan,
 Rich Redman, Bruce R. Cordell, John D. Rateliff, Thomas Reid, James Wyatt, based on
 original material by E. Gary Gygax and Dave Arneson.
+Unearthed Arcana, Copyright 2004, Wizards of the Coast, Inc.; Authors Andy Collins,
+Jesse Decker, David Noonan, Rich Redman.
 CTS DND 3.5 Foundry VTT System Copyright 2026, Celtic Trinity Studios.
 
 ================================================================================

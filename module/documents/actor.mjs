@@ -5,6 +5,7 @@
 
 import { CTSDND35 } from "../helpers/config.mjs";
 import { getAdjustedCarryingLimits, getLoadBandFromWeight } from "../helpers/carrying-capacity.mjs";
+import { slowFlawSpeed } from "../helpers/flaws.mjs";
 import { resetActorEffectBuckets } from "../helpers/modifier-pipeline.mjs";
 import {
   agingAdjustments,
@@ -323,6 +324,48 @@ export class CTSDND35Actor extends Actor {
     }
     systemData.attributes.hp.toughnessBonus = feats.toughness * 3;
     if (feats.toughness) notes.push(`Toughness +${feats.toughness * 3} HP (add once to max HP)`);
+
+    // Unearthed Arcana (OGL) character flaws
+    if (feats.flawMeagerFortitude) {
+      systemData.attributes.savingThrows.fort.effectBonus -= 3;
+      notes.push("Meager Fortitude −3 Fortitude");
+    }
+    if (feats.flawPoorReflexes) {
+      systemData.attributes.savingThrows.ref.effectBonus -= 3;
+      notes.push("Poor Reflexes −3 Reflex");
+    }
+    if (feats.flawWeakWill) {
+      systemData.attributes.savingThrows.will.effectBonus -= 3;
+      notes.push("Weak Will −3 Will");
+    }
+    if (feats.flawUnreactive) {
+      systemData.attributes.init.effectBonus -= 6;
+      notes.push("Unreactive −6 Initiative");
+    }
+    if (feats.flawVulnerable) {
+      systemData.attributes.ac.bonuses.misc -= 1;
+      notes.push("Vulnerable −1 AC");
+    }
+    if (feats.flawInattentive) {
+      if (systemData.skills?.lis) systemData.skills.lis.effectBonus -= 4;
+      if (systemData.skills?.spt) systemData.skills.spt.effectBonus -= 4;
+      notes.push("Inattentive −4 Listen & Spot");
+    }
+    if (feats.flawFeeble) {
+      for (const [key, def] of Object.entries(CTSDND35.skills)) {
+        if ((def.ability === "str" || def.ability === "dex" || def.ability === "con") && systemData.skills?.[key]) {
+          systemData.skills[key].effectBonus -= 2;
+        }
+      }
+      notes.push("Feeble −2 Str/Dex/Con skill & ability checks");
+    }
+    if (feats.flawNoncombatant) notes.push("Noncombatant −2 melee attacks");
+    if (feats.flawShaky) notes.push("Shaky −2 ranged attacks");
+    if (feats.flawFrail) notes.push("Frail −1 HP/level (min 0 gained)");
+    if (feats.flawMurkyEyed) notes.push("Murky-Eyed: roll concealment miss chance twice");
+    if (feats.flawPathetic) notes.push("Pathetic −2 to one chosen ability score");
+    if (feats.flawSlow) notes.push("Slow: base land speed halved");
+
     systemData.attributes.featNotes = notes;
 
     const dex = systemData.abilities?.dex?.mod || 0;
@@ -683,7 +726,8 @@ export class CTSDND35Actor extends Actor {
   }
 
   _prepareSpeed(systemData) {
-    const landBase = Math.max(0, Number(systemData.attributes.speed.land.base) || 0);
+    const rawLandBase = Math.max(0, Number(systemData.attributes.speed.land.base) || 0);
+    const landBase = systemData.attributes.featProfile?.flawSlow ? slowFlawSpeed(rawLandBase) : rawLandBase;
     const armorPen = this._armorSpeedPenaltyFt();
     const speedArmor = Math.max(5, landBase - armorPen);
 
@@ -1094,6 +1138,8 @@ export class CTSDND35Actor extends Actor {
       mods,
       sizeAttack: sizeMods.attack || 0,
       attackPenalty: systemData.attributes.attackRollPenalty || 0,
+      meleeAttackPenalty: feats.flawNoncombatant ? 2 : 0,
+      rangedAttackPenalty: feats.flawShaky ? 2 : 0,
       damagePenalty: systemData.attributes.damageRollPenalty || 0,
       cannotAttack: !!systemData.attributes.conditionFlags?.cannotAttack,
       weaponFinesse: !!feats.weaponFinesse,

@@ -242,10 +242,28 @@
 
       {{#if isStep7}}
       <div class="wizard-step-head">
-        <h3>Feats</h3>
-        {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
+        <h3>Feats{{#if flawsEnabled}} &amp; Flaws{{/if}}</h3>
+        <div style="display:flex; align-items:center; gap:8px;">
+          {{#if flawsEnabled}}
+          <div class="wizard-availability-toggle" role="group" aria-label="Switch between feats and flaws">
+            <button type="button" class="set-feat-tab{{#if isFeatTabFeats}} active{{/if}}" data-feat-tab="feats">Feats ({{selectedFeats.length}}/{{featSlots}})</button>
+            <button type="button" class="set-feat-tab{{#if isFeatTabFlaws}} active{{/if}}" data-feat-tab="flaws">Flaws ({{selectedFlaws.length}}/{{maxFlaws}})</button>
+          </div>
+          {{/if}}
+          {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
+        </div>
       </div>
-      <p class="notes">{{#if featsRemaining}}Choose feats.{{else}}No more feats may be added.{{/if}} Remaining: <strong>{{featsRemaining}}</strong> / {{featSlots}}</p>
+
+      {{#if isFeatTabFeats}}
+      <p class="notes">
+        {{#if featsOverspent}}
+        <span style="color:#c94c4c;">Too many feats selected ({{selectedFeats.length}} / {{featSlots}}). Remove a feat or take an optional flaw.</span>
+        {{else if featsRemaining}}
+        Choose feats. Remaining: <strong>{{featsRemaining}}</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}.
+        {{else}}
+        No more feats may be added. Remaining: <strong>0</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}.
+        {{/if}}
+      </p>
       <div class="wizard-split wizard-feat-split">
         <div class="wizard-feat-left">
           <div class="form-group">
@@ -292,7 +310,7 @@
             <button type="button" class="cts-btn add-feat">Add</button>
           </div>
           <div style="margin-top:12px;">
-            <strong>Selected:</strong>
+            <strong>Selected Feats:</strong>
             {{#if selectedFeats.length}}
               {{#each selectedFeats as |feat|}}
               <div class="flexrow" style="align-items:center; margin-top:4px;">
@@ -306,6 +324,65 @@
           </div>
         </div>
       </div>
+      {{/if}}
+
+      {{#if isFeatTabFlaws}}
+      <p class="notes">
+        Optional: choose up to <strong>{{maxFlaws}}</strong> flaws at 1st level. Each flaw grants <strong>+1 bonus feat</strong>. Remaining flaw slots: <strong>{{flawsRemaining}}</strong> / {{maxFlaws}}.
+        <span style="opacity:0.8;">(Custom world <code>feat</code> items with Feat type <code>flaw</code> also appear here.)</span>
+      </p>
+      <div class="wizard-split wizard-feat-split">
+        <div class="wizard-feat-left">
+          <div class="form-group">
+            <label>Search</label>
+            <input type="text" data-prop="flawSearch" value="{{state.flawSearch}}" placeholder="Type here to search flaws" />
+          </div>
+          <div class="wizard-scroll-list">
+            {{#each flawChoices as |flaw|}}
+            <div class="flaw-choice wizard-choice-button {{#if (cts-eq flaw.uuid ../state.activeFlawUuid)}}active{{/if}}{{#unless flaw.eligible}} is-unavailable{{/unless}}" data-uuid="{{flaw.uuid}}">
+              <strong>{{flaw.name}}</strong>
+              <span class="notes"> — {{flaw.type}}</span>
+              {{#if ../showUnavailableOptions}}
+              {{#unless flaw.eligible}}
+              <div class="notes" style="color:#c94c4c;">Requirement not met: {{flaw.ineligibleReason}}</div>
+              {{/unless}}
+              {{/if}}
+            </div>
+            {{/each}}
+          </div>
+        </div>
+        <div class="wizard-detail-column">
+          <h4>{{#if activeFlaw}}{{activeFlaw.name}}{{else}}Select a flaw{{/if}}</h4>
+          <div class="wizard-detail-body">
+            {{#if activeFlaw}}
+            {{{activeFlaw.description}}}
+            {{#if activeFlaw.ineligibleReason}}
+            <hr />
+            <p class="notes" style="color:#c94c4c; margin:0;">{{activeFlaw.ineligibleReason}}</p>
+            {{/if}}
+            {{else}}
+            <p class="notes">Select an optional flaw from the list. Each flaw imposes a drawback and adds +1 bonus feat slot.</p>
+            {{/if}}
+          </div>
+          <div class="wizard-inline-actions" style="margin-top:8px;">
+            <button type="button" class="cts-btn add-flaw">Add Flaw (+1 Feat)</button>
+          </div>
+          <div style="margin-top:12px;">
+            <strong>Selected Flaws:</strong>
+            {{#if selectedFlaws.length}}
+              {{#each selectedFlaws as |flaw|}}
+              <div class="flexrow" style="align-items:center; margin-top:4px;">
+                <span style="flex:1;">{{flaw.name}}</span>
+                <button type="button" class="remove-flaw cts-btn secondary" data-uuid="{{flaw.uuid}}">Remove</button>
+              </div>
+              {{/each}}
+            {{else}}
+              <div class="notes">No flaws selected.</div>
+            {{/if}}
+          </div>
+        </div>
+      </div>
+      {{/if}}
       {{/if}}
 
       {{#if isStep8}}

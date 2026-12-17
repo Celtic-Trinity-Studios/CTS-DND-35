@@ -10,6 +10,7 @@ import { LevelUpWizard } from "../apps/level-up-wizard.mjs";
 import { CombatWindow } from "../apps/combat-window.mjs";
 import { LootApp } from "../apps/loot-app.mjs";
 import { MerchantApp } from "../apps/merchant-app.mjs";
+import { isFlawItem } from "../helpers/flaws.mjs";
 import { isActorLootable } from "../helpers/loot.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
 
@@ -142,6 +143,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       equipment: [],
       consumables: [],
       feats: [],
+      flaws: [],
       factions: [],
       features: [],
       spells: {},
@@ -163,7 +165,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         case "armor": items.armor.push(i); break;
         case "equipment": items.equipment.push(i); break;
         case "consumable": items.consumables.push(i); break;
-        case "feat": items.feats.push(i); break;
+        case "feat":
+          if (isFlawItem(i)) items.flaws.push(i);
+          else items.feats.push(i);
+          break;
         case "faction": items.factions.push(i); break;
         case "feature": items.features.push(i); break;
         case "class": items.classes.push(i); break;

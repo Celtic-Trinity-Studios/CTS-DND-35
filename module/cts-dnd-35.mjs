@@ -195,6 +195,16 @@ Hooks.once("init", function () {
     default: false,
   });
 
+  game.settings.register("cts-dnd-35", "maxFlawsPerCharacter", {
+    name: "Max Flaws at Character Creation",
+    hint: "Maximum optional flaws a player may select during character creation (each grants +1 bonus feat). Set to 0 to disable flaws.",
+    scope: "world",
+    config: true,
+    type: Number,
+    range: { min: 0, max: 6, step: 1 },
+    default: 2,
+  });
+
   game.settings.register("cts-dnd-35", "actorSheetVisualTheme", {
     name: game.i18n.localize("CTSDND35.ActorSheetVisualTheme"),
     hint: game.i18n.localize("CTSDND35.ActorSheetVisualThemeHint"),

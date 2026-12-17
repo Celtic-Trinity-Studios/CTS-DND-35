@@ -354,6 +354,8 @@ function buildUnarmedDerived(actor) {
     mods,
     sizeAttack: 0,
     attackPenalty: attrs.attackRollPenalty || 0,
+    meleeAttackPenalty: feats.flawNoncombatant ? 2 : 0,
+    rangedAttackPenalty: feats.flawShaky ? 2 : 0,
     damagePenalty: attrs.damageRollPenalty || 0,
     cannotAttack: Boolean(attrs.conditionFlags?.cannotAttack),
     weaponFinesse: Boolean(feats.weaponFinesse),
