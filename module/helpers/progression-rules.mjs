@@ -248,11 +248,266 @@ export function getKnownFeatNames(actor) {
   return new Set((actor?.items || []).filter((i) => i.type === "feat").map((i) => i.name.toLowerCase()));
 }
 
+const SIZE_ORDER = ["fine", "dim", "tiny", "sm", "med", "lg", "huge", "grg", "col"];
+const SIZE_WORD_TO_KEY = {
+  fine: "fine",
+  diminutive: "dim",
+  dim: "dim",
+  tiny: "tiny",
+  small: "sm",
+  sm: "sm",
+  medium: "med",
+  med: "med",
+  large: "lg",
+  lg: "lg",
+  huge: "huge",
+  gargantuan: "grg",
+  grg: "grg",
+  colossal: "col",
+  col: "col"
+};
+
+function stripHlMarkup(text) {
+  return String(text || "")
+    .replace(/\{[^}]*\}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function cleanPrereqClause(text) {
+  return stripHlMarkup(text)
+    .replace(/^requires?\s+/i, "")
+    .replace(/\s+(?:feat\s+)?(?:is\s+)?(?:required|needed)\.?$/i, "")
+    .replace(/\.$/, "")
+    .trim();
+}
+
+function escapeRegex(str) {
+  return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasWholePhrase(haystackLower, phraseLower) {
+  if (!haystackLower || !phraseLower) return false;
+  const rx = new RegExp(`(?<![a-z0-9])${escapeRegex(phraseLower)}(?![a-z0-9])`, "i");
+  return rx.test(haystackLower);
+}
+
+function splitPrereqClauses(raw) {
+  const s = stripHlMarkup(raw);
+  if (!s) return [];
+  if (s.includes(";")) return s.split(";").map(cleanPrereqClause).filter(Boolean);
+  return [cleanPrereqClause(s)].filter(Boolean);
+}
+
+function buildSkillLabelMap(skillCatalog = {}) {
+  const map = new Map();
+  for (const [key, data] of Object.entries(skillCatalog || {})) {
+    const lbl = String(data?.label || key).toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (lbl) map.set(lbl, key);
+    map.set(key.toLowerCase().replace(/[^a-z0-9]/g, ""), key);
+  }
+  return map;
+}
+
+function getActorSkillRanks(actorSkills, skillLabelMap, rawSkillName) {
+  const norm = String(rawSkillName || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!norm) return 0;
+  const mappedKey = skillLabelMap.get(norm);
+  if (mappedKey && actorSkills?.[mappedKey] != null) {
+    return Number(actorSkills[mappedKey]?.ranks) || 0;
+  }
+  if (actorSkills?.[norm] != null) return Number(actorSkills[norm]?.ranks) || 0;
+  for (const [k, v] of Object.entries(actorSkills || {})) {
+    const kNorm = k.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const lNorm = String(v?.label || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (kNorm === norm || lNorm === norm) return Number(v?.ranks) || 0;
+  }
+  return 0;
+}
+
+function hasFeatMatch(knownFeatNames, rawFeat) {
+  const target = cleanPrereqClause(rawFeat).toLowerCase();
+  if (!target) return true;
+  if (knownFeatNames.has(target)) return true;
+  // Handle wildcard parentheticals like "Weapon Focus (any)" or "Weapon Focus (any one)"
+  const baseMatch = target.match(/^(.+?)\s*\(([^)]*)\)$/);
+  if (baseMatch) {
+    const base = baseMatch[1].trim();
+    const inner = baseMatch[2].trim();
+    if (/^(any|chosen|selected|one)\b/.test(inner)) {
+      for (const kf of knownFeatNames) {
+        if (kf === base || kf.startsWith(`${base} (`) || kf.startsWith(`${base}:`)) return true;
+      }
+      return false;
+    }
+    if (inner.includes(" or ") || inner.includes(",")) {
+      const opts = inner.split(/\s+or\s+|,/i).map((o) => o.replace(/^or\s+/i, "").trim()).filter(Boolean);
+      return opts.some((opt) => knownFeatNames.has(`${base} (${opt})`));
+    }
+    return false;
+  }
+  // If a prerequisite names a base feat without a specifier (e.g. "Weapon Focus"), accept specialized variants like "Weapon Focus (Longsword)"
+  for (const kf of knownFeatNames) {
+    if (kf.startsWith(`${target} (`) || kf.startsWith(`${target}:`)) return true;
+  }
+  return false;
+}
+
+function ordinal(n) {
+  const v = n % 100;
+  if (v >= 11 && v <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] || "th"}`;
+}
+
+function getActorClassLevels(actor) {
+  const levels = new Map();
+  for (const item of actor?.items || []) {
+    if (item?.type !== "class") continue;
+    const key = String(item.name || "").trim().toLowerCase();
+    const lvl = Number(item.system?.level) || 0;
+    if (key && lvl > 0) levels.set(key, (levels.get(key) || 0) + lvl);
+  }
+  return levels;
+}
+
+function checkSpellcastingClause(clause, spellClasses, actorItems) {
+  const castLvl = clause.match(/(?:able|ability)\s+to\s+cast\s+(\d+)(?:st|nd|rd|th)?[-\s]+level\s+(?:(arcane|divine|psionic)\s+)?spells?/i)
+    || clause.match(/^(\d+)(?:st|nd|rd|th)?[-\s]+level\s+(arcane|divine|psionic)\s+spells?$/i);
+  if (castLvl) {
+    const reqLevel = Number(castLvl[1]) || 0;
+    const reqType = String(castLvl[2] || "").toLowerCase();
+    const ok = spellClasses.some((c) => {
+      const type = String(c?.type || "").toLowerCase();
+      if (reqType && !type.includes(reqType)) return false;
+      const levels = Object.keys(c?.spellsPerDay || {}).map((n) => Number(n)).filter((n) => Number.isFinite(n));
+      return levels.some((n) => n >= reqLevel && (Number(c.spellsPerDay?.[n]) || 0) > 0);
+    });
+    return { matched: true, ok, reason: ok ? "" : `Able to cast ${ordinal(reqLevel)}-level${reqType ? ` ${reqType}` : ""} spells required` };
+  }
+
+  const casterType = clause.match(/must be an?\s+(arcane|divine)\s+spellcaster/i)
+    || clause.match(/^(arcane|divine)\s+spellcaster$/i);
+  if (casterType) {
+    const reqType = casterType[1].toLowerCase();
+    const ok = spellClasses.some((c) => String(c?.type || "").toLowerCase().includes(reqType));
+    return { matched: true, ok, reason: ok ? "" : `${casterType[1]} spellcaster required` };
+  }
+
+  const clNeed = clause.match(/\b(caster|manifester)\s+level\s*([0-9]+)/i);
+  if (clNeed) {
+    const kind = clNeed[1].toLowerCase();
+    const need = Number(clNeed[2]) || 0;
+    const have = spellClasses.reduce((best, row) => {
+      if (kind === "manifester" && !String(row?.type || "").toLowerCase().includes("psionic")) return best;
+      return Math.max(best, Number(row?.casterLevel || row?.classLevel) || 0);
+    }, 0);
+    return { matched: true, ok: have >= need, reason: have >= need ? "" : `${kind === "manifester" ? "Manifester" : "Caster"} level ${need}+ required` };
+  }
+
+  const spellKnown = clause.match(/(?:spell known:\s*|must have\s+)([^.;]+)/i);
+  if (spellKnown && !/\b(?:rank|feat|level|bonus|score|ability|domain|taint|speed|size)\b/i.test(spellKnown[1])) {
+    const want = spellKnown[1].trim().toLowerCase();
+    const known = (actorItems || []).some((item) => item?.type === "spell" && String(item.name || "").toLowerCase().includes(want));
+    if (known) return { matched: true, ok: true, reason: "" };
+    if (/^spell known:/i.test(clause)) {
+      return { matched: true, ok: false, reason: `Spell known: ${spellKnown[1].trim()}` };
+    }
+  }
+
+  return { matched: false, ok: true, reason: "" };
+}
+
+function checkExtraVariableClause(clause, { actor, actorFeatures, knownFeatNames, actorClassLevels }) {
+  const lower = clause.toLowerCase();
+  const saves = actor?.system?.attributes?.savingThrows || {};
+  const saveMatch = clause.match(/\bbase\s+(fort(?:itude)?|ref(?:lex)?|will)\s+save\s*\+?\s*([0-9]+)/i);
+  if (saveMatch) {
+    const map = { fort: "fort", fortitude: "fort", ref: "ref", reflex: "ref", will: "will" };
+    const key = map[saveMatch[1].toLowerCase()];
+    const need = Number(saveMatch[2]) || 0;
+    const have = Number(saves?.[key]?.base) || 0;
+    return { matched: true, ok: have >= need, reason: have >= need ? "" : `Base ${key.toUpperCase()} save +${need} required` };
+  }
+
+  const clsLvl = clause.match(/^([A-Za-z][A-Za-z -]{1,30}?)\s+level\s+([0-9]+)(?:st|nd|rd|th)?$/i);
+  if (clsLvl && !/^(character|caster|manifester|initiator|class|spell)$/i.test(clsLvl[1].trim())) {
+    const clsName = clsLvl[1].trim();
+    const need = Number(clsLvl[2]) || 0;
+    const have = actorClassLevels.get(clsName.toLowerCase()) || 0;
+    return { matched: true, ok: have >= need, reason: have >= need ? "" : `${clsName} level ${need}+ required` };
+  }
+
+  const mustBeClass = clause.match(/^must be an?\s+([A-Za-z][A-Za-z ,'-]+)$/i);
+  if (mustBeClass && !/\b(spellcaster|alignment|suffering|good|evil|lawful|chaotic|neutral|undead|construct|elemental|ooze|dragon|fey|giant|humanoid|outsider|plant|vermin|aberration)\b/i.test(mustBeClass[1])) {
+    const opts = mustBeClass[1].split(/\s+or\s+|,/i).map((o) => o.replace(/^(?:or|a|an)\s+/i, "").trim().toLowerCase()).filter(Boolean);
+    if (opts.length && opts.length <= 6) {
+      const ok = opts.some((o) => (actorClassLevels.get(o) || 0) > 0);
+      return { matched: true, ok, reason: ok ? "" : `Requires class: ${mustBeClass[1].trim()}` };
+    }
+  }
+
+  if (/\bfly speed\b/i.test(lower)) {
+    const fly = Number(actor?.system?.attributes?.speed?.fly?.total || actor?.system?.attributes?.speed?.fly?.base) || 0;
+    return { matched: true, ok: fly > 0, reason: fly > 0 ? "" : "Fly speed required" };
+  }
+
+  const sizeMatch = clause.match(/\b(?:size\s+)?(fine|diminutive|tiny|small|medium|large|huge|gargantuan|colossal)(?:\s+size)?(?:\s+or\s+(larger|smaller))?\b/i);
+  if (sizeMatch && /\b(size|larger|smaller)\b/i.test(lower)) {
+    const wantKey = SIZE_WORD_TO_KEY[sizeMatch[1].toLowerCase()];
+    const dir = (sizeMatch[2] || "").toLowerCase();
+    const actorSizeRaw = String(actor?.system?.traits?.size || actor?.system?.details?.size || "med").toLowerCase();
+    const haveKey = SIZE_WORD_TO_KEY[actorSizeRaw] || "med";
+    const wantIdx = SIZE_ORDER.indexOf(wantKey);
+    const haveIdx = SIZE_ORDER.indexOf(haveKey);
+    if (wantIdx >= 0 && haveIdx >= 0) {
+      const ok = dir === "larger" ? haveIdx >= wantIdx : dir === "smaller" ? haveIdx <= wantIdx : haveIdx === wantIdx;
+      return { matched: true, ok, reason: ok ? "" : `Size ${clause} required` };
+    }
+  }
+
+  const domainMatch = clause.match(/^([A-Za-z][A-Za-z ,'-]+?)\s+domain$/i);
+  if (domainMatch) {
+    const opts = domainMatch[1].split(/\s+or\s+|,/i).map((o) => o.replace(/^or\s+/i, "").trim().toLowerCase()).filter(Boolean);
+    const ok = opts.some((opt) =>
+      Array.from(actorFeatures).some((f) => f === opt || f === `${opt} domain` || f.startsWith(`${opt} (`))
+    );
+    return { matched: true, ok, reason: ok ? "" : `Requires ${domainMatch[1].trim()} domain` };
+  }
+
+  const featureKeywords = [
+    ["turn or rebuke undead", ["turn undead", "rebuke undead", "turn or rebuke undead"]],
+    ["turn undead", ["turn undead"]],
+    ["rebuke undead", ["rebuke undead"]],
+    ["bardic music", ["bardic music"]],
+    ["wild shape", ["wild shape"]],
+    ["evasion", ["evasion", "improved evasion"]],
+    ["favored enemy", ["favored enemy"]],
+    ["breath weapon", ["breath weapon"]],
+    ["sneak attack", ["sneak attack"]],
+    ["skirmish", ["skirmish"]],
+    ["smite", ["smite"]],
+    ["rage", ["rage"]]
+  ];
+  for (const [label, keys] of featureKeywords) {
+    if (lower === label || lower.startsWith(`${label} `) || lower.startsWith(`${label}:`)) {
+      const ok = keys.some((k) => Array.from(actorFeatures).some((f) => f.includes(k)) || knownFeatNames.has(k));
+      return { matched: true, ok, reason: ok ? "" : `Requires ${clause}` };
+    }
+  }
+
+  return { matched: false, ok: true, reason: "" };
+}
+
+function isAdvisoryNarrativeClause(clause) {
+  return /\b(taint|depravity|corruption|region|patron|guild|order|special:|must be suffering|must be a member|must have been|must defeat|must kill|must make|must spend|must own|initiator level|maneuver|stance|meldshaper|essentia|bind\s+.*vestige|shadowcaster|mystery|mysteries|truenamer|utterance|invocation|eldritch blast)\b/i.test(clause);
+}
+
 export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLevel, knownFeatNames, allFeatNames, featName, actor, skillCatalog = {} }) {
-  const raw = String(prereqText || "").trim();
-  if (!raw) return { ok: true, reasons: [] };
+  const raw = stripHlMarkup(prereqText);
+  if (!raw) return { ok: true, reasons: [], warnings: [] };
 
   const reasons = [];
+  const warnings = [];
   const text = raw.toLowerCase();
   const safeAbilities = abilities || {};
 
@@ -279,34 +534,77 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
     if (haveBab < needBab) reasons.push(`BAB +${needBab} required`);
   }
 
-  const levelMatch = raw.match(/(?:character level|level)\s*([0-9]+)/i);
-  if (levelMatch) {
-    const needLvl = Number(levelMatch[1]) || 0;
+  const charLevelMatch = raw.match(/\bcharacter level\s*([0-9]+)/i);
+  if (charLevelMatch) {
+    const needLvl = Number(charLevelMatch[1]) || 0;
     const haveLvl = Number(totalLevel) || 0;
     if (haveLvl < needLvl) reasons.push(`Level ${needLvl}+ required`);
-  }
-
-  const allNames = allFeatNames || [];
-  const current = knownFeatNames || new Set();
-  const selfName = String(featName || "").toLowerCase();
-  for (const known of allNames) {
-    const lower = known.toLowerCase();
-    if (!lower || lower === selfName) continue;
-    if (!text.includes(lower)) continue;
-    if (!current.has(lower)) reasons.push(`Requires feat: ${known}`);
+  } else {
+    const bareLevelMatch = raw.match(/(?:^|[;,]\s*)level\s*([0-9]+)/i);
+    if (bareLevelMatch) {
+      const needLvl = Number(bareLevelMatch[1]) || 0;
+      const haveLvl = Number(totalLevel) || 0;
+      if (haveLvl < needLvl) reasons.push(`Level ${needLvl}+ required`);
+    }
   }
 
   const actorSkills = actor?.system?.skills || {};
+  const skillLabelMap = buildSkillLabelMap(skillCatalog);
   const actorFeatures = new Set((actor?.items || []).map((i) => String(i.name || "").toLowerCase()));
   const actorRace = String(actor?.system?.details?.race || "").toLowerCase();
   const actorAlignment = String(actor?.system?.details?.alignment || "").toLowerCase();
+  const spellClasses = Object.values(actor?.system?.spellcasting?.classes || {});
+  const actorClassLevels = getActorClassLevels(actor);
+  const current = knownFeatNames || new Set();
+  const allNames = allFeatNames || [];
+  const selfName = String(featName || "").toLowerCase();
 
+  const clauses = splitPrereqClauses(raw);
+
+  // Evaluate feats per clause with word-boundary matching and OR-list support
+  const featNamesLower = allNames
+    .map((n) => ({ orig: n, lower: String(n || "").trim().toLowerCase() }))
+    .filter((f) => f.lower.length >= 3 && f.lower !== selfName);
+  const checkedFeats = new Set();
+  for (const clause of clauses) {
+    const cLower = clause.toLowerCase();
+    if (/\b(ranks?|race|alignment|domain|level|save|speed|size|spellcaster|able to cast|ability to cast)\b/i.test(cLower) && !/\bfeat\b/i.test(cLower)) {
+      continue;
+    }
+    const hits = featNamesLower.filter((f) => hasWholePhrase(cLower, f.lower));
+    if (!hits.length) continue;
+    // Remove shorter feat names that are substrings of a longer matched feat name in the same clause
+    const maximal = hits.filter((h) => !hits.some((other) => other.lower.length > h.lower.length && other.lower.includes(h.lower)));
+    const isOrClause = /\bor\b/i.test(cLower) && maximal.length > 1;
+    if (isOrClause) {
+      const anyMet = maximal.some((h) => hasFeatMatch(current, h.lower));
+      if (!anyMet) reasons.push(`Requires feat: ${maximal.map((h) => h.orig).join(" or ")}`);
+    } else {
+      for (const h of maximal) {
+        if (checkedFeats.has(h.lower)) continue;
+        checkedFeats.add(h.lower);
+        if (!hasFeatMatch(current, h.lower)) reasons.push(`Requires feat: ${h.orig}`);
+      }
+    }
+  }
+
+  // Race checks (supports any SRD or non-SRD race, including OR lists)
   const raceWords = ["human", "elf", "dwarf", "gnome", "halfling", "half-elf", "half-orc", "orc"];
-  for (const race of raceWords) {
-    const rx = new RegExp(`\\b${race.replace("-", "[- ]?")}\\b`, "i");
-    if (rx.test(raw) && !actorRace.includes(race.replace("-", " "))) {
-      reasons.push(`Race requirement: ${race}`);
-      break;
+  for (const clause of clauses) {
+    const explicitRace = clause.match(/^(?:race\s+(.+)|(.+?)\s+race)$/i);
+    if (explicitRace) {
+      const listStr = (explicitRace[1] || explicitRace[2] || "").trim();
+      const opts = listStr.split(/\s+or\s+|,/i).map((o) => o.replace(/^or\s+/i, "").trim()).filter(Boolean);
+      if (opts.length && !opts.some((r) => actorRace.includes(r.toLowerCase().replace("-", " ")) || actorRace.includes(r.toLowerCase()))) {
+        reasons.push(`Race requirement: ${listStr}`);
+      }
+      continue;
+    }
+    if (/\brace\b/i.test(clause) || raceWords.some((r) => hasWholePhrase(clause.toLowerCase(), r))) {
+      const matched = raceWords.filter((r) => new RegExp(`\\b${r.replace("-", "[- ]?")}\\b`, "i").test(clause));
+      if (matched.length && !matched.some((r) => actorRace.includes(r.replace("-", " ")))) {
+        reasons.push(`Race requirement: ${matched.join(" or ")}`);
+      }
     }
   }
 
@@ -314,70 +612,58 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
     "lawful good", "neutral good", "chaotic good",
     "lawful neutral", "true neutral", "chaotic neutral",
     "lawful evil", "neutral evil", "chaotic evil",
-    "any nonlawful", "any nonchaotic", "any nongood", "any nonevil",
-    "any lawful", "any chaotic", "any good", "any evil", "any neutral", "any"
+    "any nonlawful", "any non-lawful", "any nonchaotic", "any non-chaotic",
+    "any nongood", "any non-good", "any nonevil", "any non-evil",
+    "any lawful", "any chaotic", "any good", "any evil", "any neutral", "any alignment"
   ];
   for (const phrase of alignmentPhrases) {
     if (!text.includes(phrase)) continue;
-    if (!alignmentRequirementMatches(phrase, actorAlignment)) {
+    const normalizedPhrase = phrase === "any alignment" ? "any" : phrase.replace(/non-/g, "non");
+    if (!alignmentRequirementMatches(normalizedPhrase, actorAlignment)) {
       reasons.push(`Alignment requirement: ${phrase}`);
       break;
     }
   }
 
-  const skillNameByNormalizedLabel = Object.entries(skillCatalog).reduce((acc, [key, data]) => {
-    const lbl = String(data?.label || key).toLowerCase().replace(/[^a-z0-9]/g, "");
-    acc[lbl] = key;
-    return acc;
-  }, {});
-  const skillMatches = [...raw.matchAll(/([A-Za-z][A-Za-z ()'-]+?)\s+([0-9]+)\s+ranks?/gi)];
-  for (const m of skillMatches) {
-    const label = String(m[1] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  // Skill ranks (both "Spot 8 ranks" and "8 ranks in Spot")
+  for (const m of raw.matchAll(/([A-Za-z][A-Za-z ()'-]+?)\s+([0-9]+)\s+ranks?\b/gi)) {
+    const skillName = m[1].trim();
     const req = Number(m[2]) || 0;
-    const skillKey = skillNameByNormalizedLabel[label] || label;
-    const have = Number(actorSkills?.[skillKey]?.ranks) || 0;
-    if (have < req) reasons.push(`${m[1].trim()} ${req} ranks required`);
+    const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName);
+    if (have < req) reasons.push(`${skillName} ${req} ranks required`);
+  }
+  for (const m of raw.matchAll(/\b([0-9]+)\s+ranks?\s+in\s+([A-Za-z][A-Za-z ()'-]+?)(?=$|[;,]|\s+(?:required|needed))/gi)) {
+    const req = Number(m[1]) || 0;
+    const skillName = m[2].trim();
+    const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName);
+    if (have < req) reasons.push(`${skillName} ${req} ranks required`);
   }
 
-  const spellReq = raw.match(/able to cast\s+(\d+)(?:st|nd|rd|th)?-level\s+(arcane|divine)?\s*spells?/i);
-  if (spellReq) {
-    const reqLevel = Number(spellReq[1]) || 0;
-    const reqType = String(spellReq[2] || "").toLowerCase();
-    const classes = Object.values(actor?.system?.spellcasting?.classes || {});
-    const ok = classes.some((c) => {
-      const type = String(c?.type || "").toLowerCase();
-      if (reqType && !type.includes(reqType)) return false;
-      const levels = Object.keys(c?.spellsPerDay || {}).map((n) => Number(n)).filter((n) => Number.isFinite(n));
-      return levels.some((n) => n >= reqLevel && (Number(c.spellsPerDay?.[n]) || 0) > 0);
-    });
-    if (!ok) reasons.push(`Able to cast ${reqLevel}${["th", "st", "nd", "rd"][reqLevel % 10] || "th"}-level ${reqType || ""} spells required`.trim());
-  }
-
-  const casterLevelNeed = raw.match(/caster level\s*([0-9]+)/i);
-  if (casterLevelNeed) {
-    const need = Number(casterLevelNeed[1]) || 0;
-    const classes = Object.values(actor?.system?.spellcasting?.classes || {});
-    const have = classes.reduce((best, row) => Math.max(best, Number(row?.casterLevel || row?.classLevel) || 0), 0);
-    if (have < need) reasons.push(`Caster level ${need}+ required`);
-  }
-  const spellKnown = raw.match(/spell known:\s*([^.;]+)/i);
-  if (spellKnown) {
-    const want = spellKnown[1].trim().toLowerCase();
-    const known = [...(actor?.items || [])].some((item) => item.type === "spell" && String(item.name || "").toLowerCase().includes(want));
-    if (!known) reasons.push(`Spell known: ${spellKnown[1].trim()}`);
-  }
-  if (/\b(creature type|subtype|must be)\b/i.test(raw)) {
-    const typeMatch = raw.match(/\b(undead|construct|elemental|ooze|dragon|fey|giant|humanoid|outsider|plant|vermin|aberration)\b/i);
-    if (typeMatch) {
-      const have = `${actor?.system?.details?.creatureType || ""} ${actor?.system?.details?.creatureSubtype || ""} ${actor?.system?.details?.humanoidSubtype || ""}`.toLowerCase();
-      if (!have.includes(typeMatch[1].toLowerCase())) reasons.push(`Creature type ${typeMatch[1]} required`);
+  for (const clause of clauses) {
+    const sp = checkSpellcastingClause(clause, spellClasses, actor?.items);
+    if (sp.matched) {
+      if (!sp.ok) reasons.push(sp.reason);
+      continue;
+    }
+    const ex = checkExtraVariableClause(clause, { actor, actorFeatures, knownFeatNames: current, actorClassLevels });
+    if (ex.matched) {
+      if (!ex.ok) reasons.push(ex.reason);
+      continue;
+    }
+    if (/\b(creature type|subtype|must be)\b/i.test(clause)) {
+      const typeMatch = clause.match(/\b(undead|construct|elemental|ooze|dragon|fey|giant|humanoid|outsider|plant|vermin|aberration|dragonblood|planetouched)\b/i);
+      if (typeMatch) {
+        const have = `${actor?.system?.details?.creatureType || ""} ${actor?.system?.details?.creatureSubtype || ""} ${actor?.system?.details?.humanoidSubtype || ""} ${actor?.system?.traits?.type || ""} ${actor?.system?.traits?.subtype || ""}`.toLowerCase();
+        if (!have.includes(typeMatch[1].toLowerCase())) reasons.push(`Creature type ${typeMatch[1]} required`);
+        continue;
+      }
+    }
+    if (isAdvisoryNarrativeClause(clause)) {
+      warnings.push(`Verify manually: ${clause}`);
     }
   }
 
-  if (text.includes("turn undead") && !actorFeatures.has("turn undead")) reasons.push("Requires Turn Undead");
-  if (text.includes("sneak attack") && !Array.from(actorFeatures).some((n) => n.includes("sneak attack"))) reasons.push("Requires Sneak Attack");
-
-  return { ok: reasons.length === 0, reasons };
+  return { ok: reasons.length === 0, reasons, warnings };
 }
 
 function normalizeFeatureTable(rawFeatureData) {
@@ -472,87 +758,118 @@ export function getSpellcastingProgression(classSystem, className, classLevel, a
   };
 }
 
-export function evaluateClassAvailability({ requirements = {}, actor = {}, knownFeatNames = new Set() }) {
+export function evaluateClassAvailability({ requirements = {}, actor = {}, knownFeatNames = new Set(), skillCatalog = {} }) {
   const reasons = [];
+  const warnings = [];
   const race = String(actor?.system?.details?.race || "").toLowerCase();
   const bab = Number(actor?.system?.attributes?.bab?.total) || 0;
   const alignment = String(actor?.system?.details?.alignment || "").toLowerCase();
   const actorSkills = actor?.system?.skills || {};
+  const skillLabelMap = buildSkillLabelMap(skillCatalog);
   const actorFeatures = new Set((actor?.items || []).map((i) => String(i.name || "").toLowerCase()));
   const spellClasses = Object.values(actor?.system?.spellcasting?.classes || {});
+  const actorClassLevels = getActorClassLevels(actor);
   const actorLanguages = Array.isArray(actor?.system?.traits?.languages)
     ? actor.system.traits.languages.map((l) => String(l).toLowerCase())
     : String(actor?.system?.traits?.languages || "").split(",").map((l) => l.trim().toLowerCase()).filter(Boolean);
 
-  const reqBab = Number(requirements.req_base_attack_bonus) || 0;
+  const reqBab = Number(String(requirements.req_base_attack_bonus || "").replace(/[^0-9]/g, "")) || 0;
   if (reqBab > 0 && bab < reqBab) reasons.push(`BAB +${reqBab} required`);
 
-  const reqRace = String(requirements.req_race || "").trim();
+  const reqRace = cleanPrereqClause(requirements.req_race);
   if (reqRace && reqRace.toLowerCase() !== "none") {
-    const races = reqRace.split(",").map((r) => r.trim().toLowerCase()).filter(Boolean);
+    const races = reqRace.split(/\s+or\s+|,/i).map((r) => r.replace(/^or\s+/i, "").trim().toLowerCase()).filter(Boolean);
     if (races.length && !races.some((r) => race.includes(r))) reasons.push(`Race requirement: ${reqRace}`);
   }
 
-  const reqFeat = String(requirements.req_feat || "").trim();
+  const reqFeat = stripHlMarkup(requirements.req_feat);
   if (reqFeat && reqFeat.toLowerCase() !== "none") {
-    const feats = reqFeat.split(",").map((f) => f.trim()).filter(Boolean);
-    for (const feat of feats) {
-      if (!knownFeatNames.has(feat.toLowerCase())) {
-        reasons.push(`Requires feat: ${feat}`);
-        break;
+    const featClauses = reqFeat.includes(";") ? reqFeat.split(";") : [reqFeat];
+    for (const rawClause of featClauses) {
+      const clause = cleanPrereqClause(rawClause);
+      if (!clause) continue;
+      if (/\bor\b/i.test(clause)) {
+        const opts = clause.split(/\s+or\s+|,/i).map((o) => cleanPrereqClause(o.replace(/^or\s+/i, ""))).filter(Boolean);
+        if (opts.length && !opts.some((o) => hasFeatMatch(knownFeatNames, o))) {
+          reasons.push(`Requires feat: ${clause}`);
+        }
+      } else {
+        const feats = clause.split(",").map(cleanPrereqClause).filter(Boolean);
+        for (const feat of feats) {
+          if (!hasFeatMatch(knownFeatNames, feat)) {
+            reasons.push(`Requires feat: ${feat}`);
+          }
+        }
       }
     }
   }
 
   const reqAlign = String(requirements.req_alignment || "").trim().toLowerCase();
   if (reqAlign && reqAlign !== "none") {
-    if (!alignmentRequirementMatches(reqAlign, alignment)) {
+    if (!alignmentRequirementMatches(reqAlign.replace(/non-/g, "non"), alignment)) {
       reasons.push(`Alignment requirement: ${reqAlign}`);
     }
   }
 
-  const reqSkill = String(requirements.req_skill || "").trim();
+  const reqSkill = stripHlMarkup(requirements.req_skill);
   if (reqSkill && reqSkill.toLowerCase() !== "none") {
-    const matches = [...reqSkill.matchAll(/([A-Za-z][A-Za-z ()'-]+?)\s+([0-9]+)\s*ranks?/gi)];
-    for (const m of matches) {
+    for (const m of reqSkill.matchAll(/([A-Za-z][A-Za-z ()'-]+?)\s+([0-9]+)\s*ranks?\b/gi)) {
       const req = Number(m[2]) || 0;
-      const rawName = String(m[1] || "").trim().toLowerCase();
-      const hit = Object.entries(actorSkills).find(([k]) => k.toLowerCase() === rawName || rawName.includes(k.toLowerCase()));
-      const have = Number(hit?.[1]?.ranks) || 0;
-      if (have < req) {
-        reasons.push(`Skill requirement: ${m[1].trim()} ${req} ranks`);
-        break;
+      const skillName = m[1].trim();
+      const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName);
+      if (have < req) reasons.push(`Skill requirement: ${skillName} ${req} ranks`);
+    }
+    for (const m of reqSkill.matchAll(/\b([0-9]+)\s*ranks?\s+in\s+([A-Za-z][A-Za-z ()'-]+?)(?=$|[;,]|\s+(?:required|needed))/gi)) {
+      const req = Number(m[1]) || 0;
+      const skillName = m[2].trim();
+      const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName);
+      if (have < req) reasons.push(`Skill requirement: ${skillName} ${req} ranks`);
+    }
+  }
+
+  const reqSpells = stripHlMarkup(requirements.req_spells);
+  if (reqSpells && reqSpells.toLowerCase() !== "none") {
+    for (const clause of splitPrereqClauses(reqSpells)) {
+      const sp = checkSpellcastingClause(clause, spellClasses, actor?.items);
+      if (sp.matched) {
+        if (!sp.ok) reasons.push(sp.reason);
+      } else if (!spellClasses.length) {
+        reasons.push(`Spell requirement: ${clause}`);
+      } else {
+        warnings.push(`Verify spell requirement manually: ${clause}`);
       }
     }
   }
 
-  const reqSpells = String(requirements.req_spells || "").trim();
-  if (reqSpells && reqSpells.toLowerCase() !== "none") {
-    const m = reqSpells.match(/(\d+)(?:st|nd|rd|th)?-level\s+(arcane|divine)?\s*spells?/i);
-    if (m) {
-      const lvl = Number(m[1]) || 0;
-      const type = String(m[2] || "").toLowerCase();
-      const ok = spellClasses.some((c) => {
-        const cType = String(c?.type || "").toLowerCase();
-        if (type && !cType.includes(type)) return false;
-        return Object.entries(c?.spellsPerDay || {}).some(([sl, n]) => Number(sl) >= lvl && (Number(n) || 0) > 0);
-      });
-      if (!ok) reasons.push(`Spell requirement: ${reqSpells}`);
-    } else if (!spellClasses.length) {
-      reasons.push(`Spell requirement: ${reqSpells}`);
-    }
-  }
-
-  const reqSpecial = String(requirements.req_special || "").trim();
+  const reqSpecial = stripHlMarkup(requirements.req_special);
   if (reqSpecial && reqSpecial.toLowerCase() !== "none") {
-    const needed = reqSpecial.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-    const ok = needed.every((n) => Array.from(actorFeatures).some((f) => f.includes(n)));
-    if (!ok) reasons.push(`Special requirement: ${reqSpecial}`);
+    const clauses = splitPrereqClauses(reqSpecial);
+    for (const clause of clauses) {
+      if (!clause || clause.toLowerCase() === "none") continue;
+      // Check if a structured requirement ended up in req_special
+      const sp = checkSpellcastingClause(clause, spellClasses, actor?.items);
+      if (sp.matched) { if (!sp.ok) reasons.push(sp.reason); continue; }
+      const ex = checkExtraVariableClause(clause, { actor, actorFeatures, knownFeatNames, actorClassLevels });
+      if (ex.matched) { if (!ex.ok) reasons.push(ex.reason); continue; }
+      const babM = clause.match(/(?:base attack bonus|bab)\s*\+?\s*([0-9]+)/i);
+      if (babM) {
+        const need = Number(babM[1]) || 0;
+        if (bab < need) reasons.push(`BAB +${need} required`);
+        continue;
+      }
+      if (isAdvisoryNarrativeClause(clause)) {
+        warnings.push(`Verify manually: ${clause}`);
+        continue;
+      }
+      const lower = clause.toLowerCase();
+      const ok = Array.from(actorFeatures).some((f) => f.includes(lower)) || hasFeatMatch(knownFeatNames, lower);
+      if (!ok) reasons.push(`Special requirement: ${clause}`);
+    }
   }
 
   const reqLang = String(requirements.req_languages || "").trim();
   if (reqLang && reqLang.toLowerCase() !== "none") {
-    const needed = reqLang.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const needed = reqLang.split(",").map((s) => cleanPrereqClause(s).toLowerCase()).filter(Boolean);
     const ok = needed.every((n) => actorLanguages.some((l) => l.includes(n)));
     if (!ok) reasons.push(`Language requirement: ${reqLang}`);
   }
@@ -564,17 +881,21 @@ export function evaluateClassAvailability({ requirements = {}, actor = {}, known
     if (!hasPsionics) reasons.push(`Psionics requirement: ${reqPsi}`);
   }
 
-  const reqWeapon = String(requirements.req_weapon_proficiency || "").trim();
+  const reqWeapon = cleanPrereqClause(requirements.req_weapon_proficiency);
   if (reqWeapon && reqWeapon.toLowerCase() !== "none") {
-    const ok = Array.from(actorFeatures).some((f) => f.includes(reqWeapon.toLowerCase()))
-      || Array.from(knownFeatNames).some((f) => f.includes(reqWeapon.toLowerCase()));
-    if (!ok) reasons.push(`Weapon proficiency requirement: ${reqWeapon}`);
+    const clauses = reqWeapon.includes(";") ? reqWeapon.split(";") : [reqWeapon];
+    for (const c of clauses.map(cleanPrereqClause).filter(Boolean)) {
+      const ok = Array.from(actorFeatures).some((f) => f.includes(c.toLowerCase()))
+        || hasFeatMatch(knownFeatNames, c)
+        || Array.from(knownFeatNames).some((f) => f.includes(c.toLowerCase()));
+      if (!ok) reasons.push(`Proficiency requirement: ${c}`);
+    }
   }
 
-  const reqEpic = String(requirements.req_epic_feat || "").trim();
+  const reqEpic = cleanPrereqClause(requirements.req_epic_feat);
   if (reqEpic && reqEpic.toLowerCase() !== "none") {
-    if (!knownFeatNames.has(reqEpic.toLowerCase())) reasons.push(`Epic feat requirement: ${reqEpic}`);
+    if (!hasFeatMatch(knownFeatNames, reqEpic)) reasons.push(`Epic feat requirement: ${reqEpic}`);
   }
 
-  return { ok: reasons.length === 0, reasons };
+  return { ok: reasons.length === 0, reasons, warnings };
 }

@@ -723,7 +723,8 @@ export class CharacterWizard extends Application {
         },
         items: this.actor.items
       },
-      knownFeatNames
+      knownFeatNames,
+      skillCatalog: CTSDND35.skills
     });
   }
 

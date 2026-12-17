@@ -176,7 +176,8 @@ export class LevelUpWizard extends Application {
     return evaluateClassAvailability({
       requirements: classChoice?.requirements || {},
       actor: this.actor,
-      knownFeatNames: this._getCurrentFeatNames()
+      knownFeatNames: this._getCurrentFeatNames(),
+      skillCatalog: CTSDND35.skills
     });
   }
 
