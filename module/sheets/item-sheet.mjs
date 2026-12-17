@@ -111,6 +111,17 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
   }
 
   /** @override */
+  async _onChangeInput(event) {
+    if (
+      event?.currentTarget?.closest?.(".cts-spell-list-editor") ||
+      event?.target?.closest?.(".cts-spell-list-editor")
+    ) {
+      return;
+    }
+    return super._onChangeInput(event);
+  }
+
+  /** @override */
   _canDragDrop() {
     return this.isEditable && this.item.type === "class";
   }
@@ -128,22 +139,12 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     }
     event.preventDefault();
     event.stopPropagation();
-    await this._flushPendingForm();
     const level = Math.min(9, Math.max(0, Math.floor(Number(doc.system?.spellLevel) || 0)));
     const next = normalizeCustomClassSpells([
       ...normalizeCustomClassSpells(this.item.system?.spellcasting?.customSpells),
       { name: doc.name, level, uuid: doc.uuid },
     ]);
     await this.item.update({ "system.spellcasting.customSpells": next });
-  }
-
-  async _flushPendingForm() {
-    if (typeof this.submit !== "function") return;
-    try {
-      await this.submit({ preventClose: true, preventRender: true });
-    } catch {
-      // Ignore transient form validation issues; explicit update below will still run.
-    }
   }
 
   async _getAvailableClassNames() {
@@ -203,49 +204,50 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
 
   async _saveSpellClassEntries(entries) {
     const formatted = formatSpellClassLevelEntries(entries);
-    const currentDesc = typeof this.item.system?.description === "string"
-      ? this.item.system.description
-      : String(this.item.system?.description?.value ?? "");
+    const rawDesc = this.item.system?.description;
+    const isDescObj = rawDesc && typeof rawDesc === "object";
+    const currentDesc = isDescObj ? String(rawDesc.value ?? "") : String(rawDesc ?? "");
     const nextDesc = upsertSpellLevelInDescription(currentDesc, entries);
-    await this.item.update({
-      "system.classLevels": formatted,
-      "system.description": nextDesc,
-    });
+    const update = { "system.classLevels": formatted };
+    update[isDescObj ? "system.description.value" : "system.description"] = nextDesc;
+    await this.item.update(update);
   }
 
   async _onSpellClassAdd(event) {
     event.preventDefault();
+    event.stopPropagation();
     if (!this.isEditable || this.item.type !== "spell") return;
-    const root = this.element;
-    const label = String(root?.find?.(".cts-spell-class-name")?.val() ?? "").replace(/\s+/g, " ").trim();
+    const container = event.currentTarget?.closest?.(".cts-spell-list-add") ?? this.element?.[0] ?? this.element;
+    const nameEl = container?.querySelector?.(".cts-spell-class-name");
+    const levelEl = container?.querySelector?.(".cts-spell-class-level");
+    const label = String(nameEl?.value ?? "").replace(/\s+/g, " ").trim();
     if (!label) return;
-    const rawLevel = root?.find?.(".cts-spell-class-level")?.val();
-    const level = Math.min(9, Math.max(0, Math.floor(Number(rawLevel) || 0)));
-    await this._flushPendingForm();
+    const level = Math.min(9, Math.max(0, Math.floor(Number(levelEl?.value) || 0)));
     const entries = getSpellClassLevelEntries(this.item);
     const idx = entries.findIndex((e) => e.label.toLowerCase() === label.toLowerCase());
     if (idx >= 0) entries[idx] = { label, level };
     else entries.push({ label, level });
+    if (nameEl) nameEl.value = "";
     await this._saveSpellClassEntries(entries);
   }
 
   async _onSpellClassRemove(event) {
     event.preventDefault();
+    event.stopPropagation();
     if (!this.isEditable || this.item.type !== "spell") return;
     const index = Number(event.currentTarget?.dataset?.index);
     if (!Number.isInteger(index) || index < 0) return;
-    await this._flushPendingForm();
     const entries = getSpellClassLevelEntries(this.item).filter((_, i) => i !== index);
     await this._saveSpellClassEntries(entries);
   }
 
   async _onSpellClassLevelChange(event) {
     event.preventDefault();
+    event.stopPropagation();
     if (!this.isEditable || this.item.type !== "spell") return;
     const index = Number(event.currentTarget?.dataset?.index);
     if (!Number.isInteger(index) || index < 0) return;
     const level = Math.min(9, Math.max(0, Math.floor(Number(event.currentTarget?.value) || 0)));
-    await this._flushPendingForm();
     const entries = getSpellClassLevelEntries(this.item);
     if (!entries[index]) return;
     entries[index] = { ...entries[index], level };
@@ -254,25 +256,27 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
 
   async _onClassSpellAdd(event) {
     event.preventDefault();
+    event.stopPropagation();
     if (!this.isEditable || this.item.type !== "class") return;
-    const root = this.element;
-    const name = String(root?.find?.(".cts-class-spell-name")?.val() ?? "").replace(/\s+/g, " ").trim();
+    const container = event.currentTarget?.closest?.(".cts-spell-list-add") ?? this.element?.[0] ?? this.element;
+    const nameEl = container?.querySelector?.(".cts-class-spell-name");
+    const levelEl = container?.querySelector?.(".cts-class-spell-level");
+    const name = String(nameEl?.value ?? "").replace(/\s+/g, " ").trim();
     if (!name) return;
-    const rawLevel = root?.find?.(".cts-class-spell-level")?.val();
-    const level = Math.min(9, Math.max(0, Math.floor(Number(rawLevel) || 0)));
-    await this._flushPendingForm();
+    const level = Math.min(9, Math.max(0, Math.floor(Number(levelEl?.value) || 0)));
     const uuid = await this._findSpellUuidByName(name);
     const current = normalizeCustomClassSpells(this.item.system?.spellcasting?.customSpells);
     const next = normalizeCustomClassSpells([...current, { name, level, uuid }]);
+    if (nameEl) nameEl.value = "";
     await this.item.update({ "system.spellcasting.customSpells": next });
   }
 
   async _onClassSpellRemove(event) {
     event.preventDefault();
+    event.stopPropagation();
     if (!this.isEditable || this.item.type !== "class") return;
     const index = Number(event.currentTarget?.dataset?.index);
     if (!Number.isInteger(index) || index < 0) return;
-    await this._flushPendingForm();
     const current = normalizeCustomClassSpells(this.item.system?.spellcasting?.customSpells);
     const next = current.filter((_, i) => i !== index);
     await this.item.update({ "system.spellcasting.customSpells": next });
@@ -280,11 +284,11 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
 
   async _onClassSpellLevelChange(event) {
     event.preventDefault();
+    event.stopPropagation();
     if (!this.isEditable || this.item.type !== "class") return;
     const index = Number(event.currentTarget?.dataset?.index);
     if (!Number.isInteger(index) || index < 0) return;
     const level = Math.min(9, Math.max(0, Math.floor(Number(event.currentTarget?.value) || 0)));
-    await this._flushPendingForm();
     const current = normalizeCustomClassSpells(this.item.system?.spellcasting?.customSpells);
     if (!current[index]) return;
     current[index] = { ...current[index], level };
