@@ -137,3 +137,23 @@ is dedicated to the public domain under CC0 1.0 Universal (no attribution
 required). Images were resized and re-encoded to 280x280 WebP for Foundry VTT.
 Only the CC0 token artwork is included; no SRD 5.2.1 statblock text or notes
 from that collection are bundled in this system.
+
+--------------------------------------------------------------------------------
+
+TOOMANYTOKENS (MIT LICENSE / LICENSE-FREE ARTWORK)
+
+Additional monster token images in assets/monsters/ are sourced from:
+- TooManyTokens-DnD by IsThisMyRealName
+  (https://github.com/IsThisMyRealName/too-many-tokens-dnd, MIT License):
+  drow.webp, duergar.webp, svirfneblin.webp, orc.webp, lizardfolk.webp,
+  troglodyte.webp, intellect-devourer.webp, half-giant.webp, locathah.webp,
+  mu-spore.webp, thoqqua.webp, pixie.webp, tiefling.webp
+- TooManyTokens-PF by IsThisMyRealName
+  (https://github.com/IsThisMyRealName/too-many-tokens-pf, MIT License):
+  dwarf.webp, elf.webp, gnome.webp, halfling.webp, barghest.webp, derro.webp,
+  triton.webp, porpoise.webp, janni.webp, giant-ant.webp,
+  giant-stag-beetle.webp, giant-praying-mantis.webp
+
+Images are resized to 280x280 WebP for Foundry VTT. Per the upstream repositories,
+the repositories are licensed under the MIT License and the DALL-E / Bing Image
+Creator token artwork is released license-free for reuse and redistribution.

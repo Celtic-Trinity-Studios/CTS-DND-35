@@ -62,7 +62,6 @@ const MONSTER_TOKEN_ALIASES = {
     "dog": "mastiff",
     "riding-dog": "mastiff",
     "ogre-mage": "oni",
-    "pixie": "sprite",
     "grig": "sprite",
     "nixie": "sprite",
     "leopard": "panther",
@@ -95,10 +94,7 @@ const MONSTER_TOKEN_ALIASES = {
     "squid-giant": "giant-octopus",
     "giant-squid": "giant-octopus",
     "giant-bee": "giant-wasp",
-    "giant-praying-mantis": "giant-insect",
-    "giant-stag-beetle": "giant-fire-beetle",
     "giant-bombardier-beetle": "giant-fire-beetle",
-    "giant-ant": "giant-insect",
     "greater-stone-golem": "stone-golem",
     "mithral-golem": "iron-golem",
     "adamantine-golem": "iron-golem",
@@ -150,7 +146,6 @@ const MONSTER_TOKEN_ALIASES = {
     "squid": "octopus",
     "baleen-whale": "killer-whale",
     "cachalot-whale": "killer-whale",
-    "porpoise": "killer-whale",
     "force-dragon": "draconic-spirit",
     "prismatic-dragon": "draconic-spirit",
     "gibbering-orb": "gibbering-mouther",
@@ -161,7 +156,7 @@ const MONSTER_TOKEN_ALIASES = {
     "yeth-hound": "death-dog",
     "blue": "goblin-minion",
     "nymph": "dryad",
-    "janni": "djinni",
+    "greater-barghest": "barghest",
     "lavawight": "wight",
     "winterwight": "wight",
     "shadow-of-the-void": "shadow",
@@ -486,7 +481,7 @@ async function packData() {
         batch.put(`!actors!${actor._id}`, JSON.stringify(actor));
     }
     await batch.write(); await monstersDb.close();
-    console.log(`  ${rawMonsters.length} monsters packed (${matchedMonsterTokens} with Dread Menagerie tokens).`);
+    console.log(`  ${rawMonsters.length} monsters packed (${matchedMonsterTokens} with monster tokens).`);
 
     // ===================== CLASSES =====================
     console.log("Packing Classes...");

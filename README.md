@@ -85,7 +85,15 @@ Mechanic gaps and audits stay under `docs/` as separate references.
 - **Code & System Architecture (`module/`, `templates/`, `css/`, `tools/`):** AI coding assistants were used to assist with scaffolding, implementing, refactoring, and debugging JavaScript, Handlebars templates, CSS, and unit tests for Foundry VTT v14 compatibility. All architecture decisions, D&D 3.5e rules interpretations, feature requirements, in-Foundry testing, and releases are directed and reviewed by Celtic Trinity Studios.
 - **Rules Content & Compendium Data (`packs/`):** Compendium content (`srd-spells`, `srd-feats`, `srd-monsters`, `srd-classes`, `srd-equipment`, `srd-items`, `srd-domains`, `srd-powers`) is derived from the D&D 3.5e System Reference Document (SRD) under the Open Game License (OGL), not AI-generated. AI may have assisted with data import and packaging scripts.
 - **Documentation & Localization (`lang/`, `docs/`, `README.md`):** AI assisted with drafting and organizing UI localization strings, help documentation, and testing checklists, all reviewed and edited by the maintainer.
+- **Monster Token Artwork (`assets/monsters/`):** Bundled tokens come from third-party open-license AI-generated token collections listed under **Credits & Artwork** below.
 - **Runtime AI:** None. This system does not connect to or call any external AI APIs or services at runtime.
+
+## Credits & Artwork
+
+- **[Dread Menagerie](https://atlas-vtt.dev/armarium/dread-menagerie)** by `suspicious_turnip_47` — 336 monster and NPC tokens (artwork dedicated to the public domain under **CC0 1.0 Universal**; only the token artwork is bundled, not the SRD 5.2.1 statblocks).
+- **[TooManyTokens-DnD](https://github.com/IsThisMyRealName/too-many-tokens-dnd)** & **[TooManyTokens-PF](https://github.com/IsThisMyRealName/too-many-tokens-pf)** by `IsThisMyRealName` — 25 additional creature and humanoid tokens (**MIT License** / license-free artwork).
+
+See `LICENSE.txt` for full license terms and file attributions.
 
 ## License
 
