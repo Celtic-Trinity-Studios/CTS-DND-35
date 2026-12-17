@@ -100,6 +100,18 @@
   {{/each}}
 </div>
 {{/if}}
+{{#if system.attributes.critFumbleEffects.length}}
+<div class="cts-cf-active-list mb-md">
+  {{#each system.attributes.critFumbleEffects}}
+  <div class="cts-cf-active-pill cts-cf-active-pill--{{this.kind}}">
+    <span><strong>{{this.title}}</strong>{{#if this.roundsLeft}} ({{this.roundsLeft}}r){{/if}}{{#if this.note}} — {{this.note}}{{/if}}</span>
+    {{#if ../editable}}
+    <button type="button" class="cts-remove-cf-effect" data-effect-id="{{this.id}}" title="Remove effect">&times;</button>
+    {{/if}}
+  </div>
+  {{/each}}
+</div>
+{{/if}}
 {{#each system.attributes.typeNotes}}
 <p class="notes">{{this}}</p>
 {{/each}}

@@ -3019,6 +3019,52 @@ button.cts-open-system-help {
 .cts-cf-card-body p {
   margin: 2px 0;
 }
+.cts-cf-card-auto {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--cts-border, #c8bfa8);
+  font-size: 0.88em;
+  font-weight: 600;
+}
+.cts-cf-card--crit .cts-cf-card-auto {
+  color: #165e27;
+}
+.cts-cf-card--fumble .cts-cf-card-auto {
+  color: #7a1c25;
+}
+.cts-cf-card-auto-line {
+  margin: 1px 0;
+}
+.cts-cf-active-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cts-cf-active-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 0.85em;
+  background: rgba(0, 0, 0, 0.05);
+  border: 1px solid var(--cts-border, #c8bfa8);
+}
+.cts-cf-active-pill--crit {
+  border-left: 3px solid #1e7e34;
+}
+.cts-cf-active-pill--fumble {
+  border-left: 3px solid #b02a37;
+}
+.cts-remove-cf-effect {
+  width: auto !important;
+  flex: 0 0 auto;
+  padding: 0 5px !important;
+  line-height: 16px;
+  font-size: 0.95em;
+  cursor: pointer;
+}
 .cts-cf-card-note {
   font-size: 0.8em;
   font-style: italic;

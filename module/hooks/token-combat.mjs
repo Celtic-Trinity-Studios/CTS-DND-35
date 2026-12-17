@@ -6,6 +6,7 @@ import { visionFromSenses } from "../helpers/table-combat.mjs";
 import { lightingPreset } from "../helpers/lighting.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 import { parseSrdHitDiceFormula } from "../helpers/progression-rules.mjs";
+import { processCritFumbleTurnStart } from "../utils/crit-fumble-effects.mjs";
 import { registerMoveRangeHooks } from "./token-movement-range.mjs";
 
 function drawThreat(token) {
@@ -213,7 +214,9 @@ export function registerTokenCombatHooks() {
     const durations = foundry.utils.deepClone(actor.system?.details?.status?.durations || {});
     const conditions = foundry.utils.deepClone(actor.system?.details?.status?.conditions || {});
     for (const [key, rounds] of Object.entries(durations)) {
-      const left = Math.max(0, Math.floor(Number(rounds) || 0) - 1);
+      const cur = Math.floor(Number(rounds) || 0);
+      if (cur <= 0) continue;
+      const left = Math.max(0, cur - 1);
       durations[key] = left;
       if (left <= 0) conditions[key] = false;
     }
@@ -228,6 +231,7 @@ export function registerTokenCombatHooks() {
         "system.details.status.durations": durations,
         "system.details.status.conditions": conditions,
       });
+      await processCritFumbleTurnStart(combat, actor);
     } catch (err) {
       console.warn("CTS DND 3.5 | Could not refresh the turn.", err);
     }

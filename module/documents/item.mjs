@@ -16,6 +16,7 @@ import { normalizeCustomClassSpells } from "../helpers/spell-list.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
 import {
   applyAutoKill,
+  applyBuiltinCritFumbleEffect,
   drawCritFumbleEffect,
   endActorTurnIfActive,
   getCritFumbleSettings,
@@ -165,6 +166,15 @@ export class CTSDND35Item extends Item {
     let anyAutoKill = false;
     let fumbleEndedTurn = false;
     let attacksRolled = 0;
+    let critExtraMult = 0;
+    let critIgnoreDr = false;
+    let critExtraDamage = 0;
+    const critExtraDamageLabels = [];
+    const attackerToken = actor.getActiveTokens?.()?.[0] ?? null;
+    const drawBtnAttrs =
+      `data-cts-cf-attacker-uuid="${foundry.utils.escapeHTML(actor.uuid || "")}" ` +
+      `data-cts-cf-item-uuid="${foundry.utils.escapeHTML(this.uuid || "")}" ` +
+      `data-cts-cf-base-damage="${foundry.utils.escapeHTML(derived.baseDamageFormula || "")}"`;
 
     for (let i = 0; i < derived.attackBonuses.length; i++) {
       attacksRolled += 1;
@@ -243,10 +253,29 @@ export class CTSDND35Item extends Item {
           }
           const effect = await drawCritFumbleEffect("crit");
           if (effect?.roll) rolls.push(effect.roll);
-          if (effect) lines.push(await renderEffectHtml("crit", effect));
+          if (effect) {
+            const autoRes = await applyBuiltinCritFumbleEffect("crit", effect, {
+              attacker: actor,
+              attackerToken,
+              target: targetActor,
+              targetToken,
+              item: this,
+              derived,
+              attackBonus: bonus,
+              applyExtraDamageNow: false,
+            });
+            if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
+            if (autoRes.extraCritMult) critExtraMult += autoRes.extraCritMult;
+            if (autoRes.ignoreDr) critIgnoreDr = true;
+            if (autoRes.extraDamage) {
+              critExtraDamage += autoRes.extraDamage;
+              critExtraDamageLabels.push(`+${autoRes.extraDamage} ${autoRes.extraDamageLabel || "extra"}`);
+            }
+            lines.push(await renderEffectHtml("crit", effect, autoRes));
+          }
         } else if (seq.needsManualConfirm) {
           lines.push(`Confirm: <strong>${confirm.total}</strong> (no target selected — if this hits target AC, draw critical effect)`);
-          lines.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="crit">Draw Critical Effect</button>`);
+          lines.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="crit" ${drawBtnAttrs}>Draw Critical Effect</button>`);
         } else {
           const acStr = showExactAc && targetDefense ? ` vs ${targetDefense.acLabel} ${targetDefense.ac}` : "";
           lines.push(`Confirm: <strong>${confirm.total}</strong>${acStr} — missed confirmation (still a critical hit ×${derived.multiplier}, no extra effect).`);
@@ -269,10 +298,22 @@ export class CTSDND35Item extends Item {
           lines.push(`Fumble check: <strong>${confirm.total}</strong>${acStr} — <strong>below AC!</strong> Drawing fumble effect.`);
           const effect = await drawCritFumbleEffect("fumble");
           if (effect?.roll) rolls.push(effect.roll);
-          if (effect) lines.push(await renderEffectHtml("fumble", effect));
+          if (effect) {
+            const autoRes = await applyBuiltinCritFumbleEffect("fumble", effect, {
+              attacker: actor,
+              attackerToken,
+              target: targetActor,
+              targetToken,
+              item: this,
+              derived,
+              attackBonus: bonus,
+            });
+            if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
+            lines.push(await renderEffectHtml("fumble", effect, autoRes));
+          }
         } else if (seq.needsManualConfirm) {
           lines.push(`Fumble check: <strong>${confirm.total}</strong> (no target selected — if below target AC, draw fumble effect)`);
-          lines.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="fumble">Draw Fumble Effect</button>`);
+          lines.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="fumble" ${drawBtnAttrs}>Draw Fumble Effect</button>`);
         } else {
           const acStr = showExactAc && targetDefense ? ` vs ${targetDefense.acLabel} ${targetDefense.ac}` : "";
           lines.push(`Fumble check: <strong>${confirm.total}</strong>${acStr} — met/beat AC (no extra fumble effect).`);
@@ -331,21 +372,28 @@ export class CTSDND35Item extends Item {
         lines.push(`Damage${typeNote}${lethal}: <strong>${reduced.amount}</strong>${resistNote}${drNote}`);
 
         if (anyNat20Crit && (derived.multiplier ?? 2) > 1) {
-          const critMult = Math.max(2, Math.floor(Number(derived.multiplier) || 2));
+          const critMult = Math.max(2, Math.floor(Number(derived.multiplier) || 2)) + critExtraMult;
           const critFormula = multiplyDamageFormula(derived.damageFormula, critMult);
           const critDamage = new foundry.dice.Roll(critFormula);
           await critDamage.evaluate();
           rolls.push(critDamage);
-          const critApplied = applyEnergyToDamage(critDamage.total, derived.damageType, targetActor?.system?.attributes?.energy ?? actor.system.attributes?.energy);
-          const critReduced = applyDamageReduction(critApplied.amount, {
-            magic: derived.magic,
-            material: derived.material,
-            alignment: derived.alignment,
-            dr: targetActor?.system?.attributes?.dr ?? actor.system.attributes?.dr,
-          });
+          const critApplied = applyEnergyToDamage(critDamage.total + critExtraDamage, derived.damageType, targetActor?.system?.attributes?.energy ?? actor.system.attributes?.energy);
+          const critReduced = critIgnoreDr
+            ? { amount: critApplied.amount, applied: 0, bypass: "" }
+            : applyDamageReduction(critApplied.amount, {
+                magic: derived.magic,
+                material: derived.material,
+                alignment: derived.alignment,
+                dr: targetActor?.system?.attributes?.dr ?? actor.system.attributes?.dr,
+              });
           const critResistNote = critApplied.note ? ` (${critApplied.note})` : "";
-          const critDrNote = critReduced.applied ? ` after DR ${critReduced.applied}/${critReduced.bypass || "—"}` : "";
-          lines.push(`Critical Damage (×${critMult})${typeNote}${lethal}: <strong>${critReduced.amount}</strong>${critResistNote}${critDrNote}`);
+          const critDrNote = critIgnoreDr
+            ? " (DR ignored)"
+            : critReduced.applied
+              ? ` after DR ${critReduced.applied}/${critReduced.bypass || "—"}`
+              : "";
+          const critExtraNote = critExtraDamageLabels.length ? ` (includes ${critExtraDamageLabels.join(", ")})` : "";
+          lines.push(`Critical Damage (×${critMult})${typeNote}${lethal}: <strong>${critReduced.amount}</strong>${critExtraNote}${critResistNote}${critDrNote}`);
         }
       } catch (err) {
         lines.push(`Damage formula could not be rolled (${derived.damageFormula}).`);

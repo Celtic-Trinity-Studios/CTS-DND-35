@@ -6,6 +6,7 @@
 import { CTSDND35 } from "../helpers/config.mjs";
 import { getAdjustedCarryingLimits, getLoadBandFromWeight } from "../helpers/carrying-capacity.mjs";
 import { slowFlawSpeed } from "../helpers/flaws.mjs";
+import { summarizeCritFumbleModifiers } from "../helpers/crit-fumble.mjs";
 import { resetActorEffectBuckets } from "../helpers/modifier-pipeline.mjs";
 import {
   agingAdjustments,
@@ -258,6 +259,7 @@ export class CTSDND35Actor extends Actor {
     this._applyBuffItemModifiers(systemData);
     this._applyFeatBonuses(systemData);
     this._applyConditionModifiers(systemData, nl);
+    this._applyCritFumbleModifiers(systemData);
     this._prepareEncumbrance(systemData);
 
     this._prepareSpeed(systemData);
@@ -292,6 +294,36 @@ export class CTSDND35Actor extends Actor {
     systemData.attributes.ac.conditionPenalty = Math.floor(flags.acPenalty) || 0;
     systemData.attributes.ac.dexMode = flags.dexMode || "normal";
     systemData.attributes.ac.prone = !!flags.prone;
+  }
+
+  _applyCritFumbleModifiers(systemData) {
+    const raw = this.flags?.["cts-dnd-35"]?.critFumbleEffects;
+    const list = Array.isArray(raw) ? raw : [];
+    const summary = summarizeCritFumbleModifiers(list);
+    systemData.attributes.critFumbleEffects = list.map((entry) => ({
+      id: entry.id,
+      title: entry.title || "Effect",
+      kind: entry.kind === "fumble" ? "fumble" : "crit",
+      roundsLeft: entry.roundsLeft ?? null,
+      note: entry.note || "",
+    }));
+    if (!list.length) return;
+    if (summary.acBonus) {
+      systemData.attributes.ac.bonuses.misc += summary.acBonus;
+    }
+    if (summary.attackBonus) {
+      systemData.attributes.attackRollPenalty -= summary.attackBonus;
+    }
+    if (summary.damageBonus) {
+      systemData.attributes.damageRollPenalty -= summary.damageBonus;
+    }
+    if (summary.speedHalves) {
+      systemData.attributes.speed.land.conditionHalves =
+        (Math.floor(systemData.attributes.speed.land.conditionHalves) || 0) + summary.speedHalves;
+    }
+    if (summary.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal") {
+      systemData.attributes.ac.dexMode = "loseBonus";
+    }
   }
 
   _applyFeatBonuses(systemData) {

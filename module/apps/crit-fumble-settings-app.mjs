@@ -64,6 +64,7 @@ export class CritFumbleSettingsApp extends foundry.appv1.api.FormApplication {
     const enabled = Boolean(game.settings.get(SYSTEM_ID, "enableCritFumbleRules"));
     const autoApplyKill = Boolean(game.settings.get(SYSTEM_ID, "critFumbleAutoApplyKill"));
     const autoEndTurn = Boolean(game.settings.get(SYSTEM_ID, "critFumbleAutoEndTurn"));
+    const autoApplyEffects = Boolean(game.settings.get(SYSTEM_ID, "critFumbleAutoApplyEffects"));
     const critSource = String(game.settings.get(SYSTEM_ID, "critEffectSource") || "builtin");
     const fumbleSource = String(game.settings.get(SYSTEM_ID, "fumbleEffectSource") || "builtin");
     const critDiscardPile = String(game.settings.get(SYSTEM_ID, "critDiscardPile") || "");
@@ -73,6 +74,7 @@ export class CritFumbleSettingsApp extends foundry.appv1.api.FormApplication {
       enabled,
       autoApplyKill,
       autoEndTurn,
+      autoApplyEffects,
       crit: buildSourceOptions(critSource),
       fumble: buildSourceOptions(fumbleSource),
       discardOptions: buildDiscardOptions(),
@@ -94,6 +96,7 @@ export class CritFumbleSettingsApp extends foundry.appv1.api.FormApplication {
     await game.settings.set(SYSTEM_ID, "enableCritFumbleRules", Boolean(formData.enabled));
     await game.settings.set(SYSTEM_ID, "critFumbleAutoApplyKill", Boolean(formData.autoApplyKill));
     await game.settings.set(SYSTEM_ID, "critFumbleAutoEndTurn", Boolean(formData.autoEndTurn));
+    await game.settings.set(SYSTEM_ID, "critFumbleAutoApplyEffects", Boolean(formData.autoApplyEffects));
     await game.settings.set(SYSTEM_ID, "critEffectSource", critFinal);
     await game.settings.set(SYSTEM_ID, "fumbleEffectSource", fumbleFinal);
     await game.settings.set(SYSTEM_ID, "critDiscardPile", String(formData.critDiscardPile || "").trim());

@@ -13,6 +13,7 @@ import { MerchantApp } from "../apps/merchant-app.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
 import { isActorLootable } from "../helpers/loot.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
+import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
 
 export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
@@ -469,6 +470,14 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const src = foundry.utils.deepClone(this.actor.system.attributes?.hp?.tempSources ?? []);
       src.splice(idx, 1);
       await this.actor.update({ "system.attributes.hp.tempSources": src });
+      this.render(false);
+    });
+
+    html.on("click", ".cts-remove-cf-effect", async (ev) => {
+      ev.preventDefault();
+      const effectId = ev.currentTarget.dataset.effectId;
+      if (!effectId) return;
+      await removeCritFumbleEffectFromActor(this.actor, effectId);
       this.render(false);
     });
 

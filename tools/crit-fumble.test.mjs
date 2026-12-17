@@ -2,11 +2,20 @@ import assert from "node:assert/strict";
 import {
   BUILTIN_CRIT_EFFECTS,
   BUILTIN_FUMBLE_EFFECTS,
+  clearHealClearedEffects,
+  computeBellRingerDc,
+  computeSelfStrikeDamage,
+  directionFromD8,
   evaluateNat1Sequence,
   evaluateNat20Sequence,
+  extractBaseDamageFormula,
+  isNaturalOrUnarmedWeapon,
   multiplyDamageFormula,
   pickBuiltinEffect,
+  resolveAttackerLevel,
   resolveTargetDefenseForAttack,
+  summarizeCritFumbleModifiers,
+  tickCritFumbleEffectsOnTurnStart,
 } from "../module/helpers/crit-fumble.mjs";
 
 // --- Natural 20 sequence ---
@@ -173,5 +182,113 @@ assert.equal(multiplyDamageFormula("1d8 + 3", 2), "(1d8 + 3) + (1d8 + 3)");
 assert.equal(multiplyDamageFormula("1d8 + 3", 3), "(1d8 + 3) + (1d8 + 3) + (1d8 + 3)");
 assert.equal(multiplyDamageFormula("1d6", 1), "1d6");
 assert.equal(multiplyDamageFormula("0", 2), "0");
+
+// --- Built-in IDs are unique & present ---
+{
+  const critIds = new Set(BUILTIN_CRIT_EFFECTS.map((e) => e.id));
+  const fumbleIds = new Set(BUILTIN_FUMBLE_EFFECTS.map((e) => e.id));
+  assert.equal(critIds.size, 20);
+  assert.equal(fumbleIds.size, 20);
+  assert.equal(pickBuiltinEffect("fumble", 7).id, "self-strike");
+  assert.equal(pickBuiltinEffect("crit", 20).id, "devastating-blow");
+}
+
+// --- Self-Strike & base damage extraction ---
+assert.equal(computeSelfStrikeDamage(7), 3);
+assert.equal(computeSelfStrikeDamage(8), 4);
+assert.equal(computeSelfStrikeDamage(1), 0);
+assert.equal(computeSelfStrikeDamage(0), 0);
+assert.equal(computeSelfStrikeDamage(-5), 0);
+assert.equal(extractBaseDamageFormula({}, { baseDamageFormula: "1d8", damageFormula: "1d8 + 4" }), "1d8");
+assert.equal(extractBaseDamageFormula({ damage: { parts: [["2d6", "slashing"]] } }, {}), "2d6");
+assert.equal(extractBaseDamageFormula({}, { damageFormula: "1d8 + 3" }), "1d8");
+assert.equal(extractBaseDamageFormula({}, { damageFormula: "0" }), "1d3");
+
+// --- Direction & weapon classification ---
+assert.equal(directionFromD8(1), "N");
+assert.equal(directionFromD8(5), "S");
+assert.equal(directionFromD8(8), "NW");
+assert.equal(directionFromD8(99), "NW");
+assert.equal(isNaturalOrUnarmedWeapon({ natural: true }, "Claw"), true);
+assert.equal(isNaturalOrUnarmedWeapon({ weaponType: "unarmed" }, "Fist"), true);
+assert.equal(isNaturalOrUnarmedWeapon({}, "Unarmed Strike"), true);
+assert.equal(isNaturalOrUnarmedWeapon({ weaponType: "martial" }, "Longsword"), false);
+
+// --- Bell Ringer DC ---
+{
+  const fighter6 = {
+    items: [{ type: "class", system: { level: 6 } }],
+    system: { abilities: { str: { mod: 4 }, dex: { mod: 1 } } },
+  };
+  assert.equal(resolveAttackerLevel(fighter6), 6);
+  assert.equal(computeBellRingerDc(fighter6, false), 17); // 10 + 3 + 4
+  assert.equal(computeBellRingerDc(fighter6, true), 14); // 10 + 3 + 1
+}
+
+// --- Modifier summarization ---
+{
+  const sum = summarizeCritFumbleModifiers([
+    { title: "Sundered Guard", acBonus: -4, roundsLeft: 1 },
+    { title: "Off-Balance", attackBonus: -2, roundsLeft: 2 },
+    { title: "Twisted Wrist", damageBonus: -2, roundsLeft: 10 },
+    { title: "Hamstring", speedHalf: true },
+    { title: "Dazed Moment", flatFooted: true, roundsLeft: 1 },
+  ]);
+  assert.equal(sum.acBonus, -4);
+  assert.equal(sum.attackBonus, -2);
+  assert.equal(sum.damageBonus, -2);
+  assert.equal(sum.speedHalves, 1);
+  assert.equal(sum.flatFooted, true);
+  assert.equal(sum.notes.length, 5);
+}
+
+// --- Turn-start ticking (bleed, expiry, follow-up, source-linked) ---
+{
+  const effects = [
+    { id: "1", title: "Bleeding Wound", bleedFormula: "1d6", tickOn: "self", roundsLeft: null, clearOnHeal: true },
+    {
+      id: "2",
+      title: "Blinding Slash",
+      tickOn: "self",
+      roundsLeft: 1,
+      onExpireCondition: { key: "dazzled", rounds: 3 },
+    },
+    { id: "3", title: "Off-Balance", tickOn: "self", roundsLeft: 2, attackBonus: -2 },
+    { id: "4", title: "Sundered Guard", tickOn: "source", sourceActorUuid: "Actor.attacker", roundsLeft: 1, acBonus: -4 },
+  ];
+
+  const selfTick = tickCritFumbleEffectsOnTurnStart(effects, { mode: "self" });
+  assert.equal(selfTick.changed, true);
+  assert.equal(selfTick.bleeds.length, 1);
+  assert.equal(selfTick.bleeds[0].formula, "1d6");
+  assert.equal(selfTick.expired.length, 1);
+  assert.equal(selfTick.expired[0].id, "2");
+  assert.deepEqual(selfTick.followUpConditions, [{ key: "dazzled", rounds: 3, title: "Blinding Slash" }]);
+  assert.equal(selfTick.nextEffects.length, 3);
+  assert.equal(selfTick.nextEffects.find((e) => e.id === "3").roundsLeft, 1);
+  assert.equal(selfTick.nextEffects.find((e) => e.id === "4").roundsLeft, 1);
+
+  const sourceTick = tickCritFumbleEffectsOnTurnStart(selfTick.nextEffects, {
+    mode: "source",
+    sourceActorUuid: "Actor.attacker",
+  });
+  assert.equal(sourceTick.changed, true);
+  assert.equal(sourceTick.expired.length, 1);
+  assert.equal(sourceTick.expired[0].id, "4");
+  assert.equal(sourceTick.nextEffects.length, 2);
+}
+
+// --- Heal-cleared effects ---
+{
+  const res = clearHealClearedEffects([
+    { id: "1", title: "Bleeding Wound", clearOnHeal: true },
+    { id: "2", title: "Pulled Muscle", clearOnHeal: true, clearsCondition: "fatigued" },
+    { id: "3", title: "Snapped Strap", clearOnHeal: false },
+  ]);
+  assert.equal(res.cleared.length, 2);
+  assert.deepEqual(res.clearedConditions, ["fatigued"]);
+  assert.equal(res.nextEffects.length, 1);
+  assert.equal(res.nextEffects[0].id, "3");
+}
 
 console.log("crit-fumble tests passed");

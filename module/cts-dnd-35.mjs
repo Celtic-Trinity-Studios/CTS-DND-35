@@ -336,6 +336,14 @@ Hooks.once("init", function () {
     default: true,
   });
 
+  game.settings.register("cts-dnd-35", "critFumbleAutoApplyEffects", {
+    name: "Auto-apply built-in crit/fumble effects",
+    scope: "world",
+    config: false,
+    type: Boolean,
+    default: true,
+  });
+
   game.settings.register("cts-dnd-35", "critEffectSource", {
     name: "Critical hit effect source",
     scope: "world",

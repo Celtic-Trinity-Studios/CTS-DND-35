@@ -429,6 +429,7 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   return {
     attackBonuses,
     attackLabel,
+    baseDamageFormula: baseFormula || "0",
     damageFormula,
     damageType,
     threat,

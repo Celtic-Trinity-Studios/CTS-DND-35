@@ -27,6 +27,7 @@ import { detectFlanking } from "../hooks/token-combat.mjs";
 import { applyDamageToTarget, undoDamageOnTarget } from "../utils/combat-damage.mjs";
 import {
   applyAutoKill,
+  applyBuiltinCritFumbleEffect,
   drawCritFumbleEffect,
   endActorTurnIfActive,
   getCritFumbleSettings,
@@ -848,6 +849,14 @@ export class CombatWindow extends BaseApplication {
         let confirmedCrit = false;
         let autoKilled = false;
         let swingFumbled = false;
+        let critExtraMult = 0;
+        let critIgnoreDr = false;
+        let critExtraDamage = 0;
+        let critExtraDamageLabel = "";
+        const drawBtnAttrs =
+          `data-cts-cf-attacker-uuid="${_escapeHtml(attacker?.uuid || "")}" ` +
+          `data-cts-cf-item-uuid="${_escapeHtml(attack.item?.uuid || "")}" ` +
+          `data-cts-cf-base-damage="${_escapeHtml(attack.baseDamageFormula || "")}"`;
         const extraChatHtml = [];
         const notes = [];
         if (atkRes.manual) notes.push("Manual d20");
@@ -935,10 +944,33 @@ export class CombatWindow extends BaseApplication {
                 else notes.push("2nd Nat 20 confirms — crit effect");
                 const effect = await drawCritFumbleEffect("crit");
                 if (effect?.roll) rolls.push(effect.roll);
-                if (effect) extraChatHtml.push(await renderEffectHtml("crit", effect));
+                if (effect) {
+                  const autoRes = await applyBuiltinCritFumbleEffect("crit", effect, {
+                    attacker,
+                    attackerToken: attacker.getActiveTokens?.()?.[0] ?? null,
+                    target,
+                    targetToken,
+                    item: attack.item ?? null,
+                    itemSystem: attack.item?.system ?? { isUnarmedFallback: attack.isUnarmedFallback },
+                    itemName: attack.name,
+                    derived: attack.derived ?? null,
+                    baseDamageFormula: attack.baseDamageFormula || "",
+                    attackBonus: bonus,
+                    nonlethal: Boolean(attack.nonlethal),
+                    applyExtraDamageNow: false,
+                  });
+                  if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
+                  if (autoRes.extraCritMult) critExtraMult += autoRes.extraCritMult;
+                  if (autoRes.ignoreDr) critIgnoreDr = true;
+                  if (autoRes.extraDamage) {
+                    critExtraDamage += autoRes.extraDamage;
+                    critExtraDamageLabel = autoRes.extraDamageLabel || "extra";
+                  }
+                  extraChatHtml.push(await renderEffectHtml("crit", effect, autoRes));
+                }
               } else if (seq.needsManualConfirm) {
                 notes.push(`Confirm: ${confRes.total} (draw crit effect if hits)`);
-                extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="crit">Draw Critical Effect</button>`);
+                extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="crit" ${drawBtnAttrs}>Draw Critical Effect</button>`);
               } else {
                 notes.push(`Confirm: ${confRes.total} (missed — crit ×${attack.multiplier}, no extra effect)`);
               }
@@ -966,10 +998,26 @@ export class CombatWindow extends BaseApplication {
             notes.push(`Fumble check: ${confRes.total} (below AC — fumble effect)`);
             const effect = await drawCritFumbleEffect("fumble");
             if (effect?.roll) rolls.push(effect.roll);
-            if (effect) extraChatHtml.push(await renderEffectHtml("fumble", effect));
+            if (effect) {
+              const autoRes = await applyBuiltinCritFumbleEffect("fumble", effect, {
+                attacker,
+                attackerToken: attacker.getActiveTokens?.()?.[0] ?? null,
+                target,
+                targetToken,
+                item: attack.item ?? null,
+                itemSystem: attack.item?.system ?? { isUnarmedFallback: attack.isUnarmedFallback },
+                itemName: attack.name,
+                derived: attack.derived ?? null,
+                baseDamageFormula: attack.baseDamageFormula || "",
+                attackBonus: bonus,
+                nonlethal: Boolean(attack.nonlethal),
+              });
+              if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
+              extraChatHtml.push(await renderEffectHtml("fumble", effect, autoRes));
+            }
           } else if (seq.needsManualConfirm) {
             notes.push(`Fumble check: ${confRes.total} (draw fumble effect if below AC)`);
-            extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="fumble">Draw Fumble Effect</button>`);
+            extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="fumble" ${drawBtnAttrs}>Draw Fumble Effect</button>`);
           } else {
             notes.push(`Fumble check: ${confRes.total} (saved — no extra effect)`);
           }
@@ -1033,13 +1081,13 @@ export class CombatWindow extends BaseApplication {
         let finalDamage = 0;
         let damageSummary = "";
         let applyResult = null;
-        const dmgMult = confirmedCrit ? attack.multiplier : 1;
+        const dmgMult = confirmedCrit ? attack.multiplier + critExtraMult : 1;
 
         if (evalRes.hit && !autoKilled) {
           const dmgFormula = composeDamageFormula(attack.damageFormula, tempDamage, dmgMult);
           if (dmgFormula && dmgFormula !== "0") {
             try {
-              const hitHeadline = confirmedCrit ? `CRIT ×${attack.multiplier}` : target ? "HIT" : "Damage";
+              const hitHeadline = confirmedCrit ? `CRIT ×${dmgMult}` : target ? "HIT" : "Damage";
               const dmgRes = await this._resolveDieRoll({
                 formula: dmgFormula,
                 rollData,
@@ -1053,17 +1101,25 @@ export class CombatWindow extends BaseApplication {
                 rolls,
               });
               if (dmgRes.manual) notes.push("Manual dmg");
+              const rawWithExtra = Math.max(0, Math.floor(Number(dmgRes.value) || 0)) + critExtraDamage;
+              if (critExtraDamage > 0) {
+                notes.push(`+${critExtraDamage} ${critExtraDamageLabel}`);
+              }
+              if (critIgnoreDr) {
+                notes.push("DR ignored");
+              }
               if (defense) {
+                const effectiveDefense = critIgnoreDr ? { ...defense, dr: [] } : defense;
                 const mitigated = resolveIncomingDamage({
-                  rawAmount: dmgRes.value,
+                  rawAmount: rawWithExtra,
                   damageType: attack.damageType,
                   derived: attack.derived,
-                  targetDefense: defense,
+                  targetDefense: effectiveDefense,
                 });
                 finalDamage = mitigated.finalAmount;
                 for (const mn of mitigated.notes) notes.push(mn);
               } else {
-                finalDamage = Math.max(0, Math.floor(Number(dmgRes.value) || 0));
+                finalDamage = rawWithExtra;
               }
               const typeStr = attack.damageType ? ` ${attack.damageType}` : "";
               const nlStr = attack.nonlethal ? " nonlethal" : "";
@@ -1106,7 +1162,7 @@ export class CombatWindow extends BaseApplication {
             outcomeLabel = "AUTO-KILL";
           } else if (confirmedCrit) {
             outcomeClass = "crit";
-            outcomeLabel = `CRIT ×${attack.multiplier}`;
+            outcomeLabel = `CRIT ×${dmgMult}`;
           } else if (evalRes.isNat20) {
             outcomeClass = "hit";
             outcomeLabel = "NAT 20 HIT";
