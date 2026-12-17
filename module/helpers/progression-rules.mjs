@@ -299,14 +299,31 @@ function splitPrereqClauses(raw) {
   return [cleanPrereqClause(s)].filter(Boolean);
 }
 
+const _skillLabelMapCache = new WeakMap();
 function buildSkillLabelMap(skillCatalog = {}) {
+  if (skillCatalog && typeof skillCatalog === "object" && _skillLabelMapCache.has(skillCatalog)) {
+    return _skillLabelMapCache.get(skillCatalog);
+  }
   const map = new Map();
   for (const [key, data] of Object.entries(skillCatalog || {})) {
     const lbl = String(data?.label || key).toLowerCase().replace(/[^a-z0-9]/g, "");
     if (lbl) map.set(lbl, key);
     map.set(key.toLowerCase().replace(/[^a-z0-9]/g, ""), key);
   }
+  if (skillCatalog && typeof skillCatalog === "object") _skillLabelMapCache.set(skillCatalog, map);
   return map;
+}
+
+const _featNamesLowerCache = new WeakMap();
+function getCachedFeatNamesLower(allNames) {
+  if (Array.isArray(allNames) && _featNamesLowerCache.has(allNames)) {
+    return _featNamesLowerCache.get(allNames);
+  }
+  const out = (allNames || [])
+    .map((n) => ({ orig: n, lower: String(n || "").trim().toLowerCase() }))
+    .filter((f) => f.lower.length >= 3);
+  if (Array.isArray(allNames)) _featNamesLowerCache.set(allNames, out);
+  return out;
 }
 
 function getActorSkillRanks(actorSkills, skillLabelMap, rawSkillName) {
@@ -562,16 +579,19 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
   const clauses = splitPrereqClauses(raw);
 
   // Evaluate feats per clause with word-boundary matching and OR-list support
-  const featNamesLower = allNames
-    .map((n) => ({ orig: n, lower: String(n || "").trim().toLowerCase() }))
-    .filter((f) => f.lower.length >= 3 && f.lower !== selfName);
+  const featNamesLower = getCachedFeatNamesLower(allNames);
   const checkedFeats = new Set();
   for (const clause of clauses) {
     const cLower = clause.toLowerCase();
     if (/\b(ranks?|race|alignment|domain|level|save|speed|size|spellcaster|able to cast|ability to cast)\b/i.test(cLower) && !/\bfeat\b/i.test(cLower)) {
       continue;
     }
-    const hits = featNamesLower.filter((f) => hasWholePhrase(cLower, f.lower));
+    const hits = [];
+    for (const f of featNamesLower) {
+      if (f.lower === selfName) continue;
+      if (!cLower.includes(f.lower)) continue;
+      if (hasWholePhrase(cLower, f.lower)) hits.push(f);
+    }
     if (!hits.length) continue;
     // Remove shorter feat names that are substrings of a longer matched feat name in the same clause
     const maximal = hits.filter((h) => !hits.some((other) => other.lower.length > h.lower.length && other.lower.includes(h.lower)));

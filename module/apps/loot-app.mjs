@@ -98,6 +98,7 @@ export class LootApp extends BaseApplication {
       width: 520,
       height: 560,
       resizable: true,
+      scrollY: [".window-content", ".cts-loot-list", ".cts-loot-body"],
     });
   }
 

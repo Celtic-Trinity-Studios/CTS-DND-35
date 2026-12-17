@@ -13,6 +13,7 @@ export class CTSDND35HelpMenuApp extends foundry.appv1.api.FormApplication {
       submitOnChange: false,
       closeOnSubmit: false,
       resizable: true,
+      scrollY: [".window-content", ".help-body"],
     });
   }
 

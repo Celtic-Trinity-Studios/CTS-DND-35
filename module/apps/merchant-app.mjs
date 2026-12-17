@@ -40,6 +40,7 @@ export class MerchantApp extends Application {
       width: 580,
       height: 680,
       resizable: true,
+      scrollY: [".window-content", ".merchant-list", ".merchant-body"],
     });
   }
 

@@ -137,6 +137,7 @@ export class ItemWizard extends BaseApplication {
       height: 820,
       title: "Object & Item Wizard",
       resizable: true,
+      scrollY: [".cts-iw-body", ".cts-iw-sidebar", ".wizard-scroll-list", ".window-content"],
     });
   }
 

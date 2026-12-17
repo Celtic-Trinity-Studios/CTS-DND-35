@@ -121,13 +121,16 @@ export class CharacterWizard extends Application {
       width: 1120,
       height: 900,
       title: "Create Character Wizard",
-      resizable: true
+      resizable: true,
+      scrollY: [".wizard-scroll-list", ".wizard-detail-body", ".wizard-skills-list", ".window-content"]
     });
   }
 
   async getData() {
     await this._hydrateFromActor();
-    await this._loadSpellChoices();
+    if (this.state.step === 8 || this.state.selectedSpellUuids.length) {
+      await this._loadSpellChoices();
+    }
     const context = super.getData() ?? {};
     const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
     const showUnavailable = this.state.showUnavailable !== false;
@@ -286,27 +289,40 @@ export class CharacterWizard extends Application {
     const knownFeatNames = getKnownFeatNames(this.actor);
     const allFeatUuids = new Set(this.featChoices.map((f) => f.uuid));
     this.state.selectedFeatUuids = this.state.selectedFeatUuids.filter((uuid) => allFeatUuids.has(uuid));
-    context.featChoices = this._filteredFeatsList(context.finalAbilities, knownFeatNames, showUnavailable);
-    const visibleFeatUuids = new Set(context.featChoices.map((f) => f.uuid));
-    if (this.state.activeFeatUuid && !visibleFeatUuids.has(this.state.activeFeatUuid)) this.state.activeFeatUuid = "";
+    const onFeatStep = this.state.step === 7;
+    context.featChoices = onFeatStep
+      ? this._filteredFeatsList(context.finalAbilities, knownFeatNames, showUnavailable)
+      : [];
+    if (onFeatStep) {
+      const visibleFeatUuids = new Set(context.featChoices.map((f) => f.uuid));
+      if (this.state.activeFeatUuid && !visibleFeatUuids.has(this.state.activeFeatUuid)) this.state.activeFeatUuid = "";
+    }
     context.showUnavailableOptions = showUnavailable;
-    context.featTypes = Array.from(new Set(this.featChoices.map((f) => f.type).filter(Boolean))).sort();
+    context.featTypes = onFeatStep
+      ? Array.from(new Set(this.featChoices.map((f) => f.type).filter(Boolean))).sort()
+      : [];
     context.selectedFeats = this.state.selectedFeatUuids
       .map((uuid) => this.featChoices.find((f) => f.uuid === uuid))
       .filter(Boolean);
-    const active = context.featChoices.find((f) => f.uuid === this.state.activeFeatUuid);
+    const active = onFeatStep ? context.featChoices.find((f) => f.uuid === this.state.activeFeatUuid) : null;
     context.activeFeat = active ?? null;
 
     const allFlawUuids = new Set(this.flawChoices.map((f) => f.uuid));
     this.state.selectedFlawUuids = this.state.selectedFlawUuids.filter((uuid) => allFlawUuids.has(uuid));
     const baseSpeed = Number(currentRace.speed) || 30;
-    context.flawChoices = this._filteredFlawsList(context.finalAbilities, baseSpeed, knownFeatNames, showUnavailable);
-    const visibleFlawUuids = new Set(context.flawChoices.map((f) => f.uuid));
-    if (this.state.activeFlawUuid && !visibleFlawUuids.has(this.state.activeFlawUuid)) this.state.activeFlawUuid = "";
+    context.flawChoices = onFeatStep && flawsEnabled
+      ? this._filteredFlawsList(context.finalAbilities, baseSpeed, knownFeatNames, showUnavailable)
+      : [];
+    if (onFeatStep && flawsEnabled) {
+      const visibleFlawUuids = new Set(context.flawChoices.map((f) => f.uuid));
+      if (this.state.activeFlawUuid && !visibleFlawUuids.has(this.state.activeFlawUuid)) this.state.activeFlawUuid = "";
+    }
     context.selectedFlaws = this.state.selectedFlawUuids
       .map((uuid) => this.flawChoices.find((f) => f.uuid === uuid))
       .filter(Boolean);
-    context.activeFlaw = context.flawChoices.find((f) => f.uuid === this.state.activeFlawUuid) ?? null;
+    context.activeFlaw = onFeatStep && flawsEnabled
+      ? context.flawChoices.find((f) => f.uuid === this.state.activeFlawUuid) ?? null
+      : null;
     context.flawsEnabled = flawsEnabled;
     context.maxFlaws = maxFlaws;
     context.flawsRemaining = Math.max(0, maxFlaws - this.state.selectedFlawUuids.length);
@@ -328,16 +344,21 @@ export class CharacterWizard extends Application {
     this.state.featSlots = context.featSlots;
     context.featsRemaining = context.featSlots - this.state.selectedFeatUuids.length;
     context.featsOverspent = context.featsRemaining < 0;
+    const onSpellStep = this.state.step === 8;
     const spellSearch = this.state.spellSearch.toLowerCase().trim();
     const castingDocs = [primaryClassDoc, secondaryClassDoc].filter(Boolean);
-    const annotatedSpells = this.spellChoices.map((spell) => {
-      const check = this._spellAvailability(spell, castingDocs);
-      return { ...spell, spellLevel: check.spellLevel, available: check.ok, unavailableReason: check.reason };
-    });
+    const annotatedSpells = onSpellStep
+      ? this.spellChoices.map((spell) => {
+          const check = this._spellAvailability(spell, castingDocs);
+          return { ...spell, spellLevel: check.spellLevel, available: check.ok, unavailableReason: check.reason };
+        })
+      : [];
     const allowedSpellMap = new Map(annotatedSpells.filter((spell) => spell.available).map((spell) => [spell.uuid, spell]));
-    this._availableSpellLevelsByUuid = Object.fromEntries(
-      Array.from(allowedSpellMap.values()).map((spell) => [spell.uuid, Number(spell.spellLevel) || 0])
-    );
+    if (onSpellStep) {
+      this._availableSpellLevelsByUuid = Object.fromEntries(
+        Array.from(allowedSpellMap.values()).map((spell) => [spell.uuid, Number(spell.spellLevel) || 0])
+      );
+    }
     context.availableSpells = annotatedSpells
       .filter((spell) => showUnavailable || spell.available)
       .filter((s) => !spellSearch || s.name.toLowerCase().includes(spellSearch));
@@ -842,14 +863,17 @@ export class CharacterWizard extends Application {
       const typeOk = this.state.featTypeFilter === "all" || feat.type === this.state.featTypeFilter;
       return searchOk && typeOk;
     });
+    const abilitiesObj = Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }]));
+    const bab = this.actor.system?.attributes?.bab?.total || 0;
+    const allFeatNames = this._allFeatNames ??= this.featChoices.map((f) => f.name);
     list = list.map((feat) => {
       const check = evaluateFeatPrerequisites({
         prereqText: feat.prerequisites,
-        abilities: Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }])),
-        bab: this.actor.system?.attributes?.bab?.total || 0,
+        abilities: abilitiesObj,
+        bab,
         totalLevel: 1,
         knownFeatNames,
-        allFeatNames: this.featChoices.map((f) => f.name),
+        allFeatNames,
         featName: feat.name,
         actor: this.actor,
         skillCatalog: CTSDND35.skills
@@ -867,7 +891,7 @@ export class CharacterWizard extends Application {
       bab: this.actor.system?.attributes?.bab?.total || 0,
       totalLevel: 1,
       knownFeatNames,
-      allFeatNames: this.featChoices.map((f) => f.name),
+      allFeatNames: this._allFeatNames ??= this.featChoices.map((f) => f.name),
       featName: flaw.name,
       actor: this.actor,
       skillCatalog: CTSDND35.skills

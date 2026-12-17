@@ -54,7 +54,8 @@ export class LevelUpWizard extends Application {
       width: 720,
       height: 820,
       title: "Level Up Wizard",
-      resizable: true
+      resizable: true,
+      scrollY: [".wizard-scroll-list", ".wizard-detail-body", ".window-content"]
     });
   }
 
@@ -191,7 +192,7 @@ export class LevelUpWizard extends Application {
       bab: this.actor.system?.attributes?.bab?.total,
       totalLevel: this._nextLevel(),
       knownFeatNames: this._getCurrentFeatNames(),
-      allFeatNames: this.featChoices.map((f) => f.name),
+      allFeatNames: this._allFeatNames ??= this.featChoices.map((f) => f.name),
       featName: feat.name,
       actor: this.actor,
       skillCatalog: CTSDND35.skills
@@ -353,12 +354,14 @@ export class LevelUpWizard extends Application {
     context.skillPointSpent = spent;
     context.skillPointRemaining = budget - spent;
     context.isFeatLevel = this._isFeatLevel();
-    context.featChoices = this.featChoices
-      .filter((f) => !featSearch || f.name.toLowerCase().includes(featSearch))
-      .map((f) => {
-        const check = this._evaluateFeatPrerequisites(f);
-        return { ...f, prereqOk: check.ok, prereqReason: check.reasons.join("; ") };
-      });
+    context.featChoices = context.isFeatLevel
+      ? this.featChoices
+          .filter((f) => !featSearch || f.name.toLowerCase().includes(featSearch))
+          .map((f) => {
+            const check = this._evaluateFeatPrerequisites(f);
+            return { ...f, prereqOk: check.ok, prereqReason: check.reasons.join("; ") };
+          })
+      : [];
     if (!showUnavailable) context.featChoices = context.featChoices.filter((f) => f.prereqOk);
     if (this.state.selectedFeatUuid && !context.featChoices.some((f) => f.uuid === this.state.selectedFeatUuid && f.prereqOk)) {
       this.state.selectedFeatUuid = "";

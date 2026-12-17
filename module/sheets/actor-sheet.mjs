@@ -34,6 +34,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       classes: ["cts-dnd-35", "sheet", "actor"],
       width: 720,
       height: 920,
+      scrollY: [".sheet-body", ".tab", ".window-content"],
       /**
        * One drop zone on the whole sheet `form` so compendium / sidebar Item drops work on the
        * card header and all tabs (core default used `.sheet-body` only, which misses most of our UI).

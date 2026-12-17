@@ -57,6 +57,7 @@ export class CritFumbleSettingsApp extends foundry.appv1.api.FormApplication {
       submitOnChange: false,
       closeOnSubmit: true,
       resizable: false,
+      scrollY: [".window-content"],
     });
   }
 

@@ -120,6 +120,7 @@ export class CombatXpDialog extends BaseApplication {
       width: 560,
       height: "auto",
       resizable: true,
+      scrollY: [".window-content"],
     });
   }
 

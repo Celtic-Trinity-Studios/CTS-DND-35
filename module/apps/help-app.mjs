@@ -13,6 +13,7 @@ export class CTSDND35HelpApp extends Application {
       width: 680,
       height: 760,
       resizable: true,
+      scrollY: [".window-content", ".help-body"],
     });
   }
 

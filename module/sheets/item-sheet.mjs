@@ -24,6 +24,7 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       classes: ["cts-dnd-35", "sheet", "item"],
       width: 520,
       height: 520,
+      scrollY: [".sheet-body", ".tab", ".window-content"],
       dragDrop: [{ dropSelector: ".cts-class-spell-dropzone" }],
       tabs: [
         {
