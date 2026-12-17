@@ -4,6 +4,7 @@
  */
 
 import { CTSDND35ActorSheet } from "./actor-sheet.mjs";
+import { ItemWizard } from "../apps/item-wizard.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
 import {
   DEFAULT_SPELL_CLASS_SUGGESTIONS,
@@ -31,6 +32,20 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
         },
       ],
     });
+  }
+
+  /** @override */
+  _getHeaderButtons() {
+    const buttons = super._getHeaderButtons();
+    if (this.isEditable && this.item) {
+      buttons.unshift({
+        label: game.i18n?.localize?.("CTSDND35.ItemWizard.SheetHeader") || "Wizard",
+        class: "cts-open-item-wizard-sheet",
+        icon: "fas fa-wand-magic-sparkles",
+        onclick: () => ItemWizard.open({ item: this.item }),
+      });
+    }
+    return buttons;
   }
 
   /** @override */

@@ -1,0 +1,886 @@
+<form class="cts-dnd-35 wizard wizard-classic cts-item-wizard-form" autocomplete="off" onsubmit="event.preventDefault();">
+  <div class="wizard-classic-title">
+    {{#if isEdit}}Edit {{typeDef.label}}{{else}}Object &amp; Item Wizard{{/if}}
+  </div>
+
+  <div class="wizard-selection-summary" role="navigation" aria-label="Current choices">
+    {{#each summaryChips as |chip|}}
+    <button type="button" class="wizard-summary-chip{{#if chip.active}} active{{/if}}" data-step-id="{{chip.stepId}}"{{#if chip.chipKey}} data-chip-key="{{chip.chipKey}}"{{/if}} title="Go to {{chip.label}}">
+      <span class="wizard-summary-chip-label">{{chip.label}}</span>
+      <span class="wizard-summary-chip-value">{{chip.value}}</span>
+    </button>
+    {{/each}}
+  </div>
+
+  <div class="wizard-classic-body">
+    <aside class="wizard-classic-nav">
+      {{#each steps as |step|}}
+      <button type="button" class="step-indicator{{#if step.active}} active{{/if}}" data-step-id="{{step.id}}">{{step.label}}</button>
+      {{/each}}
+      <div class="wizard-nav-spacer"></div>
+      <button type="button" class="cts-btn secondary cts-iw-cancel">Cancel</button>
+      {{#if isReviewStep}}
+      <button type="button" class="cts-btn cts-iw-submit" data-submit-mode="close" {{#unless validation.valid}}disabled{{/unless}}>
+        {{#if isEdit}}Save{{else}}Create{{/if}}
+      </button>
+      {{/if}}
+    </aside>
+
+    <section class="wizard-content wizard-classic-content">
+
+      {{!-- STEP 1: TYPE --}}
+      {{#if isTypeStep}}
+      <div class="wizard-step-head">
+        <h3>Choose What You Are Creating</h3>
+        <span class="cts-iw-head-tag">{{typeDef.category}}</span>
+      </div>
+      <div class="wizard-split">
+        <div class="wizard-scroll-list wizard-choice-list">
+          {{#each allTypes as |t|}}
+          <button type="button" class="wizard-choice-button cts-iw-type-choice{{#if t.selected}} active{{/if}}" data-type-key="{{t.key}}">
+            <span class="cts-iw-type-choice-main">
+              <i class="{{t.icon}}" aria-hidden="true"></i>
+              <span>{{t.label}}</span>
+            </span>
+            <span class="cts-iw-type-cat">{{t.category}}</span>
+          </button>
+          {{/each}}
+        </div>
+        <div class="wizard-detail-column">
+          <h4>{{typeDef.label}}</h4>
+          <div class="wizard-detail-body cts-iw-type-detail">
+            <div class="cts-iw-type-hero">
+              <img src="{{typeDef.defaultImg}}" alt="{{typeDef.label}}" width="56" height="56" />
+              <div>
+                <div class="cts-iw-type-hero-cat">{{typeDef.category}}</div>
+                <p>{{typeDef.summary}}</p>
+              </div>
+            </div>
+            {{#if targetActor}}
+            <p class="notes">This item will be created directly on <strong>{{targetActor.name}}</strong>.</p>
+            {{else}}
+            <p class="notes">This item will be created in the <strong>World Items</strong> directory. You can pick a folder on the Identity step, and you can still click any item later to open the classic sheet.</p>
+            {{/if}}
+            <p class="notes"><em>Tip:</em> Double-click a type on the left to jump straight to Template selection.</p>
+          </div>
+        </div>
+      </div>
+      {{/if}}
+
+      {{!-- STEP 2: TEMPLATE --}}
+      {{#if isTemplateStep}}
+      <div class="wizard-step-head">
+        <h3>Start Blank or Clone a {{typeDef.label}}</h3>
+        <div class="cts-iw-seg-group">
+          <button type="button" class="cts-iw-seg-btn cts-iw-template-source{{#if (cts-eq templateSource 'all')}} active{{/if}}" data-source="all">All ({{templateCount}})</button>
+          <button type="button" class="cts-iw-seg-btn cts-iw-template-source{{#if (cts-eq templateSource 'world')}} active{{/if}}" data-source="world">World</button>
+          <button type="button" class="cts-iw-seg-btn cts-iw-template-source{{#if (cts-eq templateSource 'pack')}} active{{/if}}" data-source="pack">SRD Packs</button>
+        </div>
+      </div>
+      <div class="cts-iw-template-toolbar">
+        <button type="button" class="cts-btn cts-iw-start-blank"><i class="fas fa-file"></i> Start Blank {{typeDef.label}}</button>
+        <input type="text" class="cts-iw-template-search" value="{{templateSearch}}" placeholder="Search existing {{typeDef.label}} items to clone..." />
+      </div>
+      <div class="wizard-split">
+        <div class="wizard-scroll-list cts-iw-template-list">
+          {{#if templateRows.length}}
+            {{#each templateRows as |row|}}
+            <button type="button" class="feat-choice wizard-choice-button cts-iw-template-row{{#if row.active}} active{{/if}}" data-uuid="{{row.uuid}}" data-search="{{row.searchText}}"{{#if row.hidden}} hidden{{/if}}>
+              <span class="cts-iw-template-row-main">
+                <img src="{{row.img}}" alt="" width="22" height="22" />
+                <strong>{{row.name}}</strong>
+              </span>
+              <span class="notes">{{row.sourceLabel}}</span>
+            </button>
+            {{/each}}
+          {{else}}
+            <p class="notes cts-iw-empty">No existing {{typeDef.label}} items found. Click <strong>Start Blank {{typeDef.label}}</strong> above.</p>
+          {{/if}}
+        </div>
+        <div class="wizard-detail-column">
+          <h4>{{#if activeTemplatePreview}}{{activeTemplatePreview.name}}{{else}}Select a template{{/if}}</h4>
+          <div class="wizard-detail-body cts-iw-preview-html">
+            {{#if activeTemplatePreview}}
+              {{{activeTemplatePreview.enrichedDescription}}}
+            {{else}}
+              <p class="notes">Pick an existing world or SRD item on the left to inspect and clone it as a starting point, or click <strong>Start Blank</strong> to build from scratch.</p>
+            {{/if}}
+          </div>
+          {{#if activeTemplatePreview}}
+          <div class="cts-iw-preview-actions">
+            <button type="button" class="cts-btn cts-iw-use-template"><i class="fas fa-clone"></i> Use This Template</button>
+          </div>
+          {{/if}}
+        </div>
+      </div>
+      {{/if}}
+
+      {{!-- STEP 3: IDENTITY --}}
+      {{#if isIdentityStep}}
+      <div class="wizard-step-head">
+        <h3>Identity &amp; Basics</h3>
+        <span class="cts-iw-head-tag">{{typeDef.label}}{{#if draft.sourceTemplateName}} · from {{draft.sourceTemplateName}}{{/if}}</span>
+      </div>
+      <div class="cts-iw-body">
+        <div class="cts-iw-icon-row">
+          <img class="cts-iw-icon-preview" src="{{draft.img}}" alt="Icon preview" width="64" height="64" />
+          <div class="cts-iw-icon-controls">
+            <label>Icon</label>
+            <div class="cts-iw-input-with-btn">
+              <input type="text" data-draft-path="img" value="{{draft.img}}" placeholder="icons/svg/item-bag.svg" />
+              <button type="button" class="cts-btn secondary cts-iw-pick-icon"><i class="fas fa-folder-open"></i> Browse</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="cts-iw-grid cts-iw-grid-2">
+          <div class="cts-iw-field">
+            <label>Name <span class="cts-iw-req">*</span></label>
+            <input type="text" data-draft-path="name" value="{{draft.name}}" placeholder="e.g. +1 Flaming Longsword" />
+          </div>
+
+          {{#if showFolderPicker}}
+          <div class="cts-iw-field">
+            <label>World Folder</label>
+            <select data-draft-path="folder">
+              <option value="" {{#unless draft.folder}}selected{{/unless}}>Top level (no folder)</option>
+              {{#each folders as |f|}}
+              <option value="{{f.id}}" {{#if f.selected}}selected{{/if}}>{{f.name}}</option>
+              {{/each}}
+            </select>
+          </div>
+          {{else}}
+          <div class="cts-iw-field">
+            <label>Owner</label>
+            <input type="text" value="{{targetActor.name}}" disabled />
+          </div>
+          {{/if}}
+        </div>
+
+        {{#if typeDef.physical}}
+        <h4 class="cts-iw-subhead">Inventory &amp; Value</h4>
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Price (gp)</label>
+            <input type="number" data-draft-path="system.price" data-dtype="number" value="{{system.price}}" min="0" step="0.01" />
+            <span class="notes">Used by merchant shops and loot.</span>
+          </div>
+          <div class="cts-iw-field">
+            <label>Weight (lb)</label>
+            <input type="number" data-draft-path="system.weight" data-dtype="number" value="{{system.weight}}" min="0" step="0.1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Quantity</label>
+            <input type="number" data-draft-path="system.quantity" data-dtype="number" value="{{system.quantity}}" min="0" step="1" />
+          </div>
+        </div>
+        {{/if}}
+      </div>
+      {{/if}}
+
+      {{!-- STEP 4: DETAILS --}}
+      {{#if isDetailsStep}}
+      <div class="wizard-step-head">
+        <h3>{{typeDef.label}} Details</h3>
+        <span class="cts-iw-head-tag">{{draft.name}}</span>
+      </div>
+      <div class="cts-iw-body">
+
+        {{!-- WEAPON --}}
+        {{#if (cts-eq draft.type "weapon")}}
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Attack Mode</label>
+            <select data-draft-path="system.weaponSubtype">
+              <option value="melee" {{#if (cts-eq system.weaponSubtype "melee")}}selected{{/if}}>Melee</option>
+              <option value="ranged" {{#if (cts-eq system.weaponSubtype "ranged")}}selected{{/if}}>Ranged</option>
+              <option value="thrown" {{#if (cts-eq system.weaponSubtype "thrown")}}selected{{/if}}>Thrown</option>
+              <option value="touch" {{#if (cts-eq system.weaponSubtype "touch")}}selected{{/if}}>Touch</option>
+              <option value="rangedTouch" {{#if (cts-eq system.weaponSubtype "rangedTouch")}}selected{{/if}}>Ranged Touch</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Proficiency Category</label>
+            <select data-draft-path="system.weaponType">
+              {{#each config.weaponTypes as |label key|}}
+              <option value="{{key}}" {{#if (cts-eq ../system.weaponType key)}}selected{{/if}}>{{label}}</option>
+              {{/each}}
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Weapon Size</label>
+            <input type="text" data-draft-path="system.weaponSize" value="{{system.weaponSize}}" placeholder="med, sm, lg" />
+          </div>
+        </div>
+        <div class="cts-iw-grid cts-iw-grid-2">
+          <div class="cts-iw-field">
+            <label>Damage Formula</label>
+            <input type="text" data-draft-path="system.damageFormula" value="{{system.damageFormula}}" placeholder="1d8" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Damage Type</label>
+            <input type="text" data-draft-path="system.damageType" value="{{system.damageType}}" placeholder="slashing, piercing, fire" />
+          </div>
+        </div>
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Enhancement Bonus</label>
+            <input type="number" data-draft-path="system.enhancement" data-dtype="number" value="{{system.enhancement}}" step="1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Attack Misc Bonus</label>
+            <input type="number" data-draft-path="system.attackMisc" data-dtype="number" value="{{system.attackMisc}}" step="1" />
+            <span class="notes">e.g. TWF or special penalties/bonuses.</span>
+          </div>
+          <div class="cts-iw-field">
+            <label>Ability Override</label>
+            <select data-draft-path="system.ability">
+              <option value="" {{#unless system.ability}}selected{{/unless}}>Auto</option>
+              {{#each config.abilities as |label key|}}
+              <option value="{{key}}" {{#if (cts-eq ../system.ability key)}}selected{{/if}}>{{label}}</option>
+              {{/each}}
+            </select>
+          </div>
+        </div>
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Threat Range (natural)</label>
+            <input type="number" data-draft-path="system.critRange" data-dtype="number" value="{{system.critRange}}" min="1" max="20" step="1" />
+            <span class="notes">20 = 20 only, 19 = 19–20, 18 = 18–20.</span>
+          </div>
+          <div class="cts-iw-field">
+            <label>Crit Multiplier</label>
+            <input type="number" data-draft-path="system.critMultiplier" data-dtype="number" value="{{system.critMultiplier}}" min="2" step="1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Range Increments</label>
+            <input type="number" data-draft-path="system.rangeIncrements" data-dtype="number" value="{{system.rangeIncrements}}" min="1" step="1" />
+            <span class="notes">Each increment after the 1st is −2.</span>
+          </div>
+        </div>
+        {{/if}}
+
+        {{!-- ARMOR --}}
+        {{#if (cts-eq draft.type "armor")}}
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Armor Type</label>
+            <select data-draft-path="system.armorType">
+              {{#each config.armorTypes as |label key|}}
+              <option value="{{key}}" {{#if (cts-eq ../system.armorType key)}}selected{{/if}}>{{label}}</option>
+              {{/each}}
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Slot</label>
+            <input type="text" data-draft-path="system.slot" value="{{system.slot}}" placeholder="armor, shield" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Equipped</label>
+            <select data-draft-path="system.equipped" data-dtype="boolean">
+              <option value="false" {{#unless system.equipped}}selected{{/unless}}>No</option>
+              <option value="true" {{#if system.equipped}}selected{{/if}}>Yes</option>
+            </select>
+          </div>
+        </div>
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>AC Bonus</label>
+            <input type="number" data-draft-path="system.acBonus" data-dtype="number" value="{{system.acBonus}}" step="1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Enhancement Bonus</label>
+            <input type="number" data-draft-path="system.enhancement" data-dtype="number" value="{{system.enhancement}}" min="0" step="1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Max Dex Bonus</label>
+            <input type="number" data-draft-path="system.maxDex" data-dtype="nullable-number" value="{{system.maxDex}}" min="0" step="1" placeholder="No cap" />
+            <span class="notes">Leave blank for no Dex cap.</span>
+          </div>
+        </div>
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Armor Check Penalty</label>
+            <input type="number" data-draft-path="system.checkPenalty" data-dtype="number" value="{{system.checkPenalty}}" min="0" step="1" />
+            <span class="notes">Enter magnitude (e.g. 5 for −5).</span>
+          </div>
+          <div class="cts-iw-field">
+            <label>Arcane Spell Failure %</label>
+            <input type="number" data-draft-path="system.arcaneSpellFailure" data-dtype="number" value="{{system.arcaneSpellFailure}}" min="0" max="100" step="1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Speed Penalty (ft)</label>
+            <input type="number" data-draft-path="system.speedPenalty" data-dtype="nullable-number" value="{{system.speedPenalty}}" min="0" step="5" placeholder="Auto" />
+            <span class="notes">Blank: medium −5 ft, heavy −10 ft.</span>
+          </div>
+        </div>
+        {{/if}}
+
+        {{!-- EQUIPMENT --}}
+        {{#if (cts-eq draft.type "equipment")}}
+        <div class="cts-iw-grid cts-iw-grid-2">
+          <div class="cts-iw-field">
+            <label>Body Slot</label>
+            <input type="text" data-draft-path="system.slot" value="{{system.slot}}" placeholder="ring, neck, head, cloak, belt..." />
+            <span class="notes">Leave blank for carried/unslotted gear.</span>
+          </div>
+          <div class="cts-iw-field">
+            <label>Equipped</label>
+            <select data-draft-path="system.equipped" data-dtype="boolean">
+              <option value="false" {{#unless system.equipped}}selected{{/unless}}>No</option>
+              <option value="true" {{#if system.equipped}}selected{{/if}}>Yes</option>
+            </select>
+          </div>
+        </div>
+        <p class="notes">Price, weight, and quantity are set on the <strong>Identity</strong> step.</p>
+        {{/if}}
+
+        {{!-- CONSUMABLE --}}
+        {{#if (cts-eq draft.type "consumable")}}
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Price (gp)</label>
+            <input type="number" data-draft-path="system.price" data-dtype="number" value="{{system.price}}" min="0" step="0.01" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Weight (lb)</label>
+            <input type="number" data-draft-path="system.weight" data-dtype="number" value="{{system.weight}}" min="0" step="0.1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Quantity</label>
+            <input type="number" data-draft-path="system.quantity" data-dtype="number" value="{{system.quantity}}" min="0" step="1" />
+          </div>
+        </div>
+        <p class="notes">Describe the potion, scroll, or alchemical effect on the <strong>Description</strong> step.</p>
+        {{/if}}
+
+        {{!-- SPELL --}}
+        {{#if (cts-eq draft.type "spell")}}
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Spell Level (0–9)</label>
+            <input type="number" data-draft-path="system.spellLevel" data-dtype="number" value="{{system.spellLevel}}" min="0" max="9" step="1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>School</label>
+            <input type="text" data-draft-path="system.school" value="{{system.school}}" list="cts-iw-school-list" placeholder="Evocation, Abjuration..." />
+            <datalist id="cts-iw-school-list">
+              {{#each config.spellSchools as |label key|}}
+              <option value="{{label}}"></option>
+              {{/each}}
+            </datalist>
+          </div>
+          <div class="cts-iw-field">
+            <label>Caster Class (optional)</label>
+            <input type="text" data-draft-path="system.casterClass" value="{{system.casterClass}}" placeholder="Blank = best match" />
+          </div>
+        </div>
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Casting Time</label>
+            <input type="text" data-draft-path="system.castingTime" value="{{system.castingTime}}" placeholder="1 standard action" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Range</label>
+            <input type="text" data-draft-path="system.range.value" value="{{system.range.value}}" placeholder="Medium (100 ft. + 10 ft./level)" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Prepared Count</label>
+            <input type="number" data-draft-path="system.prepared" data-dtype="number" value="{{system.prepared}}" min="0" step="1" />
+          </div>
+        </div>
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Saving Throw</label>
+            <select data-draft-path="system.save.ability">
+              <option value="" {{#unless system.save.ability}}selected{{/unless}}>From description</option>
+              <option value="fort" {{#if (cts-eq system.save.ability "fort")}}selected{{/if}}>Fortitude</option>
+              <option value="ref" {{#if (cts-eq system.save.ability "ref")}}selected{{/if}}>Reflex</option>
+              <option value="will" {{#if (cts-eq system.save.ability "will")}}selected{{/if}}>Will</option>
+              <option value="none" {{#if (cts-eq system.save.ability "none")}}selected{{/if}}>None</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>DC Override</label>
+            <input type="number" data-draft-path="system.save.dc" data-dtype="nullable-number" value="{{system.save.dc}}" placeholder="Auto" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Half on Save</label>
+            <select data-draft-path="system.save.half" data-dtype="boolean">
+              <option value="false" {{#unless system.save.half}}selected{{/unless}}>No</option>
+              <option value="true" {{#if system.save.half}}selected{{/if}}>Yes</option>
+            </select>
+          </div>
+        </div>
+        {{/if}}
+
+        {{!-- FEAT --}}
+        {{#if (cts-eq draft.type "feat")}}
+        <div class="cts-iw-grid cts-iw-grid-2">
+          <div class="cts-iw-field">
+            <label>Feat Type</label>
+            <input type="text" data-draft-path="system.featType" value="{{system.featType}}" list="cts-iw-feattype-list" placeholder="General, Fighter, Metamagic, Flaw" />
+            <datalist id="cts-iw-feattype-list">
+              <option value="General"></option>
+              <option value="Fighter"></option>
+              <option value="Metamagic"></option>
+              <option value="Item Creation"></option>
+              <option value="Special"></option>
+              <option value="Psionic"></option>
+              <option value="Epic"></option>
+              <option value="flaw"></option>
+            </datalist>
+            <span class="notes">Set to <code>flaw</code> so it appears under Flaws in the Character Wizard.</span>
+          </div>
+          <div class="cts-iw-field">
+            <label>Choice / Selection (optional)</label>
+            <input type="text" data-draft-path="system.selection" value="{{system.selection}}" placeholder="e.g. longsword, evocation" />
+          </div>
+        </div>
+        <div class="cts-iw-field">
+          <label>Prerequisites</label>
+          <input type="text" data-draft-path="system.prerequisites" value="{{system.prerequisites}}" placeholder="e.g. Str 13, Power Attack, BAB +6" />
+        </div>
+        {{/if}}
+
+        {{!-- FEATURE --}}
+        {{#if (cts-eq draft.type "feature")}}
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Feature Type</label>
+            <input type="text" data-draft-path="system.featureType" value="{{system.featureType}}" list="cts-iw-featuretype-list" placeholder="class, domain, racial" />
+            <datalist id="cts-iw-featuretype-list">
+              <option value="class"></option>
+              <option value="racial"></option>
+              <option value="domain"></option>
+              <option value="special"></option>
+            </datalist>
+          </div>
+          <div class="cts-iw-field">
+            <label>Class Source</label>
+            <input type="text" data-draft-path="system.classSource" value="{{system.classSource}}" placeholder="e.g. Rogue" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Source</label>
+            <input type="text" data-draft-path="system.source" value="{{system.source}}" placeholder="e.g. PHB, Homebrew" />
+          </div>
+        </div>
+        {{/if}}
+
+        {{!-- BUFF --}}
+        {{#if (cts-eq draft.type "buff")}}
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Active on Character</label>
+            <select data-draft-path="system.active" data-dtype="boolean">
+              <option value="false" {{#unless system.active}}selected{{/unless}}>Inactive</option>
+              <option value="true" {{#if system.active}}selected{{/if}}>Active</option>
+            </select>
+          </div>
+        </div>
+        <h4 class="cts-iw-subhead">Numeric Modifiers (stack with Active Effects)</h4>
+        <div class="cts-iw-grid cts-iw-grid-4">
+          {{#each buffMods as |m|}}
+          <div class="cts-iw-field">
+            <label>{{m.label}}</label>
+            <input type="number" data-draft-path="system.modifiers.{{m.key}}" data-dtype="number" value="{{m.value}}" step="1" />
+          </div>
+          {{/each}}
+        </div>
+        {{/if}}
+
+        {{!-- ATTACK --}}
+        {{#if (cts-eq draft.type "attack")}}
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Mode</label>
+            <select data-draft-path="system.weaponSubtype">
+              <option value="melee" {{#if (cts-eq system.weaponSubtype "melee")}}selected{{/if}}>Melee</option>
+              <option value="ranged" {{#if (cts-eq system.weaponSubtype "ranged")}}selected{{/if}}>Ranged</option>
+              <option value="touch" {{#if (cts-eq system.weaponSubtype "touch")}}selected{{/if}}>Touch</option>
+              <option value="rangedTouch" {{#if (cts-eq system.weaponSubtype "rangedTouch")}}selected{{/if}}>Ranged Touch</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Damage Formula</label>
+            <input type="text" data-draft-path="system.damageFormula" value="{{system.damageFormula}}" placeholder="1d8" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Damage Type</label>
+            <input type="text" data-draft-path="system.damageType" value="{{system.damageType}}" placeholder="fire, slashing" />
+          </div>
+        </div>
+        <div class="cts-iw-grid cts-iw-grid-2">
+          <div class="cts-iw-field">
+            <label>Enhancement Bonus</label>
+            <input type="number" data-draft-path="system.enhancement" data-dtype="number" value="{{system.enhancement}}" step="1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Attack Misc Bonus</label>
+            <input type="number" data-draft-path="system.attackMisc" data-dtype="number" value="{{system.attackMisc}}" step="1" />
+          </div>
+        </div>
+        {{/if}}
+
+        {{!-- CLASS --}}
+        {{#if (cts-eq draft.type "class")}}
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Level</label>
+            <input type="number" data-draft-path="system.level" data-dtype="number" value="{{system.level}}" min="0" step="1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Hit Die</label>
+            <select data-draft-path="system.hitDie">
+              <option value="d4" {{#if (cts-eq system.hitDie "d4")}}selected{{/if}}>d4</option>
+              <option value="d6" {{#if (cts-eq system.hitDie "d6")}}selected{{/if}}>d6</option>
+              <option value="d8" {{#if (cts-eq system.hitDie "d8")}}selected{{/if}}>d8</option>
+              <option value="d10" {{#if (cts-eq system.hitDie "d10")}}selected{{/if}}>d10</option>
+              <option value="d12" {{#if (cts-eq system.hitDie "d12")}}selected{{/if}}>d12</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Skill Points / Level</label>
+            <input type="number" data-draft-path="system.skillRanksPerLevel" data-dtype="number" value="{{system.skillRanksPerLevel}}" min="0" step="1" />
+          </div>
+        </div>
+        <div class="cts-iw-grid cts-iw-grid-4">
+          <div class="cts-iw-field">
+            <label>BAB</label>
+            <select data-draft-path="system.bab">
+              <option value="high" {{#if (cts-eq system.bab "high")}}selected{{/if}}>High (Full)</option>
+              <option value="med" {{#if (cts-eq system.bab "med")}}selected{{/if}}>Medium (¾)</option>
+              <option value="low" {{#if (cts-eq system.bab "low")}}selected{{/if}}>Low (½)</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Fortitude</label>
+            <select data-draft-path="system.saves.fort">
+              <option value="high" {{#if (cts-eq system.saves.fort "high")}}selected{{/if}}>Good (High)</option>
+              <option value="low" {{#if (cts-eq system.saves.fort "low")}}selected{{/if}}>Poor (Low)</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Reflex</label>
+            <select data-draft-path="system.saves.ref">
+              <option value="high" {{#if (cts-eq system.saves.ref "high")}}selected{{/if}}>Good (High)</option>
+              <option value="low" {{#if (cts-eq system.saves.ref "low")}}selected{{/if}}>Poor (Low)</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Will</label>
+            <select data-draft-path="system.saves.will">
+              <option value="high" {{#if (cts-eq system.saves.will "high")}}selected{{/if}}>Good (High)</option>
+              <option value="low" {{#if (cts-eq system.saves.will "low")}}selected{{/if}}>Poor (Low)</option>
+            </select>
+          </div>
+        </div>
+        <h4 class="cts-iw-subhead">Spellcasting</h4>
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Spellcasting Type</label>
+            <input type="text" data-draft-path="system.spellcasting.type" value="{{system.spellcasting.type}}" placeholder="arcane, divine, none" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Casting Ability</label>
+            <select data-draft-path="system.spellcasting.ability">
+              <option value="" {{#unless system.spellcasting.ability}}selected{{/unless}}>None</option>
+              {{#each config.abilities as |label key|}}
+              <option value="{{key}}" {{#if (cts-eq ../system.spellcasting.ability key)}}selected{{/if}}>{{label}}</option>
+              {{/each}}
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Base Spell List(s)</label>
+            <input type="text" data-draft-path="system.spellcasting.spellLists" value="{{system.spellcasting.spellLists}}" list="cts-iw-class-list-opts" placeholder="e.g. Wizard, Cleric" />
+            <datalist id="cts-iw-class-list-opts">
+              {{#each availableClassNames}}
+              <option value="{{this}}"></option>
+              {{/each}}
+            </datalist>
+          </div>
+        </div>
+        {{/if}}
+
+        {{!-- RACE --}}
+        {{#if (cts-eq draft.type "race")}}
+        <div class="cts-iw-grid cts-iw-grid-2">
+          <div class="cts-iw-field">
+            <label>Size</label>
+            <select data-draft-path="system.size">
+              {{#each config.sizes as |label key|}}
+              <option value="{{key}}" {{#if (cts-eq ../system.size key)}}selected{{/if}}>{{label}}</option>
+              {{/each}}
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Land Speed (ft)</label>
+            <input type="number" data-draft-path="system.speed" data-dtype="number" value="{{system.speed}}" min="0" step="5" />
+          </div>
+        </div>
+        {{/if}}
+
+        {{!-- FACTION --}}
+        {{#if (cts-eq draft.type "faction")}}
+        <div class="cts-iw-grid cts-iw-grid-2">
+          <div class="cts-iw-field">
+            <label>Gear Price % (when buying)</label>
+            <input type="number" data-draft-path="system.gearPct" data-dtype="number" value="{{system.gearPct}}" step="1" />
+            <span class="notes">Negative = discount, positive = markup. Stacks with other factions.</span>
+          </div>
+        </div>
+        {{/if}}
+
+      </div>
+      {{/if}}
+
+      {{!-- STEP 5: EXTRAS --}}
+      {{#if isExtrasStep}}
+      <div class="wizard-step-head">
+        <h3>{{typeDef.label}} — {{typeDef.extrasLabel}}</h3>
+        <span class="cts-iw-head-tag">{{draft.name}}</span>
+      </div>
+      <div class="cts-iw-body">
+
+        {{#if (cts-eq draft.type "weapon")}}
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Material</label>
+            <input type="text" data-draft-path="system.material" value="{{system.material}}" placeholder="silver, cold iron, adamantine" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Alignment</label>
+            <input type="text" data-draft-path="system.alignment" value="{{system.alignment}}" placeholder="good, evil, lawful, chaotic" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Light Weapon</label>
+            <select data-draft-path="system.light">
+              <option value="" {{#unless system.light}}selected{{/unless}}>Guess from name</option>
+              <option value="true" {{#if (cts-eq system.light "true")}}selected{{/if}}>Light</option>
+              <option value="false" {{#if (cts-eq system.light "false")}}selected{{/if}}>Not light</option>
+            </select>
+          </div>
+        </div>
+        <div class="cts-iw-grid cts-iw-grid-2">
+          <div class="cts-iw-field">
+            <label>Special Properties</label>
+            <input type="text" data-draft-path="system.properties" value="{{system.properties}}" placeholder="flaming, holy, ghost touch" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Ammo Bonus Damage</label>
+            <input type="text" data-draft-path="system.ammoDamage" value="{{system.ammoDamage}}" placeholder="+1d6 fire" />
+          </div>
+        </div>
+        <h4 class="cts-iw-subhead">Combat Flags</h4>
+        <div class="cts-iw-flag-grid">
+          {{#each weaponFlags as |f|}}
+          <button type="button" class="cts-iw-flag-pill{{#if f.checked}} active{{/if}}" data-flag-key="{{f.key}}" title="{{f.hint}}">
+            <i class="fas {{#if f.checked}}fa-check-circle{{else}}fa-circle{{/if}}"></i>
+            <span>{{f.label}}</span>
+            <small>{{f.hint}}</small>
+          </button>
+          {{/each}}
+        </div>
+        {{/if}}
+
+        {{#if (cts-eq draft.type "spell")}}
+        <h4 class="cts-iw-subhead">Class Spell Lists</h4>
+        <div class="cts-iw-list-editor">
+          {{#if spellClassEntries.length}}
+          <ul class="cts-iw-list-rows">
+            {{#each spellClassEntries as |e|}}
+            <li>
+              <span class="flex-grow">{{e.label}}</span>
+              <label>Lvl</label>
+              <input type="number" class="cts-iw-spell-class-entry-level" data-index="{{e.index}}" value="{{e.level}}" min="0" max="9" step="1" />
+              <button type="button" class="cts-btn secondary cts-iw-spell-class-remove" data-index="{{e.index}}" title="Remove"><i class="fas fa-trash"></i></button>
+            </li>
+            {{/each}}
+          </ul>
+          {{else}}
+          <p class="notes">No classes assigned yet.</p>
+          {{/if}}
+          <div class="cts-iw-list-add">
+            <input type="text" class="cts-iw-spell-class-name" list="cts-iw-spell-class-opts" placeholder="Add class (e.g. Sorcerer/Wizard)" />
+            <datalist id="cts-iw-spell-class-opts">
+              {{#each availableClassNames}}
+              <option value="{{this}}"></option>
+              {{/each}}
+            </datalist>
+            <input type="number" class="cts-iw-spell-class-level" value="{{system.spellLevel}}" min="0" max="9" step="1" />
+            <button type="button" class="cts-btn cts-iw-spell-class-add"><i class="fas fa-plus"></i> Add</button>
+          </div>
+          <p class="notes">Saving updates the <strong>Level:</strong> line in the spell description automatically.</p>
+        </div>
+
+        <h4 class="cts-iw-subhead">Metamagic</h4>
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Heighten (+levels)</label>
+            <input type="number" data-draft-path="system.metamagic.heighten" data-dtype="number" value="{{system.metamagic.heighten}}" min="0" step="1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Empower (+2 slot)</label>
+            <select data-draft-path="system.metamagic.empower">
+              <option value="false" {{#unless (cts-eq system.metamagic.empower "true")}}selected{{/unless}}>No</option>
+              <option value="true" {{#if (cts-eq system.metamagic.empower "true")}}selected{{/if}}>Yes</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Extend (+1 slot)</label>
+            <select data-draft-path="system.metamagic.extend">
+              <option value="false" {{#unless (cts-eq system.metamagic.extend "true")}}selected{{/unless}}>No</option>
+              <option value="true" {{#if (cts-eq system.metamagic.extend "true")}}selected{{/if}}>Yes</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Still (no ASF)</label>
+            <select data-draft-path="system.metamagic.still">
+              <option value="false" {{#unless (cts-eq system.metamagic.still "true")}}selected{{/unless}}>No</option>
+              <option value="true" {{#if (cts-eq system.metamagic.still "true")}}selected{{/if}}>Yes</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Silent (no deafened fail)</label>
+            <select data-draft-path="system.metamagic.silent">
+              <option value="false" {{#unless (cts-eq system.metamagic.silent "true")}}selected{{/unless}}>No</option>
+              <option value="true" {{#if (cts-eq system.metamagic.silent "true")}}selected{{/if}}>Yes</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Quicken (+4 slot)</label>
+            <select data-draft-path="system.metamagic.quicken">
+              <option value="false" {{#unless (cts-eq system.metamagic.quicken "true")}}selected{{/unless}}>No</option>
+              <option value="true" {{#if (cts-eq system.metamagic.quicken "true")}}selected{{/if}}>Yes</option>
+            </select>
+          </div>
+        </div>
+        {{/if}}
+
+        {{#if (cts-eq draft.type "class")}}
+        <h4 class="cts-iw-subhead">Custom Spells This Class Can Cast</h4>
+        <div class="cts-iw-list-editor">
+          <div class="cts-iw-list-add">
+            <input type="text" class="cts-iw-class-spell-name" list="cts-iw-class-spell-opts" placeholder="Spell name..." />
+            <datalist id="cts-iw-class-spell-opts">
+              {{#each availableSpellNames}}
+              <option value="{{this}}"></option>
+              {{/each}}
+            </datalist>
+            <input type="number" class="cts-iw-class-spell-level" value="1" min="0" max="9" step="1" />
+            <button type="button" class="cts-btn cts-iw-class-spell-add"><i class="fas fa-plus"></i> Add</button>
+          </div>
+          {{#if customClassSpells.length}}
+          <ul class="cts-iw-list-rows">
+            {{#each customClassSpells as |e|}}
+            <li>
+              <span class="flex-grow">{{e.name}}</span>
+              <span class="notes">Lvl {{e.level}}</span>
+              <button type="button" class="cts-btn secondary cts-iw-class-spell-remove" data-index="{{e.index}}" title="Remove"><i class="fas fa-trash"></i></button>
+            </li>
+            {{/each}}
+          </ul>
+          {{else}}
+          <p class="notes">No custom spells added yet.</p>
+          {{/if}}
+        </div>
+        {{/if}}
+
+      </div>
+      {{/if}}
+
+      {{!-- STEP 6: DESCRIPTION --}}
+      {{#if isDescriptionStep}}
+      <div class="wizard-step-head">
+        <h3>Description</h3>
+        <button type="button" class="cts-btn secondary cts-iw-toggle-desc-preview">
+          <i class="fas {{#if showDescPreview}}fa-edit{{else}}fa-eye{{/if}}"></i>
+          {{#if showDescPreview}}Edit Text{{else}}Preview{{/if}}
+        </button>
+      </div>
+      <div class="cts-iw-body cts-iw-desc-wrap">
+        {{#if showDescPreview}}
+        <div class="cts-iw-desc-preview wizard-detail-body">
+          {{#if enrichedDescriptionPreview}}{{{enrichedDescriptionPreview}}}{{else}}<p class="notes">No description yet.</p>{{/if}}
+        </div>
+        {{else}}
+        <textarea class="cts-iw-desc-textarea" data-draft-path="system.description" placeholder="Write a description (plain text or HTML)...">{{system.description}}</textarea>
+        <p class="notes">Supports plain text or HTML. You can also use the rich-text editor on the classic item sheet anytime after creating.</p>
+        {{/if}}
+      </div>
+      {{/if}}
+
+      {{!-- STEP 7: REVIEW --}}
+      {{#if isReviewStep}}
+      <div class="wizard-step-head">
+        <h3>{{#if isEdit}}Review &amp; Save Changes{{else}}Review &amp; Create{{/if}}</h3>
+        <span class="cts-iw-head-tag">{{typeDef.label}}</span>
+      </div>
+      <div class="cts-iw-body">
+        {{#unless validation.valid}}
+        <div class="wizard-class-requirements wizard-class-requirements--unmet">
+          <strong>Missing required information</strong>
+          {{#each validation.errors}}
+          <p>{{this}}</p>
+          {{/each}}
+          <button type="button" class="cts-btn secondary" data-step-id="identity" style="margin-top:6px;">Go to Identity</button>
+        </div>
+        {{/unless}}
+
+        <div class="cts-iw-review-header">
+          <img src="{{draft.img}}" alt="" width="52" height="52" />
+          <div>
+            <h4>{{#if draft.name}}{{draft.name}}{{else}}<em>(Unnamed)</em>{{/if}}</h4>
+            <span class="notes">{{typeDef.label}}{{#if draft.sourceTemplateName}} · cloned from {{draft.sourceTemplateName}}{{/if}}</span>
+          </div>
+        </div>
+
+        <div class="cts-iw-review-grid">
+          {{#each reviewSections as |sec|}}
+          <div class="cts-iw-review-card">
+            <h5>{{sec.title}}</h5>
+            <dl>
+              {{#each sec.rows as |row|}}
+              <dt>{{row.label}}</dt>
+              <dd>{{row.value}}</dd>
+              {{/each}}
+            </dl>
+          </div>
+          {{/each}}
+        </div>
+
+        {{#if enrichedDescriptionPreview}}
+        <div class="cts-iw-review-card cts-iw-review-desc">
+          <h5>Description Preview</h5>
+          <div class="cts-iw-preview-html">{{{enrichedDescriptionPreview}}}</div>
+        </div>
+        {{/if}}
+      </div>
+      {{/if}}
+
+      {{!-- FOOTER NAV --}}
+      <footer class="cts-iw-footer">
+        <div class="cts-iw-footer-left">
+          {{#if canGoBack}}
+          <button type="button" class="cts-btn secondary cts-iw-prev"><i class="fas fa-arrow-left"></i> Back: {{prevStepLabel}}</button>
+          {{/if}}
+        </div>
+        <div class="cts-iw-footer-right">
+          {{#if canGoNext}}
+          <button type="button" class="cts-btn cts-iw-next">Next: {{nextStepLabel}} <i class="fas fa-arrow-right"></i></button>
+          {{else}}
+            {{#if isEdit}}
+            <button type="button" class="cts-btn secondary cts-iw-submit" data-submit-mode="open" {{#unless validation.valid}}disabled{{/unless}}>Save &amp; Open Sheet</button>
+            <button type="button" class="cts-btn cts-iw-submit" data-submit-mode="close" {{#unless validation.valid}}disabled{{/unless}}><i class="fas fa-check"></i> Save Changes</button>
+            {{else}}
+            <button type="button" class="cts-btn secondary cts-iw-submit" data-submit-mode="another" {{#unless validation.valid}}disabled{{/unless}}>Create &amp; Add Another</button>
+            <button type="button" class="cts-btn secondary cts-iw-submit" data-submit-mode="open" {{#unless validation.valid}}disabled{{/unless}}>Create &amp; Open Sheet</button>
+            <button type="button" class="cts-btn cts-iw-submit" data-submit-mode="close" {{#unless validation.valid}}disabled{{/unless}}><i class="fas fa-plus"></i> Create Item</button>
+            {{/if}}
+          {{/if}}
+        </div>
+      </footer>
+
+    </section>
+  </div>
+</form>

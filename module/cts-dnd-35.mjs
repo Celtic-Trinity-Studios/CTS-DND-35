@@ -32,6 +32,8 @@ import { MerchantApp } from "./apps/merchant-app.mjs";
 import { CTSDND35HelpApp } from "./apps/help-app.mjs";
 import { CTSDND35HelpMenuApp } from "./apps/help-menu-app.mjs";
 import { CritFumbleSettingsApp } from "./apps/crit-fumble-settings-app.mjs";
+import { ItemWizard } from "./apps/item-wizard.mjs";
+import { registerItemWizardHooks } from "./hooks/item-wizard-ui.mjs";
 import {
   registerCritFumbleChatHooks,
   registerCritFumbleSockets,
@@ -122,6 +124,7 @@ Hooks.once("init", function () {
     openCombatWindow: (options) => CombatWindow.open(options),
     openCombatXpDialog: (combat, options) => CombatXpDialog.open(combat, options),
     openHelp: () => CTSDND35HelpApp.open(),
+    openItemWizard: (options) => ItemWizard.open(options),
     /** Documented Active Effect attribute keys for this system */
     activeEffectAttributeKeys: ACTIVE_EFFECT_ATTRIBUTE_KEYS,
     bonusSpellsForScore,
@@ -391,6 +394,7 @@ Hooks.once("init", function () {
   registerCombatWindowHooks();
   registerLootHooks();
   registerSceneLighting();
+  registerItemWizardHooks();
 
   try {
     game.settings.registerMenu("cts-dnd-35", "systemHelp", {

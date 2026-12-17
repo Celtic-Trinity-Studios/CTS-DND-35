@@ -346,6 +346,11 @@
     "Loot.ErrorNoCoins": "There are no coins to take.",
     "Loot.ErrorNoGm": "An active GM is required to loot this creature.",
     "Loot.ErrorTimeout": "Timed out waiting for the GM to transfer loot.",
-    "Loot.ErrorGeneric": "Could not transfer loot."
+    "Loot.ErrorGeneric": "Could not transfer loot.",
+
+    "ItemWizard.Button": "Item Wizard",
+    "ItemWizard.ButtonHint": "Create a new item, spell, feat, or weapon with the guided wizard",
+    "ItemWizard.EditContext": "Edit in Wizard",
+    "ItemWizard.SheetHeader": "Wizard"
   }
 }
