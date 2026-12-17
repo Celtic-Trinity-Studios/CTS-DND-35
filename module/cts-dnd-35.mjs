@@ -236,6 +236,15 @@ Hooks.once("init", function () {
     default: true,
   });
 
+  game.settings.register("cts-dnd-35", "rollNpcHpOnDrop", {
+    name: "Roll random NPC HP on token placement",
+    hint: "Automatically rolls an unlinked NPC's Hit Dice formula when dropped onto a scene.",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+  });
+
   game.settings.register("cts-dnd-35", "openCombatWindowOnTarget", {
     name: "Open combat window when targeting a token",
     hint: "Automatically opens the Combat window showing your available attacks whenever you target another token (press T).",

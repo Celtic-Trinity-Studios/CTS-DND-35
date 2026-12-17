@@ -5,6 +5,7 @@
 import { visionFromSenses } from "../helpers/table-combat.mjs";
 import { lightingPreset } from "../helpers/lighting.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
+import { parseSrdHitDiceFormula } from "../helpers/progression-rules.mjs";
 import { registerMoveRangeHooks } from "./token-movement-range.mjs";
 
 function drawThreat(token) {
@@ -160,6 +161,43 @@ export function registerTokenCombatHooks() {
   Hooks.on("hoverToken", safeDrawThreat);
   Hooks.on("controlToken", safeDrawThreat);
   registerMoveRangeHooks();
+
+  Hooks.on("createToken", async (tokenDoc, _options, userId) => {
+    if (userId !== game.user?.id) return;
+    if (tokenDoc.actorLink) return;
+    let enabled = true;
+    try {
+      enabled = game.settings.get("cts-dnd-35", "rollNpcHpOnDrop") !== false;
+    } catch {
+      enabled = true;
+    }
+    if (!enabled) return;
+
+    const actor = tokenDoc.actor;
+    if (!actor || actor.type !== "npc") return;
+
+    const deltaSrc = tokenDoc.delta?.toObject?.() ?? {};
+    if (
+      foundry.utils.getProperty(deltaSrc, "system.attributes.hp.value") !== undefined ||
+      foundry.utils.getProperty(deltaSrc, "system.attributes.hp.max") !== undefined
+    ) {
+      return;
+    }
+
+    const formula = parseSrdHitDiceFormula(actor.system?.attributes?.hp?.formula);
+    if (!formula) return;
+
+    try {
+      const roll = await new Roll(formula).evaluate();
+      const rolled = Math.max(1, Math.floor(Number(roll.total) || 1));
+      await actor.update({
+        "system.attributes.hp.value": rolled,
+        "system.attributes.hp.max": rolled,
+      });
+    } catch (err) {
+      console.warn(`CTS DND 3.5 | Could not roll HP formula "${formula}" for ${tokenDoc.name}:`, err);
+    }
+  });
 
   Hooks.on("updateActor", (actor, changes) => {
     if (!sensesChanged(changes)) return;

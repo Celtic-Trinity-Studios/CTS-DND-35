@@ -180,17 +180,35 @@ async function packData() {
     const rawMonsters = readJson('raw_monsters.json');
     batch = monstersDb.batch();
     const sizeMap = { "Fine": "fine", "Diminutive": "dim", "Tiny": "tiny", "Small": "sm", "Medium": "med", "Large": "lg", "Huge": "huge", "Gargantuan": "grg", "Colossal": "col" };
+    function parseMonsterHitDiceFormula(hitDiceText) {
+        let raw = String(hitDiceText || "").trim();
+        const parenIdx = raw.indexOf("(");
+        if (parenIdx >= 0) raw = raw.slice(0, parenIdx).trim();
+        raw = raw
+            .replace(/(\d),(?=\d)/g, "$1")
+            .replace(/[−–—]/g, "-")
+            .replace(/\bplus\b/gi, "+")
+            .replace(/(\d+)\s*\/\s*(\d+)\s*d\s*(\d+)/gi, (_m, num, den, sides) => {
+                const d = Number(den);
+                return `1d${d > 0 ? Math.max(1, Math.floor((Number(sides) * Number(num)) / d)) : 1}`;
+            })
+            .replace(/\s*([+-])\s*/g, "$1")
+            .replace(/\s+/g, "")
+            .trim();
+        return raw && /\d+d\d+/i.test(raw) && /^[\dd+\-*/()]+$/i.test(raw) ? raw.toLowerCase() : "";
+    }
     for (const row of rawMonsters) {
         let crMatch = row.challenge_rating ? row.challenge_rating.match(/[\d\/]+/) : null;
         const hpMatch = String(row.hit_dice || "").match(/\(([\d,]+)\s*hp\)/i);
         const avgHp = hpMatch ? parseInt(hpMatch[1].replace(/,/g, ""), 10) || 0 : 0;
+        const hpFormula = parseMonsterHitDiceFormula(row.hit_dice);
         const actor = {
             _id: generateId(), name: row.name, type: "npc", img: compendiumImageFor("monsters", row),
             prototypeToken: { bar1: { attribute: "attributes.hp" }, displayBars: 40 },
             system: {
                 abilities: { str:{value:10,mod:0,bonus:0}, dex:{value:10,mod:0,bonus:0}, con:{value:10,mod:0,bonus:0}, int:{value:10,mod:0,bonus:0}, wis:{value:10,mod:0,bonus:0}, cha:{value:10,mod:0,bonus:0} },
                 attributes: {
-                    hp:{value:avgHp,max:avgHp,temp:0,nonlethal:0}, ac:{normal:10,touch:10,flatFooted:10,naturalArmor:0},
+                    hp:{value:avgHp,max:avgHp,temp:0,nonlethal:0,formula:hpFormula}, ac:{normal:10,touch:10,flatFooted:10,naturalArmor:0},
                     init:{value:0,bonus:0,total:0}, bab:{value:0,total:0}, grapple:{value:0,total:0}, sr:{value:0,formula:""},
                     speed:{ land:{base:30,total:30}, fly:{base:0,total:0,maneuverability:"average"}, swim:{base:0,total:0}, climb:{base:0,total:0}, burrow:{base:0,total:0} },
                     savingThrows:{ fort:{base:0,ability:"con",bonus:0,total:0}, ref:{base:0,ability:"dex",bonus:0,total:0}, will:{base:0,ability:"wis",bonus:0,total:0} },

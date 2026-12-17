@@ -1,5 +1,5 @@
-2026/12/17-09:55:07.283 ce6c Recovering log #10
-2026/12/17-09:55:07.298 ce6c Level-0 table #12: started
-2026/12/17-09:55:07.331 ce6c Level-0 table #12: 2812359 bytes OK
-2026/12/17-09:55:07.336 ce6c Delete type=0 #10
-2026/12/17-09:55:07.337 ce6c Delete type=3 #9
+2026/12/17-10:04:13.725 12780 Recovering log #15
+2026/12/17-10:04:13.740 12780 Level-0 table #17: started
+2026/12/17-10:04:13.775 12780 Level-0 table #17: 2820754 bytes OK
+2026/12/17-10:04:13.780 12780 Delete type=0 #15
+2026/12/17-10:04:13.781 12780 Delete type=3 #14

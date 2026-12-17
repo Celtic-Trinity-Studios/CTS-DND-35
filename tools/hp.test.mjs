@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   computeStartingHp,
   parseHitDieSides,
+  parseSrdHitDiceFormula,
   parseSrdHitDiceHp,
 } from "../module/helpers/progression-rules.mjs";
 
@@ -44,5 +45,18 @@ assert.equal(parseSrdHitDiceHp("1d8+1 (5 hp)"), 5);
 assert.equal(parseSrdHitDiceHp("62d8+806 (1,362 hp)"), 1362);
 assert.equal(parseSrdHitDiceHp("As master's HD (hp 1/2 master's)"), 0);
 assert.equal(parseSrdHitDiceHp(""), 0);
+
+// parseSrdHitDiceFormula
+assert.equal(parseSrdHitDiceFormula("1d8+1 (5 hp)"), "1d8+1");
+assert.equal(parseSrdHitDiceFormula("72d8+1,080 (1,676 hp)"), "72d8+1080");
+assert.equal(parseSrdHitDiceFormula("1/4 d8 (1 hp)"), "1d2");
+assert.equal(parseSrdHitDiceFormula("1/2 d8 (2 hp)"), "1d4");
+assert.equal(parseSrdHitDiceFormula("1/2 d6+1 (2 hp)"), "1d3+1");
+assert.equal(parseSrdHitDiceFormula("14d8+84 plus 8d10+48 (231 hp)"), "14d8+84+8d10+48");
+assert.equal(parseSrdHitDiceFormula("7d8 + 7d10 + 28 (103 hp)"), "7d8+7d10+28");
+assert.equal(parseSrdHitDiceFormula("1d4+1 plus 4 (10 hp)"), "1d4+1+4");
+assert.equal(parseSrdHitDiceFormula("2d10+6"), "2d10+6");
+assert.equal(parseSrdHitDiceFormula("As master's HD (hp 1/2 master's)"), "");
+assert.equal(parseSrdHitDiceFormula(""), "");
 
 console.log("hp tests passed");

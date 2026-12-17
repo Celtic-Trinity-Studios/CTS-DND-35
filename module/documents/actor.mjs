@@ -66,7 +66,8 @@ export class CTSDND35Actor extends Actor {
     }
 
     systemData.attributes ??= {};
-    systemData.attributes.hp ??= { value: 0, max: 0, temp: 0, nonlethal: 0, tempSources: [] };
+    systemData.attributes.hp ??= { value: 0, max: 0, temp: 0, nonlethal: 0, formula: "", tempSources: [] };
+    systemData.attributes.hp.formula ??= "";
     systemData.attributes.hp.tempSources ??= [];
     systemData.attributes.negativeLevels ??= 0;
     systemData.attributes.ac ??= { normal: 10, touch: 10, flatFooted: 10, naturalArmor: 0 };

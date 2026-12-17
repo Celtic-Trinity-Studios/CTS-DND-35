@@ -70,6 +70,34 @@ export function parseSrdHitDiceHp(hitDiceText) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+/**
+ * Normalize a 3.5e SRD Hit Dice string (or plain dice formula) into a rollable Foundry formula.
+ * Handles commas, "plus" clauses, and fractional Hit Dice (e.g. "1/2 d8" -> "1d4", "1/4 d8" -> "1d2").
+ * @param {string} hitDiceText
+ * @returns {string}
+ */
+export function parseSrdHitDiceFormula(hitDiceText) {
+  let raw = String(hitDiceText ?? "").trim();
+  if (!raw) return "";
+  const parenIdx = raw.indexOf("(");
+  if (parenIdx >= 0) raw = raw.slice(0, parenIdx).trim();
+  raw = raw
+    .replace(/(\d),(?=\d)/g, "$1")
+    .replace(/[−–—]/g, "-")
+    .replace(/\bplus\b/gi, "+")
+    .replace(/(\d+)\s*\/\s*(\d+)\s*d\s*(\d+)/gi, (_m, num, den, sides) => {
+      const d = Number(den);
+      const scaled = d > 0 ? Math.max(1, Math.floor((Number(sides) * Number(num)) / d)) : 1;
+      return `1d${scaled}`;
+    })
+    .replace(/\s*([+-])\s*/g, "$1")
+    .replace(/\s+/g, "")
+    .trim();
+  if (!raw || !/\d+d\d+/i.test(raw)) return "";
+  if (!/^[\dd+\-*/()]+$/i.test(raw)) return "";
+  return raw.toLowerCase();
+}
+
 const ALL_KNOWLEDGE_RE = /\bknowledge\s*\(\s*(?:all(?:\s+skills)?(?:,?\s*taken\s+individually)?|any)\s*\)/gi;
 const SKILL_NAME_ALIASES = {
   "knowledge (nobility and royalty)": "kno",

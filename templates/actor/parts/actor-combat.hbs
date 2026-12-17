@@ -13,6 +13,12 @@
       <input type="number" name="system.attributes.hp.max" value="{{system.attributes.hp.max}}" />
     </div>
   </div>
+  {{#if (cts-eq actor.type "npc")}}
+  <div class="stat-box">
+    <div class="stat-label">Hit Dice</div>
+    <input type="text" name="system.attributes.hp.formula" value="{{system.attributes.hp.formula}}" placeholder="e.g. 1d8+1" title="Rolled automatically when an unlinked token is placed on a scene" />
+  </div>
+  {{/if}}
   <div class="stat-box">
     <div class="stat-label">Temp HP</div>
     <input type="number" name="system.attributes.hp.temp" value="{{system.attributes.hp.temp}}" title="Manual temp HP total" />
