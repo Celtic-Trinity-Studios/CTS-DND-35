@@ -128,32 +128,22 @@ CTS DND 3.5 Foundry VTT System Copyright 2026, Celtic Trinity Studios.
 
 ================================================================================
 
-MONSTER TOKEN ARTWORK (CC0 1.0 UNIVERSAL)
+MONSTER ICONS (GAME-ICONS.NET — CC BY 3.0)
 
-The monster token images in assets/monsters/*.webp are sourced from the
-"Dread Menagerie" collection (v1, by suspicious_turnip_47,
-https://atlas-vtt.dev/armarium/dread-menagerie), whose original token artwork
-is dedicated to the public domain under CC0 1.0 Universal (no attribution
-required). Images were resized and re-encoded to 280x280 WebP for Foundry VTT.
-Only the CC0 token artwork is included; no SRD 5.2.1 statblock text or notes
-from that collection are bundled in this system.
+The monster SVG icons in assets/monsters/*.svg are human-made vector icons from
+Game-icons.net (https://game-icons.net / https://github.com/game-icons/icons),
+licensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0):
+https://creativecommons.org/licenses/by/3.0/
 
---------------------------------------------------------------------------------
-
-TOOMANYTOKENS (MIT LICENSE / LICENSE-FREE ARTWORK)
-
-Additional monster token images in assets/monsters/ are sourced from:
-- TooManyTokens-DnD by IsThisMyRealName
-  (https://github.com/IsThisMyRealName/too-many-tokens-dnd, MIT License):
-  drow.webp, duergar.webp, svirfneblin.webp, orc.webp, lizardfolk.webp,
-  troglodyte.webp, intellect-devourer.webp, half-giant.webp, locathah.webp,
-  mu-spore.webp, thoqqua.webp, pixie.webp, tiefling.webp
-- TooManyTokens-PF by IsThisMyRealName
-  (https://github.com/IsThisMyRealName/too-many-tokens-pf, MIT License):
-  dwarf.webp, elf.webp, gnome.webp, halfling.webp, barghest.webp, derro.webp,
-  triton.webp, porpoise.webp, janni.webp, giant-ant.webp,
-  giant-stag-beetle.webp, giant-praying-mantis.webp
-
-Images are resized to 280x280 WebP for Foundry VTT. Per the upstream repositories,
-the repositories are licensed under the MIT License and the DALL-E / Bing Image
-Creator token artwork is released license-free for reuse and redistribution.
+Icons were recolored from #000000/#ffffff to #1b1e24/#efe9d8 with original paths
+preserved. Icons made by:
+- Lorc (http://lorcblog.blogspot.com)
+- Delapouite (http://delapouite.com)
+- Skoll
+- Cathelineau
+- Caro Asercion
+- Carl Olsen (https://twitter.com/unstoppableCarl)
+- DarkZaitzev (http://darkzaitzev.deviantart.com)
+- Faithtoken (http://fungustoken.deviantart.com)
+- Kier Heyl
+- Sbed (http://opengameart.org/content/95-game-icons)

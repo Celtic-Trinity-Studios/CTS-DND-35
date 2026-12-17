@@ -38,142 +38,385 @@ const MONSTER_TOKEN_DIR = path.join(__dirname, "assets", "monsters");
 const MONSTER_TOKENS = new Set(
     fs.existsSync(MONSTER_TOKEN_DIR)
         ? fs.readdirSync(MONSTER_TOKEN_DIR)
-            .filter(f => f.toLowerCase().endsWith(".webp"))
-            .map(f => f.slice(0, -5))
+            .filter(f => f.toLowerCase().endsWith(".svg"))
+            .map(f => f.slice(0, -4))
         : []
 );
 
 const MONSTER_TOKEN_ALIASES = {
-    "azer": "azer-sentinel",
-    "bugbear": "bugbear-warrior",
-    "centaur": "centaur-trooper",
-    "gnoll": "gnoll-warrior",
-    "goblin": "goblin-warrior",
-    "hobgoblin": "hobgoblin-warrior",
-    "kobold": "kobold-warrior",
-    "merfolk": "merfolk-skirmisher",
-    "minotaur": "minotaur-of-baphomet",
-    "sahuagin": "sahuagin-warrior",
-    "spectre": "specter",
-    "tyrannosaurus": "tyrannosaurus-rex",
-    "orca": "killer-whale",
-    "shrieker": "shrieker-fungus",
-    "demilich": "lich",
-    "dog": "mastiff",
-    "riding-dog": "mastiff",
-    "ogre-mage": "oni",
-    "grig": "sprite",
-    "nixie": "sprite",
-    "leopard": "panther",
-    "cheetah": "panther",
-    "monkey": "baboon",
-    "toad": "frog",
-    "donkey": "mule",
+    // Aberrations
+    "aboleth": "squid-head",
+    "choker": "monster-grasp",
+    "chuul": "crab",
+    "cloaker": "manta-ray",
+    "darkmantle": "octopus",
+    "drider": "spider-face",
+    "ettercap": "spider-face",
+    "gibbering-mouther": "all-seeing-eye",
+    "gibbering-orb": "all-seeing-eye",
+    "grick": "earth-worm",
+    "grimlock": "brute",
+    "intellect-devourer": "brain-tentacle",
+    "mimic": "mimic-chest",
+    "naga": "sea-serpent",
+    "dark-naga": "sea-serpent",
+    "guardian-naga": "sea-serpent",
+    "spirit-naga": "sea-serpent",
+    "water-naga": "sea-serpent",
+    "ha-naga": "sea-serpent",
+    "neothelid": "curled-tentacle",
+    "otyugh": "curled-tentacle",
+    "phasm": "transparent-slime",
+    "roper": "curled-tentacle",
+    "rust-monster": "long-antennae-bug",
+    "skum": "fish-monster",
+    "thought-eater": "brain-tentacle",
+    "thought-slayer": "brain-tentacle",
+    "will-o-wisp": "spark-spirit",
+    "worm-that-walks": "leeching-worm",
+    // Animals & dinosaurs
+    "allosaurus": "velociraptor",
+    "ape": "gorilla",
+    "giant-ape": "gorilla",
+    "baboon": "monkey",
+    "bear": "bear-head",
+    "black-bear": "bear-head",
+    "brown-bear": "bear-head",
+    "bear-black": "bear-head",
+    "bear-brown": "bear-head",
+    "bear-polar": "polar-bear",
+    "dire-bear": "bear-head",
+    "legendary-bear": "bear-head",
+    "camel": "camel",
+    "cheetah": "tiger-head",
+    "crocodile": "croc-jaws",
+    "giant-crocodile": "croc-jaws",
+    "deinonychus": "velociraptor",
+    "megaraptor": "velociraptor",
+    "deer": "deer-head",
+    "elk": "stag-head",
+    "dog": "hound",
+    "riding-dog": "hound",
+    "mastiff": "hound",
+    "blink-dog": "hound",
+    "death-dog": "hound",
+    "eagle": "eagle-head",
+    "giant-eagle": "eagle-head",
+    "legendary-eagle": "eagle-head",
+    "behemoth-eagle": "eagle-head",
+    "behemoth-gorilla": "gorilla",
+    "elasmosaurus": "sea-serpent",
+    "plesiosaurus": "sea-serpent",
+    "elephant": "elephant-head",
+    "fox": "fox-head",
+    "hawk": "hawk-emblem",
+    "blood-hawk": "hawk-emblem",
+    "horse": "horse-head",
+    "horse-heavy": "horse-head",
+    "horse-light": "horse-head",
+    "draft-horse": "horse-head",
+    "riding-horse": "horse-head",
+    "warhorse": "horse-head",
+    "warhorse-heavy": "horse-head",
+    "warhorse-light": "horse-head",
+    "legendary-horse": "horse-head",
+    "pony": "horse-head",
+    "mule": "donkey",
+    "hyena": "hyena-head",
+    "jackal": "fox-head",
+    "leopard": "tiger-head",
+    "panther": "cat",
+    "lizard": "lizard-tongue",
+    "giant-lizard": "lizard-tongue",
+    "shocker-lizard": "lizard-tongue",
+    "mule": "donkey",
+    "orca": "whale-tail",
+    "killer-whale": "whale-tail",
+    "baleen-whale": "whale-tail",
+    "cachalot-whale": "sperm-whale",
+    "owl": "owl",
+    "giant-owl": "barn-owl",
+    "porpoise": "dolphin",
+    "pteranodon": "pterodactylus",
+    "rhinoceros": "rhinoceros-horn",
+    "shark": "shark-jaws",
+    "shark-medium": "shark-jaws",
+    "shark-large": "shark-jaws",
+    "shark-huge": "shark-jaws",
+    "dire-shark": "shark-jaws",
+    "legendary-shark": "shark-jaws",
+    "constrictor-snake": "snake",
+    "giant-constrictor-snake": "snake",
+    "venomous-snake": "cobra",
+    "giant-venomous-snake": "cobra",
+    "flying-snake": "cobra",
+    "tiger": "tiger-head",
+    "dire-tiger": "saber-toothed-cat-head",
+    "legendary-tiger": "saber-toothed-cat-head",
+    "toad": "toad-teeth",
+    "giant-toad": "toad-teeth",
+    "triceratops": "triceratops-head",
+    "tyrannosaurus": "dinosaur-rex",
+    "weasel": "badger",
     "wolverine": "badger",
-    "dire-wolverine": "giant-badger",
-    "dire-badger": "giant-badger",
-    "dire-bat": "giant-bat",
-    "dire-bear": "brown-bear",
-    "dire-boar": "giant-boar",
+    "dire-badger": "badger",
+    "dire-wolverine": "badger",
+    "dire-weasel": "badger",
+    "dire-bat": "evil-bat",
+    "giant-bat": "evil-bat",
+    "dire-boar": "boar",
     "dire-lion": "lion",
-    "dire-rat": "giant-rat",
-    "dire-shark": "giant-shark",
-    "dire-tiger": "saber-toothed-tiger",
-    "dire-weasel": "giant-weasel",
-    "dire-ape": "giant-ape",
-    "legendary-ape": "giant-ape",
-    "legendary-bear": "brown-bear",
-    "legendary-eagle": "giant-eagle",
-    "legendary-horse": "warhorse",
-    "legendary-shark": "giant-shark",
-    "legendary-tiger": "saber-toothed-tiger",
-    "legendary-wolf": "dire-wolf",
-    "deinonychus": "allosaurus",
-    "megaraptor": "allosaurus",
-    "elasmosaurus": "plesiosaurus",
-    "squid-giant": "giant-octopus",
-    "giant-squid": "giant-octopus",
-    "giant-bee": "giant-wasp",
-    "giant-bombardier-beetle": "giant-fire-beetle",
-    "greater-stone-golem": "stone-golem",
-    "mithral-golem": "iron-golem",
-    "adamantine-golem": "iron-golem",
-    "androsphinx": "sphinx-of-valor",
-    "gynosphinx": "sphinx-of-lore",
-    "criosphinx": "sphinx-of-wonder",
-    "hieracosphinx": "sphinx-of-valor",
-    "bat-swarm": "swarm-of-bats",
-    "rat-swarm": "swarm-of-rats",
-    "centipede-swarm": "swarm-of-insects",
-    "locust-swarm": "swarm-of-insects",
-    "spider-swarm": "swarm-of-insects",
-    "hellwasp-swarm": "swarm-of-insects",
-    "angel-astral-deva": "deva",
-    "astral-deva": "deva",
-    "angel-planetar": "planetar",
-    "angel-solar": "solar",
-    "horse-heavy": "draft-horse",
-    "horse-light": "riding-horse",
-    "warhorse-heavy": "warhorse",
-    "warhorse-light": "warhorse",
-    "shark-medium": "reef-shark",
-    "shark-large": "hunter-shark",
-    "shark-huge": "giant-shark",
-    "dark-naga": "spirit-naga",
-    "water-naga": "spirit-naga",
-    "ha-naga": "spirit-naga",
-    "annis": "green-hag",
-    "kapoacinth": "gargoyle",
+    "dire-rat": "rat",
+    "dire-wolf": "wolf-howl",
+    "legendary-wolf": "wolf-howl",
+    "winter-wolf": "wolf-howl",
+    "wolf": "wolf-head",
+    "worg": "wolf-howl",
+    // Constructs
+    "animated-object": "spiked-armor",
+    "clay-golem": "golem-head",
+    "flesh-golem": "golem-head",
+    "flesh-colossus": "golem-head",
+    "stone-golem": "rock-golem",
+    "greater-stone-golem": "rock-golem",
+    "stone-colossus": "rock-golem",
+    "iron-golem": "metal-golem-head",
+    "iron-colossus": "metal-golem-head",
+    "mithral-golem": "metal-golem-head",
+    "adamantine-golem": "metal-golem-head",
+    "shield-guardian": "metal-golem-head",
+    "marut": "robot-golem",
+    "zelekhut": "robot-golem",
+    "anaxim": "robot-golem",
+    "homunculus": "imp",
+    "retriever": "spider-alt",
+    "psicrystal": "crystal-eye",
+    // Dragons
+    "dragon-turtle": "sea-turtle",
+    "pseudodragon": "wyvern",
+    "half-dragon": "dragon-head",
+    "dragonne": "spiked-dragon-head",
+    "force-dragon": "dragon-spiral",
+    "prismatic-dragon": "dragon-spiral",
+    // Elementals
+    "air-elemental": "tornado",
+    "earth-elemental": "rock-golem",
+    "fire-elemental": "fire-silhouette",
+    "water-elemental": "wave-crest",
+    "belker": "fluffy-cloud",
+    "crysmal": "crystal-eye",
+    "invisible-stalker": "fluffy-cloud",
+    "magmin": "ifrit",
+    "thoqqua": "salamander",
+    "xorn": "rock-golem",
+    // Fey
+    "dryad": "tree-face",
+    "nymph": "fairy",
+    "pixie": "fairy",
+    "grig": "fairy",
+    "nixie": "fairy",
+    "satyr": "ram",
+    // Humanoids & monstrous humanoids & giants
+    "bugbear": "orc-head",
+    "doppelganger": "cowled",
+    "drow": "elf-ear",
+    "duergar": "dwarf-face",
+    "dwarf": "dwarf-face",
+    "elf": "elf-ear",
+    "gnoll": "hyena-head",
+    "gnome": "bad-gnome",
+    "svirfneblin": "bad-gnome",
+    "goblin": "goblin-head",
+    "blue": "goblin-head",
+    "hag": "witch-face",
+    "annis": "witch-face",
+    "green-hag": "witch-face",
+    "sea-hag": "witch-face",
+    "night-hag": "witch-face",
+    "halfling": "bandit",
+    "hobgoblin": "goblin-head",
+    "kobold": "horned-reptile",
+    "lizardfolk": "lizardman",
+    "locathah": "fish-monster",
+    "medusa": "medusa-head",
+    "merfolk": "mermaid",
+    "orc": "orc-head",
+    "sahuagin": "fish-monster",
+    "troglodyte": "horned-reptile",
+    "ogre-mage": "oni",
     "scrag": "troll",
     "troll-scrag": "troll",
-    "air-mephit": "steam-mephit",
-    "water-mephit": "steam-mephit",
-    "fire-mephit": "magma-mephit",
-    "earth-mephit": "dust-mephit",
-    "salt-mephit": "dust-mephit",
-    "ooze-mephit": "dust-mephit",
-    "elder-black-pudding": "black-pudding",
     "pseudonatural-troll": "troll",
-    "flesh-colossus": "flesh-golem",
-    "iron-colossus": "iron-golem",
-    "stone-colossus": "stone-golem",
-    "behemoth-eagle": "giant-eagle",
-    "behemoth-gorilla": "giant-ape",
-    "devastation-beetle": "giant-fire-beetle",
-    "devastation-centipede": "giant-centipede",
-    "devastation-scorpion": "giant-scorpion",
-    "devastation-spider": "giant-spider",
-    "squid": "octopus",
-    "baleen-whale": "killer-whale",
-    "cachalot-whale": "killer-whale",
-    "force-dragon": "draconic-spirit",
-    "prismatic-dragon": "draconic-spirit",
-    "gibbering-orb": "gibbering-mouther",
-    "frost-worm": "remorhaz",
-    "shocker-lizard": "lizard",
-    "hoary-steed": "otherworldly-steed",
-    "shadow-mastiff": "death-dog",
-    "yeth-hound": "death-dog",
-    "blue": "goblin-minion",
-    "nymph": "dryad",
-    "greater-barghest": "barghest",
-    "lavawight": "wight",
-    "winterwight": "wight",
-    "shadow-of-the-void": "shadow",
-    "allip": "wraith",
-    "hunefer": "mummy-lord",
-    "phantom-fungus": "violet-fungus",
-    "tendriculos": "shambling-mound",
-    "assassin-vine": "awakened-shrub",
-    "ruin-swarm": "swarm-of-insects",
-    "titan": "storm-giant",
-    "trumpet-archon": "planetar"
+    "ettin": "ogre",
+    "cloud-giant": "giant",
+    "fire-giant": "giant",
+    "frost-giant": "giant",
+    "hill-giant": "giant",
+    "stone-giant": "giant",
+    "storm-giant": "giant",
+    "half-giant": "giant",
+    "titan": "giant",
+    "derro": "bad-gnome",
+    // Magical beasts
+    "ankheg": "insect-jaws",
+    "aranea": "spider-alt",
+    "basilisk": "horned-reptile",
+    "behir": "sea-dragon",
+    "bulette": "spiked-shell",
+    "chimera": "double-dragon",
+    "cockatrice": "bird-claw",
+    "frost-worm": "leeching-worm",
+    "girallon": "gorilla",
+    "gorgon": "charging-bull",
+    "griffon": "griffin-symbol",
+    "hippogriff": "griffin-symbol",
+    "hydra": "hydra",
+    "kraken": "kraken-tentacle",
+    "krenshar": "saber-toothed-cat-head",
+    "lamia": "lion",
+    "lammasu": "egyptian-sphinx",
+    "manticore": "lion",
+    "owlbear": "barn-owl",
+    "phase-spider": "spider-alt",
+    "purple-worm": "swallower",
+    "remorhaz": "centipede",
+    "roc": "eagle-head",
+    "sea-cat": "lion",
+    "androsphinx": "egyptian-sphinx",
+    "gynosphinx": "greek-sphinx",
+    "criosphinx": "egyptian-sphinx",
+    "hieracosphinx": "egyptian-sphinx",
+    "spider-eater": "wasp-sting",
+    "stirge": "evil-bat",
+    "tarrasque": "spiked-dragon-head",
+    "worg": "wolf-howl",
+    "yrthak": "pterodactylus",
+    // Oozes
+    "black-pudding": "slime",
+    "elder-black-pudding": "slime",
+    "gelatinous-cube": "cube",
+    "gray-ooze": "transparent-slime",
+    "ochre-jelly": "slime",
+    "genius-loci": "slime",
+    // Outsiders
+    "angel-astral-deva": "angel-wings",
+    "angel-planetar": "angel-wings",
+    "angel-solar": "angel-wings",
+    "trumpet-archon": "angel-wings",
+    "hound-archon": "anubis",
+    "lantern-archon": "spark-spirit",
+    "aasimar": "angel-outfit",
+    "avoral": "eagle-head",
+    "leonal": "lion",
+    "bralani": "tornado",
+    "ghaele": "angel-wings",
+    "lillend": "mermaid",
+    "couatl": "cobra",
+    "azer": "dwarf-face",
+    "balor": "diablo-skull",
+    "pit-fiend": "diablo-skull",
+    "babau": "daemon-skull",
+    "bebilith": "spider-face",
+    "dretch": "imp",
+    "glabrezu": "diablo-skull",
+    "hezrou": "toad-teeth",
+    "marilith": "cobra",
+    "nalfeshnee": "boar",
+    "quasit": "imp-laugh",
+    "succubus": "devil-mask",
+    "vrock": "vulture",
+    "barbed-devil": "devil-mask",
+    "bearded-devil": "devil-mask",
+    "bone-devil": "horned-skull",
+    "chain-devil": "devil-mask",
+    "erinyes": "devil-mask",
+    "horned-devil": "diablo-skull",
+    "ice-devil": "ice-golem",
+    "djinni": "djinn",
+    "efreeti": "ifrit",
+    "janni": "djinn",
+    "hell-hound": "hound",
+    "shadow-mastiff": "hound",
+    "yeth-hound": "hound",
+    "barghest": "wolf-howl",
+    "greater-barghest": "wolf-howl",
+    "hellcat": "tiger-head",
+    "nightmare": "horse-head",
+    "rakshasa": "tiger-head",
+    "tiefling": "devil-mask",
+    "triton": "mermaid",
+    "vargouille": "evil-bat",
+    "xill": "alien-bug",
+    // Plants
+    "assassin-vine": "thorny-vine",
+    "phantom-fungus": "mushroom",
+    "shrieker": "mushroom-gills",
+    "violet-fungus": "mushroom-gills",
+    "mu-spore": "mushroom",
+    "shambling-mound": "vines",
+    "tendriculos": "carnivorous-plant",
+    "treant": "tree-face",
+    // Undead
+    "allip": "spectre",
+    "bodak": "dread-skull",
+    "caller-in-darkness": "floating-ghost",
+    "demilich": "crowned-skull",
+    "lich": "crowned-skull",
+    "devourer": "grim-reaper",
+    "ghast": "goo-skull",
+    "ghoul": "fanged-skull",
+    "mummy": "mummy-head",
+    "mummy-lord": "mummy-head",
+    "hunefer": "mummy-head",
+    "mohrg": "skeleton",
+    "shadow": "shadow-follower",
+    "shadow-of-the-void": "shadow-grasp",
+    "nightcrawler": "leeching-worm",
+    "nightwalker": "grim-reaper",
+    "nightwing": "evil-bat",
+    "vampire-spawn": "vampire-dracula",
+    "vampire": "vampire-dracula",
+    "wight": "dread-skull",
+    "lavawight": "burning-skull",
+    "winterwight": "dread-skull",
+    "wraith": "spectre",
+    "shape-of-fire": "burning-skull",
+    // Vermin
+    "giant-bee": "bee",
+    "giant-wasp": "wasp-sting",
+    "giant-bombardier-beetle": "beetle-shell",
+    "giant-fire-beetle": "scarab-beetle",
+    "giant-stag-beetle": "scarab-beetle",
+    "devastation-beetle": "scarab-beetle",
+    "devastation-centipede": "centipede",
+    "devastation-scorpion": "scorpion",
+    "devastation-spider": "spider-alt",
+    "bat-swarm": "bat",
+    "rat-swarm": "rat",
+    "centipede-swarm": "centipede",
+    "locust-swarm": "fly",
+    "spider-swarm": "spider-alt",
+    "hellwasp-swarm": "wasp-sting",
+    "ruin-swarm": "hive-mind"
 };
 
-const TRUE_DRAGON_COLORS = new Set([
-    "black", "blue", "brass", "bronze", "copper",
-    "gold", "green", "red", "silver", "white"
-]);
+const MONSTER_TYPE_FALLBACKS = {
+    "aberration": "tentacles-skull",
+    "animal": "top-paw",
+    "construct": "golem-head",
+    "dragon": "dragon-head",
+    "elemental": "fire-silhouette",
+    "fey": "fairy",
+    "giant": "giant",
+    "humanoid": "cowled",
+    "magical beast": "beast-eye",
+    "monstrous humanoid": "brute",
+    "ooze": "slime",
+    "outsider": "daemon-skull",
+    "plant": "carnivorous-plant",
+    "undead": "dread-skull",
+    "vermin": "alien-bug"
+};
 
 function slugifyTokenName(value) {
     return String(value || "")
@@ -193,101 +436,77 @@ function lookupMonsterToken(candidate) {
 }
 
 function resolveMonsterToken(row) {
-    if (!MONSTER_TOKENS.size || !row?.name) return null;
+    if (!MONSTER_TOKENS.size || !row?.name) return { slug: null, kind: "none" };
     const name = String(row.name).trim();
     const lower = name.toLowerCase();
     const fam = String(row.family || "").trim();
 
     const direct = lookupMonsterToken(slugifyTokenName(name));
-    if (direct) return direct;
+    if (direct) return { slug: direct, kind: "specific" };
 
-    // True dragons: map 3.5e age categories to wyrmling / young / adult / ancient
-    const dragonMatch = name.match(/^([A-Za-z]+)\s+Dragon,\s*(.+)$/i);
-    if (dragonMatch) {
-        const color = dragonMatch[1].toLowerCase();
-        const age = dragonMatch[2].toLowerCase().trim();
-        if (TRUE_DRAGON_COLORS.has(color)) {
-            let cand;
-            if (age === "wyrmling") cand = `${color}-dragon-wyrmling`;
-            else if (["very young", "young", "juvenile"].includes(age)) cand = `young-${color}-dragon`;
-            else if (["young adult", "adult", "mature adult"].includes(age)) cand = `adult-${color}-dragon`;
-            else cand = `ancient-${color}-dragon`;
-            if (MONSTER_TOKENS.has(cand)) return cand;
-        }
+    // True dragons
+    if (/^[A-Za-z]+\s+Dragon,/i.test(name)) {
+        const isOld = /\b(ancient|wyrm|great wyrm)\b/i.test(name);
+        return { slug: isOld ? "spiked-dragon-head" : "dragon-head", kind: "specific" };
     }
 
-    if (/^snake,.*viper$/i.test(name)) {
-        return lookupMonsterToken(/\b(large|huge)\b/i.test(name) ? "giant-venomous-snake" : "venomous-snake");
-    }
-    if (lower.startsWith("monstrous spider")) {
-        return lookupMonsterToken(/\b(tiny|small)\b/i.test(name) ? "spider" : "giant-spider");
-    }
-    if (lower.startsWith("monstrous scorpion")) {
-        return lookupMonsterToken(/\b(tiny|small)\b/i.test(name) ? "scorpion" : "giant-scorpion");
-    }
-    if (lower.startsWith("monstrous centipede")) {
-        return lookupMonsterToken("giant-centipede");
-    }
+    // Mephits
+    if (lower.includes("mephit")) return { slug: "imp", kind: "specific" };
+
+    // Formians / Arrowhawks / Tojanidas / Astral Constructs
+    if (lower.startsWith("formian")) return { slug: "ant", kind: "specific" };
+    if (lower.includes("arrowhawk")) return { slug: "hawk-emblem", kind: "specific" };
+    if (lower.includes("tojanida")) return { slug: "spiked-shell", kind: "specific" };
+    if (lower.includes("astral construct")) return { slug: "crystal-eye", kind: "specific" };
+
+    if (/^snake,.*viper$/i.test(name)) return { slug: "cobra", kind: "specific" };
+    if (lower.startsWith("monstrous spider")) return { slug: "spider-alt", kind: "specific" };
+    if (lower.startsWith("monstrous scorpion")) return { slug: "scorpion", kind: "specific" };
+    if (lower.startsWith("monstrous centipede")) return { slug: "centipede", kind: "specific" };
+    if (lower.startsWith("giant ant")) return { slug: "ant", kind: "specific" };
 
     // Comma-inverted and prefix-stripped names (e.g. "Bear, Black", "Air Elemental, Small")
     if (name.includes(",")) {
         const parts = name.split(",").map(p => p.trim()).filter(Boolean);
         if (parts.length >= 2) {
             const rev = lookupMonsterToken(slugifyTokenName(`${parts[1]} ${parts[0]}`));
-            if (rev) return rev;
+            if (rev) return { slug: rev, kind: "specific" };
         }
         const head = lookupMonsterToken(slugifyTokenName(parts[0]));
-        if (head) return head;
+        if (head) return { slug: head, kind: "specific" };
     }
 
-    if (lower.includes("skeleton")) {
-        if (lower.includes("minotaur")) return lookupMonsterToken("minotaur-skeleton");
-        if (lower.includes("horse")) return lookupMonsterToken("warhorse-skeleton");
-        return lookupMonsterToken("skeleton");
-    }
-    if (lower.includes("zombie")) {
-        if (lower.includes("ogre")) return lookupMonsterToken("ogre-zombie");
-        return lookupMonsterToken("zombie");
-    }
-
-    for (const lyc of ["werebear", "wereboar", "wererat", "weretiger", "werewolf"]) {
-        if (lower.includes(lyc)) return lookupMonsterToken(lyc);
-    }
+    if (lower.includes("skeleton")) return { slug: "skeleton", kind: "specific" };
+    if (lower.includes("zombie")) return { slug: "shambling-zombie", kind: "specific" };
+    if (/\b(werebear|wereboar|wererat|weretiger|werewolf)\b/i.test(name)) return { slug: "werewolf", kind: "specific" };
 
     if (fam) {
         const famHit = lookupMonsterToken(slugifyTokenName(fam));
-        if (famHit) return famHit;
+        if (famHit) return { slug: famHit, kind: "specific" };
         if (fam.includes(",")) {
             const fp = fam.split(",").map(p => p.trim()).filter(Boolean);
             if (fp.length >= 2) {
                 const frev = lookupMonsterToken(slugifyTokenName(`${fp[1]} ${fp[0]}`));
-                if (frev) return frev;
+                if (frev) return { slug: frev, kind: "specific" };
             }
             const fhead = lookupMonsterToken(slugifyTokenName(fp[0]));
-            if (fhead) return fhead;
+            if (fhead) return { slug: fhead, kind: "specific" };
         }
     }
 
-    for (const [needle, tok] of [
-        ["frost giant", "frost-giant"],
-        ["hell hound", "hell-hound"],
-        ["half-dragon", "half-dragon"],
-        ["vampire", "vampire"],
-        ["mummy", "mummy"],
-        ["lich", "lich"],
-        ["ghost", "ghost"]
-    ]) {
-        if (lower.includes(needle)) return lookupMonsterToken(tok);
-    }
+    // Creature-type fallback so 100% of SRD monsters get a distinct human-made icon
+    const typeKey = String(row.type || "").toLowerCase().trim();
+    const typeSlug = MONSTER_TYPE_FALLBACKS[typeKey];
+    if (typeSlug && MONSTER_TOKENS.has(typeSlug)) return { slug: typeSlug, kind: "type" };
 
-    return null;
+    return { slug: null, kind: "none" };
 }
 
 function compendiumImageFor(kind, row) {
     if (typeof row?.img === "string" && row.img.trim()) return row.img.trim();
     if (kind === "monsters") {
-        const tokenSlug = resolveMonsterToken(row);
-        if (tokenSlug) return `systems/cts-dnd-35/assets/monsters/${tokenSlug}.webp`;
+        const { slug } = resolveMonsterToken(row);
+        if (slug) return `systems/cts-dnd-35/assets/monsters/${slug}.svg`;
     }
     return COMPENDIUM_IMAGES[kind] || "icons/svg/item-bag.svg";
 }
