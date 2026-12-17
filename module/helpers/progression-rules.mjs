@@ -3,6 +3,88 @@ export function getSkillRankCap(totalLevel, isClassSkill) {
   return Math.floor((totalLevel + 3) / 2);
 }
 
+const ALL_KNOWLEDGE_RE = /\bknowledge\s*\(\s*(?:all(?:\s+skills)?(?:,?\s*taken\s+individually)?|any)\s*\)/gi;
+const SKILL_NAME_ALIASES = {
+  "knowledge (nobility and royalty)": "kno",
+  "knowledge (nobility & royalty)": "kno",
+  "knowledge (architecture and engineering)": "ken",
+  "knowledge (architecture & engineering)": "ken",
+  "handle animals": "han",
+};
+
+/**
+ * Resolve a class's `system.classSkills` (SRD display names, parenthetical subtypes, or 3-letter keys)
+ * into unique canonical keys from `skillCatalog`.
+ * @param {string[]|string} rawClassSkills
+ * @param {Record<string, { label?: string }>} skillCatalog
+ * @returns {string[]}
+ */
+export function normalizeClassSkillKeys(rawClassSkills, skillCatalog = {}) {
+  const keys = Object.keys(skillCatalog || {});
+  if (!keys.length) return [];
+
+  const joined = Array.isArray(rawClassSkills)
+    ? rawClassSkills.map((v) => String(v ?? "").trim()).filter(Boolean).join(", ")
+    : String(rawClassSkills ?? "").trim();
+  if (!joined) return [];
+
+  const byKey = new Map(keys.map((k) => [k.toLowerCase(), k]));
+  const byLabel = new Map();
+  const knowledgeKeys = [];
+  for (const k of keys) {
+    const label = String(skillCatalog[k]?.label || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (label) {
+      byLabel.set(label, k);
+      if (label.startsWith("knowledge (")) knowledgeKeys.push(k);
+    }
+  }
+
+  const out = new Set();
+
+  // Expand "Knowledge (all skills, taken individually)" / "Knowledge (any)" (even when glued before another skill like "Listen").
+  let remaining = joined.replace(ALL_KNOWLEDGE_RE, () => {
+    for (const k of knowledgeKeys) out.add(k);
+    return ", ";
+  });
+
+  // Also guard against a lone unclosed fragment such as "Knowledge (all skills" or "taken individually)".
+  if (/\bknowledge\s*\(\s*all(?:\s+skills)?\b/i.test(remaining)) {
+    for (const k of knowledgeKeys) out.add(k);
+    remaining = remaining.replace(/\bknowledge\s*\(\s*all(?:\s+skills)?\b[^,)]*\)?/gi, ", ");
+  }
+  remaining = remaining.replace(/\btaken\s+individually\s*\)?/gi, ", ");
+
+  for (const part of remaining.split(/,|;/)) {
+    let token = part.replace(/\s+/g, " ").trim();
+    if (!token) continue;
+    // Strip trailing ability abbreviation sometimes attached in SRD source (e.g. "Knowledge (arcana) Int").
+    token = token.replace(/\s+(?:str|dex|con|int|wis|cha)$/i, "").trim();
+    const lower = token.toLowerCase();
+    if (!lower) continue;
+
+    if (byKey.has(lower)) {
+      out.add(byKey.get(lower));
+      continue;
+    }
+    if (byLabel.has(lower)) {
+      out.add(byLabel.get(lower));
+      continue;
+    }
+    const alias = SKILL_NAME_ALIASES[lower];
+    if (alias && byKey.has(alias)) {
+      out.add(byKey.get(alias));
+      continue;
+    }
+    // Map parenthetical Craft/Profession/Perform subtypes (e.g. "Craft (alchemy)") to their base skill.
+    const baseMatch = lower.match(/^(craft|profession|perform)\s*\(/);
+    if (baseMatch && byLabel.has(baseMatch[1])) {
+      out.add(byLabel.get(baseMatch[1]));
+    }
+  }
+
+  return Array.from(out);
+}
+
 const ALIGNMENT_CODES = new Set(["lg", "ng", "cg", "ln", "tn", "cn", "le", "ne", "ce"]);
 
 function normalizeAlignmentCode(value) {

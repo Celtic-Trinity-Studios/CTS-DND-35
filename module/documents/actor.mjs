@@ -19,7 +19,7 @@ import {
   xpToReachNextLevel,
 } from "../helpers/open-rules.mjs";
 import { critImmuneType, flurryPenalty, monkUnarmedDamage, skillTypedBonus, weaponSizePenalty } from "../helpers/phb-rest.mjs";
-import { getClassFeatureGrants } from "../helpers/progression-rules.mjs";
+import { getClassFeatureGrants, normalizeClassSkillKeys } from "../helpers/progression-rules.mjs";
 import {
   bonusSpellsForScore,
   buildSpellDerived,
@@ -897,12 +897,20 @@ export class CTSDND35Actor extends Actor {
 
     const penMag = Math.floor(Number(systemData.attributes.skillsCheckPenaltyMag) || 0);
     const conditionPen = Math.floor(Number(systemData.attributes.conditionFlags?.checkPenalty) || 0);
+    const classSkillSet = new Set();
+    for (const item of this.items) {
+      if (item.type !== "class") continue;
+      for (const k of normalizeClassSkillKeys(item.system?.classSkills, CTSDND35.skills)) {
+        classSkillSet.add(k);
+      }
+    }
 
     for (const [key, skillDef] of Object.entries(CTSDND35.skills)) {
       if (!systemData.skills[key]) {
         systemData.skills[key] = { ranks: 0, misc: 0, effectBonus: 0, classSkill: false };
       }
       const skill = systemData.skills[key];
+      if (classSkillSet.has(key)) skill.classSkill = true;
       const abilityMod = systemData.abilities[skillDef.ability]?.mod || 0;
       let armorEncPen = 0;
       if (CTSDND35.skillsArmorCheck.has(key)) {

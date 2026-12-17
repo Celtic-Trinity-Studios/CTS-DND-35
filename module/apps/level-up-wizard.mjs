@@ -6,6 +6,7 @@ import {
   getSkillPointCost,
   getSkillRankCap,
   getSpellcastingProgression,
+  normalizeClassSkillKeys,
   evaluateClassAvailability
 } from "../helpers/progression-rules.mjs";
 import {
@@ -31,6 +32,7 @@ export class LevelUpWizard extends Application {
       classSearch: "",
       activeClassUuid: "",
       showUnavailable: true,
+      skillFilter: "all",
       hpMethod: "fixed",
       hpManual: 1,
       skillRanks: this._initSkillRanks(),
@@ -78,7 +80,7 @@ export class LevelUpWizard extends Application {
       description: this._descriptionText(doc.system?.description),
       hitDie: doc.system?.hitDie || "d8",
       skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
-      classSkills: Array.isArray(doc.system?.classSkills) ? doc.system.classSkills : [],
+      classSkills: normalizeClassSkillKeys(doc.system?.classSkills, CTSDND35.skills),
       spellcastingType: doc.system?.spellcasting?.type || "none",
       requirements: doc.system?.requirements || {}
     })).sort((a, b) => a.name.localeCompare(b.name));
@@ -370,8 +372,14 @@ export class LevelUpWizard extends Application {
         projectedTotal: projectedRanks + abilityMod + classBonus
       };
     });
+    const skillFilter = this.state.skillFilter || "all";
+    context.skillFilter = skillFilter;
     const classSkillsKnown = context.skillRows.some((row) => row.isClassSkill);
-    if (!showUnavailable && classSkillsKnown) {
+    if (skillFilter === "class") {
+      context.skillRows = context.skillRows.filter((row) => row.isClassSkill);
+    } else if (skillFilter === "cross") {
+      context.skillRows = context.skillRows.filter((row) => !row.isClassSkill);
+    } else if (!showUnavailable && classSkillsKnown) {
       context.skillRows = context.skillRows.filter((row) => row.isClassSkill || row.currentRanks > 0 || row.addRanks > 0);
     }
     const classDoc = await this._classDocument();
@@ -500,8 +508,18 @@ export class LevelUpWizard extends Application {
     html.find(".set-availability-view").click((ev) => {
       ev.preventDefault();
       const show = ev.currentTarget.dataset.showUnavailable === "true";
-      if ((this.state.showUnavailable !== false) === show) return;
+      const resetSkill = ev.currentTarget.dataset.resetSkillFilter === "true" && this.state.skillFilter !== "all";
+      if ((this.state.showUnavailable !== false) === show && !resetSkill) return;
       this.state.showUnavailable = show;
+      if (ev.currentTarget.dataset.resetSkillFilter === "true") this.state.skillFilter = "all";
+      this.render();
+    });
+
+    html.find(".set-skill-filter").click((ev) => {
+      ev.preventDefault();
+      const next = ev.currentTarget.dataset.skillFilter || "all";
+      if ((this.state.skillFilter || "all") === next) return;
+      this.state.skillFilter = next;
       this.render();
     });
 

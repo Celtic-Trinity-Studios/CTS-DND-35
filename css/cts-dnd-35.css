@@ -114,7 +114,8 @@
   border-radius: 6px;
   overflow: hidden;
 }
-.cts-dnd-35.wizard .wizard-availability-toggle .set-availability-view {
+.cts-dnd-35.wizard .wizard-availability-toggle .set-availability-view,
+.cts-dnd-35.wizard .wizard-availability-toggle .set-skill-filter {
   appearance: none;
   border: none;
   border-right: 1px solid #4a657e;
@@ -128,10 +129,12 @@
   white-space: nowrap;
   width: auto;
 }
-.cts-dnd-35.wizard .wizard-availability-toggle .set-availability-view:last-child {
+.cts-dnd-35.wizard .wizard-availability-toggle .set-availability-view:last-child,
+.cts-dnd-35.wizard .wizard-availability-toggle .set-skill-filter:last-child {
   border-right: none;
 }
-.cts-dnd-35.wizard .wizard-availability-toggle .set-availability-view.active {
+.cts-dnd-35.wizard .wizard-availability-toggle .set-availability-view.active,
+.cts-dnd-35.wizard .wizard-availability-toggle .set-skill-filter.active {
   background: linear-gradient(180deg, #3d6d9a, #2a4d70);
   color: #fff;
   font-weight: 700;

@@ -7,6 +7,7 @@ import {
   getSkillPointCost,
   getSkillRankCap,
   getSpellcastingProgression,
+  normalizeClassSkillKeys,
   evaluateClassAvailability
 } from "../helpers/progression-rules.mjs";
 import {
@@ -80,6 +81,7 @@ export class CharacterWizard extends Application {
       classSearch: "",
       activeClassUuid: "",
       showUnavailable: true,
+      skillFilter: "all",
       skillRanks: {
         primary: this._initSkillRanks(),
         secondary: this._initSkillRanks()
@@ -231,7 +233,7 @@ export class CharacterWizard extends Application {
       const abilityMod = Math.floor(((context.finalAbilities[skill.ability] || 10) - 10) / 2);
       const classBonus = totalRanks >= 1 && this._isClassSkillForSelected(key) ? 3 : 0;
       const primaryIsClass = (this.classSkillMap[this.state.classes.primary] || []).includes(key);
-      const secondaryIsClass = (this.classSkillMap[this.state.classes.secondary] || []).includes(key);
+      const secondaryIsClass = allowGestalt && (this.classSkillMap[this.state.classes.secondary] || []).includes(key);
       return {
         key,
         label: skill.label,
@@ -242,8 +244,14 @@ export class CharacterWizard extends Application {
         total: totalRanks + abilityMod + classBonus
       };
     });
+    const skillFilter = this.state.skillFilter || "all";
+    context.skillFilter = skillFilter;
     const classSkillsKnown = context.skillRows.some((row) => row.isClassSkill);
-    if (!showUnavailable && classSkillsKnown) {
+    if (skillFilter === "class") {
+      context.skillRows = context.skillRows.filter((row) => row.isClassSkill);
+    } else if (skillFilter === "cross") {
+      context.skillRows = context.skillRows.filter((row) => !row.isClassSkill);
+    } else if (!showUnavailable && classSkillsKnown) {
       context.skillRows = context.skillRows.filter((row) => row.isClassSkill || row.primaryRanks > 0 || row.secondaryRanks > 0);
     }
     const primaryClassDoc = this.state.classes.primary ? await fromUuid(this.state.classes.primary) : null;
@@ -428,7 +436,7 @@ export class CharacterWizard extends Application {
         name: doc.name,
         description: this._descriptionText(doc.system?.description),
         skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
-        classSkills: Array.isArray(doc.system?.classSkills) ? doc.system.classSkills : [],
+        classSkills: normalizeClassSkillKeys(doc.system?.classSkills, CTSDND35.skills),
         spellcastingType: doc.system?.spellcasting?.type || "none",
         requirements: doc.system?.requirements || {}
       }))
@@ -1032,8 +1040,18 @@ export class CharacterWizard extends Application {
     html.find(".set-availability-view").click((ev) => {
       ev.preventDefault();
       const show = ev.currentTarget.dataset.showUnavailable === "true";
-      if ((this.state.showUnavailable !== false) === show) return;
+      const resetSkill = ev.currentTarget.dataset.resetSkillFilter === "true" && this.state.skillFilter !== "all";
+      if ((this.state.showUnavailable !== false) === show && !resetSkill) return;
       this.state.showUnavailable = show;
+      if (ev.currentTarget.dataset.resetSkillFilter === "true") this.state.skillFilter = "all";
+      this.render();
+    });
+
+    html.find(".set-skill-filter").click((ev) => {
+      ev.preventDefault();
+      const next = ev.currentTarget.dataset.skillFilter || "all";
+      if ((this.state.skillFilter || "all") === next) return;
+      this.state.skillFilter = next;
       this.render();
     });
 
