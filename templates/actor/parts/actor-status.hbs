@@ -1,7 +1,7 @@
 {{!-- Status tab: sub-panels Conditions | Spells, then buffs --}}
 <section class="cts-panel-block cts-status-panel">
   <h3><i class="fas fa-notes-medical"></i> Status</h3>
-  <p class="cts-tab-hint cts-status-hint">Tick conditions on <strong>Conditions</strong>. Checked conditions apply their usual penalties to AC, saves, skills, attacks, and speed. Dragging from the <strong>SRD Spells</strong> compendium adds <strong>Spell</strong> items — open the <strong>Spells</strong> sub-tab to see slots and DCs. Use <strong>Buff</strong> items only in the section below for ongoing effects you model as items.</p>
+  <p class="cts-tab-hint cts-status-hint">Tick conditions on <strong>Conditions</strong> (synced with the Token HUD). Staggered, Unconscious, Disabled, Dying, and Dead apply automatically from HP and nonlethal damage. Dragging from the <strong>SRD Spells</strong> compendium adds <strong>Spell</strong> items — open the <strong>Spells</strong> sub-tab to see slots and DCs. Use <strong>Buff</strong> items only below for ongoing item-based effects.</p>
 
   <nav class="cts-status-subtabs" aria-label="Status sections">
     <button type="button" class="item active" data-cts-status-sub="conditions">Conditions</button>
@@ -14,8 +14,9 @@
         <legend class="cts-sr-only">Condition toggles</legend>
         <div class="cts-condition-grid">
           {{#each statusConditionRows}}
-          <label class="cts-condition-chip {{#if this.on}}is-on{{/if}}">
+          <label class="cts-condition-chip {{#if this.on}}is-on{{/if}} {{#if this.auto}}is-auto{{/if}}" title="{{this.summary}}{{#if this.auto}} (Auto-applied from HP/nonlethal){{/if}}">
             <input type="checkbox" data-condition-key="{{this.key}}" {{#if this.on}}checked{{/if}} />
+            <img class="cts-condition-icon" src="{{this.img}}" alt="" />
             <span>{{this.label}}</span>
           </label>
           {{/each}}

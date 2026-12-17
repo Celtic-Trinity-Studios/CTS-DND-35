@@ -26,6 +26,16 @@
         {{/if}}
         <button type="button" class="cts-btn cts-open-combat-window" title="Open Combat Window"><i class="fas fa-swords"></i> Combat</button>
       </div>
+      {{#if activeConditions.length}}
+      <div class="cts-active-conditions-bar" aria-label="Active conditions">
+        {{#each activeConditions}}
+        <span class="cts-active-condition-pill {{#if this.auto}}is-auto{{/if}}" data-cts-jump-status title="{{this.summary}}{{#if this.auto}} (Auto-applied from HP/nonlethal){{/if}}">
+          <img src="{{this.img}}" alt="" />
+          <span>{{this.label}}</span>
+        </span>
+        {{/each}}
+      </div>
+      {{/if}}
     </div>
     <img class="cts-portrait" src="{{actor.img}}" data-edit="img" title="{{actor.name}}" />
   </header>

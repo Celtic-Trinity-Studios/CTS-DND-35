@@ -4,6 +4,7 @@
  */
 
 import { computeDamageApplication } from "../helpers/combat-resolution.mjs";
+import { AUTO_VITALITY_KEYS, vitalityLabel } from "../helpers/status-effects.mjs";
 import { actorForPersist } from "./persist-actor.mjs";
 
 /** @type {Map<string, (result: object) => void>} */
@@ -22,9 +23,19 @@ export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = 
     }
     const target = actorForPersist(actor) ?? actor;
     const hp = target.system?.attributes?.hp || {};
+    const beforeConds = {};
+    for (const key of AUTO_VITALITY_KEYS) {
+      beforeConds[key] = Boolean(target.system?.details?.status?.conditions?.[key]);
+    }
     const calc = computeDamageApplication({ hp, amount, nonlethal });
     if (Object.keys(calc.patch).length) {
       await target.update(calc.patch);
+    }
+    const statusAdded = [];
+    for (const key of AUTO_VITALITY_KEYS) {
+      if (!beforeConds[key] && Boolean(target.system?.details?.status?.conditions?.[key])) {
+        statusAdded.push(vitalityLabel(key));
+      }
     }
     return {
       ok: true,
@@ -34,6 +45,7 @@ export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = 
       tempAbsorbed: calc.tempAbsorbed,
       hpLost: calc.hpLost,
       nonlethalAdded: calc.nonlethalAdded,
+      statusAdded,
       undoState: {
         hpValue: Math.floor(Number(hp.value) || 0),
         hpTemp: Math.max(0, Math.floor(Number(hp.temp) || 0)),

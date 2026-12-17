@@ -1856,7 +1856,7 @@ select.cts-actor-group-filter {
 
 .cts-condition-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
   gap: 4px 5px;
   max-height: min(44vh, 340px);
   overflow-y: auto;
@@ -1903,6 +1903,103 @@ select.cts-actor-group-filter {
   margin: 0;
   accent-color: #c9a84c;
   cursor: pointer;
+}
+
+.cts-condition-chip.is-on.is-auto {
+  border-color: rgba(217, 102, 74, 0.9);
+  background: rgba(92, 28, 22, 0.65);
+  box-shadow: inset 0 0 0 1px rgba(217, 102, 74, 0.25);
+}
+
+.cts-condition-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border: none;
+  object-fit: contain;
+  opacity: 0.85;
+}
+
+.cts-condition-chip.is-on .cts-condition-icon {
+  opacity: 1;
+}
+
+.cts-active-conditions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.cts-active-condition-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(201, 168, 76, 0.75);
+  background: rgba(36, 48, 82, 0.8);
+  color: #f3e8cc;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.cts-active-condition-pill.is-auto {
+  border-color: rgba(217, 102, 74, 0.9);
+  background: rgba(110, 30, 24, 0.85);
+}
+
+.cts-active-condition-pill img {
+  width: 12px;
+  height: 12px;
+  border: none;
+  object-fit: contain;
+}
+
+.cts-cw-conditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.cts-cw-cond-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid rgba(217, 102, 74, 0.65);
+  background: rgba(92, 28, 22, 0.55);
+  color: #f4e6d8;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.cts-cw-cond-pill img {
+  width: 11px;
+  height: 11px;
+  border: none;
+  object-fit: contain;
+}
+
+.cts-status-chat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-left: 3px solid #c9a84c;
+  background: rgba(24, 30, 48, 0.12);
+  border-radius: 2px;
+  font-size: 12px;
+}
+
+.cts-status-chat.is-severe {
+  border-left-color: #b83b2a;
+  background: rgba(184, 59, 42, 0.12);
+  font-weight: 600;
 }
 
 .cts-status-vitals {

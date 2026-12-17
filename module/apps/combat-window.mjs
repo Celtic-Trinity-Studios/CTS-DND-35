@@ -17,6 +17,7 @@ import {
   resolveIncomingDamage,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
+import { CTSDND35 } from "../helpers/config.mjs";
 import {
   evaluateNat1Sequence,
   evaluateNat20Sequence,
@@ -247,11 +248,11 @@ export class CombatWindow extends BaseApplication {
     }
 
     const attackerHp = attacker.system?.attributes?.hp || {};
-    const attackerHealth = describeHealthState(attackerHp.value, attackerHp.max);
+    const attackerNonlethal = Math.max(0, Math.floor(Number(attackerHp.nonlethal) || 0));
+    const attackerHealth = describeHealthState(attackerHp.value, attackerHp.max, attackerNonlethal);
     const attackerTemp =
       Math.max(0, Math.floor(Number(attackerHp.temp) || 0)) +
       Math.max(0, Math.floor(Number(attackerHp.tempSourcesSum) || 0));
-    const attackerNonlethal = Math.max(0, Math.floor(Number(attackerHp.nonlethal) || 0));
     const reachFt = Math.max(5, Math.floor(Number(attacker.system?.traits?.reachFt) || 5));
     const cannotAttack = Boolean(
       attacker.system?.attributes?.conditionFlags?.cannotAttack ||
@@ -265,14 +266,21 @@ export class CombatWindow extends BaseApplication {
     const autoFlanking = Boolean(targetToken && detectFlanking(attacker));
     const flanking = this.state.flankingOverride !== null ? Boolean(this.state.flankingOverride) : autoFlanking;
 
+    const readActiveConditions = (act) => {
+      const map = act?.system?.details?.status?.conditions ?? {};
+      return CTSDND35.statusConditions
+        .filter((c) => map[c.key] === true)
+        .map(({ key, label, img, summary }) => ({ key, label, img, summary }));
+    };
+
     let targetView = null;
     if (target && targetToken) {
       const tHp = target.system?.attributes?.hp || {};
-      const tHealth = describeHealthState(tHp.value, tHp.max);
+      const tNonlethal = Math.max(0, Math.floor(Number(tHp.nonlethal) || 0));
+      const tHealth = describeHealthState(tHp.value, tHp.max, tNonlethal);
       const tTemp =
         Math.max(0, Math.floor(Number(tHp.temp) || 0)) +
         Math.max(0, Math.floor(Number(tHp.tempSourcesSum) || 0));
-      const tNonlethal = Math.max(0, Math.floor(Number(tHp.nonlethal) || 0));
       const exact = _canSeeExactStats(target);
       const def = getTargetDefense(target.system, { acMode: this.state.acMode });
       targetView = {
@@ -294,6 +302,7 @@ export class CombatWindow extends BaseApplication {
         critImmune: def.critImmune,
         fortification: def.fortification,
         hasDr: def.dr.some((r) => Math.floor(Number(r?.amount) || 0) > 0),
+        conditions: readActiveConditions(target),
       };
     }
 
@@ -338,6 +347,7 @@ export class CombatWindow extends BaseApplication {
         healthClass: attackerHealth.cssClass,
         reachFt,
         cannotAttack,
+        conditions: readActiveConditions(attacker),
       },
       target: targetView,
       hasTarget: Boolean(targetView),
@@ -1080,6 +1090,9 @@ export class CombatWindow extends BaseApplication {
               if (applyResult.nonlethalAdded > 0) {
                 notes.push(`+${applyResult.nonlethalAdded} nonlethal`);
               }
+              if (Array.isArray(applyResult.statusAdded) && applyResult.statusAdded.length) {
+                notes.push(applyResult.statusAdded.join(", "));
+              }
             }
           }
         }
@@ -1212,6 +1225,10 @@ export class CombatWindow extends BaseApplication {
       entry.canApply = false;
       entry.canUndo = Boolean(res.undoState);
       entry.undoState = res.undoState ?? null;
+      if (Array.isArray(res.statusAdded) && res.statusAdded.length) {
+        const extra = res.statusAdded.join(", ");
+        entry.notesText = entry.notesText ? `${entry.notesText} · ${extra}` : extra;
+      }
     } else {
       ui.notifications.warn(res.error || "Could not apply damage.");
     }

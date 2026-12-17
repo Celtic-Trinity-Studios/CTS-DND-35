@@ -1,0 +1,323 @@
+/**
+ * Foundry v14 status effects registration, two-way ActiveEffect sync,
+ * and automatic HP/nonlethal vitality condition application.
+ */
+
+import { CTSDND35 } from "../helpers/config.mjs";
+import {
+  OVERLAY_STATUS_KEYS,
+  buildStatusEffectsConfig,
+  computeVitalityFromHp,
+  diffAutoConditions,
+  formatVitalityTransition,
+} from "../helpers/status-effects.mjs";
+
+const FLAG_SCOPE = "cts-dnd-35";
+const FLAG_AUTO_KEY = "autoConditions";
+
+const STATUS_CONDITION_KEYS = new Set(CTSDND35.statusConditions.map((c) => c.key));
+
+/** @type {Set<string>} */
+const _syncingActors = new Set();
+
+/** @type {Map<string, object>} */
+const _pendingTransitions = new Map();
+
+async function _withSyncGuard(actorUuid, fn) {
+  if (!actorUuid) return fn();
+  if (_syncingActors.has(actorUuid)) return;
+  _syncingActors.add(actorUuid);
+  try {
+    return await fn();
+  } finally {
+    _syncingActors.delete(actorUuid);
+  }
+}
+
+function _isAutoApplyEnabled() {
+  try {
+    return game.settings.get("cts-dnd-35", "autoApplyHealthConditions") !== false;
+  } catch {
+    return true;
+  }
+}
+
+function _hasAnyProperty(obj, paths) {
+  if (!obj || typeof obj !== "object") return false;
+  for (const path of paths) {
+    if (foundry.utils.hasProperty(obj, path)) return true;
+  }
+  return false;
+}
+
+function _isHiddenActor(actor) {
+  if (!actor) return false;
+  if (actor.isToken) return Boolean(actor.token?.hidden);
+  const tokens = actor.getActiveTokens?.(false, true) ?? [];
+  if (!tokens.length) return false;
+  return tokens.every((t) => Boolean(t.hidden));
+}
+
+function _escapeHtml(str) {
+  const escape = foundry?.utils?.escapeHTML;
+  if (typeof escape === "function") return escape(String(str ?? ""));
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/**
+ * Populate Foundry v14 CONFIG.statusEffects and CONFIG.specialStatusEffects
+ * from CTSDND35.statusConditions. Call during the `init` hook.
+ */
+export function registerStatusEffectsConfig() {
+  CONFIG.statusEffects = buildStatusEffectsConfig(CTSDND35.statusConditions);
+  CONFIG.specialStatusEffects = foundry.utils.mergeObject(CONFIG.specialStatusEffects ?? {}, {
+    DEFEATED: "dead",
+    INVISIBLE: "invisible",
+    BLIND: "blinded",
+  });
+}
+
+/**
+ * Sync an actor's `system.details.status.conditions` booleans to its embedded
+ * Foundry ActiveEffect statuses (Token HUD icons & overlays).
+ *
+ * @param {Actor} actor
+ * @param {Iterable<string>} [keys] - Subset of keys to check (defaults to all known conditions).
+ */
+export async function syncActorStatusEffects(actor, keys = STATUS_CONDITION_KEYS) {
+  if (!actor || typeof actor.toggleStatusEffect !== "function") return;
+  const conditions = actor.system?.details?.status?.conditions ?? {};
+
+  await _withSyncGuard(actor.uuid, async () => {
+    for (const key of keys) {
+      if (!STATUS_CONDITION_KEYS.has(key)) continue;
+      const want = Boolean(conditions[key]);
+      const has = Boolean(actor.statuses?.has?.(key));
+      if (want === has) continue;
+      const overlay = want && OVERLAY_STATUS_KEYS.has(key);
+      try {
+        await actor.toggleStatusEffect(key, { active: want, overlay });
+      } catch (err) {
+        console.warn(`CTS DND 3.5 | Failed to toggle status effect "${key}" on ${actor.name}:`, err);
+      }
+    }
+  });
+}
+
+/**
+ * Sync ActiveEffect status changes (e.g. clicked in the Token HUD) back into
+ * `system.details.status.conditions`.
+ *
+ * @param {ActiveEffect} effect
+ * @param {string} userId
+ */
+async function _syncEffectToConditions(effect, userId) {
+  if (userId && userId !== game.user?.id) return;
+  const actor = effect?.parent;
+  if (!actor || actor.documentName !== "Actor") return;
+  if (_syncingActors.has(actor.uuid)) return;
+
+  const effectStatuses = effect.statuses instanceof Set
+    ? Array.from(effect.statuses)
+    : Array.isArray(effect.statuses)
+      ? effect.statuses
+      : [];
+  const relevant = effectStatuses.filter((id) => STATUS_CONDITION_KEYS.has(id));
+  if (!relevant.length) return;
+
+  const currentConditions = actor.system?.details?.status?.conditions ?? {};
+  const patch = {};
+  for (const key of relevant) {
+    const has = Boolean(actor.statuses?.has?.(key));
+    const cur = Boolean(currentConditions[key]);
+    if (has !== cur) {
+      patch[`system.details.status.conditions.${key}`] = has;
+    }
+  }
+  if (!Object.keys(patch).length) return;
+
+  await _withSyncGuard(actor.uuid, async () => {
+    try {
+      await actor.update(patch);
+    } catch (err) {
+      console.warn(`CTS DND 3.5 | Failed to sync Token status to conditions for ${actor.name}:`, err);
+    }
+  });
+}
+
+async function _syncCombatantDefeated(actor, isDead) {
+  if (!game.combat?.combatants || !actor) return;
+  const combatant = game.combat.combatants.find((c) => {
+    if (actor.isToken && actor.token?.id && c.tokenId) {
+      return c.tokenId === actor.token.id;
+    }
+    return c.actorId === actor.id || c.actor === actor;
+  });
+  if (!combatant || Boolean(combatant.defeated) === Boolean(isDead)) return;
+  if (!combatant.isOwner && !game.user?.isGM) return;
+  try {
+    await combatant.update({ defeated: Boolean(isDead) });
+  } catch (err) {
+    console.warn(`CTS DND 3.5 | Could not update combatant defeated state for ${actor.name}:`, err);
+  }
+}
+
+async function _postVitalityMessage(actor, transition) {
+  const text = formatVitalityTransition({
+    actorName: actor.token?.name || actor.name,
+    ...transition,
+  });
+  if (!text) return;
+
+  const isSevere = transition.added?.some((k) => k === "dead" || k === "dying" || k === "unconscious");
+  const icon = transition.added?.includes("dead")
+    ? "fa-skull"
+    : transition.added?.includes("dying")
+      ? "fa-droplet"
+      : transition.added?.includes("unconscious")
+        ? "fa-bed"
+        : transition.added?.length
+          ? "fa-triangle-exclamation"
+          : "fa-heart-pulse";
+  const cls = isSevere ? "cts-status-chat is-severe" : "cts-status-chat";
+
+  const chatData = {
+    speaker: ChatMessage.getSpeaker({ actor, token: actor.token }),
+    content: `<div class="${cls}"><i class="fas ${icon}"></i> <span>${_escapeHtml(text)}</span></div>`,
+  };
+  if (_isHiddenActor(actor)) {
+    chatData.whisper = ChatMessage.getWhisperRecipients("GM").map((u) => u.id ?? u);
+  }
+
+  try {
+    await ChatMessage.create(chatData);
+  } catch (err) {
+    console.warn("CTS DND 3.5 | Could not post vitality transition chat message:", err);
+  }
+}
+
+/**
+ * Register all status effect synchronization and auto-vitality hooks.
+ */
+export function registerStatusEffectHooks() {
+  // 1. Auto-apply HP & nonlethal vitality conditions inside the same actor update.
+  Hooks.on("preUpdateActor", (actor, changed, options) => {
+    if (actor.type !== "character" && actor.type !== "npc") return;
+    if (!_isAutoApplyEnabled()) return;
+
+    const hpChanged = _hasAnyProperty(changed, [
+      "system.attributes.hp.value",
+      "system.attributes.hp.max",
+      "system.attributes.hp.nonlethal",
+    ]);
+    if (!hpChanged) return;
+
+    const curHpObj = actor.system?.attributes?.hp ?? {};
+    const prevHpValue = Math.floor(Number(curHpObj.value) || 0);
+    const nextHpValue = foundry.utils.hasProperty(changed, "system.attributes.hp.value")
+      ? Math.floor(Number(foundry.utils.getProperty(changed, "system.attributes.hp.value")) || 0)
+      : prevHpValue;
+    const nextHpMax = foundry.utils.hasProperty(changed, "system.attributes.hp.max")
+      ? Math.max(0, Math.floor(Number(foundry.utils.getProperty(changed, "system.attributes.hp.max")) || 0))
+      : Math.max(0, Math.floor(Number(curHpObj.max) || 0));
+    const nextNonlethal = foundry.utils.hasProperty(changed, "system.attributes.hp.nonlethal")
+      ? Math.max(0, Math.floor(Number(foundry.utils.getProperty(changed, "system.attributes.hp.nonlethal")) || 0))
+      : Math.max(0, Math.floor(Number(curHpObj.nonlethal) || 0));
+
+    const creatureType = actor.system?.details?.creatureType || actor.system?.traits?.type || "";
+    const currentVitality = foundry.utils.hasProperty(changed, "system.details.status.vitality")
+      ? foundry.utils.getProperty(changed, "system.details.status.vitality")
+      : actor.system?.details?.status?.vitality || "normal";
+
+    const result = computeVitalityFromHp({
+      hpValue: nextHpValue,
+      hpMax: nextHpMax,
+      nonlethal: nextNonlethal,
+      creatureType,
+      currentVitality,
+      hpDecreased: nextHpValue < prevHpValue,
+    });
+
+    const prevAuto = actor.getFlag?.(FLAG_SCOPE, FLAG_AUTO_KEY) ?? [];
+    const currentConditions = foundry.utils.mergeObject(
+      foundry.utils.deepClone(actor.system?.details?.status?.conditions ?? {}),
+      foundry.utils.getProperty(changed, "system.details.status.conditions") ?? {},
+      { inplace: false },
+    );
+
+    const { changes, added, removed } = diffAutoConditions({
+      prevAuto,
+      nextAuto: result.conditions,
+      currentConditions,
+    });
+
+    for (const [key, value] of Object.entries(changes)) {
+      foundry.utils.setProperty(changed, `system.details.status.conditions.${key}`, value);
+    }
+
+    const prevAutoSorted = [...(Array.isArray(prevAuto) ? prevAuto : [])].sort().join(",");
+    const nextAutoSorted = [...result.conditions].sort().join(",");
+    if (prevAutoSorted !== nextAutoSorted) {
+      foundry.utils.setProperty(changed, `flags.${FLAG_SCOPE}.${FLAG_AUTO_KEY}`, result.conditions);
+    }
+
+    if (result.vitality !== currentVitality) {
+      foundry.utils.setProperty(changed, "system.details.status.vitality", result.vitality);
+    }
+
+    if (added.length || removed.length) {
+      _pendingTransitions.set(actor.uuid, {
+        added,
+        removed,
+        hpValue: nextHpValue,
+        nonlethal: nextNonlethal,
+        immuneToNonlethal: result.immuneToNonlethal,
+      });
+    }
+  });
+
+  // 2. Sync actor conditions -> Foundry ActiveEffect token icons, plus chat notice & combatant defeat.
+  Hooks.on("updateActor", async (actor, changed, _options, userId) => {
+    if (actor.type !== "character" && actor.type !== "npc") return;
+    if (userId && userId !== game.user?.id) return;
+
+    const conditionsChanged = foundry.utils.hasProperty(changed, "system.details.status.conditions");
+    const transition = _pendingTransitions.get(actor.uuid);
+    if (transition) _pendingTransitions.delete(actor.uuid);
+
+    if (conditionsChanged && !_syncingActors.has(actor.uuid)) {
+      const changedObj = foundry.utils.getProperty(changed, "system.details.status.conditions");
+      const keysToSync = changedObj && typeof changedObj === "object"
+        ? Object.keys(changedObj)
+        : STATUS_CONDITION_KEYS;
+      await syncActorStatusEffects(actor, keysToSync);
+    }
+
+    if (transition) {
+      if (transition.added?.includes("dead")) {
+        await _syncCombatantDefeated(actor, true);
+      } else if (transition.removed?.includes("dead")) {
+        await _syncCombatantDefeated(actor, false);
+      }
+      await _postVitalityMessage(actor, transition);
+    }
+  });
+
+  // 3. Sync Foundry Token HUD ActiveEffects -> actor conditions.
+  Hooks.on("createActiveEffect", (effect, _options, userId) => {
+    _syncEffectToConditions(effect, userId);
+  });
+
+  Hooks.on("deleteActiveEffect", (effect, _options, userId) => {
+    _syncEffectToConditions(effect, userId);
+  });
+
+  Hooks.on("updateActiveEffect", (effect, changed, _options, userId) => {
+    if (changed.disabled === undefined && changed.statuses === undefined) return;
+    _syncEffectToConditions(effect, userId);
+  });
+}

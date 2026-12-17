@@ -107,11 +107,16 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     }
     context.skillList = skillList;
 
-    context.statusConditionRows = CTSDND35.statusConditions.map(({ key, label }) => ({
+    const autoConditions = new Set(this.actor.getFlag?.("cts-dnd-35", "autoConditions") ?? []);
+    context.statusConditionRows = CTSDND35.statusConditions.map(({ key, label, img, summary }) => ({
       key,
       label,
+      img: img || "icons/svg/aura.svg",
+      summary: summary || label,
       on: !!(context.system.details?.status?.conditions?.[key]),
+      auto: autoConditions.has(key),
     }));
+    context.activeConditions = context.statusConditionRows.filter((row) => row.on);
 
     const spellBuckets = context.items?.spells ?? {};
     context.hasActorSpells = Object.keys(spellBuckets).some((lvl) => (spellBuckets[lvl]?.length ?? 0) > 0);
@@ -494,6 +499,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const key = ev.currentTarget.dataset.conditionKey;
       if (!key) return;
       await this.actor.update({ [`system.details.status.conditions.${key}`]: ev.currentTarget.checked });
+    });
+
+    html.on("click", "[data-cts-jump-status]", () => {
+      this._tabs?.[0]?.activate?.("status");
     });
 
     html.on("change", "input[type='checkbox'][data-energy-immune]", async (ev) => {

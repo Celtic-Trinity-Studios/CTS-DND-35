@@ -35,6 +35,11 @@ import {
 } from "./utils/crit-fumble-effects.mjs";
 import { registerInGameHelpHooks } from "./hooks/help-ui.mjs";
 import { registerTokenCombatHooks } from "./hooks/token-combat.mjs";
+import {
+  registerStatusEffectHooks,
+  registerStatusEffectsConfig,
+  syncActorStatusEffects,
+} from "./hooks/status-effects.mjs";
 import { registerSceneLighting } from "./hooks/scene-lighting.mjs";
 import { getItemAndActorFromHookArgs } from "./utils/item-hook-args.mjs";
 import { isFactionBulkPushActive } from "./utils/faction-bulk-push-guard.mjs";
@@ -118,6 +123,7 @@ Hooks.once("init", function () {
     bonusSpellsForScore,
     iterativeAttackBonuses,
     summarizeConditions,
+    syncActorStatusEffects,
     breathWeaponDc,
     experienceForCr,
     fallingDamageDice,
@@ -141,6 +147,9 @@ Hooks.once("init", function () {
 
   // Store config on the global CONFIG object
   CONFIG.CTSDND35 = CTSDND35;
+
+  // Register D&D 3.5 status effects for the Token HUD & ActiveEffects
+  registerStatusEffectsConfig();
 
   // Define custom Document classes
   CONFIG.Actor.documentClass = CTSDND35Actor;
@@ -251,6 +260,15 @@ Hooks.once("init", function () {
     default: true,
   });
 
+  game.settings.register("cts-dnd-35", "autoApplyHealthConditions", {
+    name: "Auto-apply HP & nonlethal status effects",
+    hint: "Automatically applies and clears Staggered, Unconscious, Disabled, Dying, and Dead based on current HP and nonlethal damage (D&D 3.5 rules).",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+  });
+
   game.settings.register("cts-dnd-35", "rollNpcHpOnDrop", {
     name: "Roll random NPC HP on token placement",
     hint: "Automatically rolls an unlinked NPC's Hit Dice formula when dropped onto a scene.",
@@ -345,6 +363,7 @@ Hooks.once("init", function () {
   });
 
   registerTokenCombatHooks();
+  registerStatusEffectHooks();
   registerCombatTrackerHooks();
   registerCombatWindowHooks();
   registerSceneLighting();

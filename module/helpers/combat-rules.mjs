@@ -179,16 +179,21 @@ export function summarizeConditions(conditions = {}) {
     notes.push("Dazed: no actions");
   }
 
+  if (on(conditions, "dead")) {
+    dexMode = "helpless";
+    cannotAttack = true;
+    notes.push("Dead: creature is slain");
+  }
   const helpless =
     on(conditions, "helpless") ||
     on(conditions, "unconscious") ||
     on(conditions, "paralyzed") ||
     on(conditions, "petrified");
-  if (helpless) {
+  if (helpless && !on(conditions, "dead")) {
     dexMode = "helpless";
     cannotAttack = true;
     notes.push("Helpless: AC uses Dex 0 (−5)");
-  } else if (on(conditions, "blinded") || on(conditions, "stunned") || on(conditions, "cowering")) {
+  } else if (!on(conditions, "dead") && (on(conditions, "blinded") || on(conditions, "stunned") || on(conditions, "cowering"))) {
     dexMode = "loseBonus";
     acPenalty += 2;
     notes.push("Loses Dexterity bonus to AC and takes −2 AC");

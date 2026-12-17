@@ -33,6 +33,16 @@
         <input type="text" name="system.details.source" value="{{system.details.source}}" class="flex-grow" />
         <button type="button" class="cts-btn cts-open-combat-window" title="Open Combat Window" style="flex:0 0 auto;width:auto;"><i class="fas fa-swords"></i> Combat</button>
       </div>
+      {{#if activeConditions.length}}
+      <div class="cts-active-conditions-bar" aria-label="Active conditions">
+        {{#each activeConditions}}
+        <span class="cts-active-condition-pill {{#if this.auto}}is-auto{{/if}}" data-cts-jump-status title="{{this.summary}}{{#if this.auto}} (Auto-applied from HP/nonlethal){{/if}}">
+          <img src="{{this.img}}" alt="" />
+          <span>{{this.label}}</span>
+        </span>
+        {{/each}}
+      </div>
+      {{/if}}
     </div>
   </header>
 
@@ -45,6 +55,7 @@
     <a class="item" data-tab="features"><i class="fas fa-star"></i> Features</a>
     <a class="item" data-tab="inventory"><i class="fas fa-backpack"></i> Inventory</a>
     <a class="item" data-tab="spells"><i class="fas fa-magic"></i> Spells</a>
+    <a class="item" data-tab="status"><i class="fas fa-heart-pulse"></i> Status</a>
     <a class="item" data-tab="biography"><i class="fas fa-book"></i> Bio</a>
     <a class="item" data-tab="trade"><i class="fas fa-coins"></i> Trade &amp; factions</a>
   </nav>
@@ -63,6 +74,9 @@
     </div>
     <div class="tab" data-group="primary" data-tab="spells">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-spells.hbs"}}
+    </div>
+    <div class="tab" data-group="primary" data-tab="status">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-status.hbs"}}
     </div>
     <div class="tab" data-group="primary" data-tab="biography">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-biography.hbs"}}

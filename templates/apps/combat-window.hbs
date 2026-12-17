@@ -17,6 +17,13 @@
           <span>Reach {{attacker.reachFt}} ft</span>
           {{#if attacker.cannotAttack}}<span class="cts-cw-badge warn">Cannot attack</span>{{/if}}
         </div>
+        {{#if attacker.conditions.length}}
+        <div class="cts-cw-conditions">
+          {{#each attacker.conditions}}
+          <span class="cts-cw-cond-pill" title="{{this.summary}}"><img src="{{this.img}}" alt="" />{{this.label}}</span>
+          {{/each}}
+        </div>
+        {{/if}}
       </div>
     </div>
 
@@ -54,6 +61,13 @@
           {{#if target.hasDr}}<span class="cts-cw-badge">DR</span>{{/if}}
           {{#if target.critImmune}}<span class="cts-cw-badge">Crit Immune</span>{{/if}}
         </div>
+        {{#if target.conditions.length}}
+        <div class="cts-cw-conditions">
+          {{#each target.conditions}}
+          <span class="cts-cw-cond-pill" title="{{this.summary}}"><img src="{{this.img}}" alt="" />{{this.label}}</span>
+          {{/each}}
+        </div>
+        {{/if}}
       </div>
       {{else}}
       <div class="cts-cw-empty-target">

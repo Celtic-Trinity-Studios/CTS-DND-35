@@ -504,15 +504,19 @@ export function tokenDistanceFt(a, b, gridSize = 100, gridDistanceFt = 5) {
  * Qualitative health label for targets the player doesn't own/observe.
  * @param {number} value
  * @param {number} max
+ * @param {number} [nonlethal=0]
  * @returns {{ label: string, cssClass: string, pct: number }}
  */
-export function describeHealthState(value, max) {
+export function describeHealthState(value, max, nonlethal = 0) {
   const hp = Math.floor(Number(value) || 0);
   const maxHp = Math.max(1, Math.floor(Number(max) || 0));
+  const nl = Math.max(0, Math.floor(Number(nonlethal) || 0));
   const pct = Math.max(0, Math.min(100, Math.round((hp / maxHp) * 100)));
   if (hp <= -10) return { label: "Dead", cssClass: "dead", pct: 0 };
   if (hp < 0) return { label: "Dying", cssClass: "critical", pct: 0 };
-  if (hp === 0) return { label: "Disabled", cssClass: "critical", pct: 0 };
+  if (hp === 0) return { label: nl > 0 ? "Unconscious" : "Disabled", cssClass: "critical", pct: 0 };
+  if (nl > hp) return { label: "Unconscious", cssClass: "critical", pct };
+  if (nl === hp && nl > 0) return { label: "Staggered", cssClass: "critical", pct };
   if (pct <= 25) return { label: "Critical", cssClass: "critical", pct };
   if (pct <= 50) return { label: "Bloodied", cssClass: "bloodied", pct };
   if (pct < 100) return { label: "Wounded", cssClass: "wounded", pct };
