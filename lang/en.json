@@ -74,6 +74,7 @@
     "ItemTypeFeat": "Feat",
     "ItemTypeFaction": "Faction",
     "ItemTypeFeature": "Feature",
+    "ItemTypeFlaw": "Flaw",
     "ItemTypeSpell": "Spell",
     "ItemTypeClass": "Class",
     "ItemTypeRace": "Race",

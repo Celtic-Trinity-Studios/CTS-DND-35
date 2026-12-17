@@ -107,6 +107,7 @@ const TOOLBAR_DEFS = [
       if (Array.isArray(raw)) list = raw.map(String);
       else if (raw && typeof raw === "object") list = Object.keys(raw);
       else if (CONFIG.Item?.typeLabels && typeof CONFIG.Item.typeLabels === "object") list = Object.keys(CONFIG.Item.typeLabels);
+      if (!list.includes("flaw")) list.push("flaw");
       return list.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
     },
     labelProvider: (t) => {
@@ -509,6 +510,15 @@ export function registerDirectoryFilterToolbars() {
   Hooks.on("renderActorDirectory", () => queueMicrotask(() => injectTypedToolbar(TOOLBAR_DEFS[1])));
   Hooks.on("renderMacroDirectory", () => queueMicrotask(() => injectTypedToolbar(TOOLBAR_DEFS[2])));
   Hooks.on("renderSceneDirectory", () => queueMicrotask(injectScenesToolbar));
+
+  /* Keep world-item row tags in sync when a feat's featType changes to/from flaw */
+  Hooks.on("updateItem", (item) => {
+    if (!item || item.isEmbedded) return;
+    queueMicrotask(() => {
+      const root = findDirectoryRoot(TOOLBAR_DEFS[0]);
+      if (root instanceof HTMLElement) tagWorldItemDirectoryRows(root);
+    });
+  });
 
   /* 2) Generic ApplicationV2 fallback for v14 */
   Hooks.on("renderApplicationV2", (app) => {

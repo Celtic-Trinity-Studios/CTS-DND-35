@@ -2,6 +2,8 @@
  * Shared helpers for world Item directory rows (Foundry v14 uses data-entry-id).
  */
 
+import { isFlawItem } from "../helpers/flaws.mjs";
+
 /** Foundry v14+ directory rows use `data-entry-id`; older builds used `data-document-id`. */
 export const DIRECTORY_ROW_SELECTOR =
   "li.directory-item[data-entry-id], li.directory-item[data-document-id], .directory-item[data-entry-id], .directory-item[data-document-id]";
@@ -40,7 +42,7 @@ export function tagWorldItemDirectoryRows(root) {
       el.dataset?.documentId ??
       el.getAttribute("data-document-id");
     const doc = resolveWorldItemFromDirectoryId(id ?? undefined);
-    if (doc?.type) el.dataset.ctsItemType = doc.type;
+    if (doc?.type) el.dataset.ctsItemType = isFlawItem(doc) ? "flaw" : doc.type;
     else el.dataset.ctsItemType = "__unknown";
   }
 }
