@@ -18,6 +18,7 @@ import { preloadHandlebarsTemplates } from "./helpers/templates.mjs";
 import { registerActorFactionGroupHooks } from "./hooks/actor-faction-groups.mjs";
 import { registerCtsSidebarTabs } from "./sidebar/cts-sidebar-tabs.mjs";
 import { registerActorCharacterMechanicsHooks } from "./hooks/actor-character-mechanics.mjs";
+import { registerActorSrdFolderHooks } from "./hooks/actor-srd-folder.mjs";
 import { registerMerchantSockets } from "./hooks/merchant-socket.mjs";
 import { registerCombatSockets } from "./hooks/combat-socket.mjs";
 import { CombatWindow, registerCombatWindowHooks } from "./apps/combat-window.mjs";
@@ -245,6 +246,15 @@ Hooks.once("init", function () {
     default: true,
   });
 
+  game.settings.register("cts-dnd-35", "organizeSrdNpcsByScene", {
+    name: "Group imported SRD NPCs into scene folders",
+    hint: "When an SRD NPC is added to the Actors sidebar without a folder, create a folder named after the current scene (if missing) and place it inside.",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+  });
+
   game.settings.register("cts-dnd-35", "openCombatWindowOnTarget", {
     name: "Open combat window when targeting a token",
     hint: "Automatically opens the Combat window showing your available attacks whenever you target another token (press T).",
@@ -368,6 +378,7 @@ Hooks.once("init", function () {
 
   registerActorFactionGroupHooks();
   registerActorCharacterMechanicsHooks();
+  registerActorSrdFolderHooks();
 
   Hooks.on("updateItem", (first, second) => {
     if (isFactionBulkPushActive()) return;
