@@ -125,3 +125,15 @@ Jonathan Tweet, Monte Cook, Skip Williams, Rich Baker, Andy Collins, David Noona
 Rich Redman, Bruce R. Cordell, John D. Rateliff, Thomas Reid, James Wyatt, based on
 original material by E. Gary Gygax and Dave Arneson.
 CTS DND 3.5 Foundry VTT System Copyright 2026, Celtic Trinity Studios.
+
+================================================================================
+
+MONSTER TOKEN ARTWORK (CC0 1.0 UNIVERSAL)
+
+The monster token images in assets/monsters/*.webp are sourced from the
+"Dread Menagerie" collection (v1, by suspicious_turnip_47,
+https://atlas-vtt.dev/armarium/dread-menagerie), whose original token artwork
+is dedicated to the public domain under CC0 1.0 Universal (no attribution
+required). Images were resized and re-encoded to 280x280 WebP for Foundry VTT.
+Only the CC0 token artwork is included; no SRD 5.2.1 statblock text or notes
+from that collection are bundled in this system.
