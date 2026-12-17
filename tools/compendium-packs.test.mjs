@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  formatSourceLabel,
   getSystemItemPacks,
   getCompendiumItemIndex,
   getCompendiumItemDocuments,
@@ -110,4 +111,14 @@ test("getCompendiumItemDocuments skips hydrating packs with no matching itemType
     docs.map((d) => d.uuid),
     ["u-fighter-mod", "u-wujen"]
   );
+});
+
+test("formatSourceLabel cleans Hero Lab and SRD book labels", () => {
+  assert.equal(formatSourceLabel("3.5 - Complete Arcane"), "Complete Arcane");
+  assert.equal(formatSourceLabel("3.0 - Arms and Equipment Guide"), "Arms and Equipment Guide");
+  assert.equal(formatSourceLabel("3.5 - Spell Compendium Spells"), "Spell Compendium");
+  assert.equal(formatSourceLabel("FR - Races of Faerun"), "FR: Races of Faerun");
+  assert.equal(formatSourceLabel("DL - Dragons of Krynn"), "DL: Dragons of Krynn");
+  assert.equal(formatSourceLabel("", { uuid: "Compendium.cts-dnd-35.srd-classes.Item.abc" }), "SRD 3.5");
+  assert.equal(formatSourceLabel(""), "");
 });

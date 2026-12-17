@@ -344,6 +344,30 @@
   color: #ffd0d0;
   background: #3a1515;
 }
+.cts-dnd-35 .wizard-source-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(245, 236, 220, 0.85);
+  background: rgba(10, 10, 14, 0.55);
+  vertical-align: middle;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cts-dnd-35 .wizard-detail-source {
+  font-size: 12px;
+  font-weight: 600;
+  color: #d9b86c;
+  margin: -2px 0 8px 0;
+  letter-spacing: 0.02em;
+}
 .cts-dnd-35.wizard-classic .class-choice.is-unavailable {
   opacity: 0.72;
 }

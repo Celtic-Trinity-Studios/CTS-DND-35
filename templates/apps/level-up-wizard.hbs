@@ -22,6 +22,7 @@
         {{#each classChoicesForSelect as |c|}}
         <div class="class-choice" data-uuid="{{c.uuid}}" style="padding:4px 6px; cursor:pointer; border-bottom:1px solid var(--cts-border-dark);">
           <strong>{{c.name}}</strong>
+          {{#if c.source}}<span class="wizard-source-tag">{{c.source}}</span>{{/if}}
           {{#unless c.available}}
           <div class="notes" style="color:#c94c4c;">Unavailable: {{c.unavailableReason}}</div>
           {{/unless}}
@@ -30,6 +31,7 @@
       </div>
       <div class="wizard-detail-column">
         <h4 style="margin:0 0 6px 0;">{{#if activeClass}}{{activeClass.name}}{{else}}Select a class{{/if}}</h4>
+        {{#if activeClass.source}}<div class="wizard-detail-source">Source: {{activeClass.source}}</div>{{/if}}
         <div class="wizard-detail-body">
           {{{activeClass.description}}}
         </div>
@@ -134,7 +136,7 @@
         <option value="">-- None --</option>
         {{#each featChoices as |feat|}}
         <option value="{{feat.uuid}}" {{#if (cts-eq feat.uuid ../state.selectedFeatUuid)}}selected{{/if}} {{#if (cts-eq feat.prereqOk false)}}disabled{{/if}}>
-          {{feat.name}} ({{feat.type}}){{#if (cts-eq feat.prereqOk false)}} - unmet prereq{{/if}}
+          {{feat.name}} ({{feat.type}}){{#if feat.source}} [{{feat.source}}]{{/if}}{{#if (cts-eq feat.prereqOk false)}} - unmet prereq{{/if}}
         </option>
         {{/each}}
       </select>
@@ -173,6 +175,7 @@
         <div class="spell-choice{{#unless spell.available}} is-unavailable{{/unless}}" data-uuid="{{spell.uuid}}" style="padding:4px 6px; cursor:pointer; border-bottom:1px solid var(--cts-border-dark);">
           <strong>{{spell.name}}</strong>
           <span class="notes"> ({{spell.spellLevel}})</span>
+          {{#if spell.source}}<span class="wizard-source-tag">{{spell.source}}</span>{{/if}}
           {{#unless spell.available}}<div class="notes" style="color:#c94c4c;">{{spell.unavailableReason}}</div>{{/unless}}
         </div>
         {{/each}}

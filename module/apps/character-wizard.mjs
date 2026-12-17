@@ -1,5 +1,5 @@
 import { CTSDND35 } from "../helpers/config.mjs";
-import { getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
+import { formatSourceLabel, getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
 import {
   computeFeatSlotBudget,
   evaluateFlawEligibility,
@@ -472,6 +472,7 @@ export class CharacterWizard extends Application {
       .map((doc) => ({
         uuid: doc.uuid,
         name: doc.name,
+        source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
         type: doc.system?.featType || "General",
         description: this._descriptionText(doc.system?.description),
         prerequisites: doc.system?.prerequisites || ""
@@ -493,6 +494,7 @@ export class CharacterWizard extends Application {
       .map((doc) => ({
         uuid: doc.uuid,
         name: doc.name,
+        source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
         description: this._descriptionText(doc.system?.description),
         skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
         classSkills: normalizeClassSkillKeys(doc.system?.classSkills, CTSDND35.skills),
@@ -516,6 +518,7 @@ export class CharacterWizard extends Application {
       .map((doc) => ({
         uuid: doc.uuid,
         name: doc.name,
+        source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
         spellLevel: Number(doc.system?.spellLevel) || 0,
         classLevels: String(doc.system?.classLevels || ""),
         description: this._descriptionText(doc.system?.description)

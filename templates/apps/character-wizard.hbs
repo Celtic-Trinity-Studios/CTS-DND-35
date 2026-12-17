@@ -93,7 +93,10 @@
         <div class="wizard-scroll-list">
           {{#each classChoicesForSelect as |c|}}
           <div class="class-choice wizard-choice-button {{#if (cts-eq c.uuid ../classListActiveUuid)}}active{{/if}}{{#if c.isPrimary}} class-choice-primary{{/if}}{{#if c.isSecondary}} class-choice-secondary{{/if}}{{#unless c.available}} is-unavailable{{/unless}}" data-uuid="{{c.uuid}}">
-            <span class="class-choice-name"><strong>{{c.name}}</strong></span>
+            <span class="class-choice-name">
+              <strong>{{c.name}}</strong>
+              {{#if c.source}}<span class="wizard-source-tag">{{c.source}}</span>{{/if}}
+            </span>
             <span class="class-choice-tags">
               {{#unless c.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
               {{#if c.isPrimary}}<span class="wizard-class-tag">Primary</span>{{/if}}
@@ -104,6 +107,7 @@
         </div>
         <div class="wizard-detail-column">
           <h4>{{#if activeClass}}{{activeClass.name}}{{else}}Select a class{{/if}}</h4>
+          {{#if activeClass.source}}<div class="wizard-detail-source">Source: {{activeClass.source}}</div>{{/if}}
           {{#if activeClass}}
           {{#unless activeClassIsAvailable}}
           <div class="wizard-class-requirements wizard-class-requirements--unmet">
@@ -284,6 +288,7 @@
             <div class="feat-choice wizard-choice-button {{#if (cts-eq feat.uuid ../state.activeFeatUuid)}}active{{/if}}" data-uuid="{{feat.uuid}}">
               <strong>{{feat.name}}</strong>
               <span class="notes"> — {{feat.type}}</span>
+              {{#if feat.source}}<span class="wizard-source-tag">{{feat.source}}</span>{{/if}}
               {{#if ../showUnavailableOptions}}
               {{#unless feat.prereqOk}}
               <div class="notes" style="color:#c94c4c;">Prereq not met: {{feat.prereqReason}}</div>
@@ -295,6 +300,7 @@
         </div>
         <div class="wizard-detail-column">
           <h4>{{#if activeFeat}}{{activeFeat.name}}{{else}}Select a feat{{/if}}</h4>
+          {{#if activeFeat.source}}<div class="wizard-detail-source">Source: {{activeFeat.source}}</div>{{/if}}
           <div class="wizard-detail-body">
             {{#if activeFeat}}
             {{{activeFeat.description}}}
@@ -421,6 +427,7 @@
             <div class="spell-choice wizard-choice-button {{#if (cts-eq spell.uuid ../../state.activeSpellUuid)}}active{{/if}}{{#unless spell.available}} is-unavailable{{/unless}}" data-uuid="{{spell.uuid}}">
               <strong>{{spell.name}}</strong>
               <span class="notes"> ({{spell.spellLevel}})</span>
+              {{#if spell.source}}<span class="wizard-source-tag">{{spell.source}}</span>{{/if}}
               {{#unless spell.available}}<span class="wizard-class-tag wizard-class-tag-locked">Unavailable</span>{{/unless}}
             </div>
             {{/each}}
@@ -433,6 +440,7 @@
         </div>
         <div class="wizard-detail-column" style="flex: 1 1 58%; min-width:0;">
           <h4>{{#if activeSpell}}{{activeSpell.name}}{{else}}Select a spell{{/if}}</h4>
+          {{#if activeSpell.source}}<div class="wizard-detail-source">Source: {{activeSpell.source}}</div>{{/if}}
           <div class="wizard-detail-body">
             {{#if activeSpell}}
             {{{activeSpell.description}}}

@@ -11,6 +11,31 @@
 
 const DEFAULT_SYSTEM_ID = "cts-dnd-35";
 
+/**
+ * Clean up a compendium item's `system.source` string into a short, readable book label.
+ *
+ * @param {string} raw
+ * @param {object} [options]
+ * @param {string} [options.uuid]
+ * @returns {string}
+ */
+export function formatSourceLabel(raw, { uuid = "" } = {}) {
+  let s = String(raw || "").trim();
+  if (!s) {
+    if (String(uuid || "").includes("cts-dnd-35.srd-")) return "SRD 3.5";
+    return "";
+  }
+  s = s
+    .replace(/^3\.[05]\s*-\s*/i, "")
+    .replace(/^FR\s*-\s*/i, "FR: ")
+    .replace(/^DL\s*-\s*/i, "DL: ")
+    .replace(/^Custom\s*-\s*/i, "")
+    .replace(/\s+(Spells|Domains)$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s;
+}
+
 function normalizeNameKey(name) {
   return String(name || "").replace(/\s+/g, " ").trim().toLowerCase();
 }

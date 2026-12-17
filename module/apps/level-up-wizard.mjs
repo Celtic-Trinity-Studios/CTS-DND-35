@@ -1,5 +1,5 @@
 import { CTSDND35 } from "../helpers/config.mjs";
-import { getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
+import { formatSourceLabel, getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
 import {
   evaluateFeatPrerequisites,
@@ -81,6 +81,7 @@ export class LevelUpWizard extends Application {
     this.classChoices = docs.map((doc) => ({
       uuid: doc.uuid,
       name: doc.name,
+      source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
       description: this._descriptionText(doc.system?.description),
       hitDie: doc.system?.hitDie || "d8",
       skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
@@ -102,6 +103,7 @@ export class LevelUpWizard extends Application {
     this.featChoices = docs.map((doc) => ({
       uuid: doc.uuid,
       name: doc.name,
+      source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
       type: doc.system?.featType || "General",
       prerequisites: doc.system?.prerequisites || ""
     })).sort((a, b) => a.name.localeCompare(b.name));
@@ -118,6 +120,7 @@ export class LevelUpWizard extends Application {
     this.spellChoices = docs.map((doc) => ({
       uuid: doc.uuid,
       name: doc.name,
+      source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
       spellLevel: Number(doc.system?.spellLevel) || 0,
       classLevels: String(doc.system?.classLevels || ""),
       description: this._descriptionText(doc.system?.description)
