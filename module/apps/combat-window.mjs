@@ -9,6 +9,7 @@ import {
   composeDamageFormula,
   describeHealthState,
   evaluateAttackRoll,
+  formatCombatChatSentence,
   formatSigned,
   getTargetDefense,
   resolveIncomingDamage,
@@ -515,6 +516,8 @@ export class CombatWindow extends BaseApplication {
       const attack = attacks.find((a) => a.id === attackId);
       if (!attack) return;
 
+      const attackerToken = this._getAttackerToken();
+      const attackerName = attackerToken?.name || attacker.name;
       const targetToken = this._getTargetToken();
       const target = targetToken?.actor ?? null;
       const targetName = targetToken?.name || target?.name || "";
@@ -544,7 +547,13 @@ export class CombatWindow extends BaseApplication {
 
       for (let i = 0; i < bonuses.length; i++) {
         if (attack.consumeAmmo && attack.item && ammoLeft <= 0) {
-          chatLines.push(`Swing ${i + 1}: <em>Out of ammunition</em>`);
+          const ammoSentence = formatCombatChatSentence({
+            attackerName,
+            targetName,
+            weaponName: attack.name,
+            outOfAmmo: true,
+          });
+          chatLines.push(`<p class="cts-chat-narrative">${bonuses.length > 1 ? `<strong>#${i + 1}</strong> ` : ""}${_escapeHtml(ammoSentence)}</p>`);
           this._pushHistory({
             id: foundry.utils.randomID(),
             attackName: attack.name,
@@ -809,7 +818,6 @@ export class CombatWindow extends BaseApplication {
 
         const acText = defense ? (targetExact ? ` vs ${defense.ac} ${defense.acLabel}` : ` vs ${defense.acLabel}`) : "";
         const swingPrefix = bonuses.length > 1 ? `#${i + 1} ` : "";
-        const appliedTag = applyResult?.ok ? " · applied" : "";
 
         this._pushHistory({
           id: foundry.utils.randomID(),
@@ -835,27 +843,43 @@ export class CombatWindow extends BaseApplication {
           undoState: applyResult?.undoState ?? null,
         });
 
-        const dmgChat = evalRes.hit && damageSummary ? ` → <strong>${_escapeHtml(damageSummary)}</strong>${appliedTag}` : "";
-        const noteChat = notes.length ? ` <span class="notes">(${_escapeHtml(notes.join("; "))})</span>` : "";
+        const sentence = formatCombatChatSentence({
+          attackerName,
+          targetName,
+          weaponName: attack.name,
+          hit: evalRes.hit,
+          hasTarget: Boolean(target),
+          autoKilled,
+          confirmedCrit,
+          multiplier: attack.multiplier,
+          swingFumbled,
+          missReason: evalRes.missReason,
+          damageSummary,
+          rollTotal: atkRoll.total,
+        });
+        const appliedNote = applyResult?.ok ? " · damage applied" : "";
+        const noteChat = notes.length ? ` · ${notes.join("; ")}` : "";
         chatLines.push(
-          `<p>${swingPrefix}<strong>${outcomeLabel}</strong> — <strong>${atkRoll.total}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(acText)}${dmgChat}${noteChat}</p>`,
+          `<p class="cts-chat-narrative">${swingPrefix ? `<strong>${swingPrefix}</strong>` : ""}${_escapeHtml(sentence)}</p>` +
+            `<p class="notes"><strong>${outcomeLabel}</strong> — <strong>${atkRoll.total}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(acText)}${_escapeHtml(appliedNote)}${_escapeHtml(noteChat)}</p>`,
         );
         for (const block of extraChatHtml) chatLines.push(block);
 
         if (swingFumbled || autoKilled) break;
       }
 
-      const speaker = foundry.documents.BaseChatMessage.getSpeaker({ actor: attacker });
+      const speaker = foundry.documents.BaseChatMessage.getSpeaker({ actor: attacker, token: attackerToken?.document ?? attackerToken });
       const rollMode = game.settings.get("core", "rollMode");
-      const headerTarget = targetName ? ` → ${_escapeHtml(targetName)}` : "";
-      const flavor = `${attack.name}${fullAttack ? " (Full Attack)" : ""}${targetName ? ` vs ${targetName}` : ""}`;
+      const flavor = targetName
+        ? `${attackerName} attacks ${targetName} with ${attack.name}${fullAttack ? " (Full Attack)" : ""}`
+        : `${attackerName} attacks with ${attack.name}${fullAttack ? " (Full Attack)" : ""}`;
 
       await foundry.documents.BaseChatMessage.create({
         speaker,
         rollMode,
         rolls,
         flavor,
-        content: `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(attack.name)}${headerTarget}</h3>${chatLines.join("")}</div>`,
+        content: `<div class="cts-dnd-35 chat-card">${chatLines.join("")}</div>`,
       });
 
       if (fumbleEndedTurn && cfSettings.autoEndTurn) {

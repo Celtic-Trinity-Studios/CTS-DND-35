@@ -7,6 +7,7 @@ import {
   computeDamageApplication,
   describeHealthState,
   evaluateAttackRoll,
+  formatCombatChatSentence,
   getTargetDefense,
   resolveIncomingDamage,
   tokenDistanceFt,
@@ -167,5 +168,107 @@ assert.equal(describeHealthState(10, 20).label, "Bloodied");
 assert.equal(describeHealthState(0, 20).label, "Disabled");
 assert.equal(describeHealthState(-3, 20).label, "Dying");
 assert.equal(describeHealthState(-10, 20).label, "Dead");
+
+// 10. formatCombatChatSentence
+assert.equal(
+  formatCombatChatSentence({
+    attackerName: "Aragorn",
+    targetName: "Goblin",
+    weaponName: "Longsword",
+    hasTarget: true,
+    hit: true,
+    damageSummary: "8 slashing",
+  }),
+  "Aragorn attacks Goblin with Longsword and hits for 8 slashing damage!",
+);
+assert.equal(
+  formatCombatChatSentence({
+    attackerName: "Aragorn",
+    targetName: "Goblin",
+    weaponName: "Longsword",
+    hasTarget: true,
+    hit: true,
+    confirmedCrit: true,
+    multiplier: 2,
+    damageSummary: "15 slashing",
+  }),
+  "Aragorn attacks Goblin with Longsword and scores a critical hit (×2) for 15 slashing damage!",
+);
+assert.equal(
+  formatCombatChatSentence({
+    attackerName: "Aragorn",
+    targetName: "Goblin",
+    weaponName: "Longsword",
+    hasTarget: true,
+    hit: true,
+    autoKilled: true,
+  }),
+  "Aragorn attacks Goblin with Longsword and slays Goblin outright!",
+);
+assert.equal(
+  formatCombatChatSentence({
+    attackerName: "Aragorn",
+    targetName: "Goblin",
+    weaponName: "Longsword",
+    hasTarget: true,
+    hit: false,
+    missReason: "ac",
+  }),
+  "Aragorn attacks Goblin with Longsword and misses.",
+);
+assert.equal(
+  formatCombatChatSentence({
+    attackerName: "Aragorn",
+    targetName: "Goblin",
+    weaponName: "Longsword",
+    hasTarget: true,
+    hit: false,
+    missReason: "fumble",
+  }),
+  "Aragorn attacks Goblin with Longsword and critically misses (natural 1).",
+);
+assert.equal(
+  formatCombatChatSentence({
+    attackerName: "Aragorn",
+    targetName: "Goblin",
+    weaponName: "Longsword",
+    hasTarget: true,
+    hit: false,
+    missReason: "fumble",
+    swingFumbled: true,
+  }),
+  "Aragorn attacks Goblin with Longsword and fumbles, losing their turn!",
+);
+assert.equal(
+  formatCombatChatSentence({
+    attackerName: "Aragorn",
+    targetName: "Goblin",
+    weaponName: "Longsword",
+    hasTarget: true,
+    hit: false,
+    missReason: "concealment",
+  }),
+  "Aragorn attacks Goblin with Longsword and misses due to concealment.",
+);
+assert.equal(
+  formatCombatChatSentence({
+    attackerName: "Legolas",
+    targetName: "Orc",
+    weaponName: "Longbow",
+    outOfAmmo: true,
+  }),
+  "Legolas attacks Orc with Longbow and is out of ammunition.",
+);
+assert.equal(
+  formatCombatChatSentence({
+    attackerName: "Aragorn",
+    weaponName: "Longsword",
+    hasTarget: false,
+    hit: true,
+    rollTotal: 19,
+    damageSummary: "7 slashing",
+  }),
+  "Aragorn attacks with Longsword and rolls 19 (7 slashing damage).",
+);
 
 console.log("combat-resolution.test.mjs: all assertions passed");

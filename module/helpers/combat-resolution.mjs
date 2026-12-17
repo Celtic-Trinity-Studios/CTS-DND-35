@@ -518,3 +518,58 @@ export function describeHealthState(value, max) {
   if (pct < 100) return { label: "Wounded", cssClass: "wounded", pct };
   return { label: "Uninjured", cssClass: "healthy", pct: 100 };
 }
+
+/**
+ * Format a plain-text narrative combat sentence for chat:
+ *   "Name attacks Target with Weapon and ..."
+ * @param {object} params
+ * @returns {string}
+ */
+export function formatCombatChatSentence({
+  attackerName = "Attacker",
+  targetName = "",
+  weaponName = "an attack",
+  outOfAmmo = false,
+  hit = false,
+  hasTarget = false,
+  autoKilled = false,
+  confirmedCrit = false,
+  multiplier = 2,
+  swingFumbled = false,
+  missReason = "",
+  damageSummary = "",
+  rollTotal = 0,
+}) {
+  const lead = targetName
+    ? `${attackerName} attacks ${targetName} with ${weaponName} and `
+    : `${attackerName} attacks with ${weaponName} and `;
+
+  if (outOfAmmo) return `${lead}is out of ammunition.`;
+
+  if (!hasTarget) {
+    if (swingFumbled) return `${lead}fumbles, losing their turn!`;
+    if (missReason === "fumble") return `${lead}rolls a natural 1.`;
+    return damageSummary
+      ? `${lead}rolls ${rollTotal} (${damageSummary} damage).`
+      : `${lead}rolls ${rollTotal}.`;
+  }
+
+  if (hit) {
+    if (autoKilled) {
+      return `${lead}slays ${targetName || "the target"} outright!`;
+    }
+    if (confirmedCrit) {
+      return damageSummary
+        ? `${lead}scores a critical hit (×${multiplier}) for ${damageSummary} damage!`
+        : `${lead}scores a critical hit (×${multiplier})!`;
+    }
+    return damageSummary
+      ? `${lead}hits for ${damageSummary} damage!`
+      : `${lead}hits!`;
+  }
+
+  if (missReason === "concealment") return `${lead}misses due to concealment.`;
+  if (swingFumbled) return `${lead}fumbles, losing their turn!`;
+  if (missReason === "fumble") return `${lead}critically misses (natural 1).`;
+  return `${lead}misses.`;
+}
