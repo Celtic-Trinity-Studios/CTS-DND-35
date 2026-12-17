@@ -1182,19 +1182,40 @@ export class CombatWindow extends BaseApplication {
         this.state.manualDamage = "";
       }
 
-      const speaker = foundry.documents.BaseChatMessage.getSpeaker({ actor: attacker, token: attackerToken?.document ?? attackerToken });
-      const rollMode = game.settings.get("core", "rollMode");
+      const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+      const speaker = ChatMessageDoc.getSpeaker({ actor: attacker, token: attackerToken?.document ?? attackerToken });
       const flavor = targetName
         ? `${attackerName} attacks ${targetName} with ${attack.name}${fullAttack ? " (Full Attack)" : ""}`
         : `${attackerName} attacks with ${attack.name}${fullAttack ? " (Full Attack)" : ""}`;
 
-      await foundry.documents.BaseChatMessage.create({
+      const messageData = {
         speaker,
-        rollMode,
         rolls,
         flavor,
         content: `<div class="cts-dnd-35 chat-card">${chatLines.join("")}</div>`,
-      });
+      };
+      let messageMode;
+      try {
+        messageMode = game.settings.get("core", "messageMode");
+      } catch {
+        try {
+          messageMode = game.settings.get("core", "rollMode");
+        } catch {
+          messageMode = undefined;
+        }
+      }
+      if (typeof ChatMessageDoc.applyMode === "function") {
+        ChatMessageDoc.applyMode(messageData, messageMode);
+      } else if (typeof ChatMessageDoc.applyRollMode === "function" && messageMode) {
+        ChatMessageDoc.applyRollMode(messageData, messageMode);
+      }
+
+      try {
+        await ChatMessageDoc.create(messageData, messageMode ? { messageMode } : undefined);
+      } catch (err) {
+        console.error("CTS DND 3.5 | Could not post attack combat log to chat.", err);
+        ui.notifications?.warn("Could not post the combat log entry to chat.");
+      }
 
       if (fumbleEndedTurn && cfSettings.autoEndTurn) {
         await endActorTurnIfActive(attacker);
