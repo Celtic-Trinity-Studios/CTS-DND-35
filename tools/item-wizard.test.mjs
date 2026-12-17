@@ -35,13 +35,13 @@ assert.equal(isValidItemType("nonexistent"), false);
 
 // Step progression (create vs edit, with vs without extras)
 const weaponCreateSteps = getWizardSteps("weapon", { isEdit: false }).map((s) => s.id);
-assert.deepEqual(weaponCreateSteps, ["type", "template", "identity", "details", "extras", "description", "review"]);
+assert.deepEqual(weaponCreateSteps, ["type", "identity", "details", "extras", "description", "review"]);
 
 const weaponEditSteps = getWizardSteps("weapon", { isEdit: true }).map((s) => s.id);
 assert.deepEqual(weaponEditSteps, ["identity", "details", "extras", "description", "review"]);
 
 const featCreateSteps = getWizardSteps("feat", { isEdit: false }).map((s) => s.id);
-assert.deepEqual(featCreateSteps, ["type", "template", "identity", "details", "description", "review"]);
+assert.deepEqual(featCreateSteps, ["type", "identity", "details", "description", "review"]);
 
 // Validation
 assert.equal(validateDraft(createBlankDraft("weapon")).valid, false);

@@ -14,7 +14,6 @@ import {
   buildItemPayload,
   buildReviewSections,
   createBlankDraft,
-  extractDescriptionHtml,
   getItemTypeDef,
   getWizardSteps,
   hydrateDraftFromItem,
@@ -89,24 +88,19 @@ export class ItemWizard extends BaseApplication {
     const initialFolder = options.folder ?? "";
 
     const draft = this.isEdit
-      ? hydrateDraftFromItem(this.existingItem.toObject(), { isTemplate: false })
+      ? hydrateDraftFromItem(this.existingItem.toObject())
       : createBlankDraft(initialType, { folder: initialFolder });
     if (!this.isEdit && initialType === "feat" && options.featType && draft?.system) {
       draft.system.featType = String(options.featType);
     }
 
-    this._templateCache = new Map();
-    this._previewCache = new Map();
+    this.initialFeatType = !this.isEdit && initialType === "feat" && options.featType ? String(options.featType) : "";
     this._classNameCache = null;
     this._spellNameCache = null;
 
     this.state = {
       stepId: this.isEdit ? "identity" : "type",
       draft,
-      templateSearch: "",
-      templateSource: "all", // all | world | pack
-      activeTemplateUuid: "",
-      activeTemplatePreview: null,
       showDescPreview: false,
       saving: false,
     };
@@ -170,76 +164,6 @@ export class ItemWizard extends BaseApplication {
   /* -------------------------------------------- */
   /*  Data loading helpers                        */
   /* -------------------------------------------- */
-
-  async _getTemplatesForType(type) {
-    if (this._templateCache.has(type)) return this._templateCache.get(type);
-    const def = getItemTypeDef(type);
-    const rows = [];
-
-    for (const item of game.items ?? []) {
-      if (item.type !== type) continue;
-      rows.push({
-        uuid: item.uuid,
-        name: item.name || "(Unnamed)",
-        img: item.img || def.defaultImg,
-        source: "world",
-        sourceLabel: "World",
-        searchText: String(item.name || "").toLowerCase(),
-      });
-    }
-
-    for (const packId of def.packs ?? []) {
-      const pack = game.packs?.get(packId);
-      if (!pack) continue;
-      try {
-        const index = await pack.getIndex({ fields: ["type", "img"] });
-        const packLabel = pack.metadata?.label || packId;
-        for (const entry of index) {
-          if (entry.type !== type) continue;
-          const uuid = entry.uuid || `Compendium.${pack.collection}.Item.${entry._id}`;
-          rows.push({
-            uuid,
-            name: entry.name || "(Unnamed)",
-            img: entry.img || def.defaultImg,
-            source: "pack",
-            sourceLabel: packLabel,
-            searchText: `${entry.name || ""} ${packLabel}`.toLowerCase(),
-          });
-        }
-      } catch (err) {
-        console.warn(`CTS DND 3.5 | ItemWizard failed to index pack ${packId}`, err);
-      }
-    }
-
-    rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
-    this._templateCache.set(type, rows);
-    return rows;
-  }
-
-  async _loadTemplatePreview(uuid) {
-    if (!uuid) return null;
-    if (this._previewCache.has(uuid)) return this._previewCache.get(uuid);
-    try {
-      const doc = await fromUuid(uuid);
-      if (!doc || doc.documentName !== "Item") return null;
-      const obj = doc.toObject();
-      const descHtml = extractDescriptionHtml(obj.system?.description);
-      const enriched = await this._enrichHtml(descHtml);
-      const preview = {
-        uuid,
-        name: obj.name || "(Unnamed)",
-        img: obj.img || getItemTypeDef(obj.type).defaultImg,
-        type: obj.type,
-        enrichedDescription: enriched || '<p class="notes">No description.</p>',
-        object: obj,
-      };
-      this._previewCache.set(uuid, preview);
-      return preview;
-    } catch (err) {
-      console.warn("CTS DND 3.5 | ItemWizard preview load failed", uuid, err);
-      return null;
-    }
-  }
 
   async _enrichHtml(html) {
     const TextEditorImpl = foundry?.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
@@ -355,14 +279,6 @@ export class ItemWizard extends BaseApplication {
         chipKey: "name",
       },
     ];
-    if (!this.isEdit) {
-      summaryChips.push({
-        stepId: "template",
-        label: "Template",
-        value: draft.sourceTemplateName || "Blank",
-        active: stepId === "template",
-      });
-    }
     if (typeDef.physical) {
       summaryChips.push({
         stepId: "identity",
@@ -395,26 +311,6 @@ export class ItemWizard extends BaseApplication {
     });
 
     // Step-specific data
-    let templateRows = [];
-    let templateCount = 0;
-    let activeTemplatePreview = null;
-    if (stepId === "template") {
-      const all = await this._getTemplatesForType(draft.type);
-      templateCount = all.length;
-      const src = this.state.templateSource;
-      const q = this.state.templateSearch.trim().toLowerCase();
-      templateRows = all
-        .filter((r) => src === "all" || r.source === src)
-        .map((r) => ({
-          ...r,
-          active: r.uuid === this.state.activeTemplateUuid,
-          hidden: q ? !r.searchText.includes(q) : false,
-        }));
-      if (this.state.activeTemplateUuid) {
-        activeTemplatePreview = await this._loadTemplatePreview(this.state.activeTemplateUuid);
-      }
-    }
-
     let availableClassNames = [];
     let availableSpellNames = [];
     if (stepId === "extras" && draft.type === "spell") {
@@ -473,7 +369,6 @@ export class ItemWizard extends BaseApplication {
       summaryChips,
       stepId,
       isTypeStep: stepId === "type",
-      isTemplateStep: stepId === "template",
       isIdentityStep: stepId === "identity",
       isDetailsStep: stepId === "details",
       isExtrasStep: stepId === "extras",
@@ -483,11 +378,6 @@ export class ItemWizard extends BaseApplication {
       canGoNext: currentIdx < steps.length - 1,
       nextStepLabel: steps[currentIdx + 1]?.label || "",
       prevStepLabel: steps[currentIdx - 1]?.label || "",
-      templateRows,
-      templateCount,
-      templateSearch: this.state.templateSearch,
-      templateSource: this.state.templateSource,
-      activeTemplatePreview,
       weaponFlags,
       buffMods,
       spellClassEntries: (draft.spellClassEntries ?? []).map((e, index) => ({ ...e, index })),
@@ -612,67 +502,13 @@ export class ItemWizard extends BaseApplication {
       if (this.state.draft.type !== typeKey) {
         const folder = this.state.draft.folder;
         this.state.draft = createBlankDraft(typeKey, { folder });
-        this.state.activeTemplateUuid = "";
-        this.state.templateSearch = "";
-        this.state.templateSource = "all";
       }
       this.render(false);
     });
 
     html.on("dblclick", ".cts-iw-type-choice", (ev) => {
       ev.preventDefault();
-      if (!this.isEdit) this._goToStep("template");
-    });
-
-    // Step 2: Template selection
-    html.on("input", ".cts-iw-template-search", (ev) => {
-      const q = String(ev.currentTarget.value ?? "");
-      this.state.templateSearch = q;
-      const needle = q.trim().toLowerCase();
-      html.find(".cts-iw-template-row").each((_, el) => {
-        const hay = String(el.dataset.search || "");
-        el.hidden = Boolean(needle && !hay.includes(needle));
-      });
-    });
-
-    html.on("click", ".cts-iw-template-source", (ev) => {
-      ev.preventDefault();
-      this.state.templateSource = ev.currentTarget.dataset.source || "all";
-      this.render(false);
-    });
-
-    html.on("click", ".cts-iw-template-row", (ev) => {
-      ev.preventDefault();
-      this.state.activeTemplateUuid = ev.currentTarget.dataset.uuid || "";
-      this.render(false);
-    });
-
-    html.on("click", ".cts-iw-use-template", async (ev) => {
-      ev.preventDefault();
-      const uuid = this.state.activeTemplateUuid;
-      if (!uuid) return;
-      const preview = await this._loadTemplatePreview(uuid);
-      if (!preview?.object) {
-        ui.notifications?.warn("Could not load that template item.");
-        return;
-      }
-      const folder = this.state.draft.folder;
-      this.state.draft = hydrateDraftFromItem(preview.object, {
-        folder,
-        isTemplate: true,
-        sourceUuid: uuid,
-      });
-      this.state.stepId = "identity";
-      this.render(false);
-    });
-
-    html.on("click", ".cts-iw-start-blank", (ev) => {
-      ev.preventDefault();
-      const { type, folder } = this.state.draft;
-      this.state.draft = createBlankDraft(type, { folder });
-      this.state.activeTemplateUuid = "";
-      this.state.stepId = "identity";
-      this.render(false);
+      if (!this.isEdit) this._goToStep("identity");
     });
 
     // Icon picker
@@ -843,8 +679,10 @@ export class ItemWizard extends BaseApplication {
       if (mode === "another" && !this.isEdit) {
         const { type, folder } = this.state.draft;
         this.state.draft = createBlankDraft(type, { folder });
-        this.state.activeTemplateUuid = "";
-        this.state.stepId = "template";
+        if (type === "feat" && this.initialFeatType && this.state.draft?.system) {
+          this.state.draft.system.featType = this.initialFeatType;
+        }
+        this.state.stepId = "identity";
         this.state.saving = false;
         this.render(false);
         return;

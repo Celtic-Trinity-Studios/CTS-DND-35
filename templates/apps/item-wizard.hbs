@@ -61,65 +61,17 @@
             {{else}}
             <p class="notes">This item will be created in the <strong>World Items</strong> directory. You can pick a folder on the Identity step, and you can still click any item later to open the classic sheet.</p>
             {{/if}}
-            <p class="notes"><em>Tip:</em> Double-click a type on the left to jump straight to Template selection.</p>
+            <p class="notes"><em>Tip:</em> Double-click a type on the left to jump straight to Identity.</p>
           </div>
         </div>
       </div>
       {{/if}}
 
-      {{!-- STEP 2: TEMPLATE --}}
-      {{#if isTemplateStep}}
-      <div class="wizard-step-head">
-        <h3>Start Blank or Clone a {{typeDef.label}}</h3>
-        <div class="cts-iw-seg-group">
-          <button type="button" class="cts-iw-seg-btn cts-iw-template-source{{#if (cts-eq templateSource 'all')}} active{{/if}}" data-source="all">All ({{templateCount}})</button>
-          <button type="button" class="cts-iw-seg-btn cts-iw-template-source{{#if (cts-eq templateSource 'world')}} active{{/if}}" data-source="world">World</button>
-          <button type="button" class="cts-iw-seg-btn cts-iw-template-source{{#if (cts-eq templateSource 'pack')}} active{{/if}}" data-source="pack">SRD Packs</button>
-        </div>
-      </div>
-      <div class="cts-iw-template-toolbar">
-        <button type="button" class="cts-btn cts-iw-start-blank"><i class="fas fa-file"></i> Start Blank {{typeDef.label}}</button>
-        <input type="text" class="cts-iw-template-search" value="{{templateSearch}}" placeholder="Search existing {{typeDef.label}} items to clone..." />
-      </div>
-      <div class="wizard-split">
-        <div class="wizard-scroll-list cts-iw-template-list">
-          {{#if templateRows.length}}
-            {{#each templateRows as |row|}}
-            <button type="button" class="feat-choice wizard-choice-button cts-iw-template-row{{#if row.active}} active{{/if}}" data-uuid="{{row.uuid}}" data-search="{{row.searchText}}"{{#if row.hidden}} hidden{{/if}}>
-              <span class="cts-iw-template-row-main">
-                <img src="{{row.img}}" alt="" width="22" height="22" />
-                <strong>{{row.name}}</strong>
-              </span>
-              <span class="notes">{{row.sourceLabel}}</span>
-            </button>
-            {{/each}}
-          {{else}}
-            <p class="notes cts-iw-empty">No existing {{typeDef.label}} items found. Click <strong>Start Blank {{typeDef.label}}</strong> above.</p>
-          {{/if}}
-        </div>
-        <div class="wizard-detail-column">
-          <h4>{{#if activeTemplatePreview}}{{activeTemplatePreview.name}}{{else}}Select a template{{/if}}</h4>
-          <div class="wizard-detail-body cts-iw-preview-html">
-            {{#if activeTemplatePreview}}
-              {{{activeTemplatePreview.enrichedDescription}}}
-            {{else}}
-              <p class="notes">Pick an existing world or SRD item on the left to inspect and clone it as a starting point, or click <strong>Start Blank</strong> to build from scratch.</p>
-            {{/if}}
-          </div>
-          {{#if activeTemplatePreview}}
-          <div class="cts-iw-preview-actions">
-            <button type="button" class="cts-btn cts-iw-use-template"><i class="fas fa-clone"></i> Use This Template</button>
-          </div>
-          {{/if}}
-        </div>
-      </div>
-      {{/if}}
-
-      {{!-- STEP 3: IDENTITY --}}
+      {{!-- STEP 2: IDENTITY --}}
       {{#if isIdentityStep}}
       <div class="wizard-step-head">
         <h3>Identity &amp; Basics</h3>
-        <span class="cts-iw-head-tag">{{typeDef.label}}{{#if draft.sourceTemplateName}} · from {{draft.sourceTemplateName}}{{/if}}</span>
+        <span class="cts-iw-head-tag">{{typeDef.label}}</span>
       </div>
       <div class="cts-iw-body">
         <div class="cts-iw-icon-row">
@@ -831,7 +783,7 @@
           <img src="{{draft.img}}" alt="" width="52" height="52" />
           <div>
             <h4>{{#if draft.name}}{{draft.name}}{{else}}<em>(Unnamed)</em>{{/if}}</h4>
-            <span class="notes">{{typeDef.label}}{{#if draft.sourceTemplateName}} · cloned from {{draft.sourceTemplateName}}{{/if}}</span>
+            <span class="notes">{{typeDef.label}}</span>
           </div>
         </div>
 

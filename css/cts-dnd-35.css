@@ -3642,6 +3642,21 @@ button.cts-open-system-help {
   white-space: nowrap;
 }
 
+.cts-item-wizard-form .notes,
+.cts-item-wizard-form .hint {
+  /* Foundry core sets `form .notes { flex: 0 0 100% }`, which stretches vertically inside flex-column containers. */
+  flex: 0 0 auto !important;
+  flex-basis: auto !important;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.cts-item-wizard-form .cts-iw-type-detail .notes {
+  margin-top: 8px;
+}
+
 .cts-item-wizard-form .cts-iw-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -3650,6 +3665,9 @@ button.cts-open-system-help {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.cts-item-wizard-form .cts-iw-body > * {
+  flex: 0 0 auto;
 }
 
 .cts-item-wizard-form .cts-iw-type-choice {
@@ -3695,89 +3713,11 @@ button.cts-open-system-help {
   margin-bottom: 4px;
 }
 
-.cts-item-wizard-form .cts-iw-seg-group {
-  display: inline-flex;
-  border: 1px solid #555;
-  border-radius: 6px;
-  overflow: hidden;
-  flex: 0 0 auto;
-}
-.cts-item-wizard-form .cts-iw-seg-btn {
-  border: none;
-  border-radius: 0;
-  background: #1c1c20;
-  color: #e5e5e5;
-  padding: 4px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  margin: 0;
-}
-.cts-item-wizard-form .cts-iw-seg-btn + .cts-iw-seg-btn {
-  border-left: 1px solid #444;
-}
-.cts-item-wizard-form .cts-iw-seg-btn.active {
-  background: #2f5d9f;
-  color: #fff;
-  font-weight: 600;
-}
-
-.cts-item-wizard-form .cts-iw-template-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-.cts-item-wizard-form .cts-iw-template-toolbar .cts-iw-start-blank {
-  flex: 0 0 auto;
-  width: auto;
-  white-space: nowrap;
-}
-.cts-item-wizard-form .cts-iw-template-toolbar .cts-iw-template-search {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 30px;
-  padding: 4px 8px;
-}
-
-.cts-item-wizard-form .cts-iw-template-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  text-align: left;
-}
-.cts-item-wizard-form .cts-iw-template-row[hidden] {
-  display: none;
-}
-.cts-item-wizard-form .cts-iw-template-row-main {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.cts-item-wizard-form .cts-iw-template-row-main img {
-  border: 1px solid #4a1212;
-  border-radius: 3px;
-  flex: 0 0 auto;
-}
-.cts-item-wizard-form .cts-iw-template-row-main strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cts-item-wizard-form .cts-iw-empty {
-  padding: 12px;
-}
 .cts-item-wizard-form .cts-iw-preview-html {
   overflow-y: auto;
   padding: 8px 10px;
   font-size: 13px;
   line-height: 1.4;
-}
-.cts-item-wizard-form .cts-iw-preview-actions {
-  margin-top: 8px;
-  display: flex;
-  justify-content: flex-start;
 }
 
 .cts-item-wizard-form .cts-iw-icon-row {
@@ -3817,11 +3757,14 @@ button.cts-open-system-help {
 }
 
 .cts-item-wizard-form .cts-iw-subhead {
-  margin: 6px 0 0 0;
+  margin: 8px 0 2px 0;
   padding-bottom: 4px;
   border-bottom: 1px solid #444;
   font-size: 15px;
   color: #f0d8a8;
+}
+.cts-item-wizard-form .cts-iw-subhead:first-child {
+  margin-top: 0;
 }
 
 .cts-item-wizard-form .cts-iw-grid {
@@ -3908,8 +3851,10 @@ button.cts-open-system-help {
 .cts-item-wizard-form .cts-iw-list-editor {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
+  flex: 0 0 auto;
+  height: auto;
+  gap: 10px;
+  padding: 12px;
   border: 1px solid #444;
   border-radius: 6px;
   background: #101014;
@@ -3920,6 +3865,7 @@ button.cts-open-system-help {
   padding: 0;
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
   gap: 6px;
 }
 .cts-item-wizard-form .cts-iw-list-rows li {
@@ -3942,27 +3888,36 @@ button.cts-open-system-help {
 }
 .cts-item-wizard-form .cts-iw-list-add {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .cts-item-wizard-form .cts-iw-list-add input[type="text"] {
   flex: 1 1 auto;
   min-width: 0;
-  height: 30px;
+  height: 32px;
   padding: 4px 8px;
+  margin: 0;
 }
 .cts-item-wizard-form .cts-iw-list-add input[type="number"] {
   width: 64px;
-  height: 30px;
+  height: 32px;
+  margin: 0;
 }
 .cts-item-wizard-form .cts-iw-list-add button {
   width: auto;
+  height: 32px;
   flex: 0 0 auto;
+  margin: 0;
 }
 
 .cts-item-wizard-form .cts-iw-desc-wrap {
   display: flex;
   flex-direction: column;
+}
+.cts-item-wizard-form .cts-iw-desc-wrap > .cts-iw-desc-textarea,
+.cts-item-wizard-form .cts-iw-desc-wrap > .cts-iw-desc-preview {
+  flex: 1 1 auto;
 }
 .cts-item-wizard-form .cts-iw-desc-textarea {
   flex: 1 1 auto;

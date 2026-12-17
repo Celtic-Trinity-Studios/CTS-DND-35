@@ -544,7 +544,6 @@ export function getWizardSteps(type, { isEdit = false } = {}) {
   const raw = [];
   if (!isEdit) {
     raw.push({ id: "type", label: "Type" });
-    raw.push({ id: "template", label: "Template" });
   }
   raw.push({ id: "identity", label: "Identity" });
   raw.push({ id: "details", label: "Details" });
@@ -688,9 +687,6 @@ export function buildReviewSections(draft, { folderName = "", actorName = "" } =
     { label: "Name", value: String(draft.name || "—").trim() || "—" },
     { label: "Type", value: def.label },
   ];
-  if (draft.sourceTemplateName) {
-    identityRows.push({ label: "Based on", value: draft.sourceTemplateName });
-  }
   if (actorName) {
     identityRows.push({ label: "Destination", value: `Actor: ${actorName}` });
   } else {
