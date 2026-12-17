@@ -49,11 +49,11 @@ function isPackForSystem(pack, systemId, includeWorld) {
 
 function packPriorityTier(pack, preferredIndexMap, systemId) {
   const id = packCollectionId(pack);
-  if (preferredIndexMap.has(id)) return 0;
   const pkgType = String(pack.metadata?.packageType || "").toLowerCase();
-  if (pkgType === "system" || id.startsWith(`${systemId}.`)) return 1;
-  if (pkgType === "module") return 2;
-  if (pkgType === "world") return 3;
+  if (pkgType === "world") return 0;
+  if (pkgType === "module") return 1;
+  if (preferredIndexMap.has(id)) return 2;
+  if (pkgType === "system" || id.startsWith(`${systemId}.`)) return 3;
   return 4;
 }
 
@@ -101,7 +101,7 @@ export function getSystemItemPacks(
     const tierA = packPriorityTier(a, preferredIndex, systemId);
     const tierB = packPriorityTier(b, preferredIndex, systemId);
     if (tierA !== tierB) return tierA - tierB;
-    if (tierA === 0) return preferredIndex.get(idA) - preferredIndex.get(idB);
+    if (tierA === 2) return preferredIndex.get(idA) - preferredIndex.get(idB);
     return idA.localeCompare(idB);
   });
 

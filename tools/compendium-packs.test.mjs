@@ -43,10 +43,10 @@ test("getSystemItemPacks orders preferred -> system -> module -> world and filte
   assert.deepEqual(
     ordered.map((p) => p.collection),
     [
+      "world.homebrew",
+      "cts-dnd-35-local-hl.hl-spells",
       "cts-dnd-35.srd-spells",
       "cts-dnd-35.srd-powers",
-      "cts-dnd-35-local-hl.hl-spells",
-      "world.homebrew",
     ]
   );
 });
@@ -73,8 +73,8 @@ test("getCompendiumItemIndex deduplicates by normalized name preferring preferre
   });
 
   assert.equal(rows.length, 2);
-  assert.equal(rows[0].entry._id, "srd1");
-  assert.equal(rows[0].uuid, "Compendium.cts-dnd-35.srd-spells.Item.srd1");
+  assert.equal(rows[0].entry._id, "mod1");
+  assert.equal(rows[0].uuid, "Compendium.cts-dnd-35-local-hl.hl-spells.Item.mod1");
   assert.equal(rows[1].entry.name, "Orb of Fire");
   assert.equal(rows[1].uuid, "Compendium.cts-dnd-35-local-hl.hl-spells.Item.mod2");
 });
@@ -108,6 +108,6 @@ test("getCompendiumItemDocuments skips hydrating packs with no matching itemType
   assert.equal(features.getDocumentsCalls, 0);
   assert.deepEqual(
     docs.map((d) => d.uuid),
-    ["u-fighter", "u-wujen"]
+    ["u-fighter-mod", "u-wujen"]
   );
 });
