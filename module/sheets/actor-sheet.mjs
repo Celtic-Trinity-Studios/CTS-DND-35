@@ -716,6 +716,14 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
    */
   async _onInitRoll(event) {
     event.preventDefault();
+    if (!game.combat && !game.user?.isGM) {
+      const total = Math.trunc(Number(this.actor.system?.attributes?.init?.total) || 0);
+      const formula = total === 0 ? "1d20" : total > 0 ? `1d20 + ${total}` : `1d20 - ${Math.abs(total)}`;
+      return new foundry.dice.Roll(formula).toMessage({
+        speaker: foundry.documents.BaseChatMessage.getSpeaker({ actor: this.actor }),
+        flavor: "Initiative",
+      });
+    }
     return this.actor.rollInitiative({ createCombatants: true });
   }
 

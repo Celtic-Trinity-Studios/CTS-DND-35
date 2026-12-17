@@ -2833,3 +2833,300 @@ button.cts-open-system-help {
 .cts-cf-settings-form footer.sheet-footer {
   margin-top: 12px;
 }
+
+/* --- Combat Tracker GM Toolbar --- */
+.cts-ct-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.cts-ct-btn {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 6px;
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cts-ct-btn-xp {
+  border-color: rgba(212, 160, 23, 0.65);
+}
+
+/* --- Combat XP Distribution Dialog --- */
+.cts-xp-dialog .window-content {
+  padding: 10px 12px;
+}
+
+.cts-xp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cts-xp-banner-warn {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 4px;
+  background: rgba(184, 134, 11, 0.16);
+  border: 1px solid rgba(184, 134, 11, 0.5);
+}
+
+.cts-xp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cts-xp-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--cts-border, #c8bfa8);
+  padding-bottom: 2px;
+}
+
+.cts-xp-section-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  border: none;
+}
+
+.cts-xp-quick-links {
+  display: flex;
+  gap: 6px;
+}
+
+.cts-xp-link {
+  width: auto !important;
+  min-height: 0;
+  padding: 1px 6px !important;
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.cts-xp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.cts-xp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 5px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.05);
+  font-size: 12px;
+}
+
+.cts-xp-row.is-excluded {
+  opacity: 0.55;
+}
+
+.cts-xp-avatar {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--cts-border, #c8bfa8);
+}
+
+.cts-xp-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.cts-xp-cr {
+  flex: 0 0 auto;
+  font-size: 11px;
+  opacity: 0.78;
+  min-width: 44px;
+  text-align: right;
+}
+
+.cts-xp-enemy-val {
+  flex: 0 0 72px;
+  width: 72px !important;
+  height: 22px;
+  text-align: right;
+  font-size: 12px;
+}
+
+.cts-xp-unit {
+  flex: 0 0 auto;
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.cts-xp-award {
+  flex: 0 0 68px;
+  text-align: right;
+  font-weight: 700;
+  color: #2c6e49;
+}
+
+.cts-xp-new {
+  flex: 0 0 110px;
+  text-align: right;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.cts-xp-tag {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  line-height: 1.5;
+  color: #fff;
+}
+
+.cts-xp-tag.defeated { background: #7b2d26; }
+.cts-xp-tag.neutral { background: #6c757d; }
+.cts-xp-tag.warn { background: #b8860b; }
+.cts-xp-tag.levelup { background: #2c6e49; }
+
+.cts-xp-empty {
+  margin: 2px 0;
+  font-size: 12px;
+  font-style: italic;
+  opacity: 0.75;
+}
+
+.cts-xp-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--cts-border, #c8bfa8);
+  border-radius: 4px;
+  background: var(--cts-bg-dark, rgba(0, 0, 0, 0.04));
+}
+
+.cts-xp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+
+.cts-xp-field input,
+.cts-xp-field select {
+  height: 24px;
+  font-size: 12px;
+}
+
+.cts-xp-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cts-xp-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: rgba(196, 92, 38, 0.12);
+  border: 1px solid rgba(196, 92, 38, 0.35);
+  font-size: 12px;
+}
+
+.cts-xp-sum-label {
+  opacity: 0.78;
+  margin-right: 3px;
+}
+
+.cts-xp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--cts-border, #c8bfa8);
+}
+
+.cts-xp-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.cts-xp-actions button {
+  width: auto !important;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+/* --- Combat XP & Initiative Prompt Chat Cards --- */
+.cts-xp-chat-card {
+  padding: 4px 2px;
+  font-size: 12px;
+}
+
+.cts-xp-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.cts-xp-chat-sub {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.cts-xp-chat-list {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.cts-xp-chat-list li {
+  margin: 2px 0;
+}
+
+.cts-xp-muted {
+  opacity: 0.78;
+  font-size: 11px;
+}
+
+.cts-xp-lvl-text {
+  color: #2c6e49;
+}
+
+.cts-init-prompt-names {
+  margin: 2px 0 6px;
+}
+
+.cts-ct-prompt-roll-btn {
+  width: 100%;
+  cursor: pointer;
+}

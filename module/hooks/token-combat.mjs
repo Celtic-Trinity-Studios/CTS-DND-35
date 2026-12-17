@@ -208,6 +208,8 @@ export function registerTokenCombatHooks() {
     if (changed.turn === undefined && changed.round === undefined) return;
     const actor = combat.combatant?.actor;
     if (!actor) return;
+    const activeGM = game.users?.activeGM;
+    if (activeGM ? game.user?.id !== activeGM.id : !actor.isOwner) return;
     const durations = foundry.utils.deepClone(actor.system?.details?.status?.durations || {});
     const conditions = foundry.utils.deepClone(actor.system?.details?.status?.conditions || {});
     for (const [key, rounds] of Object.entries(durations)) {

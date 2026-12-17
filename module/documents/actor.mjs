@@ -1141,6 +1141,7 @@ export class CTSDND35Actor extends Actor {
     }
     data.bab = data.attributes?.bab?.total || 0;
     data.ac = data.attributes?.ac?.normal || 0;
+    data.init = data.attributes?.init?.total || 0;
     data.level = data.details?.level?.value || 0;
 
     return data;

@@ -6,6 +6,7 @@
 
 // Import document classes
 import { CTSDND35Actor } from "./documents/actor.mjs";
+import { CTSDND35Combat, CTSDND35Combatant } from "./documents/combat.mjs";
 import { CTSDND35Item } from "./documents/item.mjs";
 
 // Import sheet classes
@@ -21,7 +22,9 @@ import { registerActorCharacterMechanicsHooks } from "./hooks/actor-character-me
 import { registerActorSrdFolderHooks } from "./hooks/actor-srd-folder.mjs";
 import { registerMerchantSockets } from "./hooks/merchant-socket.mjs";
 import { registerCombatSockets } from "./hooks/combat-socket.mjs";
+import { registerCombatTrackerHooks } from "./hooks/combat-tracker.mjs";
 import { CombatWindow, registerCombatWindowHooks } from "./apps/combat-window.mjs";
+import { CombatXpDialog } from "./apps/combat-xp-dialog.mjs";
 import { MerchantApp } from "./apps/merchant-app.mjs";
 import { CTSDND35HelpApp } from "./apps/help-app.mjs";
 import { CTSDND35HelpMenuApp } from "./apps/help-menu-app.mjs";
@@ -101,11 +104,14 @@ Hooks.once("init", function () {
   // Expose the system API on the game object
   game.ctsdnd35 = {
     CTSDND35Actor,
+    CTSDND35Combat,
+    CTSDND35Combatant,
     CTSDND35Item,
     computeGearPricePercentTotal,
     adjustedGearPrice,
     openMerchantShop: (merchant, buyer) => MerchantApp.open(merchant, buyer),
     openCombatWindow: (options) => CombatWindow.open(options),
+    openCombatXpDialog: (combat, options) => CombatXpDialog.open(combat, options),
     openHelp: () => CTSDND35HelpApp.open(),
     /** Documented Active Effect attribute keys for this system */
     activeEffectAttributeKeys: ACTIVE_EFFECT_ATTRIBUTE_KEYS,
@@ -139,6 +145,14 @@ Hooks.once("init", function () {
   // Define custom Document classes
   CONFIG.Actor.documentClass = CTSDND35Actor;
   CONFIG.Item.documentClass = CTSDND35Item;
+  CONFIG.Combat.documentClass = CTSDND35Combat;
+  CONFIG.Combatant.documentClass = CTSDND35Combatant;
+
+  // D&D 3.5 initiative roll (tie-breaking is handled by CTSDND35Combat._sortCombatants)
+  CONFIG.Combat.initiative = {
+    formula: "1d20 + @attributes.init.total",
+    decimals: 0,
+  };
 
   CONFIG.Actor.trackableAttributes = {
     character: {
@@ -331,6 +345,7 @@ Hooks.once("init", function () {
   });
 
   registerTokenCombatHooks();
+  registerCombatTrackerHooks();
   registerCombatWindowHooks();
   registerSceneLighting();
 

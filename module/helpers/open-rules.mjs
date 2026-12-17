@@ -186,10 +186,29 @@ const CR_XP = {
   11: 3300, 12: 3600, 13: 3900, 14: 4200, 15: 4500, 16: 4800, 17: 5100, 18: 5400, 19: 5700, 20: 6000,
 };
 
+const CR_XP_DECIMAL = [
+  [0.1, 25],
+  [0.125, 25],
+  [1 / 6, 50],
+  [0.16, 50],
+  [0.17, 50],
+  [0.25, 75],
+  [1 / 3, 100],
+  [0.33, 100],
+  [0.5, 150],
+];
+
 export function experienceForCr(cr) {
   const key = String(cr ?? "").trim();
+  if (!key) return 0;
   if (CR_XP[key] != null) return CR_XP[key];
-  const n = Math.floor(Number(key));
+  const raw = Number(key);
+  if (Number.isFinite(raw) && raw > 0 && raw < 1) {
+    for (const [val, xp] of CR_XP_DECIMAL) {
+      if (Math.abs(raw - val) < 0.015) return xp;
+    }
+  }
+  const n = Math.floor(raw);
   if (n >= 1 && n <= 20) return CR_XP[n];
   if (n > 20) return 6000 + (n - 20) * 300;
   return 0;

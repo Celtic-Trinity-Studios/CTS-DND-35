@@ -1,0 +1,109 @@
+<form class="cts-xp-form" autocomplete="off">
+  {{#if alreadyAwarded}}
+  <p class="cts-xp-banner-warn">
+    <i class="fas fa-exclamation-triangle"></i>
+    XP was already distributed for this encounter. You can still award additional XP below.
+  </p>
+  {{/if}}
+
+  <section class="cts-xp-section">
+    <header class="cts-xp-section-head">
+      <h3>Enemies &amp; Challenges</h3>
+      <div class="cts-xp-quick-links">
+        <button type="button" class="cts-xp-link cts-xp-select-defeated">Defeated only</button>
+        <button type="button" class="cts-xp-link cts-xp-select-all-enemies">All enemies</button>
+      </div>
+    </header>
+    {{#if hasEnemies}}
+    <div class="cts-xp-list">
+      {{#each enemies as |enemy|}}
+      <div class="cts-xp-row {{#if enemy.defeated}}is-defeated{{/if}}">
+        <input type="checkbox" class="cts-xp-enemy-check" data-id="{{enemy.id}}" {{#if enemy.included}}checked{{/if}} />
+        <img class="cts-xp-avatar" src="{{enemy.img}}" alt="" width="24" height="24" />
+        <span class="cts-xp-name">
+          {{enemy.name}}
+          {{#if enemy.defeated}}<span class="cts-xp-tag defeated">Defeated</span>{{/if}}
+          {{#if enemy.isNeutral}}<span class="cts-xp-tag neutral">Ally/Neutral</span>{{/if}}
+        </span>
+        <span class="cts-xp-cr">CR {{enemy.cr}}</span>
+        <input type="number" class="cts-xp-enemy-val" data-id="{{enemy.id}}" value="{{enemy.xp}}" min="0" step="1" aria-label="XP for {{enemy.name}}" />
+        <span class="cts-xp-unit">XP</span>
+      </div>
+      {{/each}}
+    </div>
+    {{else}}
+    <p class="cts-xp-empty">No non-party combatants in this encounter. You can still award Bonus XP below.</p>
+    {{/if}}
+  </section>
+
+  <section class="cts-xp-options">
+    <label class="cts-xp-field">
+      <span>Bonus / Story XP</span>
+      <input type="number" id="cts-xp-bonus" value="{{bonusXp}}" step="1" />
+    </label>
+    <label class="cts-xp-field">
+      <span>Distribution</span>
+      <select id="cts-xp-mode">
+        <option value="even" {{#if isEven}}selected{{/if}}>Split evenly</option>
+        <option value="full" {{#if isFull}}selected{{/if}}>Full amount to each</option>
+      </select>
+    </label>
+    <label class="cts-xp-check">
+      <input type="checkbox" id="cts-xp-multiclass" {{#if applyMulticlassPenalty}}checked{{/if}} />
+      <span>Apply multiclass XP penalty</span>
+    </label>
+  </section>
+
+  <div class="cts-xp-summary">
+    <div><span class="cts-xp-sum-label">Enemies</span> <strong data-cts-xp="enemy">{{summary.enemyXp}}</strong> XP</div>
+    <div><span class="cts-xp-sum-label">Total</span> <strong data-cts-xp="total">{{summary.totalPool}}</strong> XP</div>
+    <div>
+      <span class="cts-xp-sum-label">Base Share</span>
+      <strong data-cts-xp="share">{{summary.baseShare}}</strong> XP
+      (<span data-cts-xp="count">{{summary.recipientCount}}</span>)
+    </div>
+  </div>
+
+  <section class="cts-xp-section">
+    <header class="cts-xp-section-head">
+      <h3>Party Recipients</h3>
+    </header>
+    {{#if hasRecipients}}
+    <div class="cts-xp-list">
+      {{#each recipients as |r|}}
+      <div class="cts-xp-row cts-xp-recip-row {{#unless r.included}}is-excluded{{/unless}}" data-id="{{r.id}}">
+        <input type="checkbox" class="cts-xp-recip-check" data-id="{{r.id}}" {{#if r.included}}checked{{/if}} />
+        <img class="cts-xp-avatar" src="{{r.img}}" alt="" width="24" height="24" />
+        <span class="cts-xp-name">
+          {{r.name}}
+          {{#unless r.inCombat}}<span class="cts-xp-tag neutral">Not in combat</span>{{/unless}}
+          {{#if r.multiclassPenaltyPct}}<span class="cts-xp-tag warn">-{{r.multiclassPenaltyPct}}%</span>{{/if}}
+        </span>
+        <span class="cts-xp-award" data-cts-xp="award">{{#if r.included}}+{{r.preview.awarded}}{{else}}—{{/if}}</span>
+        <span class="cts-xp-new" data-cts-xp="new">{{r.preview.newXp}} / {{r.preview.xpNext}}</span>
+        <span class="cts-xp-tag levelup cts-xp-lvl-badge" {{#unless r.preview.leveledUp}}hidden{{/unless}}>Level Up!</span>
+      </div>
+      {{/each}}
+    </div>
+    {{else}}
+    <p class="cts-xp-empty">No character recipients found.</p>
+    {{/if}}
+  </section>
+
+  <footer class="cts-xp-footer">
+    {{#if hasCombat}}
+    <label class="cts-xp-check">
+      <input type="checkbox" id="cts-xp-end-combat" {{#if endCombatOnAward}}checked{{/if}} />
+      <span>End encounter after awarding</span>
+    </label>
+    {{else}}
+    <span></span>
+    {{/if}}
+    <div class="cts-xp-actions">
+      <button type="button" class="cts-xp-cancel-btn"><i class="fas fa-times"></i> Cancel</button>
+      <button type="button" class="cts-xp-award-btn" {{#unless summary.recipientCount}}disabled{{/unless}}>
+        <i class="fas fa-star"></i> Award XP
+      </button>
+    </div>
+  </footer>
+</form>

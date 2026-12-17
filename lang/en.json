@@ -275,6 +275,32 @@
     "CritFumble.MenuHint": "Configure natural 20 critical hit / triple-20 auto-kill, natural 1 fumble turn loss, and the card decks or roll tables drawn for added effects.",
     "CritFumble.MenuTitle": "CTS DND 3.5 — Critical Hits & Fumbles",
     "CritFumble.EnableName": "Enable Nat 20 / Nat 1 crit & fumble rules",
-    "CritFumble.EnableHint": "Nat 20 is an automatic critical (confirm hit draws a card/table; triple nat 20 auto-kills). Nat 1 is a fumble that loses your turn (2nd roll below target AC draws a card/table)."
+    "CritFumble.EnableHint": "Nat 20 is an automatic critical (confirm hit draws a card/table; triple nat 20 auto-kills). Nat 1 is a fumble that loses your turn (2nd roll below target AC draws a card/table).",
+
+    "Combat.EnterCombat": "Enter Combat",
+    "Combat.AddSelected": "Add Selected",
+    "Combat.AddSelectedHint": "Add currently selected canvas tokens to the encounter (creates one if none is active).",
+    "Combat.NoTokensSelected": "Select one or more tokens on the canvas first.",
+    "Combat.AllSelectedInCombat": "All selected tokens are already in this encounter.",
+    "Combat.PromptInit": "Prompt Init",
+    "Combat.PromptInitHint": "Post a chat prompt asking players with unrolled combatants to roll initiative.",
+    "Combat.AllPlayersRolled": "All player combatants have already rolled initiative.",
+    "Combat.AlreadyRolled": "Your combatant has already rolled initiative.",
+    "Combat.InitPromptTitle": "Roll for Initiative",
+    "Combat.InitPromptWaiting": "Waiting on: {names}",
+    "Combat.RollMyInitiative": "Roll Initiative",
+    "Combat.AwardXp": "Award XP",
+    "Combat.AwardXpHint": "Calculate and distribute experience points from this encounter.",
+    "Combat.EndTitle": "End Combat Encounter",
+    "Combat.EndPrompt": "Would you like to distribute experience points before ending this encounter?",
+    "Combat.EndAndAwardXp": "End & Award XP",
+    "Combat.EndWithoutXp": "End Without XP",
+
+    "CombatXp.Title": "Distribute Encounter XP",
+    "CombatXp.ChatHeading": "Experience Awarded",
+    "CombatXp.GmOnly": "Only the GM can distribute encounter XP.",
+    "CombatXp.NoCombat": "There is no active combat encounter.",
+    "CombatXp.NoRecipients": "Select at least one recipient to award XP.",
+    "CombatXp.AwardedNotice": "Distributed {xp} XP to {count} recipient(s)."
   }
 }
