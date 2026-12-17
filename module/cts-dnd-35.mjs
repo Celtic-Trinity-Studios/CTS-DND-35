@@ -34,6 +34,11 @@ import { CTSDND35HelpMenuApp } from "./apps/help-menu-app.mjs";
 import { CritFumbleSettingsApp } from "./apps/crit-fumble-settings-app.mjs";
 import { ItemWizard } from "./apps/item-wizard.mjs";
 import { registerItemWizardHooks } from "./hooks/item-wizard-ui.mjs";
+import { CompendiumSearchApp } from "./apps/compendium-search-app.mjs";
+import {
+  refreshCompendiumDirectory,
+  registerCompendiumSearchHooks,
+} from "./hooks/compendium-search-ui.mjs";
 import {
   registerCritFumbleChatHooks,
   registerCritFumbleSockets,
@@ -125,6 +130,7 @@ Hooks.once("init", function () {
     openCombatXpDialog: (combat, options) => CombatXpDialog.open(combat, options),
     openHelp: () => CTSDND35HelpApp.open(),
     openItemWizard: (options) => ItemWizard.open(options),
+    openCompendiumSearch: (options) => CompendiumSearchApp.open(options),
     /** Documented Active Effect attribute keys for this system */
     activeEffectAttributeKeys: ACTIVE_EFFECT_ATTRIBUTE_KEYS,
     bonusSpellsForScore,
@@ -388,6 +394,24 @@ Hooks.once("init", function () {
     restricted: true,
   });
 
+  game.settings.register("cts-dnd-35", "hideCompendiumPacks", {
+    name: game.i18n.localize("CTSDND35.CompendiumSearch.HideSettingName"),
+    hint: game.i18n.localize("CTSDND35.CompendiumSearch.HideSettingHint"),
+    scope: "world",
+    config: true,
+    type: String,
+    choices: {
+      all: game.i18n.localize("CTSDND35.CompendiumSearch.HideAll"),
+      players: game.i18n.localize("CTSDND35.CompendiumSearch.HidePlayers"),
+      none: game.i18n.localize("CTSDND35.CompendiumSearch.HideNone"),
+    },
+    default: "all",
+    onChange: () => {
+      CompendiumSearchApp.invalidateCache();
+      refreshCompendiumDirectory();
+    },
+  });
+
   registerTokenCombatHooks();
   registerStatusEffectHooks();
   registerCombatTrackerHooks();
@@ -395,6 +419,7 @@ Hooks.once("init", function () {
   registerLootHooks();
   registerSceneLighting();
   registerItemWizardHooks();
+  registerCompendiumSearchHooks();
 
   try {
     game.settings.registerMenu("cts-dnd-35", "systemHelp", {

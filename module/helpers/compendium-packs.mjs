@@ -55,6 +55,13 @@ function isItemPack(pack) {
   return false;
 }
 
+function getPackDocumentName(pack) {
+  if (!pack) return "";
+  if (typeof pack.documentName === "string" && pack.documentName) return pack.documentName;
+  if (typeof pack.metadata?.type === "string" && pack.metadata.type) return pack.metadata.type;
+  return "";
+}
+
 function isPackForSystem(pack, systemId, includeWorld) {
   if (!pack) return false;
   if (pack.visible === false) return false;
@@ -233,4 +240,287 @@ export async function getCompendiumItemDocuments(
   }
 
   return docs;
+}
+
+/**
+ * Return all visible compendium packs relevant to `systemId` for the requested
+ * document types (default: Item and Actor), ordered by priority tier:
+ * world -> module -> preferredIds -> system -> other.
+ *
+ * @param {Iterable|Map|Array} packs  Usually `game.packs`.
+ * @param {object} [options]
+ * @param {string[]} [options.documentTypes]
+ * @param {string[]} [options.preferredIds]
+ * @param {string} [options.systemId]
+ * @param {boolean} [options.includeWorld]
+ * @param {string[]} [options.excludeIds]
+ * @returns {Array}
+ */
+export function getSystemCompendiumPacks(
+  packs,
+  {
+    documentTypes = ["Item", "Actor"],
+    preferredIds = [],
+    systemId = DEFAULT_SYSTEM_ID,
+    includeWorld = true,
+    excludeIds = [],
+  } = {}
+) {
+  const allowedTypes = new Set(documentTypes.filter(Boolean));
+  const excluded = new Set(excludeIds);
+  const preferredIndex = new Map(preferredIds.map((id, idx) => [id, idx]));
+  const seen = new Set();
+  const list = [];
+
+  for (const pack of toPackArray(packs)) {
+    const id = packCollectionId(pack);
+    if (!id || seen.has(id) || excluded.has(id)) continue;
+    const docName = getPackDocumentName(pack);
+    if (allowedTypes.size && !allowedTypes.has(docName)) continue;
+    if (!isPackForSystem(pack, systemId, includeWorld)) continue;
+    seen.add(id);
+    list.push(pack);
+  }
+
+  list.sort((a, b) => {
+    const idA = packCollectionId(a);
+    const idB = packCollectionId(b);
+    const tierA = packPriorityTier(a, preferredIndex, systemId);
+    const tierB = packPriorityTier(b, preferredIndex, systemId);
+    if (tierA !== tierB) return tierA - tierB;
+    if (tierA === 2) return preferredIndex.get(idA) - preferredIndex.get(idB);
+    return idA.localeCompare(idB);
+  });
+
+  return list;
+}
+
+/**
+ * Returns true if `pack` is a system or companion-module pack belonging to
+ * `systemId` (excludes world packs and unrelated module packs).
+ *
+ * @param {any} pack
+ * @param {string} [systemId]
+ * @returns {boolean}
+ */
+export function isManagedSystemPack(pack, systemId = DEFAULT_SYSTEM_ID) {
+  if (!pack) return false;
+  const meta = pack.metadata || {};
+  const pkgType = String(meta.packageType || "").toLowerCase();
+  if (pkgType === "world") return false;
+  if (pkgType === "system") {
+    return !meta.packageName || meta.packageName === systemId || meta.system === systemId;
+  }
+  if (pkgType === "module") {
+    return meta.system === systemId;
+  }
+  return packCollectionId(pack).startsWith(`${systemId}.`);
+}
+
+export const COMPENDIUM_SEARCH_CATEGORIES = [
+  { key: "all", label: "All" },
+  { key: "spell", label: "Spells" },
+  { key: "feat", label: "Feats" },
+  { key: "class", label: "Classes" },
+  { key: "race", label: "Races" },
+  { key: "gear", label: "Gear" },
+  { key: "feature", label: "Features" },
+  { key: "monster", label: "Monsters" },
+];
+
+const GEAR_ITEM_TYPES = new Set(["weapon", "armor", "equipment", "consumable"]);
+
+/**
+ * Map a normalized search entry to its filter category key.
+ *
+ * @param {{ documentName?: string, type?: string }} entry
+ * @returns {string}
+ */
+export function getCompendiumEntryCategory(entry) {
+  const docName = String(entry?.documentName || "");
+  const type = String(entry?.type || "").toLowerCase();
+  if (docName === "Actor" || type === "npc" || type === "character") return "monster";
+  if (type === "spell") return "spell";
+  if (type === "feat") return "feat";
+  if (type === "class") return "class";
+  if (type === "race") return "race";
+  if (type === "feature") return "feature";
+  if (GEAR_ITEM_TYPES.has(type)) return "gear";
+  return "other";
+}
+
+function readNested(obj, path) {
+  let cur = obj;
+  for (const part of path) {
+    if (cur == null || typeof cur !== "object") return undefined;
+    cur = cur[part];
+  }
+  return cur;
+}
+
+const DEFAULT_SEARCH_INDEX_FIELDS = [
+  "name",
+  "type",
+  "img",
+  "system.source",
+  "system.spellLevel",
+  "system.featType",
+  "system.details.cr",
+  "system.details.challengeRating",
+];
+
+/**
+ * Load all matching compendium pack indexes in parallel and deduplicate by
+ * `(documentName, type, normalizedName)` in priority order
+ * (world -> module -> preferred -> system). Earlier packs win on collision,
+ * so companion modules override SRD entries without duplicating them.
+ *
+ * @param {Iterable|Map|Array} packs
+ * @param {object} [options]
+ * @param {string[]} [options.documentTypes]
+ * @param {string[]} [options.preferredIds]
+ * @param {string} [options.systemId]
+ * @param {boolean} [options.includeWorld]
+ * @param {string[]} [options.fields]
+ * @returns {Promise<Array<object>>}
+ */
+export async function getCompendiumSearchIndex(
+  packs,
+  {
+    documentTypes = ["Item", "Actor"],
+    preferredIds = [],
+    systemId = DEFAULT_SYSTEM_ID,
+    includeWorld = true,
+    fields = DEFAULT_SEARCH_INDEX_FIELDS,
+  } = {}
+) {
+  const ordered = getSystemCompendiumPacks(packs, {
+    documentTypes,
+    preferredIds,
+    systemId,
+    includeWorld,
+  });
+
+  const settled = await Promise.allSettled(
+    ordered.map(async (pack) => {
+      if (typeof pack.getIndex !== "function") return { pack, index: [] };
+      const index = await (fields.length ? pack.getIndex({ fields }) : pack.getIndex());
+      return { pack, index: index ?? [] };
+    })
+  );
+
+  const seen = new Set();
+  const results = [];
+
+  for (const outcome of settled) {
+    if (outcome.status !== "fulfilled") continue;
+    const { pack, index } = outcome.value;
+    const packId = packCollectionId(pack);
+    const documentName = getPackDocumentName(pack) || "Item";
+    const packLabel = String(pack.metadata?.label || pack.title || packId);
+    const packageType = String(pack.metadata?.packageType || "").toLowerCase();
+
+    for (const entry of index) {
+      const name = String(entry?.name || "").trim();
+      const nameKey = normalizeNameKey(name);
+      if (!nameKey) continue;
+      const type = String(entry?.type || "").trim();
+      const dedupeKey = `${documentName}:${type.toLowerCase()}:${nameKey}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+
+      const id = String(entry._id || "");
+      const uuid =
+        entry.uuid || (packId && id ? `Compendium.${packId}.${documentName}.${id}` : "");
+      const rawSource = readNested(entry, ["system", "source"]);
+      const source = formatSourceLabel(rawSource, { uuid });
+      const rawSpellLevel = readNested(entry, ["system", "spellLevel"]);
+      const spellLevel =
+        type === "spell" && rawSpellLevel !== undefined && rawSpellLevel !== null && rawSpellLevel !== ""
+          ? Number(rawSpellLevel)
+          : null;
+      const featType = type === "feat" ? String(readNested(entry, ["system", "featType"]) || "").trim() : "";
+      const rawCr =
+        readNested(entry, ["system", "details", "cr"]) ??
+        readNested(entry, ["system", "details", "challengeRating"]);
+      const cr = documentName === "Actor" && rawCr !== undefined && rawCr !== null && rawCr !== "" ? String(rawCr) : "";
+
+      const item = {
+        uuid,
+        id,
+        name,
+        nameLower: nameKey,
+        documentName,
+        type,
+        img: String(entry?.img || ""),
+        source,
+        sourceLower: source.toLowerCase(),
+        packId,
+        packLabel,
+        packageType,
+        spellLevel: Number.isFinite(spellLevel) ? spellLevel : null,
+        featType,
+        cr,
+      };
+      item.category = getCompendiumEntryCategory(item);
+      results.push(item);
+    }
+  }
+
+  results.sort((a, b) => a.name.localeCompare(b.name));
+  return results;
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function scoreNameMatch(nameLower, queryLower, tokens, wordRegex) {
+  if (!queryLower) return 0;
+  if (nameLower === queryLower) return 0;
+  if (nameLower.startsWith(queryLower)) return 1;
+  if (wordRegex && wordRegex.test(nameLower)) return 2;
+  if (nameLower.includes(queryLower)) return 3;
+  for (const token of tokens) {
+    if (!nameLower.includes(token)) return -1;
+  }
+  return 4;
+}
+
+/**
+ * Filter and rank cached compendium search entries by query and category.
+ *
+ * @param {Array<object>} entries
+ * @param {object} [options]
+ * @param {string} [options.query]
+ * @param {string} [options.category]
+ * @param {number} [options.limit]
+ * @returns {{ items: Array<object>, total: number, truncated: boolean }}
+ */
+export function filterCompendiumSearchEntries(
+  entries,
+  { query = "", category = "all", limit = 100 } = {}
+) {
+  const list = Array.isArray(entries) ? entries : [];
+  const wantCategory = String(category || "all").toLowerCase();
+  const queryLower = normalizeNameKey(query);
+  const tokens = queryLower ? queryLower.split(" ").filter(Boolean) : [];
+  const wordRegex = queryLower ? new RegExp(`\\b${escapeRegExp(queryLower)}`) : null;
+
+  const matched = [];
+  for (const item of list) {
+    if (wantCategory !== "all" && item.category !== wantCategory) continue;
+    const score = scoreNameMatch(item.nameLower, queryLower, tokens, wordRegex);
+    if (score < 0) continue;
+    matched.push({ item, score });
+  }
+
+  if (queryLower) {
+    matched.sort((a, b) => a.score - b.score || a.item.name.localeCompare(b.item.name));
+  }
+
+  const total = matched.length;
+  const max = Number.isFinite(limit) && limit > 0 ? limit : total;
+  const items = matched.slice(0, max).map((m) => m.item);
+  return { items, total, truncated: total > items.length };
 }

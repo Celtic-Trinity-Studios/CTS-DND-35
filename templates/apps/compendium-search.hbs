@@ -1,0 +1,41 @@
+<div class="cts-cs-wrap">
+  <div class="cts-cs-toolbar">
+    <div class="cts-cs-searchbox">
+      <i class="fas fa-search cts-cs-icon" aria-hidden="true"></i>
+      <input
+        type="text"
+        class="cts-cs-input"
+        value="{{query}}"
+        placeholder="{{placeholder}}"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button type="button" class="cts-cs-clear" title="Clear search" aria-label="Clear search" hidden>
+        <i class="fas fa-times" aria-hidden="true"></i>
+      </button>
+    </div>
+    <button type="button" class="cts-cs-refresh" title="{{refreshTitle}}" aria-label="{{refreshTitle}}">
+      <i class="fas fa-sync-alt" aria-hidden="true"></i>
+    </button>
+  </div>
+
+  <div class="cts-cs-categories" role="tablist" aria-label="Category filter">
+    {{#each categories}}
+      <button
+        type="button"
+        class="cts-cs-cat {{#if this.active}}active{{/if}}"
+        data-category="{{this.key}}"
+        role="tab"
+        aria-selected="{{#if this.active}}true{{else}}false{{/if}}"
+      >
+        {{this.label}}
+      </button>
+    {{/each}}
+  </div>
+
+  <ul class="cts-cs-results"></ul>
+
+  <footer class="cts-cs-footer">
+    <span class="cts-cs-status"></span>
+  </footer>
+</div>

@@ -25,5 +25,6 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/apps/combat-xp-dialog.hbs",
     "systems/cts-dnd-35/templates/apps/loot-app.hbs",
     "systems/cts-dnd-35/templates/apps/item-wizard.hbs",
+    "systems/cts-dnd-35/templates/apps/compendium-search.hbs",
   ]);
 };

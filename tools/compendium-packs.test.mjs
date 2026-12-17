@@ -3,22 +3,33 @@ import assert from "node:assert/strict";
 import {
   formatSourceLabel,
   getSystemItemPacks,
+  getSystemCompendiumPacks,
+  isManagedSystemPack,
   getCompendiumItemIndex,
   getCompendiumItemDocuments,
+  getCompendiumSearchIndex,
+  filterCompendiumSearchEntries,
 } from "../module/helpers/compendium-packs.mjs";
 
-function makePack({ collection, type = "Item", packageType = "system", packageName = "cts-dnd-35", system = "cts-dnd-35", visible = true, docs = [] }) {
+function makePack({ collection, type = "Item", packageType = "system", packageName = "cts-dnd-35", system = "cts-dnd-35", visible = true, label = "", docs = [] }) {
   let getDocumentsCalls = 0;
   return {
     collection,
     documentName: type,
     visible,
-    metadata: { type, packageType, packageName, system },
+    metadata: { type, packageType, packageName, system, label },
     get getDocumentsCalls() {
       return getDocumentsCalls;
     },
     async getIndex() {
-      return docs.map((d) => ({ _id: d._id, name: d.name, type: d.type, uuid: d.uuid }));
+      return docs.map((d) => ({
+        _id: d._id,
+        name: d.name,
+        type: d.type,
+        uuid: d.uuid,
+        img: d.img,
+        system: d.system,
+      }));
     },
     async getDocuments(query = {}) {
       getDocumentsCalls++;
@@ -121,4 +132,98 @@ test("formatSourceLabel cleans Hero Lab and SRD book labels", () => {
   assert.equal(formatSourceLabel("DL - Dragons of Krynn"), "DL: Dragons of Krynn");
   assert.equal(formatSourceLabel("", { uuid: "Compendium.cts-dnd-35.srd-classes.Item.abc" }), "SRD 3.5");
   assert.equal(formatSourceLabel(""), "");
+});
+
+test("getSystemCompendiumPacks includes Actor packs and isManagedSystemPack excludes world/foreign packs", () => {
+  const srdMonsters = makePack({ collection: "cts-dnd-35.srd-monsters", type: "Actor" });
+  const modMonsters = makePack({ collection: "cts-dnd-35-local-hl.hl-monsters", type: "Actor", packageType: "module", packageName: "cts-dnd-35-local-hl" });
+  const worldPack = makePack({ collection: "world.custom", type: "Item", packageType: "world", packageName: "world", system: "" });
+  const foreignPack = makePack({ collection: "other.macros", type: "Macro", packageType: "module", packageName: "other", system: "" });
+  const otherSystem = makePack({ collection: "dnd5e.monsters", type: "Actor", packageType: "module", packageName: "dnd5e", system: "dnd5e" });
+
+  const ordered = getSystemCompendiumPacks([srdMonsters, foreignPack, otherSystem, worldPack, modMonsters]);
+  assert.deepEqual(
+    ordered.map((p) => p.collection),
+    ["world.custom", "cts-dnd-35-local-hl.hl-monsters", "cts-dnd-35.srd-monsters"]
+  );
+
+  assert.equal(isManagedSystemPack(srdMonsters), true);
+  assert.equal(isManagedSystemPack(modMonsters), true);
+  assert.equal(isManagedSystemPack(worldPack), false);
+  assert.equal(isManagedSystemPack(foreignPack), false);
+  assert.equal(isManagedSystemPack(otherSystem), false);
+});
+
+test("getCompendiumSearchIndex merges Item and Actor packs with module overriding SRD", async () => {
+  const srdSpells = makePack({
+    collection: "cts-dnd-35.srd-spells",
+    label: "3.5e SRD Spells",
+    docs: [
+      { _id: "s1", name: "Fireball", type: "spell", system: { spellLevel: 3 } },
+      { _id: "s2", name: "Magic Missile", type: "spell", system: { spellLevel: 1 } },
+    ],
+  });
+  const modSpells = makePack({
+    collection: "cts-dnd-35-local-hl.hl-spells",
+    packageType: "module",
+    packageName: "cts-dnd-35-local-hl",
+    label: "HL 3.5e Spells",
+    docs: [
+      { _id: "m1", name: "Fireball", type: "spell", system: { source: "3.5 - Spell Compendium Spells", spellLevel: 3 } },
+      { _id: "m2", name: "Orb of Fire", type: "spell", system: { source: "3.5 - Complete Arcane", spellLevel: 4 } },
+    ],
+  });
+  const srdMonsters = makePack({
+    collection: "cts-dnd-35.srd-monsters",
+    type: "Actor",
+    label: "3.5e SRD Bestiary",
+    docs: [
+      { _id: "a1", name: "Fire Elemental", type: "npc", system: { details: { cr: 1 } } },
+    ],
+  });
+  const hiddenPack = makePack({
+    collection: "cts-dnd-35-local-hl.secret",
+    packageType: "module",
+    packageName: "cts-dnd-35-local-hl",
+    visible: false,
+    docs: [{ _id: "h1", name: "Secret Spell", type: "spell" }],
+  });
+
+  const index = await getCompendiumSearchIndex([srdSpells, srdMonsters, hiddenPack, modSpells]);
+  const byName = new Map(index.map((e) => [e.name, e]));
+
+  assert.equal(index.length, 4);
+  assert.equal(byName.get("Fireball").uuid, "Compendium.cts-dnd-35-local-hl.hl-spells.Item.m1");
+  assert.equal(byName.get("Fireball").source, "Spell Compendium");
+  assert.equal(byName.get("Magic Missile").source, "SRD 3.5");
+  assert.equal(byName.get("Fire Elemental").category, "monster");
+  assert.equal(byName.get("Fire Elemental").cr, "1");
+  assert.equal(byName.has("Secret Spell"), false);
+});
+
+test("filterCompendiumSearchEntries ranks exact > startsWith > word > substring > tokens and filters by category", () => {
+  const entries = [
+    { name: "Backfire", nameLower: "backfire", category: "spell" },
+    { name: "Orb of Fire", nameLower: "orb of fire", category: "spell" },
+    { name: "Fireball", nameLower: "fireball", category: "spell" },
+    { name: "Fire", nameLower: "fire", category: "spell" },
+    { name: "Produce Flame of the Fire", nameLower: "produce flame of the fire", category: "spell" },
+    { name: "Fire Elemental", nameLower: "fire elemental", category: "monster" },
+  ];
+
+  const fireSpells = filterCompendiumSearchEntries(entries, { query: "fire", category: "spell" });
+  assert.deepEqual(
+    fireSpells.items.map((e) => e.name),
+    ["Fire", "Fireball", "Orb of Fire", "Produce Flame of the Fire", "Backfire"]
+  );
+  assert.equal(fireSpells.total, 5);
+  assert.equal(fireSpells.truncated, false);
+
+  const limited = filterCompendiumSearchEntries(entries, { query: "fire", category: "all", limit: 2 });
+  assert.equal(limited.items.length, 2);
+  assert.equal(limited.total, 6);
+  assert.equal(limited.truncated, true);
+
+  const tokenMatch = filterCompendiumSearchEntries(entries, { query: "orb fire", category: "all" });
+  assert.deepEqual(tokenMatch.items.map((e) => e.name), ["Orb of Fire"]);
 });

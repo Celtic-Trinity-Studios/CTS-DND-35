@@ -351,6 +351,24 @@
     "ItemWizard.Button": "Item Wizard",
     "ItemWizard.ButtonHint": "Create a new item, spell, feat, or weapon with the guided wizard",
     "ItemWizard.EditContext": "Edit in Wizard",
-    "ItemWizard.SheetHeader": "Wizard"
+    "ItemWizard.SheetHeader": "Wizard",
+
+    "CompendiumSearch.Title": "Compendium Search",
+    "CompendiumSearch.Button": "Search Compendiums",
+    "CompendiumSearch.ButtonHint": "Search spells, feats, classes, items, and monsters across all compendiums",
+    "CompendiumSearch.Placeholder": "Search spells, feats, classes, items, monsters...",
+    "CompendiumSearch.LauncherPlaceholder": "Search spells, feats, items...",
+    "CompendiumSearch.LauncherHint": "Companion modules are searched first and override matching SRD entries automatically.",
+    "CompendiumSearch.Refresh": "Refresh compendium index",
+    "CompendiumSearch.Loading": "Indexing compendiums...",
+    "CompendiumSearch.Prompt": "Type a name above to search, or pick a category. Click a result to open it, or drag it onto a sheet or scene.",
+    "CompendiumSearch.NoResults": "No matching entries found.",
+    "CompendiumSearch.ShowPacks": "Show raw compendium packs",
+    "CompendiumSearch.HidePacks": "Hide compendium packs",
+    "CompendiumSearch.HideSettingName": "Hide compendium packs in sidebar",
+    "CompendiumSearch.HideSettingHint": "Hide system and companion-module compendium packs in the Compendium tab so users search with the unified Compendium Search instead. Packs remain accessible to wizards and search.",
+    "CompendiumSearch.HideAll": "Hide for everyone (GM can toggle)",
+    "CompendiumSearch.HidePlayers": "Hide for players only",
+    "CompendiumSearch.HideNone": "Show all packs"
   }
 }
