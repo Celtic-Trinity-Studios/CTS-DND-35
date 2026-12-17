@@ -24,6 +24,11 @@ import { CombatWindow, registerCombatWindowHooks } from "./apps/combat-window.mj
 import { MerchantApp } from "./apps/merchant-app.mjs";
 import { CTSDND35HelpApp } from "./apps/help-app.mjs";
 import { CTSDND35HelpMenuApp } from "./apps/help-menu-app.mjs";
+import { CritFumbleSettingsApp } from "./apps/crit-fumble-settings-app.mjs";
+import {
+  registerCritFumbleChatHooks,
+  registerCritFumbleSockets,
+} from "./utils/crit-fumble-effects.mjs";
 import { registerInGameHelpHooks } from "./hooks/help-ui.mjs";
 import { registerTokenCombatHooks } from "./hooks/token-combat.mjs";
 import { registerSceneLighting } from "./hooks/scene-lighting.mjs";
@@ -119,6 +124,8 @@ Hooks.once("init", function () {
 
   registerMerchantSockets();
   registerCombatSockets();
+  registerCritFumbleSockets();
+  registerCritFumbleChatHooks();
   try {
     registerInGameHelpHooks();
   } catch (err) {
@@ -225,6 +232,72 @@ Hooks.once("init", function () {
     config: true,
     type: Boolean,
     default: true,
+  });
+
+  game.settings.register("cts-dnd-35", "enableCritFumbleRules", {
+    name: game.i18n.localize("CTSDND35.CritFumble.EnableName"),
+    hint: game.i18n.localize("CTSDND35.CritFumble.EnableHint"),
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+  });
+
+  game.settings.register("cts-dnd-35", "critFumbleAutoApplyKill", {
+    name: "Auto-kill target on triple natural 20",
+    scope: "world",
+    config: false,
+    type: Boolean,
+    default: true,
+  });
+
+  game.settings.register("cts-dnd-35", "critFumbleAutoEndTurn", {
+    name: "Auto-end turn on natural 1 fumble",
+    scope: "world",
+    config: false,
+    type: Boolean,
+    default: true,
+  });
+
+  game.settings.register("cts-dnd-35", "critEffectSource", {
+    name: "Critical hit effect source",
+    scope: "world",
+    config: false,
+    type: String,
+    default: "builtin",
+  });
+
+  game.settings.register("cts-dnd-35", "fumbleEffectSource", {
+    name: "Critical fumble effect source",
+    scope: "world",
+    config: false,
+    type: String,
+    default: "builtin",
+  });
+
+  game.settings.register("cts-dnd-35", "critDiscardPile", {
+    name: "Critical deck discard pile",
+    scope: "world",
+    config: false,
+    type: String,
+    default: "",
+  });
+
+  game.settings.register("cts-dnd-35", "fumbleDiscardPile", {
+    name: "Fumble deck discard pile",
+    scope: "world",
+    config: false,
+    type: String,
+    default: "",
+  });
+
+  game.settings.registerMenu("cts-dnd-35", "critFumbleSettings", {
+    name: game.i18n.localize("CTSDND35.CritFumble.MenuName"),
+    label: game.i18n.localize("CTSDND35.CritFumble.MenuLabel"),
+    hint: game.i18n.localize("CTSDND35.CritFumble.MenuHint"),
+    icon: "fas fa-dice-d20",
+    type: CritFumbleSettingsApp,
+    restricted: true,
   });
 
   registerTokenCombatHooks();

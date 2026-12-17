@@ -14,9 +14,20 @@ import {
   resolveIncomingDamage,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
+import {
+  evaluateNat1Sequence,
+  evaluateNat20Sequence,
+} from "../helpers/crit-fumble.mjs";
 import { concealmentNote } from "../helpers/lighting.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
 import { applyDamageToTarget, undoDamageOnTarget } from "../utils/combat-damage.mjs";
+import {
+  applyAutoKill,
+  drawCritFumbleEffect,
+  endActorTurnIfActive,
+  getCritFumbleSettings,
+  renderEffectHtml,
+} from "../utils/crit-fumble-effects.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -527,6 +538,8 @@ export class CombatWindow extends BaseApplication {
       const rolls = [];
       const chatLines = [];
       const rollData = attacker.getRollData?.() ?? {};
+      const cfSettings = getCritFumbleSettings();
+      let fumbleEndedTurn = false;
       let ammoLeft = attack.quantity;
 
       for (let i = 0; i < bonuses.length; i++) {
@@ -576,6 +589,9 @@ export class CombatWindow extends BaseApplication {
         });
 
         let confirmedCrit = false;
+        let autoKilled = false;
+        let swingFumbled = false;
+        const extraChatHtml = [];
         const notes = [];
         if (flankBonus) notes.push("Flanking +2");
         if (tempAttack) notes.push(`Mod ${formatSigned(tempAttack)}`);
@@ -583,7 +599,99 @@ export class CombatWindow extends BaseApplication {
           notes.push(`Concealment ${defense.concealment}%: rolled ${concealmentRollVal}`);
         }
 
-        if (evalRes.isThreat) {
+        if (cfSettings.enabled && evalRes.hit && evalRes.isNat20) {
+          if (defense?.critImmune) {
+            notes.push("Target is immune to critical hits");
+          } else {
+            let negated = false;
+            if (defense?.fortification > 0) {
+              const fortRoll = new foundry.dice.Roll("1d100");
+              await fortRoll.evaluate();
+              rolls.push(fortRoll);
+              if (fortRoll.total <= defense.fortification) {
+                negated = true;
+                notes.push(`Fortification ${defense.fortification}% negated crit (${fortRoll.total})`);
+              } else {
+                notes.push(`Fortification ${defense.fortification}% bypassed (${fortRoll.total})`);
+              }
+            }
+            if (!negated) {
+              confirmedCrit = true;
+              const confirmRoll = new foundry.dice.Roll(atkFormula, rollData);
+              await confirmRoll.evaluate();
+              rolls.push(confirmRoll);
+              const confNat = confirmRoll.terms.find((t) => t.faces === 20)?.results?.[0]?.result ?? 0;
+
+              let thirdNat = null;
+              if (confNat === 20) {
+                notes.push(`Confirm: ${confirmRoll.total} (Nat 20!)`);
+                const thirdRoll = new foundry.dice.Roll("1d20");
+                await thirdRoll.evaluate();
+                rolls.push(thirdRoll);
+                thirdNat = thirdRoll.terms.find((t) => t.faces === 20)?.results?.[0]?.result ?? thirdRoll.total;
+                notes.push(`3rd die: ${thirdNat}`);
+              }
+
+              const seq = evaluateNat20Sequence({
+                confirmNatural: confNat,
+                confirmTotal: confirmRoll.total,
+                targetAc: defense ? defense.ac : null,
+                thirdNatural: thirdNat,
+              });
+
+              if (seq.autoKill) {
+                autoKilled = true;
+                let killNote = "";
+                if (target && cfSettings.autoApplyKill) {
+                  const killRes = await applyAutoKill(target, targetToken);
+                  killNote = killRes.ok
+                    ? ` ${_escapeHtml(targetName)} is slain (HP set to −10).`
+                    : ` (${_escapeHtml(killRes.error || "Apply kill manually.")})`;
+                } else if (target) {
+                  killNote = ` ${_escapeHtml(targetName)} is slain!`;
+                }
+                notes.push("TRIPLE NAT 20 — AUTO-KILL!");
+                extraChatHtml.push(`<div class="cts-cf-banner cts-cf-banner--kill">TRIPLE NATURAL 20 — AUTO-KILL!${killNote}</div>`);
+              } else if (seq.drawEffect) {
+                if (confNat !== 20) notes.push(`Confirm: ${confirmRoll.total} (hit — crit effect)`);
+                else notes.push("2nd Nat 20 confirms — crit effect");
+                const effect = await drawCritFumbleEffect("crit");
+                if (effect?.roll) rolls.push(effect.roll);
+                if (effect) extraChatHtml.push(await renderEffectHtml("crit", effect));
+              } else if (seq.needsManualConfirm) {
+                notes.push(`Confirm: ${confirmRoll.total} (draw crit effect if hits)`);
+                extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="crit">Draw Critical Effect</button>`);
+              } else {
+                notes.push(`Confirm: ${confirmRoll.total} (missed — crit ×${attack.multiplier}, no extra effect)`);
+              }
+            }
+          }
+        } else if (cfSettings.enabled && evalRes.isNat1 && evalRes.missReason === "fumble") {
+          swingFumbled = true;
+          fumbleEndedTurn = true;
+          const confirmRoll = new foundry.dice.Roll(atkFormula, rollData);
+          await confirmRoll.evaluate();
+          rolls.push(confirmRoll);
+          const seq = evaluateNat1Sequence({
+            confirmTotal: confirmRoll.total,
+            targetAc: defense ? defense.ac : null,
+          });
+          if (seq.drawEffect) {
+            notes.push(`Fumble check: ${confirmRoll.total} (below AC — fumble effect)`);
+            const effect = await drawCritFumbleEffect("fumble");
+            if (effect?.roll) rolls.push(effect.roll);
+            if (effect) extraChatHtml.push(await renderEffectHtml("fumble", effect));
+          } else if (seq.needsManualConfirm) {
+            notes.push(`Fumble check: ${confirmRoll.total} (draw fumble effect if below AC)`);
+            extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="fumble">Draw Fumble Effect</button>`);
+          } else {
+            notes.push(`Fumble check: ${confirmRoll.total} (saved — no extra effect)`);
+          }
+          const remaining = bonuses.length - i - 1;
+          const lostNote = remaining > 0 ? ` (${remaining} remaining attack${remaining === 1 ? "" : "s"} lost)` : "";
+          notes.push(`Lost turn${lostNote}`);
+          extraChatHtml.push(`<div class="cts-cf-banner cts-cf-banner--fumble">You lose your turn!${lostNote}</div>`);
+        } else if (evalRes.isThreat) {
           let negated = false;
           if (defense?.fortification > 0) {
             const fortRoll = new foundry.dice.Roll("1d100");
@@ -626,7 +734,7 @@ export class CombatWindow extends BaseApplication {
         let applyResult = null;
         const dmgMult = confirmedCrit ? attack.multiplier : 1;
 
-        if (evalRes.hit) {
+        if (evalRes.hit && !autoKilled) {
           const dmgFormula = composeDamageFormula(attack.damageFormula, tempDamage, dmgMult);
           if (dmgFormula && dmgFormula !== "0") {
             try {
@@ -678,7 +786,10 @@ export class CombatWindow extends BaseApplication {
         let outcomeClass = "miss";
         let outcomeLabel = "MISS";
         if (evalRes.hit) {
-          if (confirmedCrit) {
+          if (autoKilled) {
+            outcomeClass = "crit";
+            outcomeLabel = "AUTO-KILL";
+          } else if (confirmedCrit) {
             outcomeClass = "crit";
             outcomeLabel = `CRIT ×${attack.multiplier}`;
           } else if (evalRes.isNat20) {
@@ -690,7 +801,7 @@ export class CombatWindow extends BaseApplication {
           }
         } else if (evalRes.missReason === "fumble") {
           outcomeClass = "fumble";
-          outcomeLabel = "NAT 1 MISS";
+          outcomeLabel = swingFumbled ? "FUMBLE (LOST TURN)" : "NAT 1 MISS";
         } else if (evalRes.missReason === "concealment") {
           outcomeClass = "miss";
           outcomeLabel = "CONCEALED";
@@ -729,6 +840,9 @@ export class CombatWindow extends BaseApplication {
         chatLines.push(
           `<p>${swingPrefix}<strong>${outcomeLabel}</strong> — <strong>${atkRoll.total}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(acText)}${dmgChat}${noteChat}</p>`,
         );
+        for (const block of extraChatHtml) chatLines.push(block);
+
+        if (swingFumbled || autoKilled) break;
       }
 
       const speaker = foundry.documents.BaseChatMessage.getSpeaker({ actor: attacker });
@@ -743,6 +857,10 @@ export class CombatWindow extends BaseApplication {
         flavor,
         content: `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(attack.name)}${headerTarget}</h3>${chatLines.join("")}</div>`,
       });
+
+      if (fumbleEndedTurn && cfSettings.autoEndTurn) {
+        await endActorTurnIfActive(attacker);
+      }
     } finally {
       this._rolling = false;
       this.render(false);

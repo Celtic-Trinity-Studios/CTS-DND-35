@@ -4,10 +4,23 @@
  */
 
 import { applyEnergyToDamage, resolveClassCombatProgression } from "../helpers/combat-rules.mjs";
+import {
+  evaluateNat1Sequence,
+  evaluateNat20Sequence,
+  multiplyDamageFormula,
+  resolveTargetDefenseForAttack,
+} from "../helpers/crit-fumble.mjs";
 import { concealmentNote } from "../helpers/lighting.mjs";
 import { applyDamageReduction } from "../helpers/open-rules.mjs";
 import { normalizeCustomClassSpells } from "../helpers/spell-list.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
+import {
+  applyAutoKill,
+  drawCritFumbleEffect,
+  endActorTurnIfActive,
+  getCritFumbleSettings,
+  renderEffectHtml,
+} from "../utils/crit-fumble-effects.mjs";
 
 export class CTSDND35Item extends Item {
 
@@ -131,25 +144,152 @@ export class CTSDND35Item extends Item {
 
     const rolls = [];
     const lines = [];
+    const cfSettings = getCritFumbleSettings();
+    const targetToken = game.user?.targets?.size ? Array.from(game.user.targets)[0] : null;
+    const targetActor = targetToken?.actor ?? null;
+    const targetDefense = targetActor ? resolveTargetDefenseForAttack(targetActor.system, this.system) : null;
+    const targetName = targetToken?.name || targetActor?.name || "";
+    const showExactAc = Boolean(game.user?.isGM || targetActor?.isOwner);
+
     const flanked = detectFlanking(actor);
+    if (targetActor) {
+      const acNote = showExactAc ? ` (${targetDefense.acLabel} ${targetDefense.ac})` : "";
+      lines.push(`Target: <strong>${foundry.utils.escapeHTML(targetName)}</strong>${acNote}`);
+    }
     if (!derived.proficient) lines.push("Not proficient: −4 on attacks.");
     if (derived.cannotAttack) lines.push("A current condition or total defense normally prevents attacks.");
     if (flanked) lines.push("Token positions show flanking.");
     for (const note of derived.notes || []) lines.push(note);
+
+    let anyNat20Crit = false;
+    let anyAutoKill = false;
+    let fumbleEndedTurn = false;
+    let attacksRolled = 0;
+
     for (let i = 0; i < derived.attackBonuses.length; i++) {
+      attacksRolled += 1;
       let bonus = derived.attackBonuses[i];
       if (flanked && !(derived.notes || []).some((note) => String(note).includes("Flanking"))) bonus += 2;
       const roll = new foundry.dice.Roll(`1d20 + ${bonus}`);
       await roll.evaluate();
       rolls.push(roll);
-      const natural = roll.terms.find((term) => term.faces === 20)?.results?.[0]?.result;
-      const threat = natural >= derived.threat && natural !== 1;
-      const fumble = natural === 1;
-      lines.push(`Attack ${i + 1}: <strong>${roll.total}</strong>${threat ? " — threat" : ""}${fumble ? " — natural 1" : ""}`);
-      if (threat && derived.critImmune) {
+      const natural = roll.terms.find((term) => term.faces === 20)?.results?.[0]?.result ?? 0;
+      const isNat20 = natural === 20;
+      const isNat1 = natural === 1;
+      const isExpandedThreat = !isNat20 && !isNat1 && natural >= derived.threat;
+      const critImmune = targetDefense ? targetDefense.critImmune : Boolean(derived.critImmune);
+      const fortification = targetDefense
+        ? targetDefense.fortification
+        : Math.max(0, Math.floor(Number(actor.system.attributes?.fortification) || 0));
+
+      if (cfSettings.enabled && isNat20) {
+        lines.push(`Attack ${i + 1}: <strong>${roll.total}</strong> — <span class="cts-cf-tag cts-cf-tag--crit">Natural 20! Critical Hit (×${derived.multiplier})</span>`);
+        if (critImmune) {
+          lines.push("Critical immune: the attack is a normal hit.");
+          continue;
+        }
+        let stopped = false;
+        if (fortification) {
+          const fort = new foundry.dice.Roll("1d100");
+          await fort.evaluate();
+          rolls.push(fort);
+          stopped = fort.total <= fortification;
+          lines.push(`Fortification ${fortification}%: <strong>${fort.total}</strong> — ${stopped ? "critical negated" : "critical stands"}`);
+        }
+        if (stopped) continue;
+
+        anyNat20Crit = true;
+        const confirm = new foundry.dice.Roll(`1d20 + ${bonus}`);
+        await confirm.evaluate();
+        rolls.push(confirm);
+        const confirmNatural = confirm.terms.find((term) => term.faces === 20)?.results?.[0]?.result ?? 0;
+
+        let thirdNatural = null;
+        if (confirmNatural === 20) {
+          lines.push(`Confirm: <strong>${confirm.total}</strong> (<strong>Natural 20!</strong> Rolling 3rd die for auto-kill…)`);
+          const third = new foundry.dice.Roll("1d20");
+          await third.evaluate();
+          rolls.push(third);
+          thirdNatural = third.terms.find((term) => term.faces === 20)?.results?.[0]?.result ?? third.total;
+          lines.push(`3rd die: <strong>${thirdNatural}</strong>`);
+        }
+
+        const seq = evaluateNat20Sequence({
+          confirmNatural,
+          confirmTotal: confirm.total,
+          targetAc: targetDefense ? targetDefense.ac : null,
+          thirdNatural,
+        });
+
+        if (seq.autoKill) {
+          anyAutoKill = true;
+          let killNote = "";
+          if (targetActor && cfSettings.autoApplyKill) {
+            const killRes = await applyAutoKill(targetActor, targetToken);
+            killNote = killRes.ok
+              ? ` ${foundry.utils.escapeHTML(targetName)} is slain (HP set to −10).`
+              : ` (${foundry.utils.escapeHTML(killRes.error || "Apply kill manually.")})`;
+          } else if (targetActor) {
+            killNote = ` ${foundry.utils.escapeHTML(targetName)} is slain!`;
+          }
+          lines.push(`<div class="cts-cf-banner cts-cf-banner--kill">TRIPLE NATURAL 20 — AUTO-KILL!${killNote}</div>`);
+          break;
+        } else if (seq.drawEffect) {
+          if (confirmNatural !== 20) {
+            const acStr = showExactAc && targetDefense ? ` vs ${targetDefense.acLabel} ${targetDefense.ac}` : "";
+            lines.push(`Confirm: <strong>${confirm.total}</strong>${acStr} — <strong>Hit!</strong> Drawing critical effect.`);
+          } else {
+            lines.push("3rd die was not a 20 — 2nd natural 20 confirms! Drawing critical effect.");
+          }
+          const effect = await drawCritFumbleEffect("crit");
+          if (effect?.roll) rolls.push(effect.roll);
+          if (effect) lines.push(await renderEffectHtml("crit", effect));
+        } else if (seq.needsManualConfirm) {
+          lines.push(`Confirm: <strong>${confirm.total}</strong> (no target selected — if this hits target AC, draw critical effect)`);
+          lines.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="crit">Draw Critical Effect</button>`);
+        } else {
+          const acStr = showExactAc && targetDefense ? ` vs ${targetDefense.acLabel} ${targetDefense.ac}` : "";
+          lines.push(`Confirm: <strong>${confirm.total}</strong>${acStr} — missed confirmation (still a critical hit ×${derived.multiplier}, no extra effect).`);
+        }
+        continue;
+      }
+
+      if (cfSettings.enabled && isNat1) {
+        lines.push(`Attack ${i + 1}: <strong>${roll.total}</strong> — <span class="cts-cf-tag cts-cf-tag--fumble">Natural 1 — FUMBLE!</span>`);
+        const confirm = new foundry.dice.Roll(`1d20 + ${bonus}`);
+        await confirm.evaluate();
+        rolls.push(confirm);
+        const seq = evaluateNat1Sequence({
+          confirmTotal: confirm.total,
+          targetAc: targetDefense ? targetDefense.ac : null,
+        });
+
+        if (seq.drawEffect) {
+          const acStr = showExactAc && targetDefense ? ` vs ${targetDefense.acLabel} ${targetDefense.ac}` : "";
+          lines.push(`Fumble check: <strong>${confirm.total}</strong>${acStr} — <strong>below AC!</strong> Drawing fumble effect.`);
+          const effect = await drawCritFumbleEffect("fumble");
+          if (effect?.roll) rolls.push(effect.roll);
+          if (effect) lines.push(await renderEffectHtml("fumble", effect));
+        } else if (seq.needsManualConfirm) {
+          lines.push(`Fumble check: <strong>${confirm.total}</strong> (no target selected — if below target AC, draw fumble effect)`);
+          lines.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="fumble">Draw Fumble Effect</button>`);
+        } else {
+          const acStr = showExactAc && targetDefense ? ` vs ${targetDefense.acLabel} ${targetDefense.ac}` : "";
+          lines.push(`Fumble check: <strong>${confirm.total}</strong>${acStr} — met/beat AC (no extra fumble effect).`);
+        }
+
+        const remaining = derived.attackBonuses.length - i - 1;
+        const lostNote = remaining > 0 ? ` (${remaining} remaining attack${remaining === 1 ? "" : "s"} lost)` : "";
+        lines.push(`<div class="cts-cf-banner cts-cf-banner--fumble">You lose your turn!${lostNote}</div>`);
+        fumbleEndedTurn = true;
+        break;
+      }
+
+      const threat = isExpandedThreat || (!cfSettings.enabled && isNat20);
+      lines.push(`Attack ${i + 1}: <strong>${roll.total}</strong>${threat ? " — threat" : ""}${isNat1 ? " — natural 1" : ""}`);
+      if (threat && critImmune) {
         lines.push("Critical immune: the threat is a normal hit.");
       } else if (threat) {
-        const fortification = Math.max(0, Math.floor(Number(actor.system.attributes?.fortification) || 0));
         let stopped = false;
         if (fortification) {
           const fort = new foundry.dice.Roll("1d100");
@@ -171,30 +311,49 @@ export class CTSDND35Item extends Item {
     const lightNote = concealmentNote(scene?.getFlag?.("cts-dnd-35", "lighting"), actor.system?.traits?.senses);
     if (lightNote) lines.push(lightNote);
 
-    if (derived.damageFormula && derived.damageFormula !== "0") {
+    const skipDamage = anyAutoKill || (fumbleEndedTurn && attacksRolled === 1);
+    if (!skipDamage && derived.damageFormula && derived.damageFormula !== "0") {
       try {
         const damage = new foundry.dice.Roll(derived.damageFormula);
         await damage.evaluate();
         rolls.push(damage);
-        const applied = applyEnergyToDamage(damage.total, derived.damageType, actor.system.attributes?.energy);
+        const applied = applyEnergyToDamage(damage.total, derived.damageType, targetActor?.system?.attributes?.energy ?? actor.system.attributes?.energy);
         const reduced = applyDamageReduction(applied.amount, {
           magic: derived.magic,
           material: derived.material,
           alignment: derived.alignment,
-          dr: actor.system.attributes?.dr,
+          dr: targetActor?.system?.attributes?.dr ?? actor.system.attributes?.dr,
         });
         const typeNote = derived.damageType ? ` ${derived.damageType}` : "";
         const resistNote = applied.note ? ` (${applied.note})` : "";
         const drNote = reduced.applied ? ` after DR ${reduced.applied}/${reduced.bypass || "—"}` : "";
         const lethal = derived.nonlethal ? " nonlethal" : "";
         lines.push(`Damage${typeNote}${lethal}: <strong>${reduced.amount}</strong>${resistNote}${drNote}`);
+
+        if (anyNat20Crit && (derived.multiplier ?? 2) > 1) {
+          const critMult = Math.max(2, Math.floor(Number(derived.multiplier) || 2));
+          const critFormula = multiplyDamageFormula(derived.damageFormula, critMult);
+          const critDamage = new foundry.dice.Roll(critFormula);
+          await critDamage.evaluate();
+          rolls.push(critDamage);
+          const critApplied = applyEnergyToDamage(critDamage.total, derived.damageType, targetActor?.system?.attributes?.energy ?? actor.system.attributes?.energy);
+          const critReduced = applyDamageReduction(critApplied.amount, {
+            magic: derived.magic,
+            material: derived.material,
+            alignment: derived.alignment,
+            dr: targetActor?.system?.attributes?.dr ?? actor.system.attributes?.dr,
+          });
+          const critResistNote = critApplied.note ? ` (${critApplied.note})` : "";
+          const critDrNote = critReduced.applied ? ` after DR ${critReduced.applied}/${critReduced.bypass || "—"}` : "";
+          lines.push(`Critical Damage (×${critMult})${typeNote}${lethal}: <strong>${critReduced.amount}</strong>${critResistNote}${critDrNote}`);
+        }
       } catch (err) {
         lines.push(`Damage formula could not be rolled (${derived.damageFormula}).`);
         console.warn("CTS DND 3.5 | Damage roll failed", err);
       }
     }
 
-    const concealment = Math.max(0, Math.floor(Number(actor.system.attributes?.combat?.concealment) || 0));
+    const concealment = Math.max(0, Math.floor(Number(targetActor?.system?.attributes?.combat?.concealment ?? actor.system.attributes?.combat?.concealment) || 0));
     if (concealment) {
       const miss = new foundry.dice.Roll("1d100");
       await miss.evaluate();
@@ -210,12 +369,23 @@ export class CTSDND35Item extends Item {
       lines.push(`Ammunition left: ${left}`);
     }
 
-    return foundry.documents.BaseChatMessage.create({
+    const renderedLines = lines.map((line) => {
+      const trimmed = String(line).trim();
+      return /^<(div|button)\b/i.test(trimmed) ? trimmed : `<p>${line}</p>`;
+    });
+
+    const msg = await foundry.documents.BaseChatMessage.create({
       speaker,
       rolls,
       flavor: this.name,
-      content: `<div class="cts-dnd-35 chat-card"><h3>${this.name}</h3><p>${derived.attackLabel} · ${derived.damageFormula}</p>${lines.map((line) => `<p>${line}</p>`).join("")}</div>`,
+      content: `<div class="cts-dnd-35 chat-card"><h3>${this.name}</h3><p>${derived.attackLabel} · ${derived.damageFormula}</p>${renderedLines.join("")}</div>`,
     });
+
+    if (fumbleEndedTurn && cfSettings.autoEndTurn) {
+      await endActorTurnIfActive(actor);
+    }
+
+    return msg;
   }
 
   async _rollSpell(actor) {

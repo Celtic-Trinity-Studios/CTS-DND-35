@@ -268,6 +268,13 @@
 
     "CombatWindow.Title": "Combat",
     "CombatWindow.OpenHud": "Open Combat Window",
-    "CombatWindow.NoAttacker": "Select a token or assign a character first to open the Combat Window."
+    "CombatWindow.NoAttacker": "Select a token or assign a character first to open the Combat Window.",
+
+    "CritFumble.MenuName": "Critical Hits & Fumbles",
+    "CritFumble.MenuLabel": "Configure",
+    "CritFumble.MenuHint": "Configure natural 20 critical hit / triple-20 auto-kill, natural 1 fumble turn loss, and the card decks or roll tables drawn for added effects.",
+    "CritFumble.MenuTitle": "CTS DND 3.5 — Critical Hits & Fumbles",
+    "CritFumble.EnableName": "Enable Nat 20 / Nat 1 crit & fumble rules",
+    "CritFumble.EnableHint": "Nat 20 is an automatic critical (confirm hit draws a card/table; triple nat 20 auto-kills). Nat 1 is a fumble that loses your turn (2nd roll below target AC draws a card/table)."
   }
 }

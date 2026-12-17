@@ -1,0 +1,79 @@
+<form class="cts-cf-settings-form">
+  <p class="notes">
+    <strong>Natural 20:</strong> Automatic critical hit. A confirmation roll is made; if it hits the target's AC, a card/table effect is drawn. A 2nd natural 20 rolls a 3rd die — a 3rd natural 20 auto-kills the target.<br />
+    <strong>Natural 1:</strong> Automatic fumble and you lose your turn (remaining iterative attacks are lost). A 2nd roll is made; if it is below the target's AC, a fumble card/table effect is drawn.
+  </p>
+
+  <div class="form-group">
+    <label for="cts-cf-enabled">Enable Nat 20 / Nat 1 rules</label>
+    <input id="cts-cf-enabled" type="checkbox" name="enabled" {{checked enabled}} />
+  </div>
+
+  <div class="form-group">
+    <label for="cts-cf-autokill">Auto-kill target on triple nat 20</label>
+    <input id="cts-cf-autokill" type="checkbox" name="autoApplyKill" {{checked autoApplyKill}} />
+    <p class="notes">Sets target HP to −10, applies the dead overlay, and marks their combatant defeated.</p>
+  </div>
+
+  <div class="form-group">
+    <label for="cts-cf-autoend">Auto-end turn on nat 1 fumble</label>
+    <input id="cts-cf-autoend" type="checkbox" name="autoEndTurn" {{checked autoEndTurn}} />
+    <p class="notes">Advances the active combat tracker when the fumbled attacker is the current combatant.</p>
+  </div>
+
+  <hr />
+
+  <div class="form-group">
+    <label for="cts-cf-crit-source">Critical Hit Card / Table</label>
+    <select id="cts-cf-crit-source" name="critSourceSelect">
+      {{#each crit.options}}
+        <option value="{{this.value}}" {{#if (cts-eq this.value ../crit.selected)}}selected{{/if}}>{{this.label}}</option>
+      {{/each}}
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="cts-cf-crit-custom">Custom Critical UUID (optional)</label>
+    <input id="cts-cf-crit-custom" type="text" name="critSourceCustom" value="{{crit.customValue}}" placeholder="Compendium.pkg.pack.Cards.abc123" />
+    <p class="notes">Used when "Custom UUID" is selected above. Accepts a RollTable or Cards deck UUID.</p>
+  </div>
+
+  <div class="form-group">
+    <label for="cts-cf-crit-discard">Critical Deck Discard Pile (optional)</label>
+    <select id="cts-cf-crit-discard" name="critDiscardPile">
+      {{#each discardOptions}}
+        <option value="{{this.value}}" {{#if (cts-eq this.value ../critDiscardPile)}}selected{{/if}}>{{this.label}}</option>
+      {{/each}}
+    </select>
+    <p class="notes">Only used when a Foundry Cards deck is selected. Automatically recalls and shuffles when empty.</p>
+  </div>
+
+  <hr />
+
+  <div class="form-group">
+    <label for="cts-cf-fumble-source">Critical Fumble Card / Table</label>
+    <select id="cts-cf-fumble-source" name="fumbleSourceSelect">
+      {{#each fumble.options}}
+        <option value="{{this.value}}" {{#if (cts-eq this.value ../fumble.selected)}}selected{{/if}}>{{this.label}}</option>
+      {{/each}}
+    </select>
+  </div>
+
+  <div class="form-group">
+    <label for="cts-cf-fumble-custom">Custom Fumble UUID (optional)</label>
+    <input id="cts-cf-fumble-custom" type="text" name="fumbleSourceCustom" value="{{fumble.customValue}}" placeholder="Compendium.pkg.pack.RollTable.xyz789" />
+  </div>
+
+  <div class="form-group">
+    <label for="cts-cf-fumble-discard">Fumble Deck Discard Pile (optional)</label>
+    <select id="cts-cf-fumble-discard" name="fumbleDiscardPile">
+      {{#each discardOptions}}
+        <option value="{{this.value}}" {{#if (cts-eq this.value ../fumbleDiscardPile)}}selected{{/if}}>{{this.label}}</option>
+      {{/each}}
+    </select>
+  </div>
+
+  <footer class="sheet-footer flexrow">
+    <button type="submit"><i class="fas fa-save"></i> Save Changes</button>
+  </footer>
+</form>

@@ -2744,3 +2744,92 @@ button.cts-open-system-help {
   text-align: center;
   color: var(--cts-text-light);
 }
+
+/* Critical Hit & Fumble house-rule chat cards & settings */
+.cts-cf-tag {
+  font-weight: 700;
+}
+.cts-cf-tag--crit {
+  color: #1e7e34;
+}
+.cts-cf-tag--fumble {
+  color: #b02a37;
+}
+.cts-cf-banner {
+  margin: 4px 0;
+  padding: 4px 8px;
+  border-radius: 3px;
+  font-weight: 700;
+  text-align: center;
+}
+.cts-cf-banner--kill {
+  background: #4a0e14;
+  color: #fff3cd;
+  border: 1px solid #d4af37;
+  letter-spacing: 0.03em;
+}
+.cts-cf-banner--fumble {
+  background: rgba(176, 42, 55, 0.14);
+  color: #7a1c25;
+  border: 1px solid rgba(176, 42, 55, 0.45);
+}
+.cts-cf-card {
+  margin: 5px 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--cts-border, #c8bfa8);
+  background: rgba(0, 0, 0, 0.04);
+}
+.cts-cf-card--crit {
+  border-left: 3px solid #1e7e34;
+}
+.cts-cf-card--fumble {
+  border-left: 3px solid #b02a37;
+}
+.cts-cf-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.cts-cf-card-img {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--cts-border, #c8bfa8);
+}
+.cts-cf-card-badge {
+  font-size: 0.78em;
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+.cts-cf-card-title {
+  font-weight: 700;
+  font-size: 0.98em;
+}
+.cts-cf-card-body p {
+  margin: 2px 0;
+}
+.cts-cf-card-note {
+  font-size: 0.8em;
+  font-style: italic;
+  opacity: 0.8;
+  margin-top: 4px;
+}
+.cts-cf-draw-btn {
+  display: inline-block;
+  width: auto !important;
+  margin: 3px 0;
+  padding: 2px 10px !important;
+  font-size: 0.88em;
+  line-height: 22px;
+  cursor: pointer;
+}
+.cts-cf-settings-form .form-group {
+  margin-bottom: 8px;
+}
+.cts-cf-settings-form footer.sheet-footer {
+  margin-top: 12px;
+}
