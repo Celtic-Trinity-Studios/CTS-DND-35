@@ -1,0 +1,219 @@
+<div class="cts-cw-root">
+  {{#if hasAttacker}}
+  {{!-- Combatants Banner: Attacker vs Target --}}
+  <header class="cts-cw-matchup">
+    <div class="cts-cw-card cts-cw-attacker">
+      <img class="cts-cw-portrait" src="{{attacker.img}}" alt="{{attacker.name}}" />
+      <div class="cts-cw-info">
+        <div class="cts-cw-role">Attacker</div>
+        <div class="cts-cw-name" title="{{attacker.name}}">{{attacker.name}}</div>
+        <div class="cts-cw-hpbar" title="HP {{attacker.hpValue}} / {{attacker.hpMax}}">
+          <div class="cts-cw-hpfill {{attacker.healthClass}}" style="width: {{attacker.healthPct}}%;"></div>
+          <span class="cts-cw-hptext">
+            {{attacker.hpValue}} / {{attacker.hpMax}}{{#if attacker.hpTemp}} (+{{attacker.hpTemp}}){{/if}}{{#if attacker.hpNonlethal}} [{{attacker.hpNonlethal}} NL]{{/if}}
+          </span>
+        </div>
+        <div class="cts-cw-sub">
+          <span>Reach {{attacker.reachFt}} ft</span>
+          {{#if attacker.cannotAttack}}<span class="cts-cw-badge warn">Cannot attack</span>{{/if}}
+        </div>
+      </div>
+    </div>
+
+    <div class="cts-cw-vs">
+      <span class="cts-cw-vs-label">VS</span>
+      {{#if hasDistance}}
+      <span class="cts-cw-dist" title="Distance (5-10-5)">{{distanceFt}} ft</span>
+      {{/if}}
+      {{#if flanking}}
+      <span class="cts-cw-badge flank" title="Flanking (+2 melee attack)">Flank +2</span>
+      {{/if}}
+    </div>
+
+    <div class="cts-cw-card cts-cw-target {{#unless hasTarget}}empty{{/unless}}">
+      {{#if hasTarget}}
+      <img class="cts-cw-portrait" src="{{target.img}}" alt="{{target.name}}" />
+      <div class="cts-cw-info">
+        <div class="cts-cw-role">Target</div>
+        <div class="cts-cw-name" title="{{target.name}}">{{target.name}}</div>
+        <div class="cts-cw-hpbar">
+          <div class="cts-cw-hpfill {{target.healthClass}}" style="width: {{target.healthPct}}%;"></div>
+          <span class="cts-cw-hptext">
+            {{#if target.showExact}}
+              {{target.hpValue}} / {{target.hpMax}}{{#if target.hpTemp}} (+{{target.hpTemp}}){{/if}}{{#if target.hpNonlethal}} [{{target.hpNonlethal}} NL]{{/if}}
+            {{else}}
+              {{target.healthLabel}}
+            {{/if}}
+          </span>
+        </div>
+        <div class="cts-cw-sub">
+          {{#if target.showExact}}
+          <span title="Normal / Touch / Flat-Footed AC">AC {{target.acNormal}} ({{target.acTouch}}T / {{target.acFlat}}FF)</span>
+          {{/if}}
+          {{#if target.concealment}}<span class="cts-cw-badge">Conceal {{target.concealment}}%</span>{{/if}}
+          {{#if target.hasDr}}<span class="cts-cw-badge">DR</span>{{/if}}
+          {{#if target.critImmune}}<span class="cts-cw-badge">Crit Immune</span>{{/if}}
+        </div>
+      </div>
+      {{else}}
+      <div class="cts-cw-empty-target">
+        <i class="fas fa-crosshairs"></i>
+        <span>No target selected</span>
+        <small>Press <strong>T</strong> on a token or pick one below</small>
+      </div>
+      {{/if}}
+    </div>
+  </header>
+
+  {{!-- Target picker + quick modifiers --}}
+  <section class="cts-cw-controls">
+    <div class="cts-cw-control-row">
+      <label class="cts-cw-field cts-cw-field-grow">
+        <span>Target</span>
+        <select class="cts-cw-target-select">
+          <option value="">— No target (roll only) —</option>
+          {{#each targetChoices}}
+          <option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+          {{/each}}
+        </select>
+      </label>
+
+      <label class="cts-cw-field">
+        <span>AC</span>
+        <select class="cts-cw-ac-mode">
+          <option value="auto" {{#if (cts-eq state.acMode "auto")}}selected{{/if}}>Auto</option>
+          <option value="normal" {{#if (cts-eq state.acMode "normal")}}selected{{/if}}>Normal</option>
+          <option value="touch" {{#if (cts-eq state.acMode "touch")}}selected{{/if}}>Touch</option>
+          <option value="flatFooted" {{#if (cts-eq state.acMode "flatFooted")}}selected{{/if}}>Flat-Footed</option>
+        </select>
+      </label>
+
+      <label class="cts-cw-field cts-cw-field-num" title="Temporary attack roll modifier">
+        <span>Atk ±</span>
+        <input type="number" class="cts-cw-temp-attack" value="{{state.tempAttack}}" step="1" />
+      </label>
+
+      <label class="cts-cw-field cts-cw-field-num" title="Temporary damage modifier">
+        <span>Dmg ±</span>
+        <input type="number" class="cts-cw-temp-damage" value="{{state.tempDamage}}" step="1" />
+      </label>
+    </div>
+
+    <div class="cts-cw-control-row cts-cw-toggles">
+      <label class="cts-cw-check">
+        <input type="checkbox" class="cts-cw-flanking" {{#if flanking}}checked{{/if}} />
+        <span>Flanking (+2 melee){{#if autoFlanking}} <em>(auto)</em>{{/if}}</span>
+      </label>
+      <label class="cts-cw-check">
+        <input type="checkbox" class="cts-cw-auto-apply" {{#if state.autoApplyDamage}}checked{{/if}} />
+        <span>Deal damage automatically on hit</span>
+      </label>
+    </div>
+
+    {{#if lightingNote}}
+    <p class="cts-cw-note"><i class="fas fa-moon"></i> {{lightingNote}}</p>
+    {{/if}}
+  </section>
+
+  {{!-- Scrollable Body: Attacks + Results --}}
+  <div class="cts-cw-body">
+    <section class="cts-cw-section">
+      <h4>Available Attacks</h4>
+      <div class="cts-cw-attack-list">
+        {{#each attacks}}
+        <div class="cts-cw-attack-row {{#if this.outOfReach}}out-of-reach{{/if}} {{#if this.outOfAmmo}}out-of-ammo{{/if}}">
+          <img class="cts-cw-atk-img" src="{{this.img}}" alt="{{this.name}}" />
+          <div class="cts-cw-atk-meta">
+            <div class="cts-cw-atk-title">
+              <strong>{{this.name}}</strong>
+              <span class="cts-cw-badge mode-{{this.mode.key}}">{{this.mode.label}}</span>
+              {{#if this.outOfReach}}
+              <span class="cts-cw-badge warn" title="Target is farther than {{this.reachFt}} ft reach">Out of reach</span>
+              {{/if}}
+              {{#if this.consumeAmmo}}
+              <span class="cts-cw-badge {{#if this.outOfAmmo}}warn{{/if}}">Ammo: {{this.quantity}}</span>
+              {{/if}}
+            </div>
+            <div class="cts-cw-atk-stats">
+              <span class="cts-cw-atk-bonus {{#if this.hasShift}}shifted{{/if}}" title="Attack bonus">{{this.adjustedLabel}}</span>
+              <span class="cts-cw-sep">·</span>
+              <span title="Damage formula">{{this.effectiveDamage}}{{#if this.damageType}} {{this.damageType}}{{/if}}{{#if this.nonlethal}} (nonlethal){{/if}}</span>
+              <span class="cts-cw-sep">·</span>
+              <span title="Critical threat / multiplier">{{this.critLabel}}</span>
+            </div>
+            {{#if this.notesText}}
+            <div class="cts-cw-atk-notes">{{this.notesText}}</div>
+            {{/if}}
+          </div>
+          <div class="cts-cw-atk-actions">
+            <button type="button" class="cts-btn cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="false" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} title="Roll a single attack ({{this.adjustedPrimaryLabel}})">
+              <i class="fas fa-swords"></i> Attack
+            </button>
+            {{#if this.canFullAttack}}
+            <button type="button" class="cts-btn secondary cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="true" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} title="Roll all iterative attacks ({{this.adjustedLabel}})">
+              Full ({{this.attackBonuses.length}})
+            </button>
+            {{/if}}
+          </div>
+        </div>
+        {{else}}
+        <p class="notes">No attacks available.</p>
+        {{/each}}
+      </div>
+    </section>
+
+    <section class="cts-cw-section">
+      <div class="cts-cw-section-head">
+        <h4>Combat Log</h4>
+        {{#if hasHistory}}
+        <button type="button" class="cts-btn secondary cts-cw-clear-log">Clear</button>
+        {{/if}}
+      </div>
+      {{#if hasHistory}}
+      <ul class="cts-cw-log">
+        {{#each history}}
+        <li class="cts-cw-log-row outcome-{{this.outcomeClass}}">
+          <span class="cts-cw-outcome {{this.outcomeClass}}">{{this.outcomeLabel}}</span>
+          <div class="cts-cw-log-main">
+            <div>
+              <strong>{{this.attackName}}</strong>{{#if this.swingLabel}} <small>{{this.swingLabel}}</small>{{/if}}
+              → {{this.targetName}}:
+              {{#if this.detail}}
+                {{this.detail}}
+              {{else}}
+                <strong>{{this.rollTotal}}</strong> <small>(d20: {{this.natural}}, {{this.bonusLabel}}){{this.acText}}</small>
+                {{#if this.damageSummary}}
+                  <span class="cts-cw-dmg-pill">{{this.damageSummary}}</span>
+                {{/if}}
+              {{/if}}
+            </div>
+            {{#if this.notesText}}
+            <div class="cts-cw-log-notes">{{this.notesText}}</div>
+            {{/if}}
+          </div>
+          <div class="cts-cw-log-actions">
+            {{#if this.applied}}
+              <span class="cts-cw-applied-tag">Dealt</span>
+              {{#if this.canUndo}}
+              <button type="button" class="cts-icon-btn cts-cw-undo-entry" data-entry-id="{{this.id}}" title="Undo damage"><i class="fas fa-undo"></i></button>
+              {{/if}}
+            {{else if this.canApply}}
+              <button type="button" class="cts-btn secondary cts-cw-apply-entry" data-entry-id="{{this.id}}" title="Apply {{this.damage}} damage to {{this.targetName}}">Apply</button>
+            {{else if this.undone}}
+              <span class="cts-cw-applied-tag undone">Undone</span>
+            {{/if}}
+          </div>
+        </li>
+        {{/each}}
+      </ul>
+      {{else}}
+      <p class="notes cts-cw-log-empty">Pick a target and click an attack above to roll.</p>
+      {{/if}}
+    </section>
+  </div>
+  {{else}}
+  <div class="cts-cw-no-attacker">
+    <p>Select a token on the canvas to open combat.</p>
+  </div>
+  {{/if}}
+</div>

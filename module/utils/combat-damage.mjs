@@ -1,0 +1,136 @@
+/**
+ * Apply or undo combat damage on a target actor (linked or synthetic token actor).
+ * Players without owner permission on the target route the update through the active GM via socket.
+ */
+
+import { computeDamageApplication } from "../helpers/combat-resolution.mjs";
+import { actorForPersist } from "./persist-actor.mjs";
+
+/** @type {Map<string, (result: object) => void>} */
+export const pendingCombatRequests = new Map();
+
+/**
+ * Execute a damage update locally (must be called on a client with permission to update target).
+ * @param {{ targetActorUuid: string, amount: number, nonlethal?: boolean }} params
+ */
+export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = false }) {
+  try {
+    const doc = await fromUuid(targetActorUuid);
+    const actor = doc?.documentName === "Token" ? doc.actor : doc;
+    if (!actor || actor.documentName !== "Actor") {
+      return { ok: false, error: "Target actor could not be found." };
+    }
+    const target = actorForPersist(actor) ?? actor;
+    const hp = target.system?.attributes?.hp || {};
+    const calc = computeDamageApplication({ hp, amount, nonlethal });
+    if (Object.keys(calc.patch).length) {
+      await target.update(calc.patch);
+    }
+    return {
+      ok: true,
+      targetName: target.name,
+      previousHp: calc.previousHp,
+      nextHp: calc.nextHp,
+      tempAbsorbed: calc.tempAbsorbed,
+      hpLost: calc.hpLost,
+      nonlethalAdded: calc.nonlethalAdded,
+      undoState: {
+        hpValue: Math.floor(Number(hp.value) || 0),
+        hpTemp: Math.max(0, Math.floor(Number(hp.temp) || 0)),
+        hpNonlethal: Math.max(0, Math.floor(Number(hp.nonlethal) || 0)),
+        tempSources: Array.isArray(hp.tempSources) ? foundry.utils.deepClone(hp.tempSources) : [],
+      },
+    };
+  } catch (err) {
+    console.warn("CTS DND 3.5 | Failed to apply combat damage.", err);
+    return { ok: false, error: err?.message || "Failed to apply damage." };
+  }
+}
+
+/**
+ * Restore a target's HP snapshot (for undoing a damage application).
+ * @param {{ targetActorUuid: string, undoState: object }} params
+ */
+export async function executeUndoDamage({ targetActorUuid, undoState }) {
+  try {
+    const doc = await fromUuid(targetActorUuid);
+    const actor = doc?.documentName === "Token" ? doc.actor : doc;
+    if (!actor || actor.documentName !== "Actor") {
+      return { ok: false, error: "Target actor could not be found." };
+    }
+    const target = actorForPersist(actor) ?? actor;
+    const patch = {
+      "system.attributes.hp.value": undoState.hpValue,
+      "system.attributes.hp.temp": undoState.hpTemp,
+      "system.attributes.hp.nonlethal": undoState.hpNonlethal,
+      "system.attributes.hp.tempSources": undoState.tempSources ?? [],
+    };
+    await target.update(patch);
+    return { ok: true, targetName: target.name, nextHp: undoState.hpValue };
+  } catch (err) {
+    console.warn("CTS DND 3.5 | Failed to undo combat damage.", err);
+    return { ok: false, error: err?.message || "Failed to undo damage." };
+  }
+}
+
+function _sendSocketRequest(payload) {
+  const activeGm = game.users?.activeGM ?? game.users?.find((u) => u.active && u.isGM);
+  if (!activeGm) {
+    return Promise.resolve({ ok: false, error: "No active GM connected to apply damage to that target." });
+  }
+  const requestId = foundry.utils.randomID();
+  return new Promise((resolve) => {
+    pendingCombatRequests.set(requestId, resolve);
+    game.socket.emit("system.cts-dnd-35", {
+      ...payload,
+      requestId,
+      userId: game.user.id,
+      gmUserId: activeGm.id,
+    });
+    window.setTimeout(() => {
+      if (pendingCombatRequests.has(requestId)) {
+        pendingCombatRequests.delete(requestId);
+        resolve({ ok: false, error: "Timed out waiting for GM to apply damage." });
+      }
+    }, 10000);
+  });
+}
+
+/**
+ * Apply combat damage to a target actor, using the GM socket if the current user doesn't own it.
+ * @param {Actor} targetActor
+ * @param {{ amount: number, nonlethal?: boolean, sourceActorName?: string, attackName?: string }} opts
+ */
+export async function applyDamageToTarget(targetActor, { amount, nonlethal = false, sourceActorName = "", attackName = "" }) {
+  if (!targetActor) return { ok: false, error: "No target selected." };
+  const targetActorUuid = targetActor.uuid;
+  if (targetActor.isOwner || game.user?.isGM) {
+    return executeApplyDamage({ targetActorUuid, amount, nonlethal });
+  }
+  return _sendSocketRequest({
+    action: "combatApplyDamage",
+    targetActorUuid,
+    amount,
+    nonlethal,
+    sourceActorName,
+    attackName,
+  });
+}
+
+/**
+ * Undo a previously applied damage entry.
+ * @param {Actor} targetActor
+ * @param {object} undoState
+ */
+export async function undoDamageOnTarget(targetActor, undoState) {
+  if (!targetActor || !undoState) return { ok: false, error: "Cannot undo." };
+  const targetActorUuid = targetActor.uuid;
+  if (targetActor.isOwner || game.user?.isGM) {
+    return executeUndoDamage({ targetActorUuid, undoState });
+  }
+  return _sendSocketRequest({
+    action: "combatUndoDamage",
+    targetActorUuid,
+    undoState,
+  });
+}

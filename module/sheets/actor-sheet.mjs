@@ -7,6 +7,7 @@ import { applySensesToTokens } from "../hooks/token-combat.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
 import { CharacterWizard } from "../apps/character-wizard.mjs";
 import { LevelUpWizard } from "../apps/level-up-wizard.mjs";
+import { CombatWindow } from "../apps/combat-window.mjs";
 import { MerchantApp } from "../apps/merchant-app.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
 
@@ -328,6 +329,12 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     html.find(".open-levelup").click(ev => {
       ev.preventDefault();
       new LevelUpWizard(this.actor).render(true);
+    });
+
+    html.find(".cts-open-combat-window").click((ev) => {
+      ev.preventDefault();
+      const token = this.token?.object ?? this.actor.getActiveTokens?.()?.[0] ?? null;
+      CombatWindow.open({ attacker: this.actor, attackerToken: token });
     });
 
     html.find(".cts-open-merchant-shop").click((ev) => {

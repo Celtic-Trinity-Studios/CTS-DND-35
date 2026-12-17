@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import {
+  UNARMED_ATTACK_ID,
+  classifyAttackMode,
+  collectAvailableAttacks,
+  composeDamageFormula,
+  computeDamageApplication,
+  describeHealthState,
+  evaluateAttackRoll,
+  getTargetDefense,
+  resolveIncomingDamage,
+  tokenDistanceFt,
+} from "../module/helpers/combat-resolution.mjs";
+
+// 1. classifyAttackMode
+assert.equal(classifyAttackMode({ weaponSubtype: "melee" }).key, "melee");
+assert.equal(classifyAttackMode({ weaponSubtype: "ranged" }).isRanged, true);
+assert.equal(classifyAttackMode({ weaponSubtype: "touch" }).isTouch, true);
+assert.equal(classifyAttackMode({ weaponSubtype: "rangedTouch" }).label, "Ranged Touch");
+assert.equal(classifyAttackMode({ weaponSubtype: "melee", thrown: true }).isRanged, true);
+assert.equal(classifyAttackMode({ actionType: "rwak" }).isRanged, true);
+
+// 2. getTargetDefense (normal, touch, flat-footed, prone, overrides, crit immunity)
+const targetSys = {
+  attributes: {
+    ac: { normal: 18, touch: 12, flatFooted: 16, prone: false, vsMelee: 18, vsRanged: 18 },
+    dr: [{ amount: 5, bypass: "magic" }],
+    energy: { resist: { fire: 10 }, immune: {}, vulnerable: {} },
+    fortification: 25,
+    combat: { concealment: 20, flatFooted: false },
+  },
+  details: { creatureType: "humanoid" },
+};
+assert.equal(getTargetDefense(targetSys, { isRanged: false, isTouch: false }).ac, 18);
+assert.equal(getTargetDefense(targetSys, { isRanged: false, isTouch: true }).ac, 12);
+assert.equal(getTargetDefense(targetSys, { acMode: "flatFooted" }).ac, 16);
+assert.equal(getTargetDefense(targetSys, { isTouch: true, acMode: "flatFooted" }).ac, 12);
+
+const proneSys = {
+  ...targetSys,
+  attributes: { ...targetSys.attributes, ac: { ...targetSys.attributes.ac, prone: true, vsMelee: 14, vsRanged: 22 } },
+};
+assert.equal(getTargetDefense(proneSys, { isRanged: false }).ac, 14);
+assert.equal(getTargetDefense(proneSys, { isRanged: true }).ac, 22);
+
+const undeadSys = { ...targetSys, details: { creatureType: "undead" } };
+assert.equal(getTargetDefense(undeadSys).critImmune, true);
+
+// 3. evaluateAttackRoll
+assert.deepEqual(
+  evaluateAttackRoll({ total: 18, natural: 10, targetAc: 18 }),
+  { hit: true, missReason: "", isThreat: false, isNat20: false, isNat1: false },
+);
+assert.equal(evaluateAttackRoll({ total: 17, natural: 9, targetAc: 18 }).hit, false);
+// Nat 1 always misses even if total >= AC
+assert.deepEqual(
+  evaluateAttackRoll({ total: 25, natural: 1, targetAc: 10 }),
+  { hit: false, missReason: "fumble", isThreat: false, isNat20: false, isNat1: true },
+);
+// Nat 20 always hits and threatens (unless critImmune)
+assert.equal(evaluateAttackRoll({ total: 15, natural: 20, targetAc: 40 }).hit, true);
+assert.equal(evaluateAttackRoll({ total: 15, natural: 20, targetAc: 40 }).isThreat, true);
+assert.equal(evaluateAttackRoll({ total: 15, natural: 20, targetAc: 40, critImmune: true }).isThreat, false);
+// Expanded threat range only threatens on hit
+assert.equal(evaluateAttackRoll({ total: 24, natural: 19, targetAc: 20, threat: 19 }).isThreat, true);
+assert.equal(evaluateAttackRoll({ total: 19, natural: 19, targetAc: 25, threat: 19 }).hit, false);
+// Concealment miss
+assert.deepEqual(
+  evaluateAttackRoll({ total: 30, natural: 20, targetAc: 10, concealmentPct: 20, concealmentRoll: 15 }),
+  { hit: false, missReason: "concealment", isThreat: false, isNat20: true, isNat1: false },
+);
+assert.equal(
+  evaluateAttackRoll({ total: 20, natural: 12, targetAc: 15, concealmentPct: 20, concealmentRoll: 21 }).hit,
+  true,
+);
+
+// 4. composeDamageFormula
+assert.equal(composeDamageFormula("1d8 + 3", 0, 1), "1d8 + 3");
+assert.equal(composeDamageFormula("1d8 + 3", 2, 1), "1d8 + 3 + 2");
+assert.equal(composeDamageFormula("1d8 + 3", -1, 1), "1d8 + 3 - 1");
+assert.equal(composeDamageFormula("1d8 + 3", 0, 2), "(1d8 + 3) + (1d8 + 3)");
+assert.equal(composeDamageFormula("0", 0, 1), "0");
+
+// 5. resolveIncomingDamage (DR & energy against target)
+const def = getTargetDefense(targetSys);
+const nonMagic = resolveIncomingDamage({ rawAmount: 8, damageType: "slashing", derived: { magic: false }, targetDefense: def });
+assert.equal(nonMagic.finalAmount, 3);
+assert.ok(nonMagic.notes.some((n) => n.includes("DR 5")));
+
+const magicHit = resolveIncomingDamage({ rawAmount: 8, damageType: "slashing", derived: { magic: true }, targetDefense: def });
+assert.equal(magicHit.finalAmount, 8);
+
+const fireHit = resolveIncomingDamage({ rawAmount: 14, damageType: "fire", derived: { magic: true }, targetDefense: def });
+assert.equal(fireHit.finalAmount, 4);
+
+// 6. computeDamageApplication (lethal with temp HP & tracked tempSources, nonlethal, negative HP)
+const lethalRes = computeDamageApplication({
+  hp: { value: 20, max: 20, temp: 3, nonlethal: 0, tempSources: [{ label: "Aid", amount: 4 }] },
+  amount: 10,
+  nonlethal: false,
+});
+assert.equal(lethalRes.tempAbsorbed, 7);
+assert.equal(lethalRes.hpLost, 3);
+assert.equal(lethalRes.nextHp, 17);
+assert.equal(lethalRes.patch["system.attributes.hp.temp"], 0);
+assert.equal(lethalRes.patch["system.attributes.hp.tempSources"][0].amount, 0);
+assert.equal(lethalRes.patch["system.attributes.hp.value"], 17);
+
+const lethalBelowZero = computeDamageApplication({ hp: { value: 4, max: 20, temp: 0, nonlethal: 0 }, amount: 9 });
+assert.equal(lethalBelowZero.nextHp, -5);
+
+const nlRes = computeDamageApplication({ hp: { value: 20, max: 20, temp: 5, nonlethal: 2 }, amount: 6, nonlethal: true });
+assert.equal(nlRes.nextHp, 20);
+assert.equal(nlRes.nonlethalAdded, 6);
+assert.equal(nlRes.patch["system.attributes.hp.nonlethal"], 8);
+
+// 7. collectAvailableAttacks (weapons + attacks + fallback unarmed)
+const actor = {
+  items: [
+    {
+      id: "w1",
+      name: "Longsword",
+      type: "weapon",
+      img: "sword.png",
+      system: {
+        weaponSubtype: "melee",
+        derived: { attackBonuses: [8, 3], attackLabel: "+8/+3", damageFormula: "1d8 + 4", damageType: "slashing", threat: 19, multiplier: 2, notes: [] },
+      },
+    },
+    {
+      id: "a1",
+      name: "Bite",
+      type: "attack",
+      img: "bite.png",
+      system: {
+        weaponSubtype: "melee",
+        derived: { attackBonuses: [3], attackLabel: "+3", damageFormula: "1d6 + 2", damageType: "piercing", threat: 20, multiplier: 2, notes: [] },
+      },
+    },
+  ],
+  system: {
+    abilities: { str: { mod: 4 }, dex: { mod: 1 } },
+    attributes: { bab: { total: 6 }, combat: {} },
+    traits: { size: "med" },
+  },
+};
+const list = collectAvailableAttacks(actor);
+assert.equal(list.length, 3);
+assert.equal(list[0].id, "w1");
+assert.equal(list[0].canFullAttack, true);
+assert.equal(list[0].critLabel, "19–20/×2");
+assert.equal(list[1].id, "a1");
+assert.equal(list[1].critLabel, "20/×2");
+assert.equal(list[2].id, UNARMED_ATTACK_ID);
+assert.equal(list[2].isUnarmedFallback, true);
+assert.equal(list[2].nonlethal, true);
+
+// 8. tokenDistanceFt (5-10-5 diagonals & large tokens)
+assert.equal(tokenDistanceFt({ x: 0, y: 0, width: 1, height: 1 }, { x: 100, y: 0, width: 1, height: 1 }, 100, 5), 5);
+assert.equal(tokenDistanceFt({ x: 0, y: 0, width: 1, height: 1 }, { x: 100, y: 100, width: 1, height: 1 }, 100, 5), 5);
+assert.equal(tokenDistanceFt({ x: 0, y: 0, width: 1, height: 1 }, { x: 200, y: 200, width: 1, height: 1 }, 100, 5), 15);
+assert.equal(tokenDistanceFt({ x: 0, y: 0, width: 2, height: 2 }, { x: 200, y: 0, width: 1, height: 1 }, 100, 5), 5);
+
+// 9. describeHealthState
+assert.equal(describeHealthState(20, 20).label, "Uninjured");
+assert.equal(describeHealthState(10, 20).label, "Bloodied");
+assert.equal(describeHealthState(0, 20).label, "Disabled");
+assert.equal(describeHealthState(-3, 20).label, "Dying");
+assert.equal(describeHealthState(-10, 20).label, "Dead");
+
+console.log("combat-resolution.test.mjs: all assertions passed");

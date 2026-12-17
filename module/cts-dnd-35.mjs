@@ -19,6 +19,8 @@ import { registerActorFactionGroupHooks } from "./hooks/actor-faction-groups.mjs
 import { registerCtsSidebarTabs } from "./sidebar/cts-sidebar-tabs.mjs";
 import { registerActorCharacterMechanicsHooks } from "./hooks/actor-character-mechanics.mjs";
 import { registerMerchantSockets } from "./hooks/merchant-socket.mjs";
+import { registerCombatSockets } from "./hooks/combat-socket.mjs";
+import { CombatWindow, registerCombatWindowHooks } from "./apps/combat-window.mjs";
 import { MerchantApp } from "./apps/merchant-app.mjs";
 import { CTSDND35HelpApp } from "./apps/help-app.mjs";
 import { CTSDND35HelpMenuApp } from "./apps/help-menu-app.mjs";
@@ -97,6 +99,7 @@ Hooks.once("init", function () {
     computeGearPricePercentTotal,
     adjustedGearPrice,
     openMerchantShop: (merchant, buyer) => MerchantApp.open(merchant, buyer),
+    openCombatWindow: (options) => CombatWindow.open(options),
     openHelp: () => CTSDND35HelpApp.open(),
     /** Documented Active Effect attribute keys for this system */
     activeEffectAttributeKeys: ACTIVE_EFFECT_ATTRIBUTE_KEYS,
@@ -115,6 +118,7 @@ Hooks.once("init", function () {
   };
 
   registerMerchantSockets();
+  registerCombatSockets();
   try {
     registerInGameHelpHooks();
   } catch (err) {
@@ -214,7 +218,17 @@ Hooks.once("init", function () {
     default: true,
   });
 
+  game.settings.register("cts-dnd-35", "openCombatWindowOnTarget", {
+    name: "Open combat window when targeting a token",
+    hint: "Automatically opens the Combat window showing your available attacks whenever you target another token (press T).",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: true,
+  });
+
   registerTokenCombatHooks();
+  registerCombatWindowHooks();
   registerSceneLighting();
 
   try {

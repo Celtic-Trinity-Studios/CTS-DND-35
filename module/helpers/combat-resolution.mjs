@@ -1,0 +1,520 @@
+/**
+ * Pure D&D 3.5 combat attack & damage resolution helpers.
+ * No Foundry globals so everything can be unit-tested directly with Node.
+ */
+
+import { applyEnergyToDamage, buildWeaponDerived } from "./combat-rules.mjs";
+import { applyDamageReduction, sneakDiceForClasses } from "./open-rules.mjs";
+import { critImmuneType } from "./phb-rest.mjs";
+import { analyzeFeats, resolveRoundModifiers, resolveTwf } from "./table-combat.mjs";
+
+export const UNARMED_ATTACK_ID = "__unarmed__";
+
+function truthy(value) {
+  return value === true || value === "true";
+}
+
+/**
+ * Format a signed attack modifier (e.g. "+5", "-1", "+0").
+ * @param {number} n
+ * @returns {string}
+ */
+export function formatSigned(n) {
+  const v = Math.floor(Number(n) || 0);
+  return v >= 0 ? `+${v}` : `${v}`;
+}
+
+/**
+ * Classify a weapon/attack item's attack mode.
+ * @param {object} system
+ * @returns {{ key: string, isRanged: boolean, isTouch: boolean, isThrown: boolean, label: string }}
+ */
+export function classifyAttackMode(system = {}) {
+  const raw = String(system.weaponSubtype || system.attackType || system.actionType || "melee").trim();
+  const lower = raw.toLowerCase();
+  const isThrown = truthy(system.thrown) || lower.includes("thrown");
+  const isTouch = lower === "touch" || lower === "rangedtouch" || lower === "rtouch" || lower === "mtouch" || lower.includes("touch");
+  const isRanged =
+    lower === "ranged" ||
+    lower === "rangedtouch" ||
+    lower === "rwak" ||
+    lower === "rtouch" ||
+    lower.includes("ranged") ||
+    isThrown;
+
+  if (isRanged && isTouch) return { key: "rangedTouch", isRanged: true, isTouch: true, isThrown, label: "Ranged Touch" };
+  if (isTouch) return { key: "touch", isRanged: false, isTouch: true, isThrown: false, label: "Touch" };
+  if (isThrown) return { key: "thrown", isRanged: true, isTouch: false, isThrown: true, label: "Thrown" };
+  if (isRanged) return { key: "ranged", isRanged: true, isTouch: false, isThrown: false, label: "Ranged" };
+  return { key: "melee", isRanged: false, isTouch: false, isThrown: false, label: "Melee" };
+}
+
+/**
+ * Resolve the target's applicable AC and defensive traits for an incoming attack.
+ * @param {object} targetSystem
+ * @param {{ isRanged?: boolean, isTouch?: boolean, acMode?: "auto"|"normal"|"touch"|"flatFooted" }} [opts]
+ */
+export function getTargetDefense(targetSystem = {}, opts = {}) {
+  const attrs = targetSystem.attributes || {};
+  const acData = attrs.ac || {};
+  const normal = Number.isFinite(Number(acData.normal)) ? Math.floor(Number(acData.normal)) : 10;
+  const touch = Number.isFinite(Number(acData.touch)) ? Math.floor(Number(acData.touch)) : normal;
+  const flatFooted = Number.isFinite(Number(acData.flatFooted)) ? Math.floor(Number(acData.flatFooted)) : normal;
+  const prone = Boolean(acData.prone || targetSystem.details?.status?.conditions?.prone);
+  const vsMelee = Number.isFinite(Number(acData.vsMelee)) ? Math.floor(Number(acData.vsMelee)) : (prone ? normal - 4 : normal);
+  const vsRanged = Number.isFinite(Number(acData.vsRanged)) ? Math.floor(Number(acData.vsRanged)) : (prone ? normal + 4 : normal);
+  const isFlatFlag = truthy(attrs.combat?.flatFooted) || acData.dexMode === "loseBonus" || acData.dexMode === "helpless";
+
+  const mode = opts.acMode || "auto";
+  let ac = normal;
+  let acLabel = "AC";
+
+  if (mode === "touch") {
+    ac = touch;
+    acLabel = "Touch AC";
+  } else if (mode === "flatFooted") {
+    ac = opts.isTouch ? Math.min(touch, flatFooted) : flatFooted;
+    acLabel = opts.isTouch ? "Flat-Footed Touch AC" : "Flat-Footed AC";
+  } else if (mode === "normal") {
+    ac = normal;
+    acLabel = "AC";
+  } else {
+    // Auto mode follows D&D 3.5 attack subtype and target conditions
+    if (opts.isTouch && isFlatFlag) {
+      ac = Math.min(touch, flatFooted);
+      acLabel = "Flat-Footed Touch AC";
+    } else if (opts.isTouch) {
+      ac = touch;
+      acLabel = "Touch AC";
+    } else if (isFlatFlag) {
+      ac = flatFooted;
+      acLabel = "Flat-Footed AC";
+    } else if (prone) {
+      ac = opts.isRanged ? vsRanged : vsMelee;
+      acLabel = opts.isRanged ? "AC (prone vs ranged)" : "AC (prone vs melee)";
+    }
+  }
+
+  const creatureType = targetSystem.details?.creatureType || targetSystem.traits?.type || "";
+  const critImmune = critImmuneType(creatureType) || truthy(attrs.critImmune);
+  const fortification = Math.max(0, Math.min(100, Math.floor(Number(attrs.fortification) || 0)));
+  const concealment = Math.max(0, Math.min(100, Math.floor(Number(attrs.combat?.concealment) || 0)));
+
+  return {
+    ac,
+    acLabel,
+    normal,
+    touch,
+    flatFooted,
+    dr: Array.isArray(attrs.dr) ? attrs.dr : [],
+    energy: attrs.energy || {},
+    fortification,
+    critImmune,
+    concealment,
+  };
+}
+
+/**
+ * Evaluate a single d20 attack roll against a target AC.
+ * @param {object} params
+ * @param {number} params.total
+ * @param {number} params.natural
+ * @param {number|null} params.targetAc  Pass null when rolling without a target.
+ * @param {number} [params.threat]
+ * @param {boolean} [params.critImmune]
+ * @param {number} [params.concealmentPct]
+ * @param {number|null} [params.concealmentRoll]
+ */
+export function evaluateAttackRoll({
+  total,
+  natural,
+  targetAc = null,
+  threat = 20,
+  critImmune = false,
+  concealmentPct = 0,
+  concealmentRoll = null,
+}) {
+  const nat = Math.floor(Number(natural) || 0);
+  const tot = Math.floor(Number(total) || 0);
+  const isNat1 = nat === 1;
+  const isNat20 = nat === 20;
+
+  if (concealmentPct > 0 && concealmentRoll != null && Math.floor(Number(concealmentRoll)) <= concealmentPct) {
+    return {
+      hit: false,
+      missReason: "concealment",
+      isThreat: false,
+      isNat20,
+      isNat1,
+    };
+  }
+
+  if (isNat1) {
+    return { hit: false, missReason: "fumble", isThreat: false, isNat20: false, isNat1: true };
+  }
+
+  let hit = true;
+  let missReason = "";
+  if (targetAc != null && Number.isFinite(Number(targetAc))) {
+    if (isNat20) {
+      hit = true;
+    } else if (tot >= Math.floor(Number(targetAc))) {
+      hit = true;
+    } else {
+      hit = false;
+      missReason = "ac";
+    }
+  }
+
+  const threatMin = Math.min(20, Math.max(2, Math.floor(Number(threat) || 20)));
+  const isThreat = hit && !isNat1 && nat >= threatMin && !critImmune;
+
+  return { hit, missReason, isThreat, isNat20, isNat1 };
+}
+
+/**
+ * Build an effective damage formula, optionally appending a flat bonus or multiplying for a crit.
+ * In D&D 3.5, precision dice (sneak attack) are not multiplied on a critical hit, while base
+ * weapon dice and flat bonuses are; here we multiply the base formula terms cleanly by repeating
+ * the whole roll when critical, matching standard tabletop rolling.
+ * @param {string} baseFormula
+ * @param {number} [bonusDamage]
+ * @param {number} [multiplier]
+ * @returns {string}
+ */
+export function composeDamageFormula(baseFormula, bonusDamage = 0, multiplier = 1) {
+  const base = String(baseFormula || "").trim();
+  const bonus = Math.floor(Number(bonusDamage) || 0);
+  const mult = Math.max(1, Math.floor(Number(multiplier) || 1));
+
+  let core = base && base !== "0" ? base : "";
+  if (bonus !== 0) {
+    if (core) core = `${core} ${bonus > 0 ? "+" : "-"} ${Math.abs(bonus)}`;
+    else core = String(bonus);
+  }
+  if (!core) return "0";
+  if (mult <= 1) return core;
+  return Array.from({ length: mult }, () => `(${core})`).join(" + ");
+}
+
+/**
+ * Apply target energy immunity/vulnerability/resistance and damage reduction.
+ * @param {object} params
+ * @param {number} params.rawAmount
+ * @param {string} [params.damageType]
+ * @param {object} [params.derived]
+ * @param {object} [params.targetDefense]
+ */
+export function resolveIncomingDamage({ rawAmount, damageType = "", derived = {}, targetDefense = {} }) {
+  const raw = Math.max(0, Math.floor(Number(rawAmount) || 0));
+  const notes = [];
+  const energyRes = applyEnergyToDamage(raw, damageType, targetDefense.energy || {});
+  if (energyRes.note) notes.push(energyRes.note);
+
+  const drRes = applyDamageReduction(energyRes.amount, {
+    magic: Boolean(derived.magic),
+    material: derived.material || "",
+    alignment: derived.alignment || "",
+    dr: targetDefense.dr || [],
+  });
+  if (drRes.applied > 0) {
+    notes.push(`DR ${drRes.applied}/${drRes.bypass || "—"}`);
+  }
+
+  return {
+    rawAmount: raw,
+    finalAmount: Math.max(0, Math.floor(Number(drRes.amount) || 0)),
+    notes,
+  };
+}
+
+/**
+ * Compute HP patch for dealing lethal or nonlethal damage.
+ * Lethal damage consumes manual temp HP first, then tracked tempSources, then HP.
+ * Nonlethal damage adds to hp.nonlethal.
+ * @param {{ hp: object, amount: number, nonlethal?: boolean }} params
+ */
+export function computeDamageApplication({ hp = {}, amount = 0, nonlethal = false }) {
+  const dmg = Math.max(0, Math.floor(Number(amount) || 0));
+  const curHp = Math.floor(Number(hp.value) || 0);
+  const curTemp = Math.max(0, Math.floor(Number(hp.temp) || 0));
+  const curNonlethal = Math.max(0, Math.floor(Number(hp.nonlethal) || 0));
+  const curSources = Array.isArray(hp.tempSources)
+    ? hp.tempSources.map((row) => ({ label: String(row?.label || ""), amount: Math.max(0, Math.floor(Number(row?.amount) || 0)) }))
+    : [];
+
+  if (dmg === 0) {
+    return {
+      previousHp: curHp,
+      nextHp: curHp,
+      tempAbsorbed: 0,
+      hpLost: 0,
+      nonlethalAdded: 0,
+      patch: {},
+    };
+  }
+
+  if (nonlethal) {
+    const nextNonlethal = curNonlethal + dmg;
+    return {
+      previousHp: curHp,
+      nextHp: curHp,
+      tempAbsorbed: 0,
+      hpLost: 0,
+      nonlethalAdded: dmg,
+      patch: {
+        "system.attributes.hp.nonlethal": nextNonlethal,
+      },
+    };
+  }
+
+  let remaining = dmg;
+  let tempAbsorbed = 0;
+  let nextTemp = curTemp;
+  if (nextTemp > 0 && remaining > 0) {
+    const take = Math.min(nextTemp, remaining);
+    nextTemp -= take;
+    remaining -= take;
+    tempAbsorbed += take;
+  }
+
+  let sourcesChanged = false;
+  const nextSources = curSources.map((row) => ({ ...row }));
+  for (const row of nextSources) {
+    if (remaining <= 0) break;
+    if (row.amount > 0) {
+      const take = Math.min(row.amount, remaining);
+      row.amount -= take;
+      remaining -= take;
+      tempAbsorbed += take;
+      sourcesChanged = true;
+    }
+  }
+
+  const nextHp = curHp - remaining;
+  const patch = {
+    "system.attributes.hp.value": nextHp,
+  };
+  if (nextTemp !== curTemp) patch["system.attributes.hp.temp"] = nextTemp;
+  if (sourcesChanged) patch["system.attributes.hp.tempSources"] = nextSources;
+
+  return {
+    previousHp: curHp,
+    nextHp,
+    tempAbsorbed,
+    hpLost: remaining,
+    nonlethalAdded: 0,
+    patch,
+  };
+}
+
+/**
+ * Build the fallback Unarmed Strike context for an actor without an unarmed item.
+ * @param {object} actor
+ */
+function buildUnarmedDerived(actor) {
+  const systemData = actor?.system || {};
+  const attrs = systemData.attributes || {};
+  const items = [...(actor?.items || [])];
+  const feats = attrs.featProfile || analyzeFeats(items);
+  const bab = Math.floor(Number(attrs.bab?.total) || 0);
+  const round = resolveRoundModifiers(attrs.combat || {}, feats, bab);
+  const sizeKey = systemData.traits?.size || "med";
+  const monkLevel = items.reduce(
+    (sum, item) => sum + (item.type === "class" && /^monk\b/i.test(item.name || "") ? Math.floor(Number(item.system?.level) || 0) : 0),
+    0,
+  );
+  const mods = {
+    str: Math.floor(Number(systemData.abilities?.str?.mod) || 0),
+    dex: Math.floor(Number(systemData.abilities?.dex?.mod) || 0),
+    con: Math.floor(Number(systemData.abilities?.con?.mod) || 0),
+    int: Math.floor(Number(systemData.abilities?.int?.mod) || 0),
+    wis: Math.floor(Number(systemData.abilities?.wis?.mod) || 0),
+    cha: Math.floor(Number(systemData.abilities?.cha?.mod) || 0),
+  };
+
+  const unarmedSystem = {
+    weaponSubtype: "melee",
+    weaponType: "unarmed",
+    damageFormula: monkLevel > 0 ? "" : "1d3",
+    damageType: "bludgeoning",
+    nonlethal: monkLevel <= 0,
+    proficient: true,
+    light: true,
+    critRange: 20,
+    critMultiplier: 2,
+  };
+
+  const derived = buildWeaponDerived(unarmedSystem, {
+    itemName: "Unarmed Strike",
+    bab,
+    strMod: mods.str,
+    dexMod: mods.dex,
+    mods,
+    sizeAttack: 0,
+    attackPenalty: attrs.attackRollPenalty || 0,
+    damagePenalty: attrs.damageRollPenalty || 0,
+    cannotAttack: Boolean(attrs.conditionFlags?.cannotAttack),
+    weaponFinesse: Boolean(feats.weaponFinesse),
+    flanking: Boolean(round.flanking),
+    higherGround: Boolean(round.higherGround),
+    pointBlank: Boolean(round.pointBlank),
+    rapidShot: false,
+    powerAttack: round.powerAttack || 0,
+    weaponFocus: feats.weaponFocus || [],
+    greaterWeaponFocus: feats.greaterWeaponFocus || [],
+    weaponSpec: feats.weaponSpec || [],
+    greaterWeaponSpec: feats.greaterWeaponSpec || [],
+    improvedCritical: feats.improvedCritical || [],
+    manyshot: false,
+    sneakDice: sneakDiceForClasses(items),
+    sneakAttack: Boolean(attrs.combat?.sneakAttack),
+    monkLevel,
+    flurry: Boolean(attrs.combat?.flurry),
+    underwater: Boolean(attrs.combat?.underwater),
+    sizeKey,
+    critImmune: false,
+    twf: resolveTwf(items, feats),
+  });
+
+  return { unarmedSystem, derived };
+}
+
+/**
+ * Collect all available attacks for an actor (weapon + attack items, plus fallback Unarmed Strike).
+ * @param {object} actor
+ * @returns {Array<object>}
+ */
+export function collectAvailableAttacks(actor) {
+  if (!actor) return [];
+  const items = [...(actor.items || [])];
+  const rows = [];
+  let hasUnarmed = false;
+
+  for (const item of items) {
+    if (item.type !== "weapon" && item.type !== "attack") continue;
+    if (/unarmed/i.test(String(item.name || "")) || item.system?.weaponType === "unarmed") {
+      hasUnarmed = true;
+    }
+    const derived = item.system?.derived;
+    if (!derived?.attackBonuses?.length) continue;
+    const mode = classifyAttackMode(item.system);
+    const returning = truthy(item.system?.returning);
+    const consumeAmmo = !returning && truthy(item.system?.consumeAmmo);
+    const quantity = Math.max(0, Math.floor(Number(item.system?.quantity) || 0));
+
+    rows.push({
+      id: item.id || item._id,
+      item,
+      name: item.name,
+      img: item.img || "icons/svg/sword.svg",
+      itemType: item.type,
+      isUnarmedFallback: false,
+      mode,
+      attackBonuses: [...derived.attackBonuses],
+      attackLabel: derived.attackLabel || derived.attackBonuses.map(formatSigned).join("/"),
+      primaryBonus: derived.attackBonuses[0],
+      primaryBonusLabel: formatSigned(derived.attackBonuses[0]),
+      damageFormula: derived.damageFormula || "0",
+      damageType: derived.damageType || "",
+      threat: derived.threat ?? 20,
+      multiplier: derived.multiplier ?? 2,
+      critLabel: "",
+      nonlethal: Boolean(derived.nonlethal),
+      notes: Array.isArray(derived.notes) ? [...derived.notes] : [],
+      consumeAmmo,
+      quantity,
+      outOfAmmo: consumeAmmo && quantity <= 0,
+      canFullAttack: derived.attackBonuses.length > 1,
+      derived,
+    });
+  }
+
+  // Sort: weapons first (alphabetical), then attack items (alphabetical)
+  rows.sort((a, b) => {
+    if (a.itemType !== b.itemType) return a.itemType === "weapon" ? -1 : 1;
+    return String(a.name).localeCompare(String(b.name));
+  });
+
+  if (!hasUnarmed) {
+    const { unarmedSystem, derived } = buildUnarmedDerived(actor);
+    rows.push({
+      id: UNARMED_ATTACK_ID,
+      item: null,
+      name: "Unarmed Strike",
+      img: "icons/skills/melee/unarmed-punch-fist.webp",
+      itemType: "attack",
+      isUnarmedFallback: true,
+      mode: classifyAttackMode(unarmedSystem),
+      attackBonuses: [...derived.attackBonuses],
+      attackLabel: derived.attackLabel,
+      primaryBonus: derived.attackBonuses[0],
+      primaryBonusLabel: formatSigned(derived.attackBonuses[0]),
+      damageFormula: derived.damageFormula,
+      damageType: derived.damageType,
+      threat: derived.threat,
+      multiplier: derived.multiplier,
+      critLabel: derived.threat < 20 ? `${derived.threat}–20/×${derived.multiplier}` : `20/×${derived.multiplier}`,
+      nonlethal: Boolean(derived.nonlethal),
+      notes: [...derived.notes],
+      consumeAmmo: false,
+      quantity: 1,
+      outOfAmmo: false,
+      canFullAttack: derived.attackBonuses.length > 1,
+      derived,
+    });
+  }
+
+  // Fix critLabel formatting cleanly for all rows
+  for (const row of rows) {
+    row.critLabel = row.threat < 20 ? `${row.threat}–20/×${row.multiplier}` : `20/×${row.multiplier}`;
+  }
+
+  return rows;
+}
+
+/**
+ * Edge-to-edge distance in feet between two tokens using D&D 3.5 5-10-5 diagonals.
+ * @param {object} a  { x, y, document: { width, height } }
+ * @param {object} b  { x, y, document: { width, height } }
+ * @param {number} gridSize
+ * @param {number} gridDistanceFt
+ * @returns {number|null}
+ */
+export function tokenDistanceFt(a, b, gridSize = 100, gridDistanceFt = 5) {
+  if (!a || !b || !gridSize) return null;
+  const feet = Number.isFinite(Number(gridDistanceFt)) && Number(gridDistanceFt) > 0 ? Number(gridDistanceFt) : 5;
+  const ax = Math.round((a.x ?? a.document?.x ?? 0) / gridSize);
+  const ay = Math.round((a.y ?? a.document?.y ?? 0) / gridSize);
+  const aw = Math.max(1, Math.floor(Number(a.document?.width ?? a.width) || 1));
+  const ah = Math.max(1, Math.floor(Number(a.document?.height ?? a.height) || aw));
+
+  const bx = Math.round((b.x ?? b.document?.x ?? 0) / gridSize);
+  const by = Math.round((b.y ?? b.document?.y ?? 0) / gridSize);
+  const bw = Math.max(1, Math.floor(Number(b.document?.width ?? b.width) || 1));
+  const bh = Math.max(1, Math.floor(Number(b.document?.height ?? b.height) || bw));
+
+  const dx = bx >= ax + aw ? bx - (ax + aw) + 1 : ax >= bx + bw ? ax - (bx + bw) + 1 : 0;
+  const dy = by >= ay + ah ? by - (ay + ah) + 1 : ay >= by + bh ? ay - (by + bh) + 1 : 0;
+  const steps = Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2);
+  return steps * feet;
+}
+
+/**
+ * Qualitative health label for targets the player doesn't own/observe.
+ * @param {number} value
+ * @param {number} max
+ * @returns {{ label: string, cssClass: string, pct: number }}
+ */
+export function describeHealthState(value, max) {
+  const hp = Math.floor(Number(value) || 0);
+  const maxHp = Math.max(1, Math.floor(Number(max) || 0));
+  const pct = Math.max(0, Math.min(100, Math.round((hp / maxHp) * 100)));
+  if (hp <= -10) return { label: "Dead", cssClass: "dead", pct: 0 };
+  if (hp < 0) return { label: "Dying", cssClass: "critical", pct: 0 };
+  if (hp === 0) return { label: "Disabled", cssClass: "critical", pct: 0 };
+  if (pct <= 25) return { label: "Critical", cssClass: "critical", pct };
+  if (pct <= 50) return { label: "Bloodied", cssClass: "bloodied", pct };
+  if (pct < 100) return { label: "Wounded", cssClass: "wounded", pct };
+  return { label: "Uninjured", cssClass: "healthy", pct: 100 };
+}
