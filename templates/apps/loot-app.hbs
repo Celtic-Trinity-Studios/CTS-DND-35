@@ -1,0 +1,95 @@
+<div class="cts-loot-app-inner">
+  {{#if invalid}}
+  <p class="notification warning">{{errorMessage}}</p>
+  {{else}}
+  <header class="cts-loot-header">
+    <img class="cts-loot-portrait" src="{{sourceImg}}" alt="" />
+    <div class="cts-loot-header-info">
+      <div class="cts-loot-title-row">
+        <h2>{{sourceName}}</h2>
+        <span class="cts-loot-badge"><i class="fas fa-skull"></i> {{localize "CTSDND35.Loot.CorpseBadge"}}</span>
+      </div>
+      <div class="cts-loot-looter-row">
+        <label>{{localize "CTSDND35.Loot.Looter"}}:</label>
+        {{#if looterChoices.length}}
+        <select class="cts-loot-looter-select">
+          {{#each looterChoices}}
+          <option value="{{this.uuid}}" {{#if (cts-eq this.uuid ../targetActorUuid)}}selected{{/if}}>{{this.label}}</option>
+          {{/each}}
+        </select>
+        {{else}}
+        <span class="cts-loot-warn">{{localize "CTSDND35.Loot.NoLooter"}}</span>
+        {{/if}}
+        {{#if canOpenSheet}}
+        <button type="button" class="cts-loot-btn cts-loot-open-sheet" title="{{localize "CTSDND35.Loot.OpenSheet"}}">
+          <i class="fas fa-id-card"></i>
+        </button>
+        {{/if}}
+      </div>
+    </div>
+  </header>
+
+  <section class="cts-loot-currency">
+    <div class="cts-loot-coins">
+      <span class="cts-loot-coin"><strong>{{currency.pp}}</strong> PP</span>
+      <span class="cts-loot-coin"><strong>{{currency.gp}}</strong> GP</span>
+      <span class="cts-loot-coin"><strong>{{currency.sp}}</strong> SP</span>
+      <span class="cts-loot-coin"><strong>{{currency.cp}}</strong> CP</span>
+    </div>
+    <button type="button" class="cts-loot-btn" data-loot-take-coins {{#unless hasCoins}}disabled{{/unless}} {{#unless canTake}}disabled{{/unless}}>
+      <i class="fas fa-coins"></i> {{localize "CTSDND35.Loot.TakeCoins"}}
+    </button>
+  </section>
+
+  <section class="cts-loot-items">
+    {{#if hasItems}}
+    <table class="cts-loot-table">
+      <thead>
+        <tr>
+          <th class="cts-loot-col-icon"></th>
+          <th>{{localize "CTSDND35.Loot.ColItem"}}</th>
+          <th class="cts-loot-col-type">{{localize "CTSDND35.Loot.ColType"}}</th>
+          <th class="cts-loot-col-qty">{{localize "CTSDND35.Loot.ColQty"}}</th>
+          <th class="cts-loot-col-wt">{{localize "CTSDND35.Loot.ColWeight"}}</th>
+          <th class="cts-loot-col-act"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each items}}
+        <tr>
+          <td class="cts-loot-col-icon"><img src="{{this.img}}" alt="" /></td>
+          <td class="cts-loot-item-name">
+            <span>{{this.name}}</span>
+            {{#if this.equipped}}<span class="cts-loot-tag">{{localize "CTSDND35.Loot.Equipped"}}</span>{{/if}}
+          </td>
+          <td class="cts-loot-col-type">{{this.typeLabel}}</td>
+          <td class="cts-loot-col-qty">
+            {{#if this.multi}}
+            <input type="number" class="cts-loot-qty-input" min="1" max="{{this.quantity}}" value="{{this.quantity}}" data-loot-qty="{{this.id}}" />
+            <span class="cts-loot-qty-max">/{{this.quantity}}</span>
+            {{else}}
+            1
+            {{/if}}
+          </td>
+          <td class="cts-loot-col-wt">{{this.totalWeight}} lb</td>
+          <td class="cts-loot-col-act">
+            <button type="button" class="cts-loot-btn" data-loot-take-item data-item-id="{{this.id}}" {{#unless ../canTake}}disabled{{/unless}}>
+              {{localize "CTSDND35.Loot.Take"}}
+            </button>
+          </td>
+        </tr>
+        {{/each}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="cts-loot-empty">{{localize "CTSDND35.Loot.Empty"}}</p>
+    {{/if}}
+  </section>
+
+  <footer class="cts-loot-footer">
+    <button type="button" class="cts-loot-btn cts-loot-btn-primary" data-loot-take-all {{#if empty}}disabled{{/if}} {{#unless canTake}}disabled{{/unless}}>
+      <i class="fas fa-box-open"></i> {{localize "CTSDND35.Loot.TakeAll"}}
+    </button>
+  </footer>
+  {{/if}}
+</div>

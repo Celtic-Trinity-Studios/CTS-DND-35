@@ -22,9 +22,12 @@ import { registerActorCharacterMechanicsHooks } from "./hooks/actor-character-me
 import { registerActorSrdFolderHooks } from "./hooks/actor-srd-folder.mjs";
 import { registerMerchantSockets } from "./hooks/merchant-socket.mjs";
 import { registerCombatSockets } from "./hooks/combat-socket.mjs";
+import { registerLootSockets } from "./hooks/loot-socket.mjs";
+import { registerLootHooks } from "./hooks/loot.mjs";
 import { registerCombatTrackerHooks } from "./hooks/combat-tracker.mjs";
 import { CombatWindow, registerCombatWindowHooks } from "./apps/combat-window.mjs";
 import { CombatXpDialog } from "./apps/combat-xp-dialog.mjs";
+import { LootApp } from "./apps/loot-app.mjs";
 import { MerchantApp } from "./apps/merchant-app.mjs";
 import { CTSDND35HelpApp } from "./apps/help-app.mjs";
 import { CTSDND35HelpMenuApp } from "./apps/help-menu-app.mjs";
@@ -115,6 +118,7 @@ Hooks.once("init", function () {
     computeGearPricePercentTotal,
     adjustedGearPrice,
     openMerchantShop: (merchant, buyer) => MerchantApp.open(merchant, buyer),
+    openLoot: (source, looter) => LootApp.open(source, looter),
     openCombatWindow: (options) => CombatWindow.open(options),
     openCombatXpDialog: (combat, options) => CombatXpDialog.open(combat, options),
     openHelp: () => CTSDND35HelpApp.open(),
@@ -137,6 +141,7 @@ Hooks.once("init", function () {
 
   registerMerchantSockets();
   registerCombatSockets();
+  registerLootSockets();
   registerCritFumbleSockets();
   registerCritFumbleChatHooks();
   try {
@@ -366,6 +371,7 @@ Hooks.once("init", function () {
   registerStatusEffectHooks();
   registerCombatTrackerHooks();
   registerCombatWindowHooks();
+  registerLootHooks();
   registerSceneLighting();
 
   try {

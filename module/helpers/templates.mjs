@@ -23,5 +23,6 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs",
     "systems/cts-dnd-35/templates/apps/combat-window.hbs",
     "systems/cts-dnd-35/templates/apps/combat-xp-dialog.hbs",
+    "systems/cts-dnd-35/templates/apps/loot-app.hbs",
   ]);
 };

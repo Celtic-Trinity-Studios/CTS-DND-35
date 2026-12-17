@@ -590,13 +590,16 @@ async function openFreshDb(dbPath) {
 }
 
 async function packData() {
+    const monstersOnly = process.argv.includes('--monsters-only');
     const basePath = path.join(__dirname, 'packs');
+    let batch;
 
     // ===================== SPELLS =====================
+    if (!monstersOnly) {
     console.log("Packing Spells...");
     const spellsDb = await openFreshDb(path.join(basePath, 'srd-spells'));
     const rawSpells = readJson('raw_spells.json');
-    let batch = spellsDb.batch();
+    batch = spellsDb.batch();
     for (const row of rawSpells) {
         const comp = row.components ? row.components.toUpperCase() : "";
         const item = {
@@ -645,11 +648,19 @@ async function packData() {
     }
     await batch.write(); await featsDb.close();
     console.log(`  ${rawFeats.length} feats packed.`);
+    }
 
     // ===================== MONSTERS =====================
     console.log("Packing Monsters...");
+    const {
+        normalizeEquipmentIndex,
+        findSharedPossessions,
+        buildMonsterEquipment,
+    } = await import('./module/helpers/monster-equipment.mjs');
+    const equipIndex = normalizeEquipmentIndex(readJson('raw_equipment.json'), readJson('raw_items.json'));
     const monstersDb = await openFreshDb(path.join(basePath, 'srd-monsters'));
     const rawMonsters = readJson('raw_monsters.json');
+    const sharedPossessions = findSharedPossessions(rawMonsters);
     batch = monstersDb.batch();
     const sizeMap = { "Fine": "fine", "Diminutive": "dim", "Tiny": "tiny", "Small": "sm", "Medium": "med", "Large": "lg", "Huge": "huge", "Gargantuan": "grg", "Colossal": "col" };
     function parseMonsterHitDiceFormula(hitDiceText) {
@@ -670,6 +681,8 @@ async function packData() {
         return raw && /\d+d\d+/i.test(raw) && /^[\dd+\-*/()]+$/i.test(raw) ? raw.toLowerCase() : "";
     }
     let matchedMonsterTokens = 0;
+    let monstersWithEquipment = 0;
+    let totalMonsterItems = 0;
     for (const row of rawMonsters) {
         let crMatch = row.challenge_rating ? row.challenge_rating.match(/[\d\/]+/) : null;
         const hpMatch = String(row.hit_dice || "").match(/\(([\d,]+)\s*hp\)/i);
@@ -677,9 +690,24 @@ async function packData() {
         const hpFormula = parseMonsterHitDiceFormula(row.hit_dice);
         const monsterImg = compendiumImageFor("monsters", row);
         if (monsterImg.startsWith("systems/cts-dnd-35/assets/monsters/")) matchedMonsterTokens++;
+        const actorId = generateId();
+        const generatedItems = buildMonsterEquipment(row, equipIndex, { sharedPossessions });
+        const itemIds = [];
+        for (const itemData of generatedItems) {
+            const itemId = generateId();
+            const embeddedItem = { _id: itemId, ...itemData, effects: [] };
+            batch.put(`!actors.items!${actorId}.${itemId}`, JSON.stringify(embeddedItem));
+            itemIds.push(itemId);
+        }
+        if (itemIds.length) {
+            monstersWithEquipment++;
+            totalMonsterItems += itemIds.length;
+        }
         const actor = {
-            _id: generateId(), name: row.name, type: "npc", img: monsterImg,
+            _id: actorId, name: row.name, type: "npc", img: monsterImg,
             prototypeToken: { texture: { src: monsterImg }, bar1: { attribute: "attributes.hp" }, displayBars: 40 },
+            items: itemIds,
+            effects: [],
             system: {
                 abilities: { str:{value:10,mod:0,bonus:0}, dex:{value:10,mod:0,bonus:0}, con:{value:10,mod:0,bonus:0}, int:{value:10,mod:0,bonus:0}, wis:{value:10,mod:0,bonus:0}, cha:{value:10,mod:0,bonus:0} },
                 attributes: {
@@ -700,7 +728,12 @@ async function packData() {
         batch.put(`!actors!${actor._id}`, JSON.stringify(actor));
     }
     await batch.write(); await monstersDb.close();
-    console.log(`  ${rawMonsters.length} monsters packed (${matchedMonsterTokens} with monster tokens).`);
+    console.log(`  ${rawMonsters.length} monsters packed (${matchedMonsterTokens} with monster tokens, ${monstersWithEquipment} with ${totalMonsterItems} equipment items).`);
+
+    if (monstersOnly) {
+        console.log("\n✅ Monsters compendium packed successfully!");
+        return;
+    }
 
     // ===================== CLASSES =====================
     console.log("Packing Classes...");

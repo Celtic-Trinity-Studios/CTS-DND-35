@@ -184,10 +184,14 @@ async function _postVitalityMessage(actor, transition) {
           ? "fa-triangle-exclamation"
           : "fa-heart-pulse";
   const cls = isSevere ? "cts-status-chat is-severe" : "cts-status-chat";
+  const isNowDead = Boolean(transition.added?.includes("dead"));
+  const lootBtn = isNowDead && actor?.uuid
+    ? ` <button type="button" class="cts-chat-loot-btn" data-actor-uuid="${_escapeHtml(actor.uuid)}"><i class="fas fa-box-open"></i> Loot</button>`
+    : "";
 
   const chatData = {
     speaker: ChatMessage.getSpeaker({ actor, token: actor.token }),
-    content: `<div class="${cls}"><i class="fas ${icon}"></i> <span>${_escapeHtml(text)}</span></div>`,
+    content: `<div class="${cls}"><i class="fas ${icon}"></i> <span>${_escapeHtml(text)}</span>${lootBtn}</div>`,
   };
   if (_isHiddenActor(actor)) {
     chatData.whisper = ChatMessage.getWhisperRecipients("GM").map((u) => u.id ?? u);
@@ -207,6 +211,14 @@ export function registerStatusEffectHooks() {
   // 1. Auto-apply HP & nonlethal vitality conditions inside the same actor update.
   Hooks.on("preUpdateActor", (actor, changed, options) => {
     if (actor.type !== "character" && actor.type !== "npc") return;
+    if (
+      foundry.utils.hasProperty(changed, "system.details.status.conditions.dead") &&
+      foundry.utils.getProperty(changed, "system.details.status.conditions.dead") === false &&
+      actor.getFlag?.(FLAG_SCOPE, "lootableFromDeath")
+    ) {
+      foundry.utils.setProperty(changed, `flags.${FLAG_SCOPE}.lootable`, false);
+      foundry.utils.setProperty(changed, `flags.${FLAG_SCOPE}.lootableFromDeath`, false);
+    }
     if (!_isAutoApplyEnabled()) return;
 
     const hpChanged = _hasAnyProperty(changed, [
@@ -267,6 +279,14 @@ export function registerStatusEffectHooks() {
 
     if (result.vitality !== currentVitality) {
       foundry.utils.setProperty(changed, "system.details.status.vitality", result.vitality);
+    }
+
+    if (added.includes("dead")) {
+      foundry.utils.setProperty(changed, `flags.${FLAG_SCOPE}.lootable`, true);
+      foundry.utils.setProperty(changed, `flags.${FLAG_SCOPE}.lootableFromDeath`, true);
+    } else if (removed.includes("dead") && actor.getFlag?.(FLAG_SCOPE, "lootableFromDeath")) {
+      foundry.utils.setProperty(changed, `flags.${FLAG_SCOPE}.lootable`, false);
+      foundry.utils.setProperty(changed, `flags.${FLAG_SCOPE}.lootableFromDeath`, false);
     }
 
     if (added.length || removed.length) {

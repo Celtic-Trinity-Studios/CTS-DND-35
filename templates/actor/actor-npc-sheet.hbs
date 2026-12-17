@@ -32,6 +32,9 @@
         <label>Source:</label>
         <input type="text" name="system.details.source" value="{{system.details.source}}" class="flex-grow" />
         <button type="button" class="cts-btn cts-open-combat-window" title="Open Combat Window" style="flex:0 0 auto;width:auto;"><i class="fas fa-swords"></i> Combat</button>
+        {{#if isLootable}}
+        <button type="button" class="cts-btn cts-open-loot" title="{{localize "CTSDND35.Loot.OpenHud"}}" style="flex:0 0 auto;width:auto;"><i class="fas fa-box-open"></i> {{localize "CTSDND35.Loot.Button"}}</button>
+        {{/if}}
       </div>
       {{#if activeConditions.length}}
       <div class="cts-active-conditions-bar" aria-label="Active conditions">

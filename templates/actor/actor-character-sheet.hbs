@@ -25,6 +25,9 @@
         <button type="button" class="cts-btn open-levelup"><i class="fas fa-arrow-up"></i> Level Up</button>
         {{/if}}
         <button type="button" class="cts-btn cts-open-combat-window" title="Open Combat Window"><i class="fas fa-swords"></i> Combat</button>
+        {{#if isLootable}}
+        <button type="button" class="cts-btn cts-open-loot" title="{{localize "CTSDND35.Loot.OpenHud"}}"><i class="fas fa-box-open"></i> {{localize "CTSDND35.Loot.Button"}}</button>
+        {{/if}}
       </div>
       {{#if activeConditions.length}}
       <div class="cts-active-conditions-bar" aria-label="Active conditions">

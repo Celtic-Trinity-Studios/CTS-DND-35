@@ -8,7 +8,9 @@ import { CTSDND35 } from "../helpers/config.mjs";
 import { CharacterWizard } from "../apps/character-wizard.mjs";
 import { LevelUpWizard } from "../apps/level-up-wizard.mjs";
 import { CombatWindow } from "../apps/combat-window.mjs";
+import { LootApp } from "../apps/loot-app.mjs";
 import { MerchantApp } from "../apps/merchant-app.mjs";
+import { isActorLootable } from "../helpers/loot.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
 
 export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
@@ -117,6 +119,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       auto: autoConditions.has(key),
     }));
     context.activeConditions = context.statusConditionRows.filter((row) => row.on);
+    context.isLootable = isActorLootable(this.actor);
 
     const spellBuckets = context.items?.spells ?? {};
     context.hasActorSpells = Object.keys(spellBuckets).some((lvl) => (spellBuckets[lvl]?.length ?? 0) > 0);
@@ -340,6 +343,11 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ev.preventDefault();
       const token = this.token?.object ?? this.actor.getActiveTokens?.()?.[0] ?? null;
       CombatWindow.open({ attacker: this.actor, attackerToken: token });
+    });
+
+    html.find(".cts-open-loot").click((ev) => {
+      ev.preventDefault();
+      LootApp.open(this.actor);
     });
 
     html.find(".cts-open-merchant-shop").click((ev) => {
