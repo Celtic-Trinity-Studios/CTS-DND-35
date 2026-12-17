@@ -5,6 +5,7 @@
  */
 
 import { CTSDND35 } from "../helpers/config.mjs";
+import { getCompendiumItemIndex } from "../helpers/compendium-packs.mjs";
 import {
   DEFAULT_SPELL_CLASS_SUGGESTIONS,
   normalizeCustomClassSpells,
@@ -188,10 +189,11 @@ export class ItemWizard extends BaseApplication {
     for (const item of game.items ?? []) {
       if (item.type === "class") add(item.name);
     }
-    const pack = game.packs?.get("cts-dnd-35.srd-classes");
-    if (pack) {
-      const index = await pack.getIndex();
-      for (const entry of index) add(entry.name);
+    for (const { entry } of await getCompendiumItemIndex(game.packs, {
+      itemType: "class",
+      preferredIds: ["cts-dnd-35.srd-classes"],
+    })) {
+      add(entry.name);
     }
     this._classNameCache = Array.from(names.values()).sort((a, b) => a.localeCompare(b));
     return this._classNameCache;
@@ -209,10 +211,11 @@ export class ItemWizard extends BaseApplication {
     for (const item of game.items ?? []) {
       if (item.type === "spell") add(item.name);
     }
-    const pack = game.packs?.get("cts-dnd-35.srd-spells");
-    if (pack) {
-      const index = await pack.getIndex();
-      for (const entry of index) add(entry.name);
+    for (const { entry } of await getCompendiumItemIndex(game.packs, {
+      itemType: "spell",
+      preferredIds: ["cts-dnd-35.srd-spells"],
+    })) {
+      add(entry.name);
     }
     this._spellNameCache = Array.from(names.values()).sort((a, b) => a.localeCompare(b));
     return this._spellNameCache;
@@ -225,12 +228,12 @@ export class ItemWizard extends BaseApplication {
       (item) => item.type === "spell" && String(item.name || "").trim().toLowerCase() === target
     );
     if (worldHit) return worldHit.uuid;
-    const pack = game.packs?.get("cts-dnd-35.srd-spells");
-    if (pack) {
-      const index = await pack.getIndex();
-      const packHit = index.find((entry) => String(entry.name || "").trim().toLowerCase() === target);
-      if (packHit) return packHit.uuid || `Compendium.${pack.collection}.Item.${packHit._id}`;
-    }
+    const rows = await getCompendiumItemIndex(game.packs, {
+      itemType: "spell",
+      preferredIds: ["cts-dnd-35.srd-spells"],
+    });
+    const packHit = rows.find(({ entry }) => String(entry.name || "").trim().toLowerCase() === target);
+    if (packHit) return packHit.uuid;
     return "";
   }
 

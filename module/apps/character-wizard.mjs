@@ -1,4 +1,5 @@
 import { CTSDND35 } from "../helpers/config.mjs";
+import { getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
 import {
   computeFeatSlotBudget,
   evaluateFlawEligibility,
@@ -461,8 +462,10 @@ export class CharacterWizard extends Application {
 
   async _loadFeatChoices() {
     if (this.featChoices.length || this.flawChoices.length) return;
-    const pack = game.packs.get("cts-dnd-35.srd-feats");
-    const packDocs = pack ? await pack.getDocuments() : [];
+    const packDocs = await getCompendiumItemDocuments(game.packs, {
+      itemType: "feat",
+      preferredIds: ["cts-dnd-35.srd-feats"]
+    });
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "feat");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
     const mapped = docs
@@ -480,8 +483,10 @@ export class CharacterWizard extends Application {
 
   async _loadClassChoices() {
     if (this.classChoices.length) return;
-    const pack = game.packs.get("cts-dnd-35.srd-classes");
-    const packDocs = pack ? await pack.getDocuments() : [];
+    const packDocs = await getCompendiumItemDocuments(game.packs, {
+      itemType: "class",
+      preferredIds: ["cts-dnd-35.srd-classes"]
+    });
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "class");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
     this.classChoices = docs
@@ -501,8 +506,10 @@ export class CharacterWizard extends Application {
 
   async _loadSpellChoices() {
     if (this.spellChoices.length) return;
-    const pack = game.packs.get("cts-dnd-35.srd-spells");
-    const packDocs = pack ? await pack.getDocuments() : [];
+    const packDocs = await getCompendiumItemDocuments(game.packs, {
+      itemType: "spell",
+      preferredIds: ["cts-dnd-35.srd-spells"]
+    });
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "spell");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
     this.spellChoices = docs
