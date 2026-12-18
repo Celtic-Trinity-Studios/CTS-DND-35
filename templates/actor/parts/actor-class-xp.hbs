@@ -3,6 +3,12 @@
   <header class="cts-class-xp-panel-header">
     <h3><i class="fas fa-chart-line"></i> Class XP &amp; Splits</h3>
     <div class="cts-class-xp-panel-meta">
+      {{#if classXp.xpCurveLabel}}
+      <span class="cts-class-xp-total-badge" title="Active XP advancement curve">{{classXp.xpCurveLabel}}</span>
+      {{/if}}
+      {{#if classXp.hasMultiplier}}
+      <span class="cts-class-xp-split-badge is-unbalanced" title="XP multiplier from holding {{classXp.activeClassCount}} active classes (Level 1+)">{{classXp.multiplierLabel}} XP</span>
+      {{/if}}
       <span class="cts-class-xp-total-badge" title="Sum of XP across all classes">
         Total: <strong>{{classXp.totalXpFormatted}} XP</strong>
       </span>
@@ -26,13 +32,16 @@
       </thead>
       <tbody>
         {{#each classXp.rows}}
-        <tr class="{{#if this.ready}}is-ready{{/if}}" data-item-id="{{this.id}}">
+        <tr class="{{#if this.ready}}is-ready{{/if}} {{#if this.isApprentice}}is-apprentice{{/if}}" data-item-id="{{this.id}}">
           <td class="col-class">
             <div class="cts-class-xp-name-wrap">
               {{#if this.img}}<img class="cts-class-xp-img" src="{{this.img}}" alt="" />{{/if}}
               <button type="button" class="cts-class-xp-link" data-cts-jump-tab="{{this.tabId}}" title="Open {{this.name}} tab">{{this.name}}</button>
+              {{#if this.isApprentice}}
+              <span class="cts-class-training-badge" title="Apprentice class (Level 0) — fill XP to unlock Level 1">Training</span>
+              {{/if}}
               {{#if this.ready}}
-              <button type="button" class="cts-class-ready-badge open-levelup" data-class-item-id="{{this.id}}" title="Enough XP to advance {{this.name}} — click to level up">Level Up</button>
+              <button type="button" class="cts-class-ready-badge open-levelup" data-class-item-id="{{this.id}}" title="{{#if this.isApprentice}}Enough XP to unlock {{this.name}} Level 1 — click to advance{{else}}Enough XP to advance {{this.name}} — click to level up{{/if}}">{{#if this.isApprentice}}Unlock Lvl 1{{else}}Level Up{{/if}}</button>
               {{/if}}
             </div>
           </td>
@@ -86,9 +95,23 @@
   <p class="cts-tab-hint">No classes yet. Use the <strong>Character Wizard</strong> or drag a class item onto this sheet to track per-class XP and percentage splits.</p>
   {{/if}}
 
+  {{#if classXp.nextUnlockCost}}
+  <p class="cts-tab-hint cts-class-xp-unlock-hint">
+    <i class="fas fa-graduation-cap"></i>
+    Next additional class unlock cost: <strong>{{classXp.nextUnlockCost}} XP</strong>{{#if classXp.requireTrainerForNewClass}} (requires a trainer — GM opens Level Up to begin training){{else}} (starts at Level 0 Training via Level Up){{/if}}.
+  </p>
+  {{else if classXp.requireTrainerForNewClass}}
+  {{#if classXp.rows.length}}
+  <p class="cts-tab-hint cts-class-xp-unlock-hint">
+    <i class="fas fa-graduation-cap"></i>
+    Additional classes require a trainer (GM opens Level Up to begin training).
+  </p>
+  {{/if}}
+  {{/if}}
+
   {{#if classXpTable.length}}
   <details class="cts-class-xp-table-details">
-    <summary><i class="fas fa-table"></i> Class XP Table (Levels 1–20)</summary>
+    <summary><i class="fas fa-table"></i> Class XP Table — {{classXp.xpCurveLabel}}{{#if classXp.hasMultiplier}} ({{classXp.multiplierLabel}}){{/if}}</summary>
     <div class="cts-class-xp-ref-grid">
       {{#each classXpTable}}
       <div class="cts-class-xp-ref-cell" title="Level {{this.level}}: {{this.xpFormatted}} total XP{{#if this.xpDelta}} (+{{this.xpDeltaFormatted}} from previous level){{/if}}">

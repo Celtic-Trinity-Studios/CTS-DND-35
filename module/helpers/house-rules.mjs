@@ -3,7 +3,7 @@
  * Zero Foundry globals so everything can be unit-tested directly with Node.
  */
 
-import { multiclassXpPenalty, expandedThreat, xpRequiredForLevel, xpToReachNextLevel } from "./open-rules.mjs";
+import { experienceForCr, multiclassXpPenalty, expandedThreat, xpRequiredForLevel, xpToReachNextLevel } from "./open-rules.mjs";
 
 export const DEFAULT_HOUSE_RULES = Object.freeze({
   // --- Crits & Fumbles ---
@@ -32,6 +32,10 @@ export const DEFAULT_HOUSE_RULES = Object.freeze({
 
   // --- Character & Skills ---
   classLevelXp: false,
+  xpCurve: "d35", // "d35" | "pf1Fast" | "pf1Medium" | "pf1Slow"
+  classXpCountMultiplier: false, // 1x, 1.5x, 2.0x, ... per active class (level >= 1)
+  classUnlockXpBase: 0, // 0 = disabled; e.g. 500 -> 500 for 2nd class, 1000 for 3rd, 1500 for 4th
+  requireTrainerForNewClass: false, // GM must approve/add additional classes at Level 0
   noMulticlassXpPenalty: false,
   fractionalBabSaves: false,
   gestaltCampaign: false,
@@ -112,6 +116,7 @@ const FLANKING_BONUSES = new Set([0, 2, 4]);
 const DIAGONAL_RULES = new Set(["5-10-5", "5-5-5"]);
 const MASSIVE_DAMAGE_RULES = new Set(["50", "halfMaxHp", "disabled"]);
 const FEAT_PROGRESSIONS = new Set(["every3", "odd", "every2"]);
+const XP_CURVES = new Set(["d35", "pf1Fast", "pf1Medium", "pf1Slow"]);
 const EXTRA_SKILL_POINTS = new Set([0, 2, 4]);
 const HP_RULES = new Set(["standard", "max", "reroll1", "minHalf"]);
 const DEATH_THRESHOLDS = new Set(["neg10", "negCon", "neg10MinusLevel", "negHalfMax"]);
@@ -138,6 +143,7 @@ function asEnum(val, allowed, fallback) {
 export function normalizeHouseRules(raw = {}) {
   const src = raw && typeof raw === "object" ? raw : {};
   const maxFlawsNum = Math.floor(Number(src.maxFlaws));
+  const unlockXpNum = Math.floor(Number(src.classUnlockXpBase));
   const flankNum = Number(src.flankingBonus);
   const extraSpNum = Number(src.extraSkillPointsPerLevel);
 
@@ -164,6 +170,10 @@ export function normalizeHouseRules(raw = {}) {
     autoApplySpellEffects: asBool(src.autoApplySpellEffects, DEFAULT_HOUSE_RULES.autoApplySpellEffects),
 
     classLevelXp: asBool(src.classLevelXp, DEFAULT_HOUSE_RULES.classLevelXp),
+    xpCurve: asEnum(src.xpCurve, XP_CURVES, DEFAULT_HOUSE_RULES.xpCurve),
+    classXpCountMultiplier: asBool(src.classXpCountMultiplier, DEFAULT_HOUSE_RULES.classXpCountMultiplier),
+    classUnlockXpBase: Number.isFinite(unlockXpNum) ? Math.max(0, Math.min(100000, unlockXpNum)) : DEFAULT_HOUSE_RULES.classUnlockXpBase,
+    requireTrainerForNewClass: asBool(src.requireTrainerForNewClass, DEFAULT_HOUSE_RULES.requireTrainerForNewClass),
     noMulticlassXpPenalty: asBool(src.noMulticlassXpPenalty, DEFAULT_HOUSE_RULES.noMulticlassXpPenalty),
     fractionalBabSaves: asBool(src.fractionalBabSaves, DEFAULT_HOUSE_RULES.fractionalBabSaves),
     gestaltCampaign: asBool(src.gestaltCampaign, DEFAULT_HOUSE_RULES.gestaltCampaign),
@@ -406,6 +416,147 @@ export function equalPercentages(count) {
 }
 
 /**
+ * Pathfinder 1e Character Advancement tables (CRB Table 3-1), Levels 1..20.
+ */
+const PF1_XP_TABLES = Object.freeze({
+  pf1Fast: [
+    0, 1300, 3300, 6000, 10000, 15000, 23000, 34000, 50000, 71000,
+    105000, 145000, 210000, 295000, 425000, 600000, 850000, 1200000, 1700000, 2400000,
+  ],
+  pf1Medium: [
+    0, 2000, 5000, 9000, 15000, 23000, 35000, 51000, 75000, 105000,
+    155000, 220000, 315000, 445000, 635000, 890000, 1300000, 1800000, 2550000, 3600000,
+  ],
+  pf1Slow: [
+    0, 3000, 7500, 14000, 23000, 35000, 53000, 77000, 115000, 160000,
+    235000, 330000, 475000, 665000, 955000, 1350000, 1900000, 2700000, 3850000, 5350000,
+  ],
+});
+
+export const XP_CURVE_LABELS = Object.freeze({
+  d35: "D&D 3.5e (PHB)",
+  pf1Fast: "Pathfinder 1e — Fast",
+  pf1Medium: "Pathfinder 1e — Medium",
+  pf1Slow: "Pathfinder 1e — Slow",
+});
+
+/** Pathfinder 1e flat monster XP by CR (CRB Table 12-2). */
+const PF1_CR_XP = Object.freeze({
+  "1/10": 50, "1/8": 50, "1/6": 65, "1/4": 100, "1/3": 135, "1/2": 200,
+  1: 400, 2: 600, 3: 800, 4: 1200, 5: 1600, 6: 2400, 7: 3200, 8: 4800, 9: 6400, 10: 9600,
+  11: 12800, 12: 19200, 13: 25600, 14: 38400, 15: 51200, 16: 76800, 17: 102400, 18: 153600, 19: 204800, 20: 307200,
+  21: 409600, 22: 614400, 23: 819200, 24: 1228800, 25: 1638400,
+});
+
+const PF1_CR_XP_DECIMAL = [
+  [0.125, 50],
+  [1 / 6, 65],
+  [0.16, 65],
+  [0.17, 65],
+  [0.25, 100],
+  [1 / 3, 135],
+  [0.33, 135],
+  [0.5, 200],
+];
+
+/**
+ * Resolve a monster's flat XP value from CR using the selected XP curve.
+ * Uses Pathfinder 1e Table 12-2 for PF1e curves, and DMG 3.5e CR XP for `d35`.
+ * @param {string|number} cr
+ * @param {"d35"|"pf1Fast"|"pf1Medium"|"pf1Slow"} [curve="d35"]
+ * @returns {number}
+ */
+export function monsterXpForCr(cr, curve = "d35") {
+  if (!String(curve || "").startsWith("pf1")) {
+    return experienceForCr(cr);
+  }
+  const key = String(cr ?? "").trim();
+  if (!key) return 0;
+  if (PF1_CR_XP[key] != null) return PF1_CR_XP[key];
+  const raw = Number(key);
+  if (Number.isFinite(raw) && raw > 0 && raw < 1) {
+    for (const [val, xp] of PF1_CR_XP_DECIMAL) {
+      if (Math.abs(raw - val) < 0.015) return xp;
+    }
+  }
+  const n = Math.floor(raw);
+  if (n >= 1 && n <= 25) return PF1_CR_XP[n];
+  if (n > 25) {
+    // Doubles every +2 CR
+    const steps = Math.floor((n - 24) / 2);
+    const base = n % 2 === 0 ? PF1_CR_XP[24] : PF1_CR_XP[25];
+    return base * (2 ** steps);
+  }
+  return 0;
+}
+
+/**
+ * Per-class XP multiplier based on active class count (level >= 1).
+ * 1 class = 1.0x, 2 = 1.5x, 3 = 2.0x, 4 = 2.5x, ...
+ * @param {number} activeClassCount
+ * @param {boolean} [enabled=false]
+ * @returns {number}
+ */
+export function computeClassCountXpMultiplier(activeClassCount, enabled = false) {
+  if (!enabled) return 1;
+  const n = Math.max(1, Math.floor(Number(activeClassCount) || 1));
+  return 1 + 0.5 * (n - 1);
+}
+
+/**
+ * XP cost to unlock an additional class (Level 0 -> Level 1).
+ * First class (`existingClassCount === 0`) is always free (0 XP).
+ * With `base = 500`: 1st additional (2nd class) = 500, 2nd = 1000, 3rd = 1500, ...
+ * @param {number} existingClassCount  Number of classes already held (excluding pending free Commoner 0).
+ * @param {number} [base=0]
+ * @returns {number}
+ */
+export function computeClassUnlockCost(existingClassCount, base = 0) {
+  const b = Math.max(0, Math.floor(Number(base) || 0));
+  const count = Math.max(0, Math.floor(Number(existingClassCount) || 0));
+  if (b <= 0 || count <= 0) return 0;
+  return b * count;
+}
+
+/**
+ * Total cumulative XP required to reach `level` under the chosen XP curve and multiplier.
+ * @param {number} level
+ * @param {"d35"|"pf1Fast"|"pf1Medium"|"pf1Slow"} [curve="d35"]
+ * @param {number} [multiplier=1]
+ * @returns {number}
+ */
+export function xpRequiredForCurve(level, curve = "d35", multiplier = 1) {
+  const n = Math.floor(Number(level) || 1);
+  if (n <= 1) return 0;
+  const mult = Number.isFinite(Number(multiplier)) && Number(multiplier) > 0 ? Number(multiplier) : 1;
+  const pfTable = PF1_XP_TABLES[curve];
+  let base;
+  if (pfTable) {
+    if (n <= 20) {
+      base = pfTable[n - 1];
+    } else {
+      // Continue PF1e doubling-every-2-levels curve above 20
+      const extra = n - 20;
+      base = Math.round((pfTable[19] * (Math.SQRT2 ** extra)) / 50000) * 50000;
+    }
+  } else {
+    base = xpRequiredForLevel(n);
+  }
+  return Math.round(base * mult);
+}
+
+/**
+ * Cumulative XP required to advance from `currentLevel` to `currentLevel + 1`.
+ * @param {number} currentLevel
+ * @param {"d35"|"pf1Fast"|"pf1Medium"|"pf1Slow"} [curve="d35"]
+ * @param {number} [multiplier=1]
+ * @returns {number}
+ */
+export function xpToReachNextLevelForCurve(currentLevel, curve = "d35", multiplier = 1) {
+  return xpRequiredForCurve(Math.floor(Number(currentLevel) || 1) + 1, curve, multiplier);
+}
+
+/**
  * Normalize per-class XP split percentages for display and distribution.
  * - If all classes have unset `xpPercent`, they are split evenly to total 100%.
  * - If some classes have explicit `xpPercent` and others are unset, the remaining
@@ -413,29 +564,58 @@ export function equalPercentages(count) {
  * - Explicit values are clamped to integers in `0..100` without forcing them to sum
  *   to 100 (so the UI can display when a custom split does not total 100%).
  *
- * @param {Array<{ id?: string, _id?: string, name?: string, level?: number, xp?: number, xpPercent?: number|string|null }>} classes
- * @returns {{ rows: Array<{ id: string, name: string, level: number, xp: number, xpNext: number, percent: number, ready: boolean, isExplicit: boolean }>, totalPercent: number, isBalanced: boolean }}
+ * @param {Array<{ id?: string, _id?: string, name?: string, level?: number, xp?: number, xpPercent?: number|string|null, unlockXp?: number|string|null, trained?: boolean }>} classes
+ * @param {{ xpCurve?: string, classXpCountMultiplier?: boolean, classUnlockXpBase?: number }} [opts]
  */
-export function normalizeClassXpSplits(classes = []) {
+export function normalizeClassXpSplits(classes = [], opts = {}) {
   const list = Array.isArray(classes) ? classes.filter(Boolean) : [];
-  if (!list.length) return { rows: [], totalPercent: 0, isBalanced: true };
+  const xpCurve = XP_CURVES.has(opts?.xpCurve) ? opts.xpCurve : "d35";
+  const useMult = Boolean(opts?.classXpCountMultiplier);
+  const unlockBase = Math.max(0, Math.floor(Number(opts?.classUnlockXpBase) || 0));
+
+  if (!list.length) {
+    return { rows: [], totalPercent: 0, isBalanced: true, xpCurve, multiplier: 1, activeClassCount: 0 };
+  }
+
+  const activeClassCount = list.filter((c) => Math.max(0, Math.floor(Number(c.level ?? c.system?.level) || 0)) >= 1).length;
+  const multiplier = computeClassCountXpMultiplier(activeClassCount, useMult);
+  let apprenticeIdx = 0;
 
   const parsed = list.map((c, idx) => {
-    const raw = c.xpPercent;
+    const raw = c.xpPercent ?? c.system?.xpPercent;
     const isExplicit = raw !== undefined && raw !== null && raw !== "" && Number.isFinite(Number(raw));
     const explicitVal = isExplicit ? Math.max(0, Math.min(100, Math.round(Number(raw)))) : null;
-    const level = Math.max(0, Math.floor(Number(c.level) || 0));
-    const xp = Math.max(0, Math.floor(Number(c.xp) || 0));
-    const xpNext = xpToReachNextLevel(Math.max(1, level));
+    const level = Math.max(0, Math.floor(Number(c.level ?? c.system?.level) || 0));
+    const xp = Math.max(0, Math.floor(Number(c.xp ?? c.system?.xp) || 0));
+    const isApprentice = level === 0;
+    let unlockXp = 0;
+    let xpNext = 0;
+    let ready = false;
+    if (isApprentice) {
+      const rawUnlock = c.unlockXp ?? c.system?.unlockXp;
+      const hasExplicitUnlock = rawUnlock !== undefined && rawUnlock !== null && rawUnlock !== "" && Number.isFinite(Number(rawUnlock));
+      unlockXp = hasExplicitUnlock
+        ? Math.max(0, Math.floor(Number(rawUnlock)))
+        : computeClassUnlockCost(activeClassCount + apprenticeIdx, unlockBase);
+      apprenticeIdx += 1;
+      xpNext = unlockXp;
+      ready = xpNext > 0 ? xp >= xpNext : Boolean(c.trained ?? c.system?.trained);
+    } else {
+      xpNext = xpToReachNextLevelForCurve(level, xpCurve, multiplier);
+      ready = xpNext > 0 && xp >= xpNext;
+    }
     return {
       id: String(c.id ?? c._id ?? `class-${idx}`),
       name: String(c.name || "Class"),
       level,
       xp,
       xpNext,
+      unlockXp,
+      isApprentice,
+      trained: Boolean(c.trained ?? c.system?.trained ?? level >= 1),
       isExplicit,
       explicitVal,
-      ready: level >= 1 && xpNext > 0 && xp >= xpNext,
+      ready,
     };
   });
 
@@ -457,7 +637,7 @@ export function normalizeClassXpSplits(classes = []) {
 
   const rows = parsed.map(({ explicitVal: _unused, ...rest }) => rest);
   const totalPercent = rows.reduce((s, r) => s + r.percent, 0);
-  return { rows, totalPercent, isBalanced: totalPercent === 100 };
+  return { rows, totalPercent, isBalanced: totalPercent === 100, xpCurve, multiplier, activeClassCount };
 }
 
 /**
@@ -467,12 +647,12 @@ export function normalizeClassXpSplits(classes = []) {
  * proportionally so XP is never duplicated or silently discarded.
  *
  * @param {number} amount
- * @param {Array<{ id?: string, _id?: string, name?: string, level?: number, xp?: number, xpPercent?: number|string|null }>} classes
- * @returns {{ allocations: Array<{ id: string, name: string, level: number, prevXp: number, gained: number, newXp: number, xpNext: number, percent: number, leveledUp: boolean }>, totalAllocated: number, totalPercent: number, isBalanced: boolean }}
+ * @param {Array<{ id?: string, _id?: string, name?: string, level?: number, xp?: number, xpPercent?: number|string|null, unlockXp?: number|string|null }>} classes
+ * @param {{ xpCurve?: string, classXpCountMultiplier?: boolean, classUnlockXpBase?: number }} [opts]
  */
-export function splitXpByClassPercentage(amount, classes = []) {
+export function splitXpByClassPercentage(amount, classes = [], opts = {}) {
   const gain = Math.max(0, Math.floor(Number(amount) || 0));
-  const { rows, totalPercent, isBalanced } = normalizeClassXpSplits(classes);
+  const { rows, totalPercent, isBalanced } = normalizeClassXpSplits(classes, opts);
   if (!rows.length || gain <= 0 || totalPercent <= 0) {
     return {
       allocations: rows.map((r) => ({
@@ -484,6 +664,7 @@ export function splitXpByClassPercentage(amount, classes = []) {
         newXp: r.xp,
         xpNext: r.xpNext,
         percent: r.percent,
+        isApprentice: r.isApprentice,
         leveledUp: false,
       })),
       totalAllocated: 0,
@@ -521,7 +702,8 @@ export function splitXpByClassPercentage(amount, classes = []) {
       newXp,
       xpNext: row.xpNext,
       percent: row.percent,
-      leveledUp: floored > 0 && row.level >= 1 && row.xpNext > 0 && newXp >= row.xpNext,
+      isApprentice: row.isApprentice,
+      leveledUp: floored > 0 && row.xpNext > 0 && newXp >= row.xpNext,
     };
   });
 
@@ -534,43 +716,39 @@ export function splitXpByClassPercentage(amount, classes = []) {
 }
 
 /**
- * Determine which classes (if any) have enough individual XP to advance a level.
- * @param {Array<{ id?: string, _id?: string, name?: string, level?: number, xp?: number }>} classes
- * @returns {{ readyClasses: Array<{ id: string, name: string, level: number, xp: number, xpNext: number }>, anyReady: boolean }}
+ * Determine which classes (if any) have enough individual XP to advance a level
+ * (including Level 0 apprentice classes that have met their unlock XP cost).
+ * @param {Array<object>} classes
+ * @param {{ xpCurve?: string, classXpCountMultiplier?: boolean, classUnlockXpBase?: number }} [opts]
  */
-export function getClassLevelUpStatus(classes = []) {
-  const list = Array.isArray(classes) ? classes.filter(Boolean) : [];
-  const readyClasses = [];
-  for (const c of list) {
-    const level = Math.max(0, Math.floor(Number(c.level ?? c.system?.level) || 0));
-    if (level < 1) continue;
-    const xp = Math.max(0, Math.floor(Number(c.xp ?? c.system?.xp) || 0));
-    const xpNext = xpToReachNextLevel(level);
-    if (xpNext > 0 && xp >= xpNext) {
-      readyClasses.push({
-        id: String(c.id ?? c._id ?? ""),
-        name: String(c.name || "Class"),
-        level,
-        xp,
-        xpNext,
-      });
-    }
-  }
+export function getClassLevelUpStatus(classes = [], opts = {}) {
+  const { rows } = normalizeClassXpSplits(classes, opts);
+  const readyClasses = rows
+    .filter((r) => r.ready)
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      level: r.level,
+      xp: r.xp,
+      xpNext: r.xpNext,
+      isApprentice: r.isApprentice,
+    }));
   return { readyClasses, anyReady: readyClasses.length > 0 };
 }
 
 /**
  * Build the per-class XP advancement reference table (Levels 1..maxLevel)
- * using the standard PHB Table 3-2 curve.
+ * for the selected XP curve and class-count multiplier.
  * @param {number} [maxLevel=20]
+ * @param {{ curve?: string, multiplier?: number }} [opts]
  * @returns {Array<{ level: number, xpRequired: number, xpFormatted: string, xpDelta: number, xpDeltaFormatted: string }>}
  */
-export function buildClassXpTable(maxLevel = 20) {
+export function buildClassXpTable(maxLevel = 20, { curve = "d35", multiplier = 1 } = {}) {
   const cap = Math.max(1, Math.min(40, Math.floor(Number(maxLevel) || 20)));
   const rows = [];
   for (let level = 1; level <= cap; level++) {
-    const xpRequired = xpRequiredForLevel(level);
-    const prev = level > 1 ? xpRequiredForLevel(level - 1) : 0;
+    const xpRequired = xpRequiredForCurve(level, curve, multiplier);
+    const prev = level > 1 ? xpRequiredForCurve(level - 1, curve, multiplier) : 0;
     const xpDelta = Math.max(0, xpRequired - prev);
     rows.push({
       level,

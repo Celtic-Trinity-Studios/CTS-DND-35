@@ -7,7 +7,12 @@ import { CTSDND35 } from "../helpers/config.mjs";
 import { getAdjustedCarryingLimits, getLoadBandFromWeight } from "../helpers/carrying-capacity.mjs";
 import { slowFlawSpeed } from "../helpers/flaws.mjs";
 import { summarizeCritFumbleModifiers } from "../helpers/crit-fumble.mjs";
-import { combineTypedBonus, computeMulticlassXpPenalty } from "../helpers/house-rules.mjs";
+import {
+  combineTypedBonus,
+  computeMulticlassXpPenalty,
+  monsterXpForCr,
+  xpToReachNextLevelForCurve,
+} from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { getActorClassXpSummary } from "../utils/class-xp.mjs";
 import { resetActorEffectBuckets } from "../helpers/modifier-pipeline.mjs";
@@ -129,8 +134,8 @@ export class CTSDND35Actor extends Actor {
         systemData.details.status.conditions[key] === "true";
     }
 
-    // Legacy XP field used by older templates — mirror into level.xp once.
-    if (systemData.details.xpValue != null && Number(systemData.details.level?.xp) === 0) {
+    // Legacy XP field used by older PC templates — mirror into level.xp once.
+    if (actorData.type === "character" && systemData.details.xpValue != null && Number(systemData.details.level?.xp) === 0) {
       systemData.details.level.xp = Number(systemData.details.xpValue) || 0;
     }
 
@@ -699,13 +704,13 @@ export class CTSDND35Actor extends Actor {
   }
 
   _prepareProgress(actorData, systemData) {
+    const hr = getHouseRules();
     const level = Math.max(0, Math.floor(Number(systemData.details?.level?.value) || 0));
     const isFreeLevel1 = level === 0 && Boolean(actorData.getFlag?.("cts-dnd-35", "level0PendingFreeLevel1"));
-    systemData.details.level.xpNext = isFreeLevel1 ? 0 : xpToReachNextLevel(Math.max(1, level));
+    systemData.details.level.xpNext = isFreeLevel1 ? 0 : xpToReachNextLevelForCurve(Math.max(1, level), hr.xpCurve, 1);
     const classItems = actorData.items.filter((item) => item.type === "class");
     const classes = classItems.map((item) => ({ name: item.name, level: item.system?.level || 0 }));
     const favored = systemData.details?.favoredClass || systemData.details?.racialFavoredClass || "";
-    const hr = getHouseRules();
     const useClassLevelXp = Boolean(hr.classLevelXp);
     systemData.details.xpPenalty = computeMulticlassXpPenalty(classes, favored, {
       disabled: Boolean(hr.noMulticlassXpPenalty || useClassLevelXp),
@@ -714,10 +719,10 @@ export class CTSDND35Actor extends Actor {
       const summary = getActorClassXpSummary(actorData);
       systemData.details.classXp = { enabled: true, ...summary };
       systemData.details.classLevelSummary = summary.rows.length
-        ? summary.rows.map((r) => `${r.name} ${r.level}`).join(" / ")
+        ? summary.rows.map((r) => (r.isApprentice ? `${r.name} (Training)` : `${r.name} ${r.level}`)).join(" / ")
         : "No classes";
     } else {
-      systemData.details.classXp = { enabled: false, rows: [], totalXp: 0, totalPercent: 0, isBalanced: true, readyClasses: [], anyReady: false };
+      systemData.details.classXp = { enabled: false, rows: [], totalXp: 0, totalXpFormatted: "0", totalPercent: 0, isBalanced: true, readyClasses: [], anyReady: false, xpCurve: hr.xpCurve, multiplier: 1, multiplierLabel: "1×", hasMultiplier: false };
       systemData.details.classLevelSummary = "";
     }
     systemData.attributes.classFeatures = classFeatureList(
@@ -830,7 +835,13 @@ export class CTSDND35Actor extends Actor {
    */
   _prepareNpcData(_actorData, systemData) {
     const cr = systemData.details?.cr ?? systemData.details?.challengeRating;
-    if (cr != null && cr !== "") systemData.details.xpAward = experienceForCr(cr);
+    const hr = getHouseRules();
+    const derived = cr != null && cr !== "" ? monsterXpForCr(cr, hr.xpCurve) : 0;
+    const rawExplicit = systemData.details?.xpValue;
+    const hasExplicit = rawExplicit !== undefined && rawExplicit !== null && rawExplicit !== "" && Number.isFinite(Number(rawExplicit));
+    systemData.details.xpDerived = derived;
+    systemData.details.xpHasOverride = hasExplicit;
+    systemData.details.xpAward = hasExplicit ? Math.max(0, Math.floor(Number(rawExplicit))) : derived;
   }
 
   _armorSpeedPenaltyFt() {

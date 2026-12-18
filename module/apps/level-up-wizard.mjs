@@ -40,7 +40,11 @@ import {
   isStandardClassName,
   validateLevel0AbilityAllocations
 } from "../helpers/level-zero.mjs";
-import { getActorClassXpSummary } from "../utils/class-xp.mjs";
+import {
+  getActorClassXpSummary,
+  getNextClassUnlockCost,
+  syncActorTotalXpFromClasses,
+} from "../utils/class-xp.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -430,18 +434,27 @@ export class LevelUpWizard extends BaseApplication {
     const featSearch = this.state.featSearch.toLowerCase().trim();
     const nextLevel = this._nextLevel();
 
-    const useClassLevelXp = Boolean(getHouseRules().classLevelXp);
+    const hr = getHouseRules();
+    const useClassLevelXp = Boolean(hr.classLevelXp);
+    const isGM = Boolean(game.user?.isGM);
     const classXpSummary = useClassLevelXp ? getActorClassXpSummary(this.actor) : null;
     const classXpByName = new Map(
       (classXpSummary?.rows ?? []).map((r) => [String(r.name || "").trim().toLowerCase(), r])
     );
 
     const existingClassLevels = new Map();
+    const ownedClassNames = new Set();
     for (const item of this.actor.items.filter((i) => i.type === "class")) {
       const key = String(item.name || "").trim().toLowerCase();
       if (!key) continue;
+      ownedClassNames.add(key);
       existingClassLevels.set(key, (existingClassLevels.get(key) || 0) + (Number(item.system?.level) || 0));
     }
+    const isFreeLevel1Now = this._isFreeLevel1();
+    const hasExistingClass = !isFreeLevel1Now && (classXpSummary?.activeClassCount ?? this._totalLevel()) > 0;
+    const requireTrainer = useClassLevelXp && Boolean(hr.requireTrainerForNewClass);
+    const unlockBase = useClassLevelXp ? Math.max(0, Math.floor(Number(hr.classUnlockXpBase) || 0)) : 0;
+    const nextUnlockCost = useClassLevelXp ? getNextClassUnlockCost(this.actor, hr) : 0;
 
     if (!this._appliedInitialClass && this.initialClassItemId) {
       this._appliedInitialClass = true;
@@ -469,13 +482,43 @@ export class LevelUpWizard extends BaseApplication {
       const check = this._isClassAvailable(c);
       const key = String(c.name || "").trim().toLowerCase();
       const currentLevel = existingClassLevels.get(key) || 0;
+      const isOwned = ownedClassNames.has(key);
+      const isApprentice = isOwned && currentLevel === 0;
       const xpRow = classXpByName.get(key) || null;
+      const isNewAdditional = !isOwned && hasExistingClass;
+      const needsTrainerGate = isNewAdditional && requireTrainer;
+      const needsTrainingStart = isNewAdditional && (requireTrainer || unlockBase > 0);
+      const canStartTraining = needsTrainingStart && check.ok && (!requireTrainer || isGM);
+      const extraReasons = [];
+      let available = check.ok;
+      if (needsTrainerGate) {
+        available = false;
+        extraReasons.push(
+          isGM
+            ? "Requires a trainer — click \"Begin Training (Lvl 0)\" below once the player finds a trainer."
+            : "Requires a trainer (the GM must start Level 0 training for this class first)."
+        );
+      } else if (needsTrainingStart && unlockBase > 0) {
+        available = false;
+        extraReasons.push(`Costs ${nextUnlockCost.toLocaleString("en-US")} XP to unlock — click "Start Training (Lvl 0)" below to begin routing XP.`);
+      } else if (useClassLevelXp && isApprentice && xpRow && xpRow.xpNext > 0 && !xpRow.ready && !isGM) {
+        available = false;
+        extraReasons.push(`Training in progress: ${xpRow.xpFormatted} / ${xpRow.xpNextFormatted} XP (${xpRow.xpRemainingFormatted} XP remaining to unlock Level 1).`);
+      }
+      const combinedReasons = [...(check.reasons || []), ...extraReasons];
       return {
         ...c,
-        available: check.ok,
-        unavailableReason: check.reasons.join("; "),
+        available,
+        baseAvailable: check.ok,
+        unavailableReason: combinedReasons.join(" "),
         currentLevel,
-        isCurrentClass: currentLevel > 0,
+        isOwned,
+        isApprentice,
+        isCurrentClass: isOwned,
+        needsTrainerGate,
+        needsTrainingStart,
+        canStartTraining,
+        unlockCost: isNewAdditional ? nextUnlockCost : (xpRow?.unlockXp || 0),
         classXp: xpRow,
         isReadyToLevelUp: Boolean(xpRow?.ready),
       };
@@ -559,7 +602,7 @@ export class LevelUpWizard extends BaseApplication {
     context.isStep3 = this.state.step === "feats";
     context.isStep4 = this.state.step === "spells";
     const classSearch = this.state.classSearch.toLowerCase().trim();
-    context.classChoicesForSelect = (showUnavailable ? allClassChoices : allClassChoices.filter((c) => c.available))
+    context.classChoicesForSelect = (showUnavailable ? allClassChoices : allClassChoices.filter((c) => c.available || c.canStartTraining || c.isOwned))
       .filter((c) => !classSearch || c.name.toLowerCase().includes(classSearch))
       .map((c) => ({
         ...c,
@@ -586,6 +629,12 @@ export class LevelUpWizard extends BaseApplication {
     const selectedClassObj = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
     context.selectedClassName = selectedClassObj?.name || "";
     context.classLevelXp = useClassLevelXp;
+    context.isGM = isGM;
+    context.requireTrainerForNewClass = requireTrainer;
+    context.nextUnlockCost = nextUnlockCost;
+    context.nextUnlockCostFormatted = nextUnlockCost.toLocaleString("en-US");
+    context.activeClassCanStartTraining = Boolean(activeClassRaw?.canStartTraining);
+    context.activeClassNeedsTrainer = Boolean(activeClassRaw?.needsTrainerGate);
     context.selectedClassXp = selectedClassObj
       ? classXpByName.get(String(selectedClassObj.name || "").trim().toLowerCase()) || null
       : null;
@@ -835,6 +884,29 @@ export class LevelUpWizard extends BaseApplication {
     if (!uuid) return;
     const choice = this.classChoices.find((c) => c.uuid === uuid);
     if (!choice || !this._isClassAvailable(choice).ok) return;
+    const hr = getHouseRules();
+    if (hr.classLevelXp && !this._isFreeLevel1()) {
+      const key = String(choice.name || "").trim().toLowerCase();
+      const existing = this.actor.items.find((i) => i.type === "class" && String(i.name || "").trim().toLowerCase() === key);
+      const summary = getActorClassXpSummary(this.actor);
+      const hasActive = summary.activeClassCount > 0;
+      const isGM = Boolean(game.user?.isGM);
+      if (!existing && hasActive && (hr.requireTrainerForNewClass || Number(hr.classUnlockXpBase) > 0)) {
+        if (hr.requireTrainerForNewClass && !isGM) {
+          ui.notifications?.warn(`${choice.name} requires a trainer before you can begin training it.`);
+        } else {
+          ui.notifications?.info(`Click "${hr.requireTrainerForNewClass ? "Begin" : "Start"} Training (Lvl 0)" to add ${choice.name} as an apprentice class.`);
+        }
+        return;
+      }
+      if (existing && (Number(existing.system?.level) || 0) === 0 && !isGM) {
+        const row = summary.rows.find((r) => r.id === existing.id);
+        if (row && row.xpNext > 0 && !row.ready) {
+          ui.notifications?.warn(`${choice.name} needs ${row.xpRemainingFormatted} more XP to unlock Level 1.`);
+          return;
+        }
+      }
+    }
     if (this.state.selectedClassUuid !== uuid) {
       this.state.selectedSpellUuids = [];
       this.state.activeSpellUuid = "";
@@ -843,6 +915,42 @@ export class LevelUpWizard extends BaseApplication {
       this.state.spellGroupCollapsed = {};
     }
     this.state.selectedClassUuid = uuid;
+    this.render();
+  }
+
+  async _startClassTraining(uuid) {
+    if (!uuid || this._saving) return;
+    const hr = getHouseRules();
+    if (!hr.classLevelXp) return;
+    if (hr.requireTrainerForNewClass && !game.user?.isGM) {
+      ui.notifications?.warn("Only the GM can begin training for an additional class.");
+      return;
+    }
+    const choice = this.classChoices.find((c) => c.uuid === uuid);
+    if (!choice || !this._isClassAvailable(choice).ok) return;
+    const savedActor = actorForPersist(this.actor);
+    if (!savedActor) return;
+    const key = String(choice.name || "").trim().toLowerCase();
+    if (savedActor.items.some((i) => i.type === "class" && String(i.name || "").trim().toLowerCase() === key)) {
+      return;
+    }
+    const classDoc = await fromUuid(uuid);
+    if (!classDoc) return;
+    const unlockCost = getNextClassUnlockCost(savedActor, hr);
+    const data = classDoc.toObject();
+    data.system = data.system || {};
+    data.system.level = 0;
+    data.system.xp = 0;
+    data.system.xpPercent = 0;
+    data.system.trained = true;
+    data.system.unlockXp = unlockCost;
+    await savedActor.createEmbeddedDocuments("Item", [data]);
+    ui.notifications?.info(
+      unlockCost > 0
+        ? `Started Level 0 training in ${choice.name} (${unlockCost.toLocaleString("en-US")} XP required to unlock Level 1).`
+        : `Started Level 0 training in ${choice.name}.`
+    );
+    savedActor.sheet?.render(false);
     this.render();
   }
 
@@ -1027,6 +1135,11 @@ export class LevelUpWizard extends BaseApplication {
     html.find(".set-levelup-class").click((ev) => {
       ev.preventDefault();
       this._setLevelUpClass(this.state.activeClassUuid);
+    });
+
+    html.find(".start-class-training").click(async (ev) => {
+      ev.preventDefault();
+      await this._startClassTraining(this.state.activeClassUuid);
     });
 
     html.find(".set-availability-view").click((ev) => {
@@ -1226,8 +1339,26 @@ export class LevelUpWizard extends BaseApplication {
     const existingClass = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === cls.name.toLowerCase());
     const oldClassLevel = Number(existingClass?.system?.level) || 0;
     const newClassLevel = oldClassLevel + 1;
+    const hrApply = getHouseRules();
+    let deductedUnlockXp = 0;
     if (existingClass) {
-      await existingClass.update({ "system.level": newClassLevel });
+      const clsUpdate = { "system.level": newClassLevel };
+      if (hrApply.classLevelXp && oldClassLevel === 0 && newClassLevel === 1) {
+        const rawUnlock = existingClass.system?.unlockXp;
+        const unlockXp = rawUnlock !== undefined && rawUnlock !== null && rawUnlock !== ""
+          ? Math.max(0, Math.floor(Number(rawUnlock) || 0))
+          : 0;
+        if (unlockXp > 0) {
+          const curXp = Math.max(0, Math.floor(Number(existingClass.system?.xp) || 0));
+          deductedUnlockXp = Math.min(curXp, unlockXp);
+          clsUpdate["system.xp"] = Math.max(0, curXp - unlockXp);
+        }
+        clsUpdate["system.trained"] = true;
+      }
+      await existingClass.update(clsUpdate);
+      if (deductedUnlockXp > 0) {
+        await syncActorTotalXpFromClasses(this.actor);
+      }
     } else {
       const data = classDoc.toObject();
       data.system = data.system || {};

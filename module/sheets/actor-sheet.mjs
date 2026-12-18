@@ -156,10 +156,14 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     }
 
     context.sheetVisualTheme = game.settings.get("cts-dnd-35", "actorSheetVisualTheme") || "angled";
-    context.stackAllBonuses = Boolean(getHouseRules().stackAllBonuses);
-    context.classLevelXp = Boolean(getHouseRules().classLevelXp);
-    context.classXp = context.system.details?.classXp ?? { enabled: false, rows: [], totalXp: 0, totalXpFormatted: "0", totalPercent: 0, isBalanced: true, readyClasses: [], anyReady: false };
-    context.classXpTable = context.classLevelXp ? buildClassXpTable(20) : [];
+    context.isGM = Boolean(game.user?.isGM);
+    const hr = getHouseRules();
+    context.stackAllBonuses = Boolean(hr.stackAllBonuses);
+    context.classLevelXp = Boolean(hr.classLevelXp);
+    context.classXp = context.system.details?.classXp ?? { enabled: false, rows: [], totalXp: 0, totalXpFormatted: "0", totalPercent: 0, isBalanced: true, readyClasses: [], anyReady: false, xpCurve: hr.xpCurve, xpCurveLabel: "", multiplier: 1, multiplierLabel: "1×", hasMultiplier: false, nextUnlockCost: 0, requireTrainerForNewClass: false, classUnlockXpBase: 0 };
+    context.classXpTable = context.classLevelXp
+      ? buildClassXpTable(20, { curve: context.classXp.xpCurve || hr.xpCurve, multiplier: context.classXp.multiplier || 1 })
+      : [];
     if (context.classLevelXp && context.classTabs.length) {
       const xpById = new Map((context.classXp.rows ?? []).map((r) => [r.id, r]));
       for (const entry of context.classTabs) {

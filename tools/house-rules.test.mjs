@@ -11,6 +11,8 @@ import {
   buildCriticalDamageFormula,
   buildHouseRuleInitiativeFormula,
   combineTypedBonus,
+  computeClassCountXpMultiplier,
+  computeClassUnlockCost,
   computeDeathThreshold,
   computeMulticlassXpPenalty,
   computeNaturalRestHealing,
@@ -22,9 +24,12 @@ import {
   isGeneralFeatLevel,
   levelUpHpRollFormula,
   maximizeDiceFormula,
+  monsterXpForCr,
   normalizeClassXpSplits,
   normalizeHouseRules,
   splitXpByClassPercentage,
+  xpRequiredForCurve,
+  xpToReachNextLevelForCurve,
 } from "../module/helpers/house-rules.mjs";
 import { computeVitalityFromHp } from "../module/helpers/status-effects.mjs";
 import { getSkillPointCost, getSkillRankCap } from "../module/helpers/progression-rules.mjs";
@@ -279,6 +284,75 @@ assert.deepEqual(equalPercentages(3), [34, 33, 33]);
   assert.ok(classTab.includes("cts-class-tab-xp-box"), "class tab must include per-class XP box");
   assert.ok(classTab.includes("cts-class-xp-ref-grid"), "class tab must include 1-20 XP table");
   assert.match(actorSheetJs, /cts-class-xp-award-input.*[\s\S]{0,80}stopPropagation/);
+}
+
+{
+  // PF1e XP curves, monster flat XP, class-count multiplier, and unlock cost
+  assert.equal(DEFAULT_HOUSE_RULES.xpCurve, "d35");
+  assert.equal(DEFAULT_HOUSE_RULES.classXpCountMultiplier, false);
+  assert.equal(DEFAULT_HOUSE_RULES.classUnlockXpBase, 0);
+  assert.equal(DEFAULT_HOUSE_RULES.requireTrainerForNewClass, false);
+  assert.equal(normalizeHouseRules({ xpCurve: "pf1Medium", classUnlockXpBase: "500" }).xpCurve, "pf1Medium");
+  assert.equal(normalizeHouseRules({ xpCurve: "bogus" }).xpCurve, "d35");
+
+  assert.equal(xpRequiredForCurve(2, "d35"), 1000);
+  assert.equal(xpRequiredForCurve(2, "pf1Fast"), 1300);
+  assert.equal(xpRequiredForCurve(2, "pf1Medium"), 2000);
+  assert.equal(xpRequiredForCurve(2, "pf1Slow"), 3000);
+  assert.equal(xpRequiredForCurve(20, "pf1Medium"), 3600000);
+  assert.equal(xpToReachNextLevelForCurve(1, "pf1Medium", 1.5), 3000);
+
+  assert.equal(monsterXpForCr("1/3", "d35"), 100);
+  assert.equal(monsterXpForCr("1/3", "pf1Medium"), 135);
+  assert.equal(monsterXpForCr(1, "pf1Medium"), 400);
+  assert.equal(monsterXpForCr(5, "pf1Fast"), 1600);
+  assert.equal(monsterXpForCr(20, "pf1Slow"), 307200);
+  assert.equal(monsterXpForCr(27, "pf1Medium"), 3276800);
+
+  assert.equal(computeClassCountXpMultiplier(1, true), 1);
+  assert.equal(computeClassCountXpMultiplier(2, true), 1.5);
+  assert.equal(computeClassCountXpMultiplier(3, true), 2);
+  assert.equal(computeClassCountXpMultiplier(4, true), 2.5);
+  assert.equal(computeClassCountXpMultiplier(4, false), 1);
+
+  assert.equal(computeClassUnlockCost(0, 500), 0); // 1st class free
+  assert.equal(computeClassUnlockCost(1, 500), 500); // 1st additional (2nd class)
+  assert.equal(computeClassUnlockCost(2, 500), 1000); // 2nd additional (3rd class)
+  assert.equal(computeClassUnlockCost(3, 500), 1500); // 3rd additional (4th class)
+  assert.equal(computeClassUnlockCost(3, 0), 0);
+
+  // Multiplier applies to active (lvl >= 1) classes; apprentice (lvl 0) does not inflate multiplier
+  const norm = normalizeClassXpSplits(
+    [
+      { id: "a", name: "Fighter", level: 2, xp: 5000, xpPercent: 50 },
+      { id: "b", name: "Wizard", level: 1, xp: 2000, xpPercent: 30 },
+      { id: "c", name: "Rogue", level: 0, xp: 800, xpPercent: 20, unlockXp: 1000, trained: true },
+    ],
+    { xpCurve: "pf1Medium", classXpCountMultiplier: true, classUnlockXpBase: 500 }
+  );
+  assert.equal(norm.activeClassCount, 2);
+  assert.equal(norm.multiplier, 1.5);
+  assert.equal(norm.rows[0].xpNext, 7500); // PF1e Med lvl 3 (5000) * 1.5
+  assert.equal(norm.rows[1].xpNext, 3000); // PF1e Med lvl 2 (2000) * 1.5
+  assert.equal(norm.rows[2].isApprentice, true);
+  assert.equal(norm.rows[2].xpNext, 1000); // unlock cost NOT multiplied
+  assert.equal(norm.rows[2].ready, false);
+
+  const split = splitXpByClassPercentage(
+    1000,
+    [
+      { id: "a", name: "Fighter", level: 2, xp: 5000, xpPercent: 80 },
+      { id: "c", name: "Rogue", level: 0, xp: 800, xpPercent: 20, unlockXp: 1000, trained: true },
+    ],
+    { xpCurve: "pf1Medium", classXpCountMultiplier: true, classUnlockXpBase: 500 }
+  );
+  assert.equal(split.allocations[1].gained, 200);
+  assert.equal(split.allocations[1].newXp, 1000);
+  assert.equal(split.allocations[1].leveledUp, true);
+
+  const pfTable = buildClassXpTable(20, { curve: "pf1Medium", multiplier: 1.5 });
+  assert.equal(pfTable[1].xpRequired, 3000);
+  assert.equal(pfTable[1].xpFormatted, "3,000");
 }
 
 console.log("house-rules tests passed");

@@ -259,6 +259,53 @@
         </div>
       </label>
 
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.xpCurve}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>XP advancement curve &amp; monster XP</strong>
+          <span>Selects the level XP table for characters/classes and the default flat XP auto-filled on NPCs from their CR. Custom XP typed on an NPC sheet always overrides auto-fill.</span>
+        </div>
+        <select name="xpCurve" {{#if readOnly}}disabled{{/if}}>
+          <option value="d35" {{#if (cts-eq rules.xpCurve "d35")}}selected{{/if}}>D&amp;D 3.5e — PHB (DMG CR XP)</option>
+          <option value="pf1Fast" {{#if (cts-eq rules.xpCurve "pf1Fast")}}selected{{/if}}>Pathfinder 1e — Fast (PF1e flat XP)</option>
+          <option value="pf1Medium" {{#if (cts-eq rules.xpCurve "pf1Medium")}}selected{{/if}}>Pathfinder 1e — Medium (PF1e flat XP)</option>
+          <option value="pf1Slow" {{#if (cts-eq rules.xpCurve "pf1Slow")}}selected{{/if}}>Pathfinder 1e — Slow (PF1e flat XP)</option>
+        </select>
+      </div>
+
+      {{#unless readOnly}}
+      <div class="cts-hr-row cts-hr-row--select">
+        <div class="cts-hr-row-text">
+          <strong>Autofill flat XP on existing world NPCs</strong>
+          <span>Writes the selected curve's flat XP value into any world NPC whose custom XP field is currently blank (existing custom XP values are kept).</span>
+        </div>
+        <button type="button" class="cts-hr-preset-btn cts-hr-autofill-npc-xp" title="Fill blank NPC XP fields from CR using the selected XP curve"><i class="fas fa-wand-magic-sparkles"></i> Autofill NPC XP</button>
+      </div>
+      {{/unless}}
+
+      <label class="cts-hr-row {{#if diff.classXpCountMultiplier}}is-modified{{/if}}">
+        <input type="checkbox" name="classXpCountMultiplier" {{checked rules.classXpCountMultiplier}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Per-class XP multiplier by class count (1×, 1.5×, 2×, …)</strong>
+          <span>When using separate class XP, each active class (Level 1+) increases the XP required for all classes by +0.5× (1 class = 1×, 2 = 1.5×, 3 = 2×, 4 = 2.5×). Does not multiply the Level 0 → 1 unlock cost.</span>
+        </div>
+      </label>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.classUnlockXpBase}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Additional class unlock XP (per extra class)</strong>
+          <span>When using separate class XP, the 1st class is free and each additional class starts at Level 0 (Training) and costs this amount × existing class count to unlock Level 1. Example: <strong>500</strong> → 500 XP for 2nd class, 1,000 for 3rd, 1,500 for 4th. Set 0 to disable.</span>
+        </div>
+        <input type="number" name="classUnlockXpBase" value="{{rules.classUnlockXpBase}}" min="0" max="100000" step="100" style="width: 96px;" {{#if readOnly}}disabled{{/if}} />
+      </div>
+
+      <label class="cts-hr-row {{#if diff.requireTrainerForNewClass}}is-modified{{/if}}">
+        <input type="checkbox" name="requireTrainerForNewClass" {{checked rules.requireTrainerForNewClass}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Require a trainer to start an additional class</strong>
+          <span>When using separate class XP, players cannot pick a brand-new additional class in the Level Up Wizard on their own (1st class is still free). The GM adds the class as a Level 0 apprentice once the player finds a trainer.</span>
+        </div>
+      </label>
+
       <label class="cts-hr-row {{#if diff.noMulticlassXpPenalty}}is-modified{{/if}}">
         <input type="checkbox" name="noMulticlassXpPenalty" {{checked rules.noMulticlassXpPenalty}} {{#if readOnly}}disabled{{/if}} />
         <div class="cts-hr-row-text">

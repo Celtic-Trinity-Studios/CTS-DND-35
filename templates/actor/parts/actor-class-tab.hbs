@@ -60,9 +60,13 @@
     <div class="cts-class-tab-xp-top">
       <span class="cts-class-tab-xp-title">
         <i class="fas fa-chart-line"></i>
+        {{#if this.classXp.isApprentice}}
+        <strong>Training (Unlock)</strong> — Level 0 → 1
+        {{else}}
         <strong>Class XP</strong> — Level {{this.level}} → {{this.classXp.nextLevel}}
+        {{/if}}
         {{#if this.classXp.ready}}
-        <button type="button" class="cts-class-ready-badge open-levelup" data-class-item-id="{{this.id}}" title="Advance {{this.name}} to Level {{this.classXp.nextLevel}}">Level Up</button>
+        <button type="button" class="cts-class-ready-badge open-levelup" data-class-item-id="{{this.id}}" title="Advance {{this.name}} to Level {{this.classXp.nextLevel}}">{{#if this.classXp.isApprentice}}Unlock Lvl 1{{else}}Level Up{{/if}}</button>
         {{/if}}
       </span>
       <span class="cts-class-xp-rem">
@@ -89,7 +93,7 @@
     </div>
     {{#if @root.classXpTable.length}}
     <details class="cts-class-xp-table-details">
-      <summary><i class="fas fa-table"></i> {{this.name}} XP Table (Levels 1–20)</summary>
+      <summary><i class="fas fa-table"></i> {{this.name}} XP Table — {{@root.classXp.xpCurveLabel}}{{#if @root.classXp.hasMultiplier}} ({{@root.classXp.multiplierLabel}}){{/if}}</summary>
       <div class="cts-class-xp-ref-grid">
         {{#each @root.classXpTable}}
         <div class="cts-class-xp-ref-cell {{#if (cts-eq this.level ../level)}}is-current{{/if}} {{#if (cts-eq this.level ../classXp.nextLevel)}}is-next{{/if}}" title="Level {{this.level}}: {{this.xpFormatted}} total XP{{#if this.xpDelta}} (+{{this.xpDeltaFormatted}} from previous level){{/if}}">

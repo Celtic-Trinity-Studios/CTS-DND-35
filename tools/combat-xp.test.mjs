@@ -47,6 +47,8 @@ assert.equal(experienceForCr(0), 0);
 // Combatant XP lookup
 assert.equal(xpForCombatant({ actor: { system: { details: { xpAward: 450, cr: "1" } } } }), 450);
 assert.equal(xpForCombatant({ actor: { system: { details: { xpValue: 600, cr: "1" } } } }), 600);
+assert.equal(xpForCombatant({ actor: { system: { details: { xpValue: 600, xpAward: 400, cr: "1" } } } }), 600);
+assert.equal(xpForCombatant({ actor: { system: { details: { xpValue: 0, xpAward: 400, cr: "1" } } } }), 0);
 assert.equal(xpForCombatant({ actor: { system: { details: { cr: "1/3" } } } }), 100);
 assert.equal(xpForCombatant({ actor: { system: { details: { challengeRating: 3 } } } }), 900);
 

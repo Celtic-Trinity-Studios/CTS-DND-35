@@ -89,8 +89,8 @@
             </span>
             <span class="class-choice-tags">
               {{#unless c.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
-              {{#if c.isReadyToLevelUp}}<span class="wizard-class-tag wizard-class-tag-ready">Ready</span>{{/if}}
-              <span class="wizard-class-tag wizard-class-tag-secondary">Lvl {{c.currentLevel}}</span>
+              {{#if c.isReadyToLevelUp}}<span class="wizard-class-tag wizard-class-tag-ready">{{#if c.isApprentice}}Unlock Ready{{else}}Ready{{/if}}</span>{{/if}}
+              {{#if c.isApprentice}}<span class="wizard-class-tag wizard-class-tag-secondary">Training</span>{{else}}<span class="wizard-class-tag wizard-class-tag-secondary">Lvl {{c.currentLevel}}</span>{{/if}}
               {{#if c.isSelected}}<span class="wizard-class-tag">Selected</span>{{/if}}
             </span>
           </div>
@@ -130,9 +130,16 @@
             {{#if activeClass}}{{{activeClass.description}}}{{else}}<p class="notes">Choose a class from the list.</p>{{/if}}
           </div>
           <div class="wizard-inline-actions" style="margin-top:8px;">
-            <button type="button" class="cts-btn set-levelup-class">
+            {{#if activeClassCanStartTraining}}
+            <button type="button" class="cts-btn start-class-training">
+              <i class="fas fa-graduation-cap"></i>
+              {{#if activeClassNeedsTrainer}}Begin Training{{else}}Start Training{{/if}} (Lvl 0{{#if nextUnlockCost}} — {{nextUnlockCostFormatted}} XP{{/if}})
+            </button>
+            {{else}}
+            <button type="button" class="cts-btn set-levelup-class" {{#unless activeClassIsAvailable}}disabled{{/unless}}>
               {{#if activeClassIsSelected}}<i class="fas fa-check"></i> Selected for Level Up{{else}}Use for Level Up{{/if}}
             </button>
+            {{/if}}
           </div>
         </div>
       </div>

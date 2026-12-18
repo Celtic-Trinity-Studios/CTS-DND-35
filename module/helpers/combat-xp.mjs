@@ -51,17 +51,19 @@ export function compareCombatants(a, b) {
 }
 
 /**
- * Resolve the XP value of a combatant/actor from its derived xpAward, explicit xpValue, or CR.
+ * Resolve the XP value of a combatant/actor from its explicit xpValue, derived xpAward, or CR.
  * @param {object | null | undefined} combatantOrActor
  * @returns {number}
  */
 export function xpForCombatant(combatantOrActor) {
   const actor = combatantOrActor?.actor ?? combatantOrActor;
   const details = actor?.system?.details ?? {};
+  const rawExplicit = details.xpValue;
+  if (rawExplicit !== undefined && rawExplicit !== null && rawExplicit !== "" && Number.isFinite(Number(rawExplicit))) {
+    return Math.max(0, Math.floor(Number(rawExplicit)));
+  }
   const award = Math.floor(Number(details.xpAward) || 0);
   if (award > 0) return award;
-  const explicit = Math.floor(Number(details.xpValue) || 0);
-  if (explicit > 0) return explicit;
   const cr = details.cr ?? details.challengeRating;
   return experienceForCr(cr);
 }

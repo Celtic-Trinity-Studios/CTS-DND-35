@@ -32,7 +32,7 @@
           {{#if classTabs.length}}
           <span class="cts-level-classes" aria-label="Classes">
             {{#each classTabs}}
-            <button type="button" class="cts-level-class-pill {{#if @root.classLevelXp}}{{#if this.classXp.ready}}is-ready{{/if}}{{/if}}" data-cts-jump-tab="{{this.tabId}}" title="{{#if @root.classLevelXp}}{{this.name}} {{this.level}}{{#if this.classXp}} — {{this.classXp.xpFormatted}} / {{this.classXp.xpNextFormatted}} XP ({{this.classXp.percent}}%){{#if this.classXp.ready}} — Ready to level up!{{/if}}{{/if}}{{else}}Open {{this.name}} tab{{/if}}">
+            <button type="button" class="cts-level-class-pill {{#if @root.classLevelXp}}{{#if this.classXp.ready}}is-ready{{/if}} {{#if this.classXp.isApprentice}}is-apprentice{{/if}}{{/if}}" data-cts-jump-tab="{{this.tabId}}" title="{{#if @root.classLevelXp}}{{this.name}} {{#if this.classXp.isApprentice}}(Training){{else}}{{this.level}}{{/if}}{{#if this.classXp}} — {{this.classXp.xpFormatted}} / {{this.classXp.xpNextFormatted}} XP ({{this.classXp.percent}}%){{#if this.classXp.ready}} — Ready!{{/if}}{{/if}}{{else}}Open {{this.name}} tab{{/if}}">
               <span class="cts-level-class-name">{{this.name}}</span>
               <span class="cts-level-class-lvl">{{this.level}}</span>
               {{#if @root.classLevelXp}}{{#if this.classXp}}<span class="cts-level-class-pct">{{this.classXp.percent}}%</span>{{/if}}{{/if}}

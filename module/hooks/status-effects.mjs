@@ -4,9 +4,9 @@
  */
 
 import { CTSDND35 } from "../helpers/config.mjs";
-import { computeDeathThreshold, getClassLevelUpStatus } from "../helpers/house-rules.mjs";
+import { computeDeathThreshold, getClassLevelUpStatus, xpToReachNextLevelForCurve } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
-import { applyClassXpGain, syncActorTotalXpFromClasses } from "../utils/class-xp.mjs";
+import { applyClassXpGain, getClassXpOptions, syncActorTotalXpFromClasses } from "../utils/class-xp.mjs";
 import { getItemAndActorFromHookArgs, getUpdateItemHookContext } from "../utils/item-hook-args.mjs";
 import {
   LEVEL_UP_STATUS_KEY,
@@ -231,13 +231,15 @@ export async function syncCharacterLevelUpStatus(actor) {
   if (!actor.isOwner && !game.user?.isGM) return;
 
   let want = false;
-  if (getHouseRules().classLevelXp) {
+  const hr = getHouseRules();
+  if (hr.classLevelXp) {
     const classItems = actor.items?.filter?.((i) => i.type === "class") ?? [];
-    want = getClassLevelUpStatus(classItems).anyReady;
+    want = getClassLevelUpStatus(classItems, getClassXpOptions(hr)).anyReady;
   } else {
     const xp = actor.system?.details?.level?.xp ?? 0;
     const level = _getCharacterLevel(actor);
-    want = isReadyToLevelUp({ xp, level });
+    const xpNext = xpToReachNextLevelForCurve(Math.max(1, level), hr.xpCurve, 1);
+    want = isReadyToLevelUp({ xp, level, xpNext });
   }
   const cur = Boolean(actor.system?.details?.status?.conditions?.[LEVEL_UP_STATUS_KEY]);
   const hasEffect = Boolean(actor.statuses?.has?.(LEVEL_UP_STATUS_KEY));
@@ -291,8 +293,11 @@ export function registerStatusEffectHooks() {
           options.ctsPrevXp = Math.max(0, Math.floor(Number(actor.system?.details?.level?.xp) || 0));
         }
       } else if (!foundry.utils.hasProperty(changed, levelUpPath)) {
+        const hr = getHouseRules();
         const nextXp = Math.max(0, Math.floor(Number(foundry.utils.getProperty(changed, "system.details.level.xp")) || 0));
-        const wantLevelUp = isReadyToLevelUp({ xp: nextXp, level: _getCharacterLevel(actor) });
+        const lvl = _getCharacterLevel(actor);
+        const xpNext = xpToReachNextLevelForCurve(Math.max(1, lvl), hr.xpCurve, 1);
+        const wantLevelUp = isReadyToLevelUp({ xp: nextXp, level: lvl, xpNext });
         const curLevelUp = Boolean(actor.system?.details?.status?.conditions?.[LEVEL_UP_STATUS_KEY]);
         if (wantLevelUp !== curLevelUp) {
           foundry.utils.setProperty(changed, levelUpPath, wantLevelUp);

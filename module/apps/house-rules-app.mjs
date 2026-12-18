@@ -7,6 +7,7 @@ import {
   HOUSE_RULE_PRESETS,
   RAW_D35_RULES,
   countActiveHouseRules,
+  monsterXpForCr,
 } from "../helpers/house-rules.mjs";
 import {
   applyHouseRulesPreset,
@@ -127,6 +128,28 @@ export class HouseRulesApp extends foundry.appv1.api.FormApplication {
       this.render(false);
     });
 
+    html.find(".cts-hr-autofill-npc-xp").on("click", async (ev) => {
+      ev.preventDefault();
+      if (!game.user?.isGM) return;
+      const curve = String(html.find('select[name="xpCurve"]').val() || getHouseRules().xpCurve || "d35");
+      let updated = 0;
+      for (const actor of game.actors ?? []) {
+        if (actor.type !== "npc") continue;
+        const raw = actor.system?.details?.xpValue;
+        if (raw !== undefined && raw !== null && raw !== "" && Number.isFinite(Number(raw))) continue;
+        const cr = actor.system?.details?.cr ?? actor.system?.details?.challengeRating;
+        if (cr === undefined || cr === null || cr === "") continue;
+        const xp = monsterXpForCr(cr, curve);
+        await actor.update({ "system.details.xpValue": xp });
+        updated += 1;
+      }
+      if (updated > 0) {
+        ui.notifications?.info(`Autofilled flat XP on ${updated} world NPC${updated === 1 ? "" : "s"}.`);
+      } else {
+        ui.notifications?.info("All world NPCs with a CR already have a custom XP value.");
+      }
+    });
+
     html.find(".cts-hr-close-btn").on("click", (ev) => {
       ev.preventDefault();
       this.close();
@@ -178,6 +201,10 @@ export class HouseRulesApp extends foundry.appv1.api.FormApplication {
       autoApplySpellEffects: Boolean(formData.autoApplySpellEffects),
 
       classLevelXp: Boolean(formData.classLevelXp),
+      xpCurve: String(formData.xpCurve || "d35"),
+      classXpCountMultiplier: Boolean(formData.classXpCountMultiplier),
+      classUnlockXpBase: Number(formData.classUnlockXpBase ?? 0),
+      requireTrainerForNewClass: Boolean(formData.requireTrainerForNewClass),
       noMulticlassXpPenalty: Boolean(formData.noMulticlassXpPenalty),
       fractionalBabSaves: Boolean(formData.fractionalBabSaves),
       gestaltCampaign: Boolean(formData.gestaltCampaign),

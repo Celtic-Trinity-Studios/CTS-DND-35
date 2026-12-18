@@ -4,14 +4,46 @@
  */
 
 import {
+  XP_CURVE_LABELS,
+  computeClassUnlockCost,
   equalPercentages,
   normalizeClassXpSplits,
   splitXpByClassPercentage,
+  xpRequiredForCurve,
 } from "../helpers/house-rules.mjs";
-import { xpRequiredForLevel } from "../helpers/open-rules.mjs";
+import { getHouseRules } from "./house-rules.mjs";
+
+export function getClassXpOptions(hr = getHouseRules()) {
+  return {
+    xpCurve: hr?.xpCurve || "d35",
+    classXpCountMultiplier: Boolean(hr?.classXpCountMultiplier),
+    classUnlockXpBase: Math.max(0, Math.floor(Number(hr?.classUnlockXpBase) || 0)),
+    requireTrainerForNewClass: Boolean(hr?.requireTrainerForNewClass),
+  };
+}
 
 export function getActorClassItems(actor) {
   return Array.from(actor?.items ?? []).filter((item) => item.type === "class");
+}
+
+/**
+ * Count how many classes an actor already holds for determining the next additional
+ * class unlock cost (ignores Commoner 0 during Zero-to-Hero pending free Level 1).
+ */
+export function countHeldClassesForUnlock(actor) {
+  const isPendingFree = Boolean(actor?.getFlag?.("cts-dnd-35", "level0PendingFreeLevel1"));
+  return getActorClassItems(actor).filter((item) => {
+    const lvl = Math.max(0, Math.floor(Number(item.system?.level) || 0));
+    if (isPendingFree && lvl === 0 && String(item.name || "").trim().toLowerCase() === "commoner") {
+      return false;
+    }
+    return true;
+  }).length;
+}
+
+export function getNextClassUnlockCost(actor, hr = getHouseRules()) {
+  const held = countHeldClassesForUnlock(actor);
+  return computeClassUnlockCost(held, hr?.classUnlockXpBase ?? 0);
 }
 
 export function getActorClassXpInputs(actor) {
@@ -23,22 +55,25 @@ export function getActorClassXpInputs(actor) {
     level: Math.max(0, Math.floor(Number(item.system?.level) || 0)),
     xp: Math.max(0, Math.floor(Number(item.system?.xp) || 0)),
     xpPercent: item.system?.xpPercent,
+    unlockXp: item.system?.unlockXp,
+    trained: Boolean(item.system?.trained),
   }));
 }
 
 export function getActorClassXpSummary(actor) {
+  const opts = getClassXpOptions();
   const inputs = getActorClassXpInputs(actor);
   const metaById = new Map(inputs.map((c) => [c.id, c]));
-  const { rows, totalPercent, isBalanced } = normalizeClassXpSplits(inputs);
+  const { rows, totalPercent, isBalanced, xpCurve, multiplier, activeClassCount } = normalizeClassXpSplits(inputs, opts);
   const enriched = rows.map((r) => {
     const meta = metaById.get(r.id);
-    const baseLevel = Math.max(1, r.level);
-    const xpCurrent = xpRequiredForLevel(baseLevel);
-    const nextLevel = baseLevel + 1;
+    const isApprentice = Boolean(r.isApprentice);
+    const xpCurrent = isApprentice ? 0 : xpRequiredForCurve(Math.max(1, r.level), xpCurve, multiplier);
+    const nextLevel = isApprentice ? 1 : Math.max(1, r.level) + 1;
     const span = Math.max(1, r.xpNext - xpCurrent);
-    const progressPct = r.level >= 1
-      ? Math.max(0, Math.min(100, Math.round(((r.xp - xpCurrent) / span) * 100)))
-      : 0;
+    const progressPct = isApprentice
+      ? (r.xpNext > 0 ? Math.max(0, Math.min(100, Math.round((r.xp / r.xpNext) * 100))) : (r.ready ? 100 : 0))
+      : Math.max(0, Math.min(100, Math.round(((r.xp - xpCurrent) / span) * 100)));
     const xpRemaining = Math.max(0, r.xpNext - r.xp);
     return {
       ...r,
@@ -56,6 +91,7 @@ export function getActorClassXpSummary(actor) {
   });
   const totalXp = enriched.reduce((sum, r) => sum + r.xp, 0);
   const readyClasses = enriched.filter((r) => r.ready);
+  const multiplierLabel = Number.isInteger(multiplier) ? `${multiplier}×` : `${multiplier}×`;
   return {
     rows: enriched,
     totalXp,
@@ -64,6 +100,15 @@ export function getActorClassXpSummary(actor) {
     isBalanced,
     readyClasses,
     anyReady: readyClasses.length > 0,
+    xpCurve,
+    xpCurveLabel: XP_CURVE_LABELS[xpCurve] || XP_CURVE_LABELS.d35,
+    multiplier,
+    multiplierLabel,
+    hasMultiplier: multiplier > 1,
+    activeClassCount,
+    nextUnlockCost: getNextClassUnlockCost(actor),
+    requireTrainerForNewClass: opts.requireTrainerForNewClass,
+    classUnlockXpBase: opts.classUnlockXpBase,
   };
 }
 
@@ -77,7 +122,7 @@ export function getActorClassXpSummary(actor) {
 export async function applyClassXpGain(actor, amount) {
   const gain = Math.max(0, Math.floor(Number(amount) || 0));
   const inputs = getActorClassXpInputs(actor);
-  const result = splitXpByClassPercentage(gain, inputs);
+  const result = splitXpByClassPercentage(gain, inputs, getClassXpOptions());
   if (!actor || gain <= 0 || !inputs.length || result.totalAllocated <= 0) {
     return result;
   }
