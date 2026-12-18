@@ -540,3 +540,42 @@ export function unlinkReferencesToPad(pads, removedSceneId, removedPadId) {
   });
   return { changed, pads: next };
 }
+
+/**
+ * Decide how a client should respond to a teleport focus request.
+ * Returns:
+ * - `"pan"`: already on target scene/level and canvas is ready; pan & select immediately.
+ * - `"view"`: queue pending focus and call `scene.view(...)` to switch scene or level.
+ * - `"defer"`: queue pending focus and wait for `canvasReady` (e.g. a GM-initiated
+ *   cross-scene `Scene#pullUsers` or an in-flight canvas load is already handling `scene.view`).
+ * - `"ignore"`: on another scene with `pullScene` disabled; leave the user's view alone.
+ */
+export function resolveLocalFocusAction({
+  currentSceneId = "",
+  currentLevelId = "",
+  targetSceneId = "",
+  targetLevelId = "",
+  pullScene = false,
+  isGM = false,
+  canvasLoading = false,
+} = {}) {
+  if (!targetSceneId) return "ignore";
+  const onTargetScene = Boolean(currentSceneId) && currentSceneId === targetSceneId;
+  const onTargetLevel = !targetLevelId || !currentLevelId || currentLevelId === targetLevelId;
+
+  if (onTargetScene && onTargetLevel) {
+    return canvasLoading ? "defer" : "pan";
+  }
+  if (!pullScene && !onTargetScene) {
+    return "ignore";
+  }
+  if (canvasLoading) {
+    return "defer";
+  }
+  // For non-GM cross-scene pulls, the GM already triggered Scene#pullUsers / pullToScene;
+  // calling scene.view() again here races with that load and triggers Foundry's loading warning.
+  if (isGM || (onTargetScene && !onTargetLevel)) {
+    return "view";
+  }
+  return "defer";
+}

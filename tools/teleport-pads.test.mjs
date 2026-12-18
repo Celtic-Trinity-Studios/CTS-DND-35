@@ -18,6 +18,7 @@ import {
   pairPadsPatch,
   recordCooldown,
   resolveDestinationElevation,
+  resolveLocalFocusAction,
   resolveOwningPlayerIds,
   resolvePadDestination,
   resolveSceneLevel,
@@ -323,6 +324,126 @@ import {
   assert.equal(unlinked.changed, true);
   assert.equal(unlinked.pads[0].targetPadId, "");
   assert.equal(unlinked.pads[1].targetPadId, "other");
+}
+
+// --- Local focus routing (avoid duplicate Scene#view during pullUsers / canvas load) ---
+{
+  // Non-GM cross-scene pull with different level IDs must defer to GM's Scene#pullUsers
+  assert.equal(
+    resolveLocalFocusAction({
+      currentSceneId: "s1",
+      currentLevelId: "l1",
+      targetSceneId: "s2",
+      targetLevelId: "l2",
+      pullScene: true,
+      isGM: false,
+      canvasLoading: false,
+    }),
+    "defer",
+  );
+  // Once pulled onto the destination scene, a mismatched level (e.g. pullToScene fallback) switches cleanly
+  assert.equal(
+    resolveLocalFocusAction({
+      currentSceneId: "s2",
+      currentLevelId: "l_default",
+      targetSceneId: "s2",
+      targetLevelId: "l2",
+      pullScene: false,
+      isGM: false,
+      canvasLoading: false,
+    }),
+    "view",
+  );
+  // Same-scene level change calls view when idle, defers while loading
+  assert.equal(
+    resolveLocalFocusAction({
+      currentSceneId: "s1",
+      currentLevelId: "l1",
+      targetSceneId: "s1",
+      targetLevelId: "l2",
+      pullScene: false,
+      isGM: false,
+      canvasLoading: false,
+    }),
+    "view",
+  );
+  assert.equal(
+    resolveLocalFocusAction({
+      currentSceneId: "s1",
+      currentLevelId: "l1",
+      targetSceneId: "s1",
+      targetLevelId: "l2",
+      pullScene: false,
+      isGM: false,
+      canvasLoading: true,
+    }),
+    "defer",
+  );
+  // Different scene without pullScene leaves the player where they are
+  assert.equal(
+    resolveLocalFocusAction({
+      currentSceneId: "s1",
+      currentLevelId: "l1",
+      targetSceneId: "s2",
+      targetLevelId: "l2",
+      pullScene: false,
+      isGM: false,
+      canvasLoading: false,
+    }),
+    "ignore",
+  );
+  // GM calls view when idle, defers when canvas is already loading
+  assert.equal(
+    resolveLocalFocusAction({
+      currentSceneId: "s1",
+      currentLevelId: "l1",
+      targetSceneId: "s2",
+      targetLevelId: "l2",
+      pullScene: true,
+      isGM: true,
+      canvasLoading: false,
+    }),
+    "view",
+  );
+  assert.equal(
+    resolveLocalFocusAction({
+      currentSceneId: "s1",
+      currentLevelId: "l1",
+      targetSceneId: "s2",
+      targetLevelId: "l2",
+      pullScene: true,
+      isGM: true,
+      canvasLoading: true,
+    }),
+    "defer",
+  );
+  // Already on target scene and level: pan when ready, defer while still loading
+  assert.equal(
+    resolveLocalFocusAction({
+      currentSceneId: "s2",
+      currentLevelId: "l2",
+      targetSceneId: "s2",
+      targetLevelId: "l2",
+      pullScene: true,
+      isGM: false,
+      canvasLoading: false,
+    }),
+    "pan",
+  );
+  assert.equal(
+    resolveLocalFocusAction({
+      currentSceneId: "s2",
+      currentLevelId: "l2",
+      targetSceneId: "s2",
+      targetLevelId: "l2",
+      pullScene: true,
+      isGM: false,
+      canvasLoading: true,
+    }),
+    "defer",
+  );
+  // Missing target scene is ignored
+  assert.equal(resolveLocalFocusAction({ currentSceneId: "s1" }), "ignore");
 }
 
 console.log("teleport-pads tests passed");

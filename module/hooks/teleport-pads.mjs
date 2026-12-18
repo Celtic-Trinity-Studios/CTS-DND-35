@@ -39,6 +39,7 @@ import {
   pairPadsPatch,
   recordCooldown,
   resolveDestinationElevation,
+  resolveLocalFocusAction,
   resolveOwningPlayerIds,
   resolvePadDestination,
   resolveSceneLevel,
@@ -67,7 +68,7 @@ let pickerHudEl = null;
 /** @type {(() => void) | null} */
 let detachCanvasInteraction = null;
 
-/** @type {{ sceneId: string, tokenId?: string, x: number, y: number, expiresAt: number } | null} */
+/** @type {{ sceneId: string, levelId?: string, tokenId?: string, x: number, y: number, expiresAt: number } | null} */
 let pendingFocus = null;
 
 function isEnabled() {
@@ -304,17 +305,20 @@ export async function jumpToTeleportPad(sceneId, padId) {
   const viewOptions = destLevel.id ? { level: destLevel.id } : {};
 
   if (canvas?.scene?.id === scene.id && (!destLevel.id || canvas?.level?.id === destLevel.id)) {
-    await canvas.animatePan?.({ x: center.x, y: center.y, duration: 250 });
+    if (!canvas?.loading) {
+      await canvas.animatePan?.({ x: center.x, y: center.y, duration: 250 });
+    }
     return true;
   }
 
   pendingFocus = {
     sceneId: scene.id,
+    levelId: canvas?.loading ? destLevel.id : "",
     x: center.x,
     y: center.y,
     expiresAt: Date.now() + 15000,
   };
-  await scene.view(viewOptions);
+  if (!canvas?.loading) await scene.view(viewOptions);
   return true;
 }
 
@@ -426,10 +430,17 @@ function sendFocusToUsers(userIds, { sceneId, levelId = "", tokenId, x, y, pullS
 }
 
 async function applyLocalFocus({ sceneId, levelId = "", tokenId, x, y, pullScene }) {
-  if (!sceneId) return;
-  const onTargetScene = canvas?.scene?.id === sceneId;
-  const onTargetLevel = !levelId || !canvas?.level?.id || canvas.level.id === levelId;
-  if (onTargetScene && onTargetLevel) {
+  const action = resolveLocalFocusAction({
+    currentSceneId: canvas?.scene?.id || "",
+    currentLevelId: canvas?.level?.id || "",
+    targetSceneId: sceneId || "",
+    targetLevelId: levelId || "",
+    pullScene: Boolean(pullScene),
+    isGM: Boolean(game.user?.isGM),
+    canvasLoading: Boolean(canvas?.loading),
+  });
+  if (action === "ignore") return;
+  if (action === "pan") {
     await canvas.animatePan?.({ x, y, duration: 250 });
     if (tokenId) {
       const tokenObj = canvas.tokens?.get?.(tokenId);
@@ -437,10 +448,18 @@ async function applyLocalFocus({ sceneId, levelId = "", tokenId, x, y, pullScene
     }
     return;
   }
-  if (pullScene || !onTargetLevel) {
-    pendingFocus = { sceneId, tokenId, x, y, expiresAt: Date.now() + 15000 };
+
+  pendingFocus = {
+    sceneId,
+    levelId: action === "view" ? "" : (levelId || ""),
+    tokenId,
+    x,
+    y,
+    expiresAt: Date.now() + 15000,
+  };
+  if (action === "view") {
     const scene = game.scenes?.get?.(sceneId);
-    if (scene && (game.user?.isGM || !onTargetLevel)) {
+    if (scene && !canvas?.loading) {
       const viewOptions = levelId ? { level: levelId } : {};
       await scene.view(viewOptions);
     }
