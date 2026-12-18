@@ -31,14 +31,17 @@ import {
   getTeleportCooldownKey,
   hexCssToNumber,
   isCooldownActive,
+  isPadOnLevel,
   isPointInPad,
   isTokenCenterOnPad,
   normalizeTeleportPad,
   normalizeTeleportPadList,
   pairPadsPatch,
   recordCooldown,
+  resolveDestinationElevation,
   resolveOwningPlayerIds,
   resolvePadDestination,
+  resolveSceneLevel,
   unlinkReferencesToPad,
   validatePadTriggerForUser,
 } from "../helpers/teleport-pads.mjs";
@@ -203,7 +206,8 @@ export async function createTeleportPad(scene, padData = {}) {
   const existing = getTeleportPads(scene);
   const id = String(padData.id || foundry.utils.randomID());
   const defaultName = `Pad ${existing.length + 1}`;
-  const pad = normalizeTeleportPad({ name: defaultName, ...padData, id });
+  const defaultLevelId = canvas?.scene?.id === scene.id ? (canvas?.level?.id || "") : resolveSceneLevel(scene).id;
+  const pad = normalizeTeleportPad({ name: defaultName, levelId: defaultLevelId, ...padData, id });
   await saveTeleportPads(scene, [...existing, pad]);
   return pad;
 }
@@ -296,8 +300,10 @@ export async function jumpToTeleportPad(sceneId, padId) {
   const pad = getTeleportPads(scene).find((p) => p.id === padId);
   if (!pad) return false;
   const center = getPadCenterPx(pad, getGridSize(scene));
+  const destLevel = resolveSceneLevel(scene, pad.levelId);
+  const viewOptions = destLevel.id ? { level: destLevel.id } : {};
 
-  if (canvas?.scene?.id === scene.id) {
+  if (canvas?.scene?.id === scene.id && (!destLevel.id || canvas?.level?.id === destLevel.id)) {
     await canvas.animatePan?.({ x: center.x, y: center.y, duration: 250 });
     return true;
   }
@@ -308,7 +314,7 @@ export async function jumpToTeleportPad(sceneId, padId) {
     y: center.y,
     expiresAt: Date.now() + 15000,
   };
-  await scene.view();
+  await scene.view(viewOptions);
   return true;
 }
 
@@ -381,19 +387,36 @@ async function syncCombatantsAfterTransfer(sourceSceneId, oldTokenId, destSceneI
   }
 }
 
-function sendFocusToUsers(userIds, { sceneId, tokenId, x, y, pullScene }) {
+function sendFocusToUsers(userIds, { sceneId, levelId = "", tokenId, x, y, pullScene }) {
+  const destScene = pullScene ? game.scenes?.get?.(sceneId) : null;
+  const remoteIds = [];
   for (const uid of userIds) {
     if (uid === game.user?.id) {
-      applyLocalFocus({ sceneId, tokenId, x, y, pullScene });
+      applyLocalFocus({ sceneId, levelId, tokenId, x, y, pullScene });
       continue;
     }
-    if (pullScene) {
-      game.socket.emit("pullToScene", sceneId, uid);
+    remoteIds.push(uid);
+  }
+
+  if (remoteIds.length && pullScene && destScene) {
+    const viewOptions = {};
+    if (levelId) viewOptions.level = levelId;
+    if (tokenId) viewOptions.controlledTokens = [tokenId];
+    if (typeof destScene.pullUsers === "function") {
+      destScene.pullUsers(remoteIds, viewOptions);
+    } else {
+      for (const uid of remoteIds) {
+        game.socket.emit("pullToScene", sceneId, uid);
+      }
     }
+  }
+
+  for (const uid of remoteIds) {
     game.socket.emit(TELEPORT_SOCKET_NAME, {
       type: "teleportFocus",
       targetUserId: uid,
       sceneId,
+      levelId,
       tokenId,
       x,
       y,
@@ -402,9 +425,11 @@ function sendFocusToUsers(userIds, { sceneId, tokenId, x, y, pullScene }) {
   }
 }
 
-async function applyLocalFocus({ sceneId, tokenId, x, y, pullScene }) {
+async function applyLocalFocus({ sceneId, levelId = "", tokenId, x, y, pullScene }) {
   if (!sceneId) return;
-  if (canvas?.scene?.id === sceneId) {
+  const onTargetScene = canvas?.scene?.id === sceneId;
+  const onTargetLevel = !levelId || !canvas?.level?.id || canvas.level.id === levelId;
+  if (onTargetScene && onTargetLevel) {
     await canvas.animatePan?.({ x, y, duration: 250 });
     if (tokenId) {
       const tokenObj = canvas.tokens?.get?.(tokenId);
@@ -412,11 +437,12 @@ async function applyLocalFocus({ sceneId, tokenId, x, y, pullScene }) {
     }
     return;
   }
-  if (pullScene) {
+  if (pullScene || !onTargetLevel) {
     pendingFocus = { sceneId, tokenId, x, y, expiresAt: Date.now() + 15000 };
-    if (game.user?.isGM) {
-      const scene = game.scenes?.get?.(sceneId);
-      if (scene) await scene.view();
+    const scene = game.scenes?.get?.(sceneId);
+    if (scene && (game.user?.isGM || !onTargetLevel)) {
+      const viewOptions = levelId ? { level: levelId } : {};
+      await scene.view(viewOptions);
     }
   }
 }
@@ -437,6 +463,7 @@ async function executeTeleportAsGm({
 
   const now = Date.now();
   const destGridSize = getGridSize(destScene);
+  const destLevel = resolveSceneLevel(destScene, destPad.levelId);
   const sameScene = sourceScene.id === destScene.id;
   const eligible = [];
 
@@ -457,28 +484,45 @@ async function executeTeleportAsGm({
       snap: destPad.snap !== false,
       slotIndex: i,
     });
+    const destElevation = destLevel.level
+      ? resolveDestinationElevation(tokenDoc.elevation, destLevel.level)
+      : undefined;
     const oldKey = getTeleportCooldownKey(tokenDoc);
     recordCooldown(recentTeleports, oldKey, Date.now(), TELEPORT_COOLDOWN_MS);
 
     try {
       if (sameScene) {
-        await tokenDoc.update(
-          { x: destPos.x, y: destPos.y },
-          { teleport: true, animate: false, ctsTeleport: true },
-        );
+        const updateData = { x: destPos.x, y: destPos.y };
+        if (destLevel.id && tokenDoc.level && destLevel.id !== tokenDoc.level) {
+          updateData.level = destLevel.id;
+          if (destElevation !== undefined) updateData.elevation = destElevation;
+        }
+        await tokenDoc.update(updateData, { teleport: true, animate: false, ctsTeleport: true });
         movedTokens.push({ tokenDoc, newTokenId: tokenDoc.id, destPos });
       } else {
-        const payload = buildTransferredTokenData(tokenDoc.toObject(), destPos);
+        const payload = buildTransferredTokenData(tokenDoc.toObject(), destPos, {
+          levelId: destLevel.id,
+          elevation: destElevation,
+        });
         const created = await destScene.createEmbeddedDocuments("Token", [payload], {
           ctsTeleport: true,
         });
         const newToken = created?.[0];
-        if (!newToken) continue;
+        const verified = newToken?.id ? (destScene.tokens?.get?.(newToken.id) ?? newToken) : null;
+        if (!verified?.id) {
+          console.warn("CTS DND 3.5 | Teleport aborted: destination token could not be created.", {
+            sourceScene: sourceScene.name,
+            destScene: destScene.name,
+            token: tokenDoc.name,
+            destLevelId: destLevel.id,
+          });
+          continue;
+        }
 
-        recordCooldown(recentTeleports, getTeleportCooldownKey(newToken), Date.now(), TELEPORT_COOLDOWN_MS);
-        await syncCombatantsAfterTransfer(sourceScene.id, tokenDoc.id, destScene.id, newToken.id);
+        recordCooldown(recentTeleports, getTeleportCooldownKey(verified), Date.now(), TELEPORT_COOLDOWN_MS);
+        await syncCombatantsAfterTransfer(sourceScene.id, tokenDoc.id, destScene.id, verified.id);
         await sourceScene.deleteEmbeddedDocuments("Token", [tokenDoc.id], { ctsTeleport: true });
-        movedTokens.push({ tokenDoc, newTokenId: newToken.id, destPos });
+        movedTokens.push({ tokenDoc, newTokenId: verified.id, destPos });
       }
     } catch (err) {
       console.warn("CTS DND 3.5 | Failed to teleport token.", err);
@@ -505,6 +549,7 @@ async function executeTeleportAsGm({
     const last = movedTokens[movedTokens.length - 1];
     sendFocusToUsers(Array.from(usersToFocus), {
       sceneId: destScene.id,
+      levelId: destLevel.id,
       tokenId: movedTokens.length === 1 ? last.newTokenId : undefined,
       x: focusCenter.x,
       y: focusCenter.y,
@@ -870,7 +915,8 @@ export function renderTeleportPads(scene = canvas?.scene) {
 
   const isGM = Boolean(game.user?.isGM);
   const gridSize = getGridSize(targetScene);
-  const pads = getTeleportPads(targetScene);
+  const activeLevelId = canvas?.level?.id || "";
+  const pads = getTeleportPads(targetScene).filter((p) => isPadOnLevel(p, activeLevelId));
   const drawnPairs = new Set();
 
   // Draw dashed connection lines between same-scene paired pads (GM only).
@@ -1151,10 +1197,12 @@ function findVisiblePadAtClientPoint(ev) {
   const pt = clientToCanvas(ev);
   const gridSize = getGridSize(scene);
   const isGM = Boolean(game.user?.isGM);
+  const activeLevelId = canvas?.level?.id || "";
   const pads = getTeleportPads(scene);
   for (let i = pads.length - 1; i >= 0; i--) {
     const pad = pads[i];
     if (pad.hidden && !isGM) continue;
+    if (!isPadOnLevel(pad, activeLevelId)) continue;
     if (isPointInPad(pt.x, pt.y, pad, gridSize)) return pad;
   }
   return null;
@@ -1297,11 +1345,13 @@ async function handleTokenUpdate(tokenDoc, changes, options, userId) {
   if (!pads.length) return;
 
   const gridSize = getGridSize(scene);
+  const tokenLevelId = String(changes?.level ?? tokenDoc?.level ?? "");
   const triggeringUser = game.users?.get?.(userId) ?? null;
 
   for (const pad of pads) {
     if (pad.trigger !== "auto" && pad.trigger !== "both") continue;
     if (!pad.targetSceneId || !pad.targetPadId) continue;
+    if (!isPadOnLevel(pad, tokenLevelId)) continue;
     if (!isTokenCenterOnPad(tokenDoc, pad, gridSize, { xOverride: changes.x, yOverride: changes.y })) {
       continue;
     }

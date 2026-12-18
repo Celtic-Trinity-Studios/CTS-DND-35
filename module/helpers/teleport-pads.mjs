@@ -67,6 +67,7 @@ export function normalizeTeleportPad(raw = {}, { fallbackId = "" } = {}) {
     gx: clampInt(src.gx, -100000, 100000, 0),
     gy: clampInt(src.gy, -100000, 100000, 0),
     size: clampInt(src.size, 1, 6, 1),
+    levelId: String(src.levelId || "").trim(),
     targetSceneId: targetPadId ? targetSceneId : "",
     targetPadId,
     trigger,
@@ -354,13 +355,111 @@ export function resolveOwningPlayerIds(tokenDoc, users, { triggeringUserId = "" 
 }
 
 /**
- * Build a clean embedded Token creation payload from a serialized token object.
+ * Resolve a Foundry v14 Scene Level (id + document) for `scene`.
+ * Prefers `preferredLevelId` when it exists on `scene`, otherwise falls back to
+ * `scene.initialLevel`, `scene.firstLevel`, or the first entry in `scene.levels`.
+ * Returns `{ id: "", level: null }` for scenes without levels.
  */
-export function buildTransferredTokenData(tokenObject, destPos) {
+export function resolveSceneLevel(scene, preferredLevelId = "") {
+  if (!scene) return { id: "", level: null };
+  const levels = scene.levels;
+  const getById = (id) => {
+    const clean = String(id || "").trim();
+    if (!clean || !levels) return null;
+    if (typeof levels.get === "function") return levels.get(clean) || null;
+    if (Array.isArray(levels)) return levels.find((l) => (l?.id ?? l?._id) === clean) || null;
+    return null;
+  };
+  const idOf = (entry) => {
+    if (!entry) return "";
+    if (typeof entry === "string") return entry.trim();
+    return String(entry.id ?? entry._id ?? "").trim();
+  };
+
+  if (preferredLevelId) {
+    const preferred = getById(preferredLevelId);
+    if (preferred) return { id: idOf(preferred), level: preferred };
+  }
+
+  const initialId = idOf(scene.initialLevel);
+  if (initialId) {
+    const found = getById(initialId) || (typeof scene.initialLevel === "object" ? scene.initialLevel : null);
+    if (found) return { id: initialId, level: found };
+  }
+
+  const firstId = idOf(scene.firstLevel);
+  if (firstId) {
+    const found = getById(firstId) || (typeof scene.firstLevel === "object" ? scene.firstLevel : null);
+    if (found) return { id: firstId, level: found };
+  }
+
+  if (levels) {
+    const list = Array.isArray(levels.contents)
+      ? levels.contents
+      : Array.isArray(levels)
+        ? levels
+        : Array.from(levels.values?.() ?? []);
+    if (list.length) {
+      const first = list[0];
+      return { id: idOf(first), level: first };
+    }
+  }
+
+  return { id: "", level: null };
+}
+
+/**
+ * Ensure a token's elevation falls within `destLevel.elevation` (`{ bottom, top }`),
+ * returning the level's `bottom` if outside or unset.
+ */
+export function resolveDestinationElevation(currentElevation, destLevel) {
+  const cur = Number(currentElevation);
+  const bottom = Number(destLevel?.elevation?.bottom);
+  const top = Number(destLevel?.elevation?.top);
+  const hasBottom = Number.isFinite(bottom);
+  const hasTop = Number.isFinite(top);
+
+  if (Number.isFinite(cur)) {
+    const aboveBottom = !hasBottom || cur >= bottom;
+    const belowTop = !hasTop || cur < top || (hasBottom && top === bottom && cur === bottom);
+    if (aboveBottom && belowTop) return cur;
+  }
+  return hasBottom ? bottom : 0;
+}
+
+/**
+ * Return true if `pad` matches `activeLevelId` (legacy pads without `levelId` match any level).
+ */
+export function isPadOnLevel(pad, activeLevelId = "") {
+  if (!pad) return false;
+  if (!pad.levelId || !activeLevelId) return true;
+  return pad.levelId === activeLevelId;
+}
+
+/**
+ * Build a clean embedded Token creation payload from a serialized token object.
+ * Strips scene-specific fields (`_id`, `_regions`, `_movementHistory`, `_stats`) and
+ * assigns the destination scene's `level` and compatible `elevation` (Foundry v14).
+ */
+export function buildTransferredTokenData(tokenObject, destPos, { levelId = "", elevation } = {}) {
   const clone = structuredClone(tokenObject && typeof tokenObject === "object" ? tokenObject : {});
   delete clone._id;
+  delete clone._regions;
+  delete clone._movementHistory;
+  delete clone._stats;
   clone.x = Number(destPos?.x ?? 0);
   clone.y = Number(destPos?.y ?? 0);
+
+  const cleanLevelId = String(levelId || "").trim();
+  if (cleanLevelId) {
+    clone.level = cleanLevelId;
+  } else {
+    delete clone.level;
+  }
+
+  if (elevation !== undefined && Number.isFinite(Number(elevation))) {
+    clone.elevation = Number(elevation);
+  }
   return clone;
 }
 

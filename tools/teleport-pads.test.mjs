@@ -10,14 +10,17 @@ import {
   getTeleportCooldownKey,
   hexCssToNumber,
   isCooldownActive,
+  isPadOnLevel,
   isPointInPad,
   isTokenCenterOnPad,
   normalizeTeleportPad,
   normalizeTeleportPadList,
   pairPadsPatch,
   recordCooldown,
+  resolveDestinationElevation,
   resolveOwningPlayerIds,
   resolvePadDestination,
+  resolveSceneLevel,
   sanitizeHexColor,
   unlinkReferencesToPad,
   validatePadTriggerForUser,
@@ -205,14 +208,58 @@ import {
   assert.deepEqual(resolveOwningPlayerIds(token, [gm], { triggeringUserId: "gm" }), []);
 }
 
-// --- Transferred token payload ---
+// --- Transferred token payload & Foundry v14 Scene Levels ---
 {
-  const orig = { _id: "oldId", name: "Hero", x: 100, y: 200, width: 1, delta: { name: "Hero" } };
-  const built = buildTransferredTokenData(orig, { x: 500, y: 700 });
+  const orig = {
+    _id: "oldId",
+    _regions: ["reg1"],
+    _movementHistory: [{ x: 0, y: 0 }],
+    _stats: { coreVersion: "14.360" },
+    name: "Hero",
+    x: 100,
+    y: 200,
+    width: 1,
+    level: "sourceLevelId",
+    elevation: 25,
+    delta: { name: "Hero" },
+  };
+  const built = buildTransferredTokenData(orig, { x: 500, y: 700 }, { levelId: "destLevelId", elevation: 0 });
   assert.equal(built._id, undefined);
+  assert.equal(built._regions, undefined);
+  assert.equal(built._movementHistory, undefined);
+  assert.equal(built._stats, undefined);
+  assert.equal(built.level, "destLevelId");
+  assert.equal(built.elevation, 0);
   assert.equal(built.x, 500);
   assert.equal(built.y, 700);
   assert.equal(orig._id, "oldId"); // does not mutate source
+  assert.equal(orig.level, "sourceLevelId");
+
+  // Without a destination levelId, stale level is stripped rather than copied
+  const noLevel = buildTransferredTokenData(orig, { x: 10, y: 20 });
+  assert.equal(noLevel.level, undefined);
+
+  const lvl0 = { id: "l0", elevation: { bottom: 0, top: 10 } };
+  const lvl1 = { id: "l1", elevation: { bottom: 10, top: 20 } };
+  const levelsMap = new Map([["l0", lvl0], ["l1", lvl1]]);
+  const scene = { initialLevel: lvl0, firstLevel: lvl0, levels: levelsMap };
+
+  assert.equal(resolveSceneLevel(scene, "l1").id, "l1");
+  assert.equal(resolveSceneLevel(scene, "missing").id, "l0");
+  assert.equal(resolveSceneLevel(scene, "").id, "l0");
+  assert.equal(resolveSceneLevel({ levels: levelsMap }).id, "l0");
+  assert.equal(resolveSceneLevel({}).id, "");
+
+  assert.equal(resolveDestinationElevation(5, lvl0), 5);
+  assert.equal(resolveDestinationElevation(25, lvl0), 0);
+  assert.equal(resolveDestinationElevation(0, lvl1), 10);
+  assert.equal(resolveDestinationElevation(15, lvl1), 15);
+
+  const padL0 = normalizeTeleportPad({ id: "p", levelId: "l0" });
+  const padLegacy = normalizeTeleportPad({ id: "q" });
+  assert.equal(isPadOnLevel(padL0, "l0"), true);
+  assert.equal(isPadOnLevel(padL0, "l1"), false);
+  assert.equal(isPadOnLevel(padLegacy, "l1"), true);
 }
 
 // --- Trigger validation ---
