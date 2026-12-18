@@ -17,7 +17,7 @@ import { isActorLootable } from "../helpers/loot.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
 import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
-import { buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
+import { buildClassXpTable, buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { applyClassXpGain, distributeEqualClassXpSplits } from "../utils/class-xp.mjs";
 
@@ -158,7 +158,15 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.sheetVisualTheme = game.settings.get("cts-dnd-35", "actorSheetVisualTheme") || "angled";
     context.stackAllBonuses = Boolean(getHouseRules().stackAllBonuses);
     context.classLevelXp = Boolean(getHouseRules().classLevelXp);
-    context.classXp = context.system.details?.classXp ?? { enabled: false, rows: [], totalXp: 0, totalPercent: 0, isBalanced: true, readyClasses: [], anyReady: false };
+    context.classXp = context.system.details?.classXp ?? { enabled: false, rows: [], totalXp: 0, totalXpFormatted: "0", totalPercent: 0, isBalanced: true, readyClasses: [], anyReady: false };
+    context.classXpTable = context.classLevelXp ? buildClassXpTable(20) : [];
+    if (context.classLevelXp && context.classTabs.length) {
+      const xpById = new Map((context.classXp.rows ?? []).map((r) => [r.id, r]));
+      for (const entry of context.classTabs) {
+        const xpRow = xpById.get(entry.id) || null;
+        if (xpRow) entry.classXp = xpRow;
+      }
+    }
     context.isLevel0Origin = Boolean(this.actor.getFlag?.("cts-dnd-35", "level0Origin"));
     context.isLevel0PendingFreeLevel1 = Boolean(
       context.isLevel0Origin &&
@@ -476,13 +484,27 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       new CharacterWizard(this.actor).render(true);
     });
 
-    html.find(".open-levelup").click(ev => {
+    html.on("click", ".open-levelup", ev => {
       ev.preventDefault();
       const classItemId = ev.currentTarget.dataset.classItemId || "";
       new LevelUpWizard(this.actor, classItemId ? { classItemId } : {}).render(true);
     });
 
-    html.find(".cts-class-xp-input").change(async (ev) => {
+    // Prevent submitOnChange from re-rendering the actor sheet and wiping transient +XP input
+    html.on("change", ".cts-class-xp-award-input", (ev) => {
+      ev.stopPropagation();
+    });
+
+    html.on("keydown", ".cts-class-xp-award-input", (ev) => {
+      if (ev.key !== "Enter") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const container = ev.currentTarget.closest(".cts-class-xp-award-wrap");
+      container?.querySelector(".cts-class-xp-award-btn")?.click();
+    });
+
+    html.on("change", ".cts-class-xp-input", async (ev) => {
+      ev.stopPropagation();
       if (!this.isEditable) return;
       const itemId = ev.currentTarget.dataset.itemId;
       const item = this.actor.items.get(itemId);
@@ -491,7 +513,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       await item.update({ "system.xp": val });
     });
 
-    html.find(".cts-class-xp-pct-input").change(async (ev) => {
+    html.on("change", ".cts-class-xp-pct-input", async (ev) => {
+      ev.stopPropagation();
       if (!this.isEditable) return;
       const itemId = ev.currentTarget.dataset.itemId;
       const item = this.actor.items.get(itemId);
@@ -500,13 +523,13 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       await item.update({ "system.xpPercent": val });
     });
 
-    html.find(".cts-class-xp-equal").click(async (ev) => {
+    html.on("click", ".cts-class-xp-equal", async (ev) => {
       ev.preventDefault();
       if (!this.isEditable) return;
       await distributeEqualClassXpSplits(this.actor);
     });
 
-    html.find(".cts-class-xp-award-btn").click(async (ev) => {
+    html.on("click", ".cts-class-xp-award-btn", async (ev) => {
       ev.preventDefault();
       if (!this.isEditable) return;
       const container = ev.currentTarget.closest(".cts-class-xp-award-wrap");

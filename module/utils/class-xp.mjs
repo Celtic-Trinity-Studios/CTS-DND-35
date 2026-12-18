@@ -8,6 +8,7 @@ import {
   normalizeClassXpSplits,
   splitXpByClassPercentage,
 } from "../helpers/house-rules.mjs";
+import { xpRequiredForLevel } from "../helpers/open-rules.mjs";
 
 export function getActorClassItems(actor) {
   return Array.from(actor?.items ?? []).filter((item) => item.type === "class");
@@ -18,6 +19,7 @@ export function getActorClassXpInputs(actor) {
     id: item.id,
     name: item.name,
     img: item.img,
+    hitDie: String(item.system?.hitDie || "d8"),
     level: Math.max(0, Math.floor(Number(item.system?.level) || 0)),
     xp: Math.max(0, Math.floor(Number(item.system?.xp) || 0)),
     xpPercent: item.system?.xpPercent,
@@ -26,18 +28,38 @@ export function getActorClassXpInputs(actor) {
 
 export function getActorClassXpSummary(actor) {
   const inputs = getActorClassXpInputs(actor);
-  const imgById = new Map(inputs.map((c) => [c.id, c.img]));
+  const metaById = new Map(inputs.map((c) => [c.id, c]));
   const { rows, totalPercent, isBalanced } = normalizeClassXpSplits(inputs);
-  const enriched = rows.map((r) => ({
-    ...r,
-    img: imgById.get(r.id) || "",
-    progressPct: r.xpNext > 0 ? Math.min(100, Math.round((r.xp / r.xpNext) * 100)) : 0,
-  }));
+  const enriched = rows.map((r) => {
+    const meta = metaById.get(r.id);
+    const baseLevel = Math.max(1, r.level);
+    const xpCurrent = xpRequiredForLevel(baseLevel);
+    const nextLevel = baseLevel + 1;
+    const span = Math.max(1, r.xpNext - xpCurrent);
+    const progressPct = r.level >= 1
+      ? Math.max(0, Math.min(100, Math.round(((r.xp - xpCurrent) / span) * 100)))
+      : 0;
+    const xpRemaining = Math.max(0, r.xpNext - r.xp);
+    return {
+      ...r,
+      img: meta?.img || "",
+      hitDie: meta?.hitDie || "d8",
+      tabId: `class-${r.id}`,
+      nextLevel,
+      xpCurrent,
+      xpRemaining,
+      xpFormatted: r.xp.toLocaleString("en-US"),
+      xpNextFormatted: r.xpNext.toLocaleString("en-US"),
+      xpRemainingFormatted: xpRemaining.toLocaleString("en-US"),
+      progressPct,
+    };
+  });
   const totalXp = enriched.reduce((sum, r) => sum + r.xp, 0);
   const readyClasses = enriched.filter((r) => r.ready);
   return {
     rows: enriched,
     totalXp,
+    totalXpFormatted: totalXp.toLocaleString("en-US"),
     totalPercent,
     isBalanced,
     readyClasses,

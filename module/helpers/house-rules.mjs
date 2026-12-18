@@ -3,7 +3,7 @@
  * Zero Foundry globals so everything can be unit-tested directly with Node.
  */
 
-import { multiclassXpPenalty, expandedThreat, xpToReachNextLevel } from "./open-rules.mjs";
+import { multiclassXpPenalty, expandedThreat, xpRequiredForLevel, xpToReachNextLevel } from "./open-rules.mjs";
 
 export const DEFAULT_HOUSE_RULES = Object.freeze({
   // --- Crits & Fumbles ---
@@ -557,4 +557,28 @@ export function getClassLevelUpStatus(classes = []) {
     }
   }
   return { readyClasses, anyReady: readyClasses.length > 0 };
+}
+
+/**
+ * Build the per-class XP advancement reference table (Levels 1..maxLevel)
+ * using the standard PHB Table 3-2 curve.
+ * @param {number} [maxLevel=20]
+ * @returns {Array<{ level: number, xpRequired: number, xpFormatted: string, xpDelta: number, xpDeltaFormatted: string }>}
+ */
+export function buildClassXpTable(maxLevel = 20) {
+  const cap = Math.max(1, Math.min(40, Math.floor(Number(maxLevel) || 20)));
+  const rows = [];
+  for (let level = 1; level <= cap; level++) {
+    const xpRequired = xpRequiredForLevel(level);
+    const prev = level > 1 ? xpRequiredForLevel(level - 1) : 0;
+    const xpDelta = Math.max(0, xpRequired - prev);
+    rows.push({
+      level,
+      xpRequired,
+      xpFormatted: xpRequired.toLocaleString("en-US"),
+      xpDelta,
+      xpDeltaFormatted: xpDelta.toLocaleString("en-US"),
+    });
+  }
+  return rows;
 }

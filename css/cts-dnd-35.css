@@ -644,6 +644,268 @@
   height: 22px;
   line-height: 1;
 }
+
+/* Per-class XP panel on PC sheet (Main, Features, and individual Class tabs) */
+.cts-level-class-pill.is-ready {
+  border-color: #38a169;
+  box-shadow: 0 0 0 1px rgba(56, 161, 105, 0.35);
+}
+.cts-level-class-pct {
+  font-size: 10px;
+  color: #bfb391;
+  opacity: 0.9;
+}
+
+.cts-card-sheet .cts-class-xp-panel {
+  margin: 10px 0 12px;
+  padding: 10px;
+  background: linear-gradient(180deg, #1f2945, #131a31);
+  border: 1px solid #66562d;
+  border-radius: 8px;
+  color: #f0e3be;
+}
+.cts-card-sheet .cts-class-xp-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(205, 177, 96, 0.4);
+}
+.cts-card-sheet .cts-class-xp-panel-header h3 {
+  margin: 0;
+  border: none;
+  font-family: var(--cts-font-heading);
+  font-size: 14px;
+  color: #d9c78f;
+}
+.cts-card-sheet .cts-class-xp-panel-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+.cts-card-sheet .cts-class-xp-total-badge,
+.cts-card-sheet .cts-class-xp-split-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(10, 15, 30, 0.7);
+  border: 1px solid #594a25;
+  color: #e9d9a8;
+}
+.cts-card-sheet .cts-class-xp-split-badge.is-unbalanced {
+  border-color: #dd6b20;
+  color: #fbd38d;
+  background: rgba(156, 66, 33, 0.25);
+}
+.cts-card-sheet .cts-class-xp-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 8px;
+}
+.cts-card-sheet .cts-class-xp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: transparent;
+  margin: 0;
+}
+.cts-card-sheet .cts-class-xp-table th {
+  text-align: left;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #bfb391;
+  padding: 4px 6px;
+  border-bottom: 1px solid rgba(125, 106, 53, 0.45);
+  background: rgba(10, 15, 30, 0.45);
+}
+.cts-card-sheet .cts-class-xp-table td {
+  padding: 6px;
+  border-bottom: 1px solid rgba(125, 106, 53, 0.22);
+  vertical-align: middle;
+}
+.cts-card-sheet .cts-class-xp-table tr.is-ready td {
+  background: rgba(34, 84, 61, 0.18);
+}
+.cts-card-sheet .cts-class-xp-table .col-lvl,
+.cts-card-sheet .cts-class-xp-table .col-hd,
+.cts-card-sheet .cts-class-xp-table .col-pct {
+  text-align: center;
+  white-space: nowrap;
+}
+.cts-card-sheet .cts-class-xp-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cts-card-sheet .cts-class-xp-img {
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid #66562d;
+  flex-shrink: 0;
+}
+.cts-card-sheet .cts-class-xp-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  color: #f3e4b2;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.cts-card-sheet .cts-class-xp-link:hover {
+  color: #fff6dc;
+  text-decoration: underline;
+  box-shadow: none;
+}
+.cts-card-sheet .cts-class-xp-track-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 170px;
+}
+.cts-card-sheet .cts-class-xp-track-cell .cts-class-xp-cell {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cts-card-sheet .cts-class-xp-input {
+  width: 72px;
+}
+.cts-card-sheet .cts-class-xp-rem {
+  font-size: 10px;
+  color: #bfb391;
+  white-space: nowrap;
+}
+.cts-card-sheet .cts-class-xp-progress {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(10, 14, 28, 0.9);
+  border: 1px solid rgba(107, 92, 50, 0.65);
+  overflow: hidden;
+}
+.cts-card-sheet .cts-class-xp-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #b78d28, #e6c667);
+  transition: width 0.2s ease;
+}
+.cts-card-sheet .cts-class-xp-progress-fill.is-ready {
+  background: linear-gradient(90deg, #2f855a, #48bb78);
+}
+.cts-card-sheet .cts-class-xp-panel .cts-class-xp-bar {
+  background: rgba(10, 15, 30, 0.55);
+  border-color: rgba(125, 106, 53, 0.45);
+  color: #d7cca8;
+}
+
+/* Individual Class Tab XP card */
+.cts-class-tab-xp-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  background: rgba(10, 15, 30, 0.72);
+  border: 1px solid rgba(125, 106, 53, 0.65);
+  border-radius: 6px;
+  font-size: 12px;
+  color: #f0e3be;
+}
+.cts-class-tab-xp-box.is-ready {
+  border-color: #38a169;
+  background: rgba(24, 58, 44, 0.45);
+}
+.cts-class-tab-xp-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cts-class-tab-xp-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #f0dfa8;
+}
+.cts-class-tab-xp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.cts-class-xp-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #d7cca8;
+}
+
+/* Collapsible Levels 1-20 XP reference table */
+.cts-class-xp-table-details {
+  margin-top: 8px;
+  font-size: 11px;
+}
+.cts-class-tab-xp-box .cts-class-xp-table-details {
+  margin-top: 2px;
+}
+.cts-class-xp-table-details summary {
+  cursor: pointer;
+  color: #d9c78f;
+  font-weight: 600;
+  user-select: none;
+  padding: 2px 0;
+}
+.cts-class-xp-table-details summary:hover {
+  color: #fff6dc;
+}
+.cts-class-xp-ref-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 4px;
+  margin-top: 6px;
+}
+.cts-class-xp-ref-cell {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(10, 14, 28, 0.78);
+  border: 1px solid rgba(107, 92, 50, 0.4);
+  color: #d7cca8;
+}
+.cts-class-xp-ref-cell .ref-lvl {
+  font-weight: 600;
+  color: #bfb391;
+}
+.cts-class-xp-ref-cell.is-current {
+  border-color: #c9a227;
+  background: rgba(201, 162, 39, 0.18);
+  color: #fff6dc;
+}
+.cts-class-xp-ref-cell.is-current .ref-lvl {
+  color: #f6e3a1;
+}
+.cts-class-xp-ref-cell.is-next {
+  border-color: #38a169;
+  background: rgba(56, 161, 105, 0.16);
+  color: #e6fffa;
+}
+.cts-class-xp-ref-cell.is-next .ref-lvl {
+  color: #9ae6b4;
+}
 .cts-dnd-35.wizard-classic .wizard-grid-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

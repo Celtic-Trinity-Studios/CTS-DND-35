@@ -1,0 +1,102 @@
+{{!-- Per-Class XP & Percentage Split Panel (shown on PC sheet when classLevelXp house rule is active) --}}
+<section class="cts-class-xp-panel">
+  <header class="cts-class-xp-panel-header">
+    <h3><i class="fas fa-chart-line"></i> Class XP &amp; Splits</h3>
+    <div class="cts-class-xp-panel-meta">
+      <span class="cts-class-xp-total-badge" title="Sum of XP across all classes">
+        Total: <strong>{{classXp.totalXpFormatted}} XP</strong>
+      </span>
+      <span class="cts-class-xp-split-badge {{#unless classXp.isBalanced}}is-unbalanced{{/unless}}" title="{{#if classXp.isBalanced}}Percentages total 100%{{else}}Percentages do not total 100% — XP gains are normalized proportionally{{/if}}">
+        Split: <strong>{{classXp.totalPercent}}%</strong>
+      </span>
+    </div>
+  </header>
+
+  {{#if classXp.rows.length}}
+  <div class="cts-class-xp-table-wrap">
+    <table class="cts-class-xp-table">
+      <thead>
+        <tr>
+          <th class="col-class">Class</th>
+          <th class="col-lvl">Lvl</th>
+          <th class="col-hd">HD</th>
+          <th class="col-xp">XP / Next Level</th>
+          <th class="col-pct">XP %</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each classXp.rows}}
+        <tr class="{{#if this.ready}}is-ready{{/if}}" data-item-id="{{this.id}}">
+          <td class="col-class">
+            <div class="cts-class-xp-name-wrap">
+              {{#if this.img}}<img class="cts-class-xp-img" src="{{this.img}}" alt="" />{{/if}}
+              <button type="button" class="cts-class-xp-link" data-cts-jump-tab="{{this.tabId}}" title="Open {{this.name}} tab">{{this.name}}</button>
+              {{#if this.ready}}
+              <button type="button" class="cts-class-ready-badge open-levelup" data-class-item-id="{{this.id}}" title="Enough XP to advance {{this.name}} — click to level up">Level Up</button>
+              {{/if}}
+            </div>
+          </td>
+          <td class="col-lvl"><strong>{{this.level}}</strong></td>
+          <td class="col-hd">{{this.hitDie}}</td>
+          <td class="col-xp">
+            <div class="cts-class-xp-track-cell">
+              <div class="cts-class-xp-cell">
+                <input type="number" class="cts-class-xp-input" data-item-id="{{this.id}}" value="{{this.xp}}" min="0" step="1" aria-label="{{this.name}} XP" {{#unless @root.editable}}disabled{{/unless}} />
+                <span class="cts-class-xp-next">/ {{this.xpNextFormatted}}</span>
+                <span class="cts-class-xp-rem">
+                  {{#if this.ready}}Ready!{{else}}({{this.xpRemainingFormatted}} left){{/if}}
+                </span>
+              </div>
+              <div class="cts-class-xp-progress" title="Level {{this.level}} → {{this.nextLevel}}: {{this.progressPct}}%">
+                <div class="cts-class-xp-progress-fill {{#if this.ready}}is-ready{{/if}}" style="width: {{this.progressPct}}%;"></div>
+              </div>
+            </div>
+          </td>
+          <td class="col-pct">
+            <span class="cts-class-xp-pct-cell">
+              <input type="number" class="cts-class-xp-pct-input" data-item-id="{{this.id}}" value="{{this.percent}}" min="0" max="100" step="1" aria-label="{{this.name}} XP percentage" {{#unless @root.editable}}disabled{{/unless}} />
+              <span>%</span>
+            </span>
+          </td>
+        </tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="cts-class-xp-bar">
+    <span class="cts-class-xp-total {{#unless classXp.isBalanced}}is-unbalanced{{/unless}}">
+      {{#if classXp.isBalanced}}
+        XP gains split by the percentages above.
+      {{else}}
+        Split totals <strong>{{classXp.totalPercent}}%</strong> (normalized proportionally to 100% on XP gain).
+      {{/if}}
+    </span>
+    {{#if editable}}
+    <div class="cts-class-xp-bar-actions">
+      <button type="button" class="cts-btn secondary cts-class-xp-equal" title="Split XP percentages evenly across all classes">Split Evenly</button>
+      <span class="cts-class-xp-award-wrap">
+        <input type="number" class="cts-class-xp-award-input" min="1" step="1" placeholder="Gain XP" aria-label="Gain XP amount" />
+        <button type="button" class="cts-btn cts-class-xp-award-btn" title="Distribute XP across classes by percentage">Add XP</button>
+      </span>
+    </div>
+    {{/if}}
+  </div>
+  {{else}}
+  <p class="cts-tab-hint">No classes yet. Use the <strong>Character Wizard</strong> or drag a class item onto this sheet to track per-class XP and percentage splits.</p>
+  {{/if}}
+
+  {{#if classXpTable.length}}
+  <details class="cts-class-xp-table-details">
+    <summary><i class="fas fa-table"></i> Class XP Table (Levels 1–20)</summary>
+    <div class="cts-class-xp-ref-grid">
+      {{#each classXpTable}}
+      <div class="cts-class-xp-ref-cell" title="Level {{this.level}}: {{this.xpFormatted}} total XP{{#if this.xpDelta}} (+{{this.xpDeltaFormatted}} from previous level){{/if}}">
+        <span class="ref-lvl">Lvl {{this.level}}</span>
+        <span class="ref-xp">{{this.xpFormatted}}</span>
+      </div>
+      {{/each}}
+    </div>
+  </details>
+  {{/if}}
+</section>

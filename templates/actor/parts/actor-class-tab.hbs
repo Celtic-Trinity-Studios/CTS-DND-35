@@ -54,6 +54,56 @@
     </div>
   </div>
 
+  {{#if @root.classLevelXp}}
+  {{#if this.classXp}}
+  <div class="cts-class-tab-xp-box {{#if this.classXp.ready}}is-ready{{/if}}">
+    <div class="cts-class-tab-xp-top">
+      <span class="cts-class-tab-xp-title">
+        <i class="fas fa-chart-line"></i>
+        <strong>Class XP</strong> — Level {{this.level}} → {{this.classXp.nextLevel}}
+        {{#if this.classXp.ready}}
+        <button type="button" class="cts-class-ready-badge open-levelup" data-class-item-id="{{this.id}}" title="Advance {{this.name}} to Level {{this.classXp.nextLevel}}">Level Up</button>
+        {{/if}}
+      </span>
+      <span class="cts-class-xp-rem">
+        {{#if this.classXp.ready}}Ready to level up!{{else}}{{this.classXp.xpRemainingFormatted}} XP to Level {{this.classXp.nextLevel}}{{/if}}
+      </span>
+    </div>
+    <div class="cts-class-xp-progress" title="{{this.classXp.progressPct}}% toward Level {{this.classXp.nextLevel}}">
+      <div class="cts-class-xp-progress-fill {{#if this.classXp.ready}}is-ready{{/if}}" style="width: {{this.classXp.progressPct}}%;"></div>
+    </div>
+    <div class="cts-class-tab-xp-controls">
+      <label class="cts-class-xp-field">
+        <span>XP</span>
+        <input type="number" class="cts-class-xp-input" data-item-id="{{this.id}}" value="{{this.classXp.xp}}" min="0" step="1" {{#unless @root.editable}}disabled{{/unless}} />
+        <span class="cts-class-xp-next">/ {{this.classXp.xpNextFormatted}}</span>
+      </label>
+      <label class="cts-class-xp-field">
+        <span>XP Share</span>
+        <input type="number" class="cts-class-xp-pct-input" data-item-id="{{this.id}}" value="{{this.classXp.percent}}" min="0" max="100" step="1" {{#unless @root.editable}}disabled{{/unless}} />
+        <span>%</span>
+        {{#unless @root.classXp.isBalanced}}
+        <span class="cts-class-xp-total is-unbalanced">(total {{@root.classXp.totalPercent}}%)</span>
+        {{/unless}}
+      </label>
+    </div>
+    {{#if @root.classXpTable.length}}
+    <details class="cts-class-xp-table-details">
+      <summary><i class="fas fa-table"></i> {{this.name}} XP Table (Levels 1–20)</summary>
+      <div class="cts-class-xp-ref-grid">
+        {{#each @root.classXpTable}}
+        <div class="cts-class-xp-ref-cell {{#if (cts-eq this.level ../level)}}is-current{{/if}} {{#if (cts-eq this.level ../classXp.nextLevel)}}is-next{{/if}}" title="Level {{this.level}}: {{this.xpFormatted}} total XP{{#if this.xpDelta}} (+{{this.xpDeltaFormatted}} from previous level){{/if}}">
+          <span class="ref-lvl">Lvl {{this.level}}</span>
+          <span class="ref-xp">{{this.xpFormatted}}</span>
+        </div>
+        {{/each}}
+      </div>
+    </details>
+    {{/if}}
+  </div>
+  {{/if}}
+  {{/if}}
+
   {{#if this.progressionFromCore}}
   <p class="cts-tab-hint cts-class-core-note">Using standard SRD progression for {{this.name}} (BAB {{this.babLabel}}, Fort {{this.fortLabel}}, Ref {{this.refLabel}}, Will {{this.willLabel}}). Click <strong>Edit</strong> to customize.</p>
   {{/if}}

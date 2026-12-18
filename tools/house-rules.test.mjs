@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   DEFAULT_HOUSE_RULES,
   HOUSE_RULE_PRESETS,
   RAW_D35_RULES,
   applyLevelUpHpRollFloor,
+  buildClassXpTable,
   buildCriticalDamageFormula,
   buildHouseRuleInitiativeFormula,
   combineTypedBonus,
@@ -242,6 +246,39 @@ assert.deepEqual(equalPercentages(3), [34, 33, 33]);
   ]);
   assert.equal(status.anyReady, true);
   assert.deepEqual(status.readyClasses.map((c) => c.name), ["Wizard"]);
+}
+
+{
+  // Per-class XP advancement table matches PHB Table 3-2
+  const table = buildClassXpTable(20);
+  assert.equal(table.length, 20);
+  assert.equal(table[0].level, 1);
+  assert.equal(table[0].xpRequired, 0);
+  assert.equal(table[0].xpDelta, 0);
+  assert.equal(table[1].level, 2);
+  assert.equal(table[1].xpRequired, 1000);
+  assert.equal(table[1].xpDelta, 1000);
+  assert.equal(table[19].level, 20);
+  assert.equal(table[19].xpRequired, 190000);
+  assert.equal(table[19].xpFormatted, "190,000");
+}
+
+{
+  // PC character sheet, class tab, and preloader wire up actor-class-xp partial & tables
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const pcSheet = fs.readFileSync(path.join(rootDir, "templates/actor/actor-character-sheet.hbs"), "utf8");
+  const classTab = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-class-tab.hbs"), "utf8");
+  const classXpPartial = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-class-xp.hbs"), "utf8");
+  const templatesMjs = fs.readFileSync(path.join(rootDir, "module/helpers/templates.mjs"), "utf8");
+  const actorSheetJs = fs.readFileSync(path.join(rootDir, "module/sheets/actor-sheet.mjs"), "utf8");
+
+  assert.ok(pcSheet.includes("actor-class-xp.hbs"), "PC sheet must render actor-class-xp.hbs");
+  assert.ok(templatesMjs.includes("actor-class-xp.hbs"), "templates.mjs must preload actor-class-xp.hbs");
+  assert.ok(classXpPartial.includes("cts-class-xp-pct-input"), "class XP partial must include XP % input");
+  assert.ok(classXpPartial.includes("cts-class-xp-ref-grid"), "class XP partial must include 1-20 XP table");
+  assert.ok(classTab.includes("cts-class-tab-xp-box"), "class tab must include per-class XP box");
+  assert.ok(classTab.includes("cts-class-xp-ref-grid"), "class tab must include 1-20 XP table");
+  assert.match(actorSheetJs, /cts-class-xp-award-input.*[\s\S]{0,80}stopPropagation/);
 }
 
 console.log("house-rules tests passed");

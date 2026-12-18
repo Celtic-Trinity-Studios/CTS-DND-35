@@ -9,6 +9,7 @@ export const preloadHandlebarsTemplates = async function () {
     // Actor partials
     "systems/cts-dnd-35/templates/actor/parts/actor-abilities.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-class-tab.hbs",
+    "systems/cts-dnd-35/templates/actor/parts/actor-class-xp.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-combat.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-features.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-inventory.hbs",
