@@ -15,6 +15,7 @@ import { CTSDND35ItemSheet } from "./sheets/item-sheet.mjs";
 
 // Import helpers
 import { CTSDND35 } from "./helpers/config.mjs";
+import { gridSizeForSizeKey } from "./helpers/size-rules.mjs";
 import { preloadHandlebarsTemplates } from "./helpers/templates.mjs";
 import { registerActorFactionGroupHooks } from "./hooks/actor-faction-groups.mjs";
 import { registerCtsSidebarTabs } from "./sidebar/cts-sidebar-tabs.mjs";
@@ -72,7 +73,10 @@ import {
   registerCritFumbleSockets,
 } from "./utils/crit-fumble-effects.mjs";
 import { registerInGameHelpHooks } from "./hooks/help-ui.mjs";
-import { registerTokenCombatHooks } from "./hooks/token-combat.mjs";
+import {
+  registerTokenCombatHooks,
+  syncAllTokenSizesForExistingWorld,
+} from "./hooks/token-combat.mjs";
 import {
   registerStatusEffectHooks,
   registerStatusEffectsConfig,
@@ -323,6 +327,14 @@ Hooks.once("init", function () {
     config: true,
     type: Boolean,
     default: true,
+  });
+
+  game.settings.register("cts-dnd-35", "tokenSizesMigrated", {
+    name: "Token sizes migrated",
+    scope: "world",
+    config: false,
+    type: Boolean,
+    default: false,
   });
 
   game.settings.register("cts-dnd-35", "encumbranceMode", {
@@ -632,9 +644,19 @@ Hooks.once("init", function () {
 
   Hooks.on("preCreateActor", (document, data) => {
     if (data.type !== "character" && data.type !== "npc") return;
+    const patch = {};
     if (foundry.utils.getProperty(data, "prototypeToken.bar1.attribute") === undefined) {
-      document.updateSource({ "prototypeToken.bar1.attribute": "attributes.hp" });
+      patch["prototypeToken.bar1.attribute"] = "attributes.hp";
     }
+    const hasWidth = foundry.utils.getProperty(data, "prototypeToken.width") !== undefined;
+    const hasHeight = foundry.utils.getProperty(data, "prototypeToken.height") !== undefined;
+    if (!hasWidth && !hasHeight) {
+      const sizeKey = String(foundry.utils.getProperty(data, "system.traits.size") ?? document.system?.traits?.size ?? "med").trim() || "med";
+      const grid = gridSizeForSizeKey(sizeKey);
+      patch["prototypeToken.width"] = grid.width;
+      patch["prototypeToken.height"] = grid.height;
+    }
+    if (Object.keys(patch).length) document.updateSource(patch);
   });
 
   Hooks.on("preCreateItem", (document, data) => {
@@ -677,6 +699,15 @@ Hooks.once("ready", async function () {
 
   await ensurePlayerActorCreatePermission();
   await syncAllCharactersLevelUpStatus();
+
+  if (!game.settings.get("cts-dnd-35", "tokenSizesMigrated")) {
+    try {
+      await syncAllTokenSizesForExistingWorld();
+      await game.settings.set("cts-dnd-35", "tokenSizesMigrated", true);
+    } catch (err) {
+      console.warn("CTS DND 3.5 | Unable to migrate existing token sizes.", err);
+    }
+  }
 
   if (game.settings.get("cts-dnd-35", "enforceD35Diagonals")) {
     try {

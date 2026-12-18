@@ -8,7 +8,6 @@
  */
 
 import { extractSpellHeaderFields, parseSpellDuration } from "./spell-area.mjs";
-import { getSizeIndex } from "./size-rules.mjs";
 import { normalizeBonusType } from "./house-rules.mjs";
 
 const NAME_ALIASES = Object.freeze({
@@ -1286,20 +1285,7 @@ export function computeHealingApplication({ hp = {}, amount = 0 }) {
   return { previousHp: curHp, nextHp, healed, nonlethalRemoved, patch };
 }
 
-/**
- * Return standard D&D 3.5 token grid footprint `{ width, height }` for a size key.
- * Fine through Medium occupy 1×1, Large 2×2, Huge 3×3, Gargantuan 4×4, Colossal+ 6×6.
- * @param {string|number} sizeKey
- * @returns {{ width: number, height: number }}
- */
-export function gridSizeForSizeKey(sizeKey) {
-  const idx = getSizeIndex(sizeKey);
-  if (idx <= 4) return { width: 1, height: 1 };
-  if (idx === 5) return { width: 2, height: 2 };
-  if (idx === 6) return { width: 3, height: 3 };
-  if (idx === 7) return { width: 4, height: 4 };
-  return { width: 6, height: 6 };
-}
+export { gridSizeForSizeKey } from "./size-rules.mjs";
 
 const MOD_LABELS = Object.freeze({
   sizeSteps: "size",

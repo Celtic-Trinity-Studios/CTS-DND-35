@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  computeTokenSizeSyncPatch,
   formatChartEntry,
   getSizeIndex,
   getSizeKey,
   getSizeLabel,
   getSizeMods,
   getSizeReachFt,
+  gridSizeForSizeKey,
   scaleDamageDie,
   scaleDamageDieBySteps,
   scaleDamageFormula,
+  tokenGridSizeForCreature,
 } from "../module/helpers/size-rules.mjs";
 import { buildWeaponDerived } from "../module/helpers/combat-rules.mjs";
 import { monkUnarmedDamage, weaponSizePenalty } from "../module/helpers/phb-rest.mjs";
@@ -214,4 +217,71 @@ test("buildWeaponDerived scales weapons accurately without double-scaling monste
     { sizeKey: "col+", itemName: "Unarmed Strike" },
   );
   assert.equal(unarmedColPlus.baseDamageFormula, "3d6");
+});
+
+test("gridSizeForSizeKey maps Fine..Colossal+ to standard D&D 3.5 token footprints", () => {
+  assert.deepEqual(gridSizeForSizeKey("fine"), { width: 0.5, height: 0.5 });
+  assert.deepEqual(gridSizeForSizeKey("dim"), { width: 0.5, height: 0.5 });
+  assert.deepEqual(gridSizeForSizeKey("tiny"), { width: 0.5, height: 0.5 });
+  assert.deepEqual(gridSizeForSizeKey("sm"), { width: 1, height: 1 });
+  assert.deepEqual(gridSizeForSizeKey("med"), { width: 1, height: 1 });
+  assert.deepEqual(gridSizeForSizeKey("lg"), { width: 2, height: 2 });
+  assert.deepEqual(gridSizeForSizeKey("huge"), { width: 3, height: 3 });
+  assert.deepEqual(gridSizeForSizeKey("grg"), { width: 4, height: 4 });
+  assert.deepEqual(gridSizeForSizeKey("col"), { width: 6, height: 6 });
+  assert.deepEqual(gridSizeForSizeKey("col+"), { width: 6, height: 6 });
+  assert.deepEqual(gridSizeForSizeKey("col+2"), { width: 6, height: 6 });
+  assert.deepEqual(gridSizeForSizeKey("unknown"), { width: 1, height: 1 });
+});
+
+test("tokenGridSizeForCreature respects explicit SRD space text (swarms, epic) and falls back to size", () => {
+  assert.deepEqual(tokenGridSizeForCreature("lg", "10 ft."), { width: 2, height: 2 });
+  assert.deepEqual(tokenGridSizeForCreature("tiny", "10 ft."), { width: 2, height: 2 }); // Rat Swarm
+  assert.deepEqual(tokenGridSizeForCreature("dim", "10 ft."), { width: 2, height: 2 }); // Bat Swarm
+  assert.deepEqual(tokenGridSizeForCreature("col", "40 ft."), { width: 8, height: 8 }); // Colossal Spider
+  assert.deepEqual(tokenGridSizeForCreature("col", "50 ft."), { width: 10, height: 10 }); // Xixecal
+  assert.deepEqual(tokenGridSizeForCreature("tiny", "2-1/2 ft."), { width: 0.5, height: 0.5 });
+  assert.deepEqual(tokenGridSizeForCreature("fine", "1/2 ft."), { width: 0.5, height: 0.5 });
+  assert.deepEqual(tokenGridSizeForCreature("dim", "1 ft."), { width: 0.5, height: 0.5 });
+  assert.deepEqual(tokenGridSizeForCreature("col", "Varies (see text)"), { width: 6, height: 6 });
+  assert.deepEqual(tokenGridSizeForCreature("huge", ""), { width: 3, height: 3 });
+});
+
+test("computeTokenSizeSyncPatch aligns default/base tokens and preserves custom footprints", () => {
+  // Default 1x1 tokens resize to creature size
+  assert.deepEqual(computeTokenSizeSyncPatch(1, 1, "lg"), { width: 2, height: 2 });
+  assert.deepEqual(computeTokenSizeSyncPatch(1, 1, "tiny"), { width: 0.5, height: 0.5 });
+  assert.deepEqual(computeTokenSizeSyncPatch(undefined, undefined, "huge"), { width: 3, height: 3 });
+  assert.equal(computeTokenSizeSyncPatch(1, 1, "med"), null);
+  assert.equal(computeTokenSizeSyncPatch(1, 1, "sm"), null);
+
+  // Already-sized or custom footprints are preserved when unbuffed
+  assert.equal(computeTokenSizeSyncPatch(2, 2, "lg"), null);
+  assert.equal(computeTokenSizeSyncPatch(2, 2, "tiny"), null); // swarm
+  assert.equal(computeTokenSizeSyncPatch(10, 10, "col"), null); // Xixecal
+  assert.equal(computeTokenSizeSyncPatch(2, 1, "lg"), null); // custom rectangular token
+
+  // Active sizeSteps buffs expand/shrink from default or base and record baseTokenSize
+  assert.deepEqual(computeTokenSizeSyncPatch(1, 1, "med", 1), {
+    width: 2,
+    height: 2,
+    baseTokenSize: { width: 1, height: 1 },
+  });
+  assert.deepEqual(computeTokenSizeSyncPatch(2, 2, "lg", 1), {
+    width: 3,
+    height: 3,
+    baseTokenSize: { width: 2, height: 2 },
+  });
+  assert.deepEqual(computeTokenSizeSyncPatch(2, 2, "lg", -1), {
+    width: 1,
+    height: 1,
+    baseTokenSize: { width: 2, height: 2 },
+  });
+  assert.deepEqual(computeTokenSizeSyncPatch(1, 1, "sm", -1), {
+    width: 0.5,
+    height: 0.5,
+    baseTokenSize: { width: 1, height: 1 },
+  });
+  // Custom non-base footprint stays untouched even with sizeSteps
+  assert.equal(computeTokenSizeSyncPatch(2, 1, "lg", 1), null);
 });

@@ -619,12 +619,13 @@ async function packData() {
         findSharedPossessions,
         buildMonsterEquipment,
     } = await import('./module/helpers/monster-equipment.mjs');
+    const { tokenGridSizeForCreature } = await import('./module/helpers/size-rules.mjs');
     const equipIndex = normalizeEquipmentIndex(readJson('raw_equipment.json'), readJson('raw_items.json'));
     const monstersDb = await openFreshDb(path.join(basePath, 'srd-monsters'));
     const rawMonsters = readJson('raw_monsters.json');
     const sharedPossessions = findSharedPossessions(rawMonsters);
     batch = monstersDb.batch();
-    const sizeMap = { "Fine": "fine", "Diminutive": "dim", "Tiny": "tiny", "Small": "sm", "Medium": "med", "Large": "lg", "Huge": "huge", "Gargantuan": "grg", "Colossal": "col" };
+    const sizeMap = { "Fine": "fine", "Diminutive": "dim", "Tiny": "tiny", "Small": "sm", "Medium": "med", "Large": "lg", "Huge": "huge", "Gargantuan": "grg", "Colossal": "col", "Colossal+": "col+" };
     function parseMonsterHitDiceFormula(hitDiceText) {
         let raw = String(hitDiceText || "").trim();
         const parenIdx = raw.indexOf("(");
@@ -665,9 +666,11 @@ async function packData() {
             monstersWithEquipment++;
             totalMonsterItems += itemIds.length;
         }
+        const sizeKey = sizeMap[row.size] || "med";
+        const tokenSize = tokenGridSizeForCreature(sizeKey, row.space);
         const actor = {
             _id: actorId, name: row.name, type: "npc", img: monsterImg,
-            prototypeToken: { texture: { src: monsterImg }, bar1: { attribute: "attributes.hp" }, displayBars: 40 },
+            prototypeToken: { texture: { src: monsterImg }, width: tokenSize.width, height: tokenSize.height, bar1: { attribute: "attributes.hp" }, displayBars: 40 },
             items: itemIds,
             effects: [],
             system: {
@@ -682,7 +685,7 @@ async function packData() {
                 details: { alignment:"", race:"", deity:"", biography: row.full_text||row.stat_block||"", notes:"",
                     cr: crMatch ? crMatch[0] : "0", xpValue:null, source: row.reference||"",
                     environment: row.environment||"", organization: row.organization||"", treasure: row.treasure||"" },
-                traits: { size: sizeMap[row.size]||"med", type: row.type||"", subtype: row.descriptor||"",
+                traits: { size: sizeKey, type: row.type||"", subtype: row.descriptor||"",
                     languages:[], damageReduction:[], energyResistance:[], specialQualities:[] },
                 currency:{cp:0,sp:0,gp:0,pp:0}, skills:{}
             }

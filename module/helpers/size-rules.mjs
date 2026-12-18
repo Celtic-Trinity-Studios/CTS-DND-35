@@ -157,6 +157,73 @@ export function getSizeReachFt(sizeKey) {
   return BASE_SIZE_REACH_FT[BASE_SIZE_ORDER[clamped]];
 }
 
+/**
+ * Return standard D&D 3.5 token grid footprint `{ width, height }` for a size key.
+ * Fine through Tiny occupy 0.5×0.5, Small and Medium 1×1, Large 2×2, Huge 3×3,
+ * Gargantuan 4×4, and Colossal+ 6×6 (5-foot squares).
+ * @param {string|number} sizeKey
+ * @returns {{ width: number, height: number }}
+ */
+export function gridSizeForSizeKey(sizeKey) {
+  const idx = getSizeIndex(sizeKey);
+  if (idx < 0) return { width: 1, height: 1 };
+  if (idx <= 2) return { width: 0.5, height: 0.5 };
+  if (idx <= 4) return { width: 1, height: 1 };
+  if (idx === 5) return { width: 2, height: 2 };
+  if (idx === 6) return { width: 3, height: 3 };
+  if (idx === 7) return { width: 4, height: 4 };
+  return { width: 6, height: 6 };
+}
+
+/**
+ * Resolve token grid footprint from a creature's size key and optional SRD
+ * `space` text (e.g. `"10 ft."` for swarms, `"40 ft."` for Colossal spiders,
+ * `"50 ft."` for devastation vermin). Falls back to `gridSizeForSizeKey`.
+ * @param {string|number} sizeKey
+ * @param {string} [spaceText]
+ * @returns {{ width: number, height: number }}
+ */
+export function tokenGridSizeForCreature(sizeKey, spaceText = "") {
+  const match = String(spaceText ?? "").trim().match(/^(\d+(?:\.\d+)?)\s*ft/i);
+  if (match) {
+    const squares = Math.round(parseFloat(match[1]) / 5);
+    if (squares >= 1) return { width: squares, height: squares };
+  }
+  return gridSizeForSizeKey(sizeKey);
+}
+
+/**
+ * Compute a `TokenDocument` creation/migration patch to align a default (1×1)
+ * or base-sized token with the actor's effective creature size.
+ * Preserves explicit custom footprints (such as 2×2 swarms or 10×10 epic monsters).
+ *
+ * @param {number|undefined|null} currentWidth
+ * @param {number|undefined|null} currentHeight
+ * @param {string|number} baseSize
+ * @param {number} [sizeSteps=0]
+ * @returns {{ width: number, height: number, baseTokenSize?: { width: number, height: number } } | null}
+ */
+export function computeTokenSizeSyncPatch(currentWidth, currentHeight, baseSize, sizeSteps = 0) {
+  const steps = Math.trunc(Number(sizeSteps) || 0);
+  const baseIdx = getSizeIndex(baseSize);
+  const baseGrid = gridSizeForSizeKey(baseSize);
+  const effGrid = steps !== 0 && baseIdx >= 0 ? gridSizeForSizeKey(getSizeKey(baseIdx + steps)) : baseGrid;
+  const curW = currentWidth === undefined || currentWidth === null ? 1 : Number(currentWidth);
+  const curH = currentHeight === undefined || currentHeight === null ? 1 : Number(currentHeight);
+  if (!Number.isFinite(curW) || !Number.isFinite(curH)) return null;
+
+  const matchesDefault = curW === 1 && curH === 1;
+  const matchesBase = curW === baseGrid.width && curH === baseGrid.height;
+  if (!matchesDefault && !(steps !== 0 && matchesBase)) return null;
+  if (curW === effGrid.width && curH === effGrid.height) return null;
+
+  const patch = { width: effGrid.width, height: effGrid.height };
+  if (steps !== 0) {
+    patch.baseTokenSize = { width: baseGrid.width, height: baseGrid.height };
+  }
+  return patch;
+}
+
 /** Base entries (indices 0–6) of the Pathfinder 1e FAQ Damage Dice Progression Chart. */
 const DAMAGE_CHART_BASE = [
   [1, 1],

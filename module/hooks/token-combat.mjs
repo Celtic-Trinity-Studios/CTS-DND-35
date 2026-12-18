@@ -8,6 +8,7 @@ import { actorForPersist } from "../utils/persist-actor.mjs";
 import { hasExplicitNpcXp, monsterXpForCr } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { parseSrdHitDiceFormula } from "../helpers/progression-rules.mjs";
+import { computeTokenSizeSyncPatch, getSizeIndex, getSizeKey, gridSizeForSizeKey } from "../helpers/size-rules.mjs";
 import { processCritFumbleTurnStart } from "../utils/crit-fumble-effects.mjs";
 import { registerMoveRangeHooks } from "./token-movement-range.mjs";
 import { registerTargetRingHooks } from "./token-target-ring.mjs";
@@ -191,6 +192,109 @@ function sensesChanged(changes) {
   return Object.keys(changes || {}).some((key) => key.startsWith("system.traits.senses"));
 }
 
+function getActorBaseSize(actor) {
+  return String(actor?._source?.system?.traits?.size ?? actor?.system?.traits?.size ?? "med").trim() || "med";
+}
+
+function getActorEffectiveGridSize(actor) {
+  const baseSize = getActorBaseSize(actor);
+  const sizeSteps = Math.trunc(Number(actor?.system?.traits?.sizeSteps) || 0);
+  const baseIdx = getSizeIndex(baseSize);
+  const baseGrid = gridSizeForSizeKey(baseSize);
+  const effGrid = sizeSteps !== 0 && baseIdx >= 0 ? gridSizeForSizeKey(getSizeKey(baseIdx + sizeSteps)) : baseGrid;
+  return { baseSize, sizeSteps, baseGrid, effGrid };
+}
+
+/**
+ * Sync placed tokens for an actor after its base `system.traits.size` changes.
+ * Linked world actors update their linked tokens across all scenes; synthetic
+ * unlinked token actors update only their own token document.
+ * @param {Actor} actor
+ */
+export async function syncActorTokensToSize(actor) {
+  if (!actor || (actor.type !== "character" && actor.type !== "npc")) return;
+  const { sizeSteps, baseGrid, effGrid } = getActorEffectiveGridSize(actor);
+
+  const tokenDocs = [];
+  if (actor.isToken) {
+    if (actor.token) tokenDocs.push(actor.token);
+  } else {
+    const seen = new Set();
+    for (const scene of game.scenes ?? []) {
+      for (const tok of scene.tokens ?? []) {
+        if (tok.actorLink && tok.actorId === actor.id && !seen.has(tok.uuid || tok.id)) {
+          seen.add(tok.uuid || tok.id);
+          tokenDocs.push(tok);
+        }
+      }
+    }
+  }
+
+  for (const tok of tokenDocs) {
+    if (!tok.isOwner && !game.user?.isGM) continue;
+    const patch = {};
+    if (Number(tok.width) !== effGrid.width) patch.width = effGrid.width;
+    if (Number(tok.height) !== effGrid.height) patch.height = effGrid.height;
+    if (sizeSteps !== 0) {
+      const saved = tok.getFlag?.("cts-dnd-35", "baseTokenSize");
+      if (Number(saved?.width) !== baseGrid.width || Number(saved?.height) !== baseGrid.height) {
+        patch["flags.cts-dnd-35.baseTokenSize"] = { width: baseGrid.width, height: baseGrid.height };
+      }
+    } else if (tok.getFlag?.("cts-dnd-35", "baseTokenSize") !== undefined) {
+      patch["flags.cts-dnd-35.-=baseTokenSize"] = null;
+    }
+    if (!Object.keys(patch).length) continue;
+    try {
+      await tok.update(patch);
+    } catch (err) {
+      console.warn(`CTS DND 3.5 | Could not sync token size for "${tok.name || actor.name}":`, err);
+    }
+  }
+}
+
+/**
+ * One-time GM migration for existing worlds: updates default 1×1 actor
+ * prototype tokens and placed tokens whose creature size has a non-1×1 footprint.
+ * Preserves tokens that already have explicit custom dimensions.
+ */
+export async function syncAllTokenSizesForExistingWorld() {
+  if (!game.user?.isGM) return;
+
+  for (const actor of game.actors ?? []) {
+    if (actor.type !== "character" && actor.type !== "npc") continue;
+    const baseSize = getActorBaseSize(actor);
+    const patch = computeTokenSizeSyncPatch(actor.prototypeToken?.width, actor.prototypeToken?.height, baseSize, 0);
+    if (!patch) continue;
+    try {
+      await actor.update({
+        "prototypeToken.width": patch.width,
+        "prototypeToken.height": patch.height,
+      });
+    } catch (err) {
+      console.warn(`CTS DND 3.5 | Could not migrate prototype token size for "${actor.name}":`, err);
+    }
+  }
+
+  for (const scene of game.scenes ?? []) {
+    for (const tok of scene.tokens ?? []) {
+      const actor = tok.actor;
+      if (!actor || (actor.type !== "character" && actor.type !== "npc")) continue;
+      if (tok.getFlag?.("cts-dnd-35", "baseTokenSize") !== undefined) continue;
+      const baseSize = getActorBaseSize(actor);
+      const sizeSteps = Math.trunc(Number(actor.system?.traits?.sizeSteps) || 0);
+      const res = computeTokenSizeSyncPatch(tok.width, tok.height, baseSize, sizeSteps);
+      if (!res) continue;
+      const patch = { width: res.width, height: res.height };
+      if (res.baseTokenSize) patch["flags.cts-dnd-35.baseTokenSize"] = res.baseTokenSize;
+      try {
+        await tok.update(patch);
+      } catch (err) {
+        console.warn(`CTS DND 3.5 | Could not migrate token size for "${tok.name || actor.name}":`, err);
+      }
+    }
+  }
+}
+
 export function registerTokenCombatHooks() {
   const safeDrawThreat = (token) => {
     try {
@@ -206,6 +310,18 @@ export function registerTokenCombatHooks() {
   registerMoveRangeHooks();
   registerTargetRingHooks();
   registerCursorDistanceHooks();
+
+  Hooks.on("preCreateToken", (tokenDoc) => {
+    const actor = tokenDoc.actor;
+    if (!actor || (actor.type !== "character" && actor.type !== "npc")) return;
+    const baseSize = getActorBaseSize(actor);
+    const sizeSteps = Math.trunc(Number(actor.system?.traits?.sizeSteps) || 0);
+    const res = computeTokenSizeSyncPatch(tokenDoc.width, tokenDoc.height, baseSize, sizeSteps);
+    if (!res) return;
+    const patch = { width: res.width, height: res.height };
+    if (res.baseTokenSize) patch["flags.cts-dnd-35.baseTokenSize"] = res.baseTokenSize;
+    tokenDoc.updateSource(patch);
+  });
 
   Hooks.on("createToken", async (tokenDoc, _options, userId) => {
     if (userId !== game.user?.id) return;
@@ -258,10 +374,33 @@ export function registerTokenCombatHooks() {
     }
   });
 
+  Hooks.on("preUpdateActor", (actor, update) => {
+    if (actor.isToken || (actor.type !== "character" && actor.type !== "npc")) return;
+    if (!foundry.utils.hasProperty(update, "system.traits.size")) return;
+    if (
+      foundry.utils.hasProperty(update, "prototypeToken.width") ||
+      foundry.utils.hasProperty(update, "prototypeToken.height")
+    ) {
+      return;
+    }
+    const nextSize = String(foundry.utils.getProperty(update, "system.traits.size") ?? "med").trim() || "med";
+    const baseGrid = gridSizeForSizeKey(nextSize);
+    if (Number(actor.prototypeToken?.width) !== baseGrid.width) {
+      foundry.utils.setProperty(update, "prototypeToken.width", baseGrid.width);
+    }
+    if (Number(actor.prototypeToken?.height) !== baseGrid.height) {
+      foundry.utils.setProperty(update, "prototypeToken.height", baseGrid.height);
+    }
+  });
+
   Hooks.on("updateActor", (actor, changes, _options, userId) => {
     if (userId && userId !== game.user?.id) return;
-    if (!sensesChanged(changes)) return;
-    applySensesToTokens(actor);
+    if (foundry.utils.hasProperty(changes, "system.traits.size")) {
+      syncActorTokensToSize(actor);
+    }
+    if (sensesChanged(changes)) {
+      applySensesToTokens(actor);
+    }
   });
 
   Hooks.on("updateCombat", async (combat, changed, options) => {
