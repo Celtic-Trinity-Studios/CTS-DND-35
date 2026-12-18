@@ -147,12 +147,118 @@ function groupIntoLines(items, yTolerance = 3.0) {
 }
 
 /**
+ * Resolve the largest embedded portrait image on a pdf.js page (typically page 1).
+ * Returns `{ width, height, kind, data, bitmap }` or `null` when none is found.
+ * @param {object} page
+ * @param {object} pdfjsLib
+ * @returns {Promise<object|null>}
+ */
+export async function extractPortraitFromPdfPage(page, pdfjsLib) {
+  const OPS = pdfjsLib?.OPS || {};
+  const imageOps = new Set(
+    [
+      OPS.paintImageXObject,
+      OPS.paintInlineImageXObject,
+      OPS.paintImageXObjectRepeat,
+      OPS.paintJpegXObject,
+    ].filter((v) => v != null)
+  );
+  if (!imageOps.size || typeof page?.getOperatorList !== "function") return null;
+
+  let opList;
+  try {
+    opList = await page.getOperatorList();
+  } catch {
+    return null;
+  }
+
+  const seenNames = new Set();
+  const candidates = [];
+
+  const getObjSafe = (store, name) =>
+    new Promise((resolve) => {
+      if (!store || typeof store.get !== "function") return resolve(null);
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve(null);
+        }
+      }, 2500);
+      try {
+        store.get(name, (obj) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve(obj || null);
+          }
+        });
+      } catch {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(null);
+        }
+      }
+    });
+
+  for (let i = 0; i < (opList?.fnArray?.length || 0); i++) {
+    const fn = opList.fnArray[i];
+    if (!imageOps.has(fn)) continue;
+    const args = opList.argsArray[i] || [];
+    let obj = null;
+
+    if (fn === OPS.paintInlineImageXObject) {
+      obj = args[0] || null;
+    } else {
+      const name = args[0];
+      if (!name || typeof name !== "string" || seenNames.has(name)) continue;
+      seenNames.add(name);
+      obj = await getObjSafe(page.objs, name);
+      if (!obj && page.commonObjs) obj = await getObjSafe(page.commonObjs, name);
+    }
+
+    if (!obj) continue;
+    const width = Number(obj.width) || Number(obj.bitmap?.width) || 0;
+    const height = Number(obj.height) || Number(obj.bitmap?.height) || 0;
+    if (width < 48 || height < 48) continue;
+    if (!obj.data && !obj.bitmap) continue;
+
+    // Prefer square-ish / portrait images over ultra-wide decorative banners
+    const aspect = Math.max(width / height, height / width);
+    if (aspect > 4) continue;
+
+    candidates.push({
+      width,
+      height,
+      kind: obj.kind ?? null,
+      data: obj.data ?? null,
+      bitmap: obj.bitmap ?? null,
+      area: width * height,
+    });
+  }
+
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => b.area - a.area);
+  const best = candidates[0];
+  return {
+    width: best.width,
+    height: best.height,
+    kind: best.kind,
+    data: best.data,
+    bitmap: best.bitmap,
+  };
+}
+
+/**
  * Extract positioned text items and metadata from a PDF buffer using pdf.js.
  * @param {ArrayBuffer|Uint8Array} buffer
  * @param {object} pdfjsLib
- * @returns {Promise<{ pages: Array, metadata: object }>}
+ * @param {object} [options]
+ * @param {boolean} [options.includePortrait=false]  Also extract the primary portrait image from page 1.
+ * @returns {Promise<{ pages: Array, metadata: object, portrait: object|null }>}
  */
-export async function extractPdfPagesFromBuffer(buffer, pdfjsLib) {
+export async function extractPdfPagesFromBuffer(buffer, pdfjsLib, { includePortrait = false } = {}) {
   const data = ArrayBuffer.isView(buffer)
     ? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
     : new Uint8Array(buffer);
@@ -171,6 +277,7 @@ export async function extractPdfPagesFromBuffer(buffer, pdfjsLib) {
     info = {};
   }
   const pages = [];
+  let portrait = null;
   for (let p = 1; p <= pdf.numPages; p++) {
     const page = await pdf.getPage(p);
     const vp = page.getViewport({ scale: 1 });
@@ -190,6 +297,9 @@ export async function extractPdfPagesFromBuffer(buffer, pdfjsLib) {
       });
     }
     pages.push({ pageNumber: p, width: vp.width, height: vp.height, items });
+    if (includePortrait && p === 1 && !portrait) {
+      portrait = await extractPortraitFromPdfPage(page, pdfjsLib);
+    }
   }
   return {
     pages,
@@ -198,6 +308,7 @@ export async function extractPdfPagesFromBuffer(buffer, pdfjsLib) {
       producer: String(info.Producer || "").trim(),
       creator: String(info.Creator || "").trim(),
     },
+    portrait,
   };
 }
 

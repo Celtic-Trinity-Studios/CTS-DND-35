@@ -44,10 +44,15 @@
   {{#if preview}}
   <section class="cts-pdf-preview">
     <header class="cts-pdf-preview-head">
-      <div>
-        <h3 class="cts-pdf-char-name">{{preview.name}}</h3>
-        <div class="cts-pdf-char-sub">
-          {{preview.race}} · {{preview.sizeLabel}} · Level {{preview.totalLevel}} · Speed {{preview.speedLand}} ft.
+      <div class="cts-pdf-preview-ident">
+        {{#if preview.portraitUrl}}
+        <img class="cts-pdf-portrait" src="{{preview.portraitUrl}}" alt="{{preview.name}}" width="48" height="48" />
+        {{/if}}
+        <div>
+          <h3 class="cts-pdf-char-name">{{preview.name}}</h3>
+          <div class="cts-pdf-char-sub">
+            {{preview.race}} · {{preview.sizeLabel}} · Level {{preview.totalLevel}} · Speed {{preview.speedLand}} ft.
+          </div>
         </div>
       </div>
       <div class="cts-pdf-hp-badge" title="Hit Points">
@@ -153,6 +158,9 @@
     <legend>{{localize "CTSDND35.PdfImport.OptionsLegend"}}</legend>
     <div class="cts-pdf-options-grid">
       <label><input type="checkbox" data-opt="importStats" {{#if opts.importStats}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptStats"}}</label>
+      {{#if preview.hasPortrait}}
+      <label><input type="checkbox" data-opt="importPortrait" {{#if opts.importPortrait}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptPortrait"}}</label>
+      {{/if}}
       <label><input type="checkbox" data-opt="importSkills" {{#if opts.importSkills}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptSkills"}}</label>
       <label><input type="checkbox" data-opt="importClasses" {{#if opts.importClasses}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptClasses"}}</label>
       <label><input type="checkbox" data-opt="importFeats" {{#if opts.importFeats}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptFeats"}}</label>

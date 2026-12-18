@@ -57,6 +57,133 @@ function _canCreateActor() {
   return Boolean(game.user?.isGM);
 }
 
+function _slugifyFilename(name) {
+  const slug = String(name ?? "character")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase();
+  return slug || "character";
+}
+
+/**
+ * Convert an extracted pdf.js portrait image object into a browser Blob (WebP preferred, PNG fallback)
+ * and a preview object URL.
+ * @param {object|null} portrait
+ * @returns {Promise<{ blob: Blob, ext: string, previewUrl: string, width: number, height: number }|null>}
+ */
+async function _portraitToBlob(portrait) {
+  if (!portrait) return null;
+  const srcW = Number(portrait.width) || 0;
+  const srcH = Number(portrait.height) || 0;
+  if (srcW < 1 || srcH < 1) return null;
+
+  const maxDim = 1024;
+  const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const outW = Math.max(1, Math.round(srcW * scale));
+  const outH = Math.max(1, Math.round(srcH * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  if (portrait.bitmap) {
+    ctx.drawImage(portrait.bitmap, 0, 0, outW, outH);
+  } else if (portrait.data) {
+    const raw = portrait.data;
+    const tmp = document.createElement("canvas");
+    tmp.width = srcW;
+    tmp.height = srcH;
+    const tctx = tmp.getContext("2d");
+    if (!tctx) return null;
+    const imgData = tctx.createImageData(srcW, srcH);
+    const dst = imgData.data;
+    const pixels = srcW * srcH;
+
+    if (raw.length >= pixels * 4) {
+      // RGBA_32BPP
+      dst.set(raw.subarray(0, pixels * 4));
+    } else if (raw.length >= pixels * 3) {
+      // RGB_24BPP
+      for (let s = 0, d = 0; d < pixels * 4; s += 3, d += 4) {
+        dst[d] = raw[s];
+        dst[d + 1] = raw[s + 1];
+        dst[d + 2] = raw[s + 2];
+        dst[d + 3] = 255;
+      }
+    } else {
+      // GRAYSCALE_1BPP (packed 8 pixels per byte, MSB first)
+      for (let p = 0; p < pixels; p++) {
+        const byte = raw[p >> 3] || 0;
+        const bit = (byte >> (7 - (p & 7))) & 1;
+        const v = bit ? 255 : 0;
+        const d = p * 4;
+        dst[d] = v;
+        dst[d + 1] = v;
+        dst[d + 2] = v;
+        dst[d + 3] = 255;
+      }
+    }
+    tctx.putImageData(imgData, 0, 0);
+    ctx.drawImage(tmp, 0, 0, outW, outH);
+  } else {
+    return null;
+  }
+
+  const toBlob = (type, quality) =>
+    new Promise((resolve) => {
+      try {
+        canvas.toBlob((b) => resolve(b), type, quality);
+      } catch {
+        resolve(null);
+      }
+    });
+
+  let blob = await toBlob("image/webp", 0.9);
+  let ext = "webp";
+  if (!blob || blob.type !== "image/webp") {
+    blob = await toBlob("image/png");
+    ext = "png";
+  }
+  if (!blob) return null;
+
+  return {
+    blob,
+    ext,
+    previewUrl: URL.createObjectURL(blob),
+    width: outW,
+    height: outH,
+  };
+}
+
+async function _uploadPortraitBlob(portraitAsset, characterName) {
+  const FilePickerImpl = foundry?.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
+  if (!FilePickerImpl || typeof FilePickerImpl.upload !== "function") {
+    throw new Error("FilePicker upload API is unavailable.");
+  }
+  const worldId = game.world?.id;
+  const folderParts = worldId ? ["worlds", worldId, "assets", "portraits"] : ["assets", "portraits"];
+  let current = "";
+  for (const part of folderParts) {
+    current = current ? `${current}/${part}` : part;
+    try {
+      await FilePickerImpl.createDirectory("data", current);
+    } catch {
+      /* directory likely already exists */
+    }
+  }
+  const slug = _slugifyFilename(characterName);
+  const stamp = Date.now().toString(36);
+  const filename = `${slug}-${stamp}.${portraitAsset.ext}`;
+  const mime = portraitAsset.ext === "webp" ? "image/webp" : "image/png";
+  const file = new File([portraitAsset.blob], filename, { type: mime });
+  const response = await FilePickerImpl.upload("data", current, file, {}, { notify: false });
+  return response?.path || `${current}/${filename}`;
+}
+
 /**
  * Look up a name in world items first, then in compendium index results.
  * Returns `{ uuid, sourceLabel, worldItem }` or `null`.
@@ -171,6 +298,7 @@ export class PdfImportDialog extends BaseApplication {
       importing: false,
       error: "",
       parsed: null,
+      portrait: null,
       matches: {
         classes: new Map(),
         feats: new Map(),
@@ -180,6 +308,7 @@ export class PdfImportDialog extends BaseApplication {
       },
       opts: {
         importStats: true,
+        importPortrait: true,
         importSkills: true,
         importClasses: true,
         importFeats: true,
@@ -193,7 +322,19 @@ export class PdfImportDialog extends BaseApplication {
     };
   }
 
+  _clearPortrait() {
+    if (this.state.portrait?.previewUrl) {
+      try {
+        URL.revokeObjectURL(this.state.portrait.previewUrl);
+      } catch {
+        /* ignore */
+      }
+    }
+    this.state.portrait = null;
+  }
+
   async close(options) {
+    this._clearPortrait();
     if (PdfImportDialog._instance === this) {
       PdfImportDialog._instance = null;
     }
@@ -272,6 +413,8 @@ export class PdfImportDialog extends BaseApplication {
 
       preview = {
         name: parsed.name,
+        portraitUrl: this.state.portrait?.previewUrl || "",
+        hasPortrait: Boolean(this.state.portrait),
         race: parsed.race || "—",
         sizeLabel,
         totalLevel: parsed.totalLevel,
@@ -401,13 +544,23 @@ export class PdfImportDialog extends BaseApplication {
     this.state.loading = true;
     this.state.error = "";
     this.state.parsed = null;
+    this._clearPortrait();
     this.render(false);
 
     try {
       const buffer = await file.arrayBuffer();
       const pdfjsLib = await loadPdfJs();
-      const { pages, metadata } = await extractPdfPagesFromBuffer(buffer, pdfjsLib);
+      const { pages, metadata, portrait } = await extractPdfPagesFromBuffer(buffer, pdfjsLib, {
+        includePortrait: true,
+      });
       const parsed = parseMythWeaverPdfPages(pages, metadata);
+      if (portrait) {
+        try {
+          this.state.portrait = await _portraitToBlob(portrait);
+        } catch (err) {
+          console.warn("CTS 3.5e SRD | Could not decode PDF portrait image:", err);
+        }
+      }
 
       // Resolve compendium matches in parallel so the preview shows what matched
       const [classIdx, featIdx, spellIdx, equipIdx, weaponIdx, armorIdx] = await Promise.all([
@@ -514,6 +667,24 @@ export class PdfImportDialog extends BaseApplication {
         importSkills: opts.importSkills,
         setMinXp: opts.setMinXp,
       });
+
+      // 1b. Upload portrait image (if found and enabled)
+      if (opts.importPortrait && this.state.portrait) {
+        try {
+          const uploadedPath = await _uploadPortraitBlob(this.state.portrait, parsed.name);
+          if (uploadedPath) {
+            actorPatch.img = uploadedPath;
+            actorPatch["prototypeToken.texture.src"] = uploadedPath;
+          }
+        } catch (err) {
+          console.warn("CTS 3.5e SRD | Failed to upload imported portrait:", err);
+          ui.notifications?.warn(
+            game.i18n?.localize?.("CTSDND35.PdfImport.PortraitUploadFailed") ||
+              "Character imported, but uploading the portrait image failed (check file upload permissions)."
+          );
+        }
+      }
+
       if (Object.keys(actorPatch).length) {
         await actor.update(actorPatch);
       }

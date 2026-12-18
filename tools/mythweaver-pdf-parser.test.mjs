@@ -155,8 +155,13 @@ import {
 const samplePdfPath = "C:\\Users\\Draco\\Downloads\\Sheet · Kyril Stormbrow · MythWeaver.pdf";
 if (fs.existsSync(samplePdfPath)) {
   const buf = fs.readFileSync(samplePdfPath);
-  const { pages, metadata } = await extractPdfPagesFromBuffer(buf, pdfjsLib);
+  const { pages, metadata, portrait } = await extractPdfPagesFromBuffer(buf, pdfjsLib, { includePortrait: true });
   const parsed = parseMythWeaverPdfPages(pages, metadata);
+
+  assert.ok(portrait, "expected embedded portrait image on page 1");
+  assert.equal(portrait.width, 1024);
+  assert.equal(portrait.height, 1024);
+  assert.ok(portrait.data?.length === 1024 * 1024 * 3 || portrait.bitmap, "expected RGB pixel data or ImageBitmap");
 
   assert.equal(parsed.name, "Kyril Stormbrow");
   assert.equal(parsed.race, "Dwarf");
