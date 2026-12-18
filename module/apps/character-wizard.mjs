@@ -127,6 +127,7 @@ export class CharacterWizard extends BaseApplication {
         primary: 1,
         secondary: 0
       },
+      selectedClasses: [],
       classSearch: "",
       activeClassUuid: "",
       showUnavailable: true,
@@ -290,8 +291,8 @@ export class CharacterWizard extends BaseApplication {
     const activeAlignmentCheck = this._alignmentAvailability(this.state.basics.alignment);
     context.activeAlignmentAvailable = activeAlignmentCheck.ok;
     context.activeAlignmentRequirementText = activeAlignmentCheck.reasons.join("; ");
-    const primaryBudget = this._computeClassSkillBudget(this.state.classes.primary, intMod);
-    const secondaryBudget = allowGestalt ? this._computeClassSkillBudget(this.state.classes.secondary, intMod) : 0;
+    const primaryBudget = this._computeTrackSkillBudget("primary", intMod);
+    const secondaryBudget = allowGestalt ? this._computeTrackSkillBudget("secondary", intMod) : 0;
     const primarySpent = this._skillCostSpent("primary");
     const secondarySpent = this._skillCostSpent("secondary");
     context.skillBudget = {
@@ -308,33 +309,57 @@ export class CharacterWizard extends BaseApplication {
       .map((c) => ({ c, check: this._isClassAvailable(c) }))
       .filter(({ check }) => showUnavailable || check.ok)
       .map(({ c }) => c);
-    if (this.state.classes.primary && !selectableClassChoices.some((c) => c.uuid === this.state.classes.primary && this._isClassAvailable(c).ok)) {
-      this.state.classes.primary = "";
+    if (allowGestalt) {
+      if (this.state.classes.primary && !selectableClassChoices.some((c) => c.uuid === this.state.classes.primary && this._isClassAvailable(c).ok)) {
+        this.state.classes.primary = "";
+      }
+      if (this.state.classes.secondary && !selectableClassChoices.some((c) => c.uuid === this.state.classes.secondary && this._isClassAvailable(c).ok)) {
+        this.state.classes.secondary = "";
+      }
+    } else {
+      this.state.selectedClasses = (this.state.selectedClasses || []).filter((entry) =>
+        selectableClassChoices.some((c) => c.uuid === entry.uuid && this._isClassAvailable(c).ok)
+      );
+      this._syncPrimaryFromSelected();
     }
-    if (this.state.classes.secondary && !selectableClassChoices.some((c) => c.uuid === this.state.classes.secondary && this._isClassAvailable(c).ok)) {
-      this.state.classes.secondary = "";
-    }
-    const classPreviewUuid = this.state.activeClassUuid || this.state.classes.primary;
+    const chosenClasses = this._getChosenClasses(allowGestalt);
+    const chosenLevelMap = new Map(chosenClasses.map((c) => [c.uuid, c.level]));
+    const classPreviewUuid = this.state.activeClassUuid || chosenClasses[0]?.uuid || "";
     context.activeClass = classPreviewUuid ? this.classChoices.find((c) => c.uuid === classPreviewUuid) : null;
     context.classListActiveUuid = classPreviewUuid || "";
-    context.primaryClassLabel = this._classLabel(this.state.classes.primary);
-    context.secondaryClassLabel = allowGestalt ? this._classLabel(this.state.classes.secondary) : "Secondary";
-    context.classChoicesForSelect = context.classChoicesForSelect.map((c) => ({
-      ...c,
-      isPrimary: c.uuid === this.state.classes.primary,
-      isSecondary: allowGestalt && c.uuid === this.state.classes.secondary
+    context.activeClassSelectedLevel = chosenLevelMap.get(classPreviewUuid) || 0;
+    context.selectedClassesList = chosenClasses.map((entry) => ({
+      uuid: entry.uuid,
+      name: this._classLabel(entry.uuid),
+      level: entry.level
     }));
+    context.totalCharacterLevel = this._getTotalCharacterLevel(allowGestalt);
+    context.primaryClassLabel = allowGestalt
+      ? this._classLabel(this.state.classes.primary)
+      : (chosenClasses.length > 1 ? "Total" : this._classLabel(chosenClasses[0]?.uuid || ""));
+    context.secondaryClassLabel = allowGestalt ? this._classLabel(this.state.classes.secondary) : "Secondary";
+    context.classChoicesForSelect = context.classChoicesForSelect.map((c) => {
+      const selectedLevel = chosenLevelMap.get(c.uuid) || 0;
+      return {
+        ...c,
+        isPrimary: allowGestalt ? c.uuid === this.state.classes.primary : selectedLevel > 0,
+        isSecondary: allowGestalt && c.uuid === this.state.classes.secondary,
+        selectedLevel
+      };
+    });
     const activeClsForReq = this.classChoices.find((c) => c.uuid === classPreviewUuid);
     const activeClassCheck = activeClsForReq ? this._isClassAvailable(activeClsForReq) : { ok: true, reasons: [] };
     context.activeClassIsAvailable = activeClassCheck.ok;
     context.activeClassRequirementText = activeClassCheck.ok ? "" : activeClassCheck.reasons.join("; ");
+    const primaryClassSkills = this._classSkillsForTrack("primary", allowGestalt);
+    const secondaryClassSkills = allowGestalt ? this._classSkillsForTrack("secondary", allowGestalt) : new Set();
     context.skillRows = Object.entries(CTSDND35.skills).map(([key, skill]) => {
       const pRanks = this.state.skillRanks.primary[key] || 0;
       const sRanks = allowGestalt ? (this.state.skillRanks.secondary[key] || 0) : 0;
       const totalRanks = pRanks + sRanks;
       const abilityMod = Math.floor(((context.finalAbilities[skill.ability] || 10) - 10) / 2);
-      const primaryIsClass = (this.classSkillMap[this.state.classes.primary] || []).includes(key);
-      const secondaryIsClass = allowGestalt && (this.classSkillMap[this.state.classes.secondary] || []).includes(key);
+      const primaryIsClass = primaryClassSkills.has(key);
+      const secondaryIsClass = secondaryClassSkills.has(key);
       return {
         key,
         label: skill.label,
@@ -355,12 +380,14 @@ export class CharacterWizard extends BaseApplication {
     } else if (!showUnavailable && classSkillsKnown) {
       context.skillRows = context.skillRows.filter((row) => row.isClassSkill || row.primaryRanks > 0 || row.secondaryRanks > 0);
     }
-    const primaryClassDoc = this.state.classes.primary ? await fromUuid(this.state.classes.primary) : null;
-    const secondaryClassDoc = allowGestalt && this.state.classes.secondary ? await fromUuid(this.state.classes.secondary) : null;
-    const primaryFeaturePreview = getClassFeatureGrants(primaryClassDoc?.system, 0, this.state.classLevels.primary || 0);
-    const secondaryFeaturePreview = allowGestalt
-      ? getClassFeatureGrants(secondaryClassDoc?.system, 0, this.state.classLevels.secondary || 0)
-      : [];
+    const chosenClassDocs = [];
+    for (const entry of chosenClasses) {
+      const doc = entry.uuid ? await fromUuid(entry.uuid) : null;
+      if (doc) chosenClassDocs.push({ doc, level: entry.level });
+    }
+    const allFeaturePreviews = chosenClassDocs.flatMap(({ doc, level }) =>
+      getClassFeatureGrants(doc?.system, 0, level || 0)
+    );
 
     await this._loadFeatChoices();
     const maxFlaws = normalizeMaxFlaws(game.settings.get("cts-dnd-35", "maxFlawsPerCharacter"));
@@ -415,9 +442,7 @@ export class CharacterWizard extends BaseApplication {
     context.isFeatTabFeats = context.featTab === "feats";
     context.isFeatTabFlaws = context.featTab === "flaws";
 
-    const bonusFeatSlots =
-      this._countBonusFeatGrants(primaryFeaturePreview) +
-      this._countBonusFeatGrants(secondaryFeaturePreview);
+    const bonusFeatSlots = this._countBonusFeatGrants(allFeaturePreviews);
     const featBudget = computeFeatSlotBudget({
       isHuman: this.state.basics.race === "human",
       bonusFeatSlots,
@@ -431,7 +456,7 @@ export class CharacterWizard extends BaseApplication {
     context.featsOverspent = context.featsRemaining < 0;
     const onSpellStep = this.state.step === 8;
     const spellSearch = this.state.spellSearch.toLowerCase().trim();
-    const castingDocs = [primaryClassDoc, secondaryClassDoc].filter(Boolean);
+    const castingDocs = chosenClassDocs.map((entry) => entry.doc);
     const annotatedSpells = onSpellStep
       ? this.spellChoices.map((spell) => {
           const check = this._spellAvailability(spell, castingDocs);
@@ -478,11 +503,11 @@ export class CharacterWizard extends BaseApplication {
     context.isSpontaneousCaster = spontaneousDocs.length > 0;
     context.isPreparedCaster = preparedDocs.length > 0;
     context.spellPickCap = spontaneousDocs.reduce((sum, classDoc) => {
-      const level = classDoc?.uuid === this.state.classes.primary ? this.state.classLevels.primary : this.state.classLevels.secondary;
+      const level = this._getLevelForClassUuid(classDoc?.uuid, allowGestalt);
       return sum + this._spellPickCapForClass(classDoc, level || 0);
     }, 0);
     context.spellPickCapsByLevel = spontaneousDocs.reduce((acc, classDoc) => {
-      const level = classDoc?.uuid === this.state.classes.primary ? this.state.classLevels.primary : this.state.classLevels.secondary;
+      const level = this._getLevelForClassUuid(classDoc?.uuid, allowGestalt);
       const caps = this._spellPickCapsByLevelForClass(classDoc, level || 0);
       for (const [lvl, n] of Object.entries(caps)) acc[lvl] = (acc[lvl] || 0) + (Number(n) || 0);
       return acc;
@@ -503,10 +528,14 @@ export class CharacterWizard extends BaseApplication {
     const gender = context.genderChoices?.find((g) => g.selected)?.label || "—";
     const race = this._getActiveRaceDef().label || "—";
     const align = CTSDND35.alignments[this.state.basics.alignment] || "—";
-    const primary =
-      this.state.classes.primary && context.primaryClassLabel && context.primaryClassLabel !== "Class"
-        ? context.primaryClassLabel
-        : "—";
+    const chosen = context.selectedClassesList || [];
+    const primary = allowGestalt
+      ? (this.state.classes.primary && context.primaryClassLabel && context.primaryClassLabel !== "Class"
+          ? context.primaryClassLabel
+          : "—")
+      : (chosen.length
+          ? chosen.map((c) => `${c.name} ${c.level}`).join(" / ")
+          : "—");
     const chips = [
       { label: "Name", value: name, step: 1 },
       { label: "Gender", value: gender, step: 1 },
@@ -789,6 +818,13 @@ export class CharacterWizard extends BaseApplication {
       return hit?.uuid || "";
     };
 
+    this.state.selectedClasses = [];
+    for (const ci of classItems) {
+      const uuid = matchClassUuid(ci.name);
+      if (uuid && !this.state.selectedClasses.some((e) => e.uuid === uuid)) {
+        this.state.selectedClasses.push({ uuid, level: Math.max(1, ci.level || 1) });
+      }
+    }
     if (classItems[0]) {
       this.state.classes.primary = matchClassUuid(classItems[0].name);
       this.state.classLevels.primary = classItems[0].level;
@@ -831,20 +867,82 @@ export class CharacterWizard extends BaseApplication {
     this._hydratedFromActor = true;
   }
 
-  _computeClassSkillBudget(classUuid, intMod) {
+  _syncPrimaryFromSelected() {
+    const first = (this.state.selectedClasses || [])[0];
+    this.state.classes.primary = first?.uuid || "";
+    this.state.classLevels.primary = first?.level || 1;
+  }
+
+  _getChosenClasses(allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
+    if (allowGestalt) {
+      return [
+        { uuid: this.state.classes.primary, level: Math.max(1, Number(this.state.classLevels.primary) || 1) },
+        { uuid: this.state.classes.secondary, level: Math.max(1, Number(this.state.classLevels.secondary) || 0) }
+      ].filter((c) => c.uuid && c.level > 0);
+    }
+    return (this.state.selectedClasses || [])
+      .map((c) => ({ uuid: c.uuid, level: Math.max(1, Math.floor(Number(c.level) || 1)) }))
+      .filter((c) => c.uuid);
+  }
+
+  _getTotalCharacterLevel(allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
+    const chosen = this._getChosenClasses(allowGestalt);
+    if (!chosen.length) return 1;
+    if (allowGestalt) return Math.max(1, ...chosen.map((c) => c.level));
+    return Math.max(1, chosen.reduce((sum, c) => sum + c.level, 0));
+  }
+
+  _getLevelForClassUuid(uuid, allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
+    if (!uuid) return 0;
+    const hit = this._getChosenClasses(allowGestalt).find((c) => c.uuid === uuid);
+    return hit ? hit.level : 0;
+  }
+
+  _classSkillsForTrack(which, allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
+    const set = new Set();
+    if (allowGestalt) {
+      const uuid = which === "primary" ? this.state.classes.primary : this.state.classes.secondary;
+      for (const s of this.classSkillMap[uuid] || []) set.add(s);
+      return set;
+    }
+    if (which !== "primary") return set;
+    for (const entry of this._getChosenClasses(false)) {
+      for (const s of this.classSkillMap[entry.uuid] || []) set.add(s);
+    }
+    return set;
+  }
+
+  _computeClassSkillBudget(classUuid, intMod, level = 1, isFirstClass = true) {
     if (!classUuid) return 0;
     const cls = this.classChoices.find((c) => c.uuid === classUuid);
     if (!cls) return 0;
     const humanBonus = this.state.basics.race === "human" ? 1 : 0;
-    return Math.max(1, cls.skillRanksPerLevel + intMod + humanBonus) * 4;
+    const perLevel = Math.max(1, cls.skillRanksPerLevel + intMod + humanBonus);
+    const lvl = Math.max(1, Math.floor(Number(level) || 1));
+    if (isFirstClass) return perLevel * 4 + perLevel * (lvl - 1);
+    return perLevel * lvl;
+  }
+
+  _computeTrackSkillBudget(which, intMod) {
+    const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
+    if (allowGestalt) {
+      const uuid = which === "primary" ? this.state.classes.primary : this.state.classes.secondary;
+      const lvl = which === "primary" ? this.state.classLevels.primary : this.state.classLevels.secondary;
+      return this._computeClassSkillBudget(uuid, intMod, lvl, true);
+    }
+    if (which !== "primary") return 0;
+    const chosen = this._getChosenClasses(false);
+    return chosen.reduce(
+      (sum, entry, idx) => sum + this._computeClassSkillBudget(entry.uuid, intMod, entry.level, idx === 0),
+      0
+    );
   }
 
   _skillCostSpent(which) {
     let spent = 0;
-    const classUuid = which === "primary" ? this.state.classes.primary : this.state.classes.secondary;
-    const classSkills = this.classSkillMap[classUuid] || [];
+    const classSkills = this._classSkillsForTrack(which);
     for (const [key, ranks] of Object.entries(this.state.skillRanks[which])) {
-      spent += getSkillPointCost(classSkills.includes(key), Number(ranks) || 0);
+      spent += getSkillPointCost(classSkills.has(key), Number(ranks) || 0);
     }
     return spent;
   }
@@ -852,8 +950,7 @@ export class CharacterWizard extends BaseApplication {
   _remainingSkillPoints(which) {
     const intBonus = this._getActiveRaceDef().abilities?.int || 0;
     const intMod = Math.floor((((this.state.abilities.int || 10) + intBonus) - 10) / 2);
-    const cls = which === "primary" ? this.state.classes.primary : this.state.classes.secondary;
-    const budget = this._computeClassSkillBudget(cls, intMod);
+    const budget = this._computeTrackSkillBudget(which, intMod);
     return budget - this._skillCostSpent(which);
   }
 
@@ -864,10 +961,10 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _isClassSkillForSelected(skillKey) {
-    const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
-    const primary = this.classSkillMap[this.state.classes.primary] || [];
-    const secondary = allowGestalt ? (this.classSkillMap[this.state.classes.secondary] || []) : [];
-    return primary.includes(skillKey) || secondary.includes(skillKey);
+    for (const entry of this._getChosenClasses()) {
+      if ((this.classSkillMap[entry.uuid] || []).includes(skillKey)) return true;
+    }
+    return false;
   }
 
   _countBonusFeatGrants(featureGrants = []) {
@@ -901,12 +998,8 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _selectedClassRequirements() {
-    const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
-    const uuids = [this.state.classes.primary];
-    if (allowGestalt) uuids.push(this.state.classes.secondary);
-    return uuids
-      .filter(Boolean)
-      .map((uuid) => this.classChoices.find((choice) => choice.uuid === uuid)?.requirements || null)
+    return this._getChosenClasses()
+      .map((entry) => this.classChoices.find((choice) => choice.uuid === entry.uuid)?.requirements || null)
       .filter(Boolean);
   }
 
@@ -1004,9 +1097,7 @@ export class CharacterWizard extends BaseApplication {
     let bestLevel = null;
     let tooHigh = null;
     for (const classDoc of castingDocs) {
-      const classLevel = classDoc?.uuid === this.state.classes.primary
-        ? this.state.classLevels.primary
-        : this.state.classLevels.secondary;
+      const classLevel = this._getLevelForClassUuid(classDoc?.uuid);
       const maxLvl = this._maxSpellLevelForClass(classDoc, classLevel || 0);
       const classSpellLevel = this._spellLevelForClass(spell, classDoc);
       if (classSpellLevel === null) continue;
@@ -1182,6 +1273,53 @@ export class CharacterWizard extends BaseApplication {
       }
       this.state.classes.primary = uuid;
       this.state.classLevels.primary = 1;
+      this.render();
+    });
+
+    html.find(".add-class").click((ev) => {
+      ev.preventDefault();
+      const uuid = this.state.activeClassUuid;
+      if (!uuid) return;
+      const choice = this.classChoices.find((c) => c.uuid === uuid);
+      if (!choice || !this._isClassAvailable(choice).ok) return;
+      this.state.selectedClasses = Array.isArray(this.state.selectedClasses) ? this.state.selectedClasses : [];
+      const existing = this.state.selectedClasses.find((c) => c.uuid === uuid);
+      if (existing) {
+        existing.level = Math.max(1, (Number(existing.level) || 1) + 1);
+      } else {
+        this.state.selectedClasses.push({ uuid, level: 1 });
+      }
+      this._syncPrimaryFromSelected();
+      this.render();
+    });
+
+    html.find(".class-level-inc").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid;
+      const entry = (this.state.selectedClasses || []).find((c) => c.uuid === uuid);
+      if (!entry) return;
+      entry.level = Math.max(1, (Number(entry.level) || 1) + 1);
+      this._syncPrimaryFromSelected();
+      this.render();
+    });
+
+    html.find(".class-level-dec").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid;
+      const entry = (this.state.selectedClasses || []).find((c) => c.uuid === uuid);
+      if (!entry) return;
+      if ((Number(entry.level) || 1) <= 1) return;
+      entry.level = Math.max(1, (Number(entry.level) || 1) - 1);
+      this._syncPrimaryFromSelected();
+      this.render();
+    });
+
+    html.find(".remove-class").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid;
+      this.state.selectedClasses = (this.state.selectedClasses || []).filter((c) => c.uuid !== uuid);
+      this.state.selectedSpellUuids = [];
+      this._syncPrimaryFromSelected();
       this.render();
     });
 
@@ -1412,13 +1550,12 @@ export class CharacterWizard extends BaseApplication {
       const skill = ev.currentTarget.dataset.skill;
       if (!which || !skill) return;
       if (which === "secondary" && !game.settings.get("cts-dnd-35", "enableGestalt")) return;
-      const classUuid = which === "primary" ? this.state.classes.primary : this.state.classes.secondary;
-      const classSkills = this.classSkillMap[classUuid] || [];
-      const nextCost = getSkillPointCost(classSkills.includes(skill), 1);
+      const classSkills = this._classSkillsForTrack(which);
+      const nextCost = getSkillPointCost(classSkills.has(skill), 1);
       if (this._remainingSkillPoints(which) < nextCost) return;
       const current = this.state.skillRanks[which][skill] || 0;
       const other = which === "primary" ? (this.state.skillRanks.secondary[skill] || 0) : (this.state.skillRanks.primary[skill] || 0);
-      const cap = getSkillRankCap(1, this._isClassSkillForSelected(skill));
+      const cap = getSkillRankCap(this._getTotalCharacterLevel(), this._isClassSkillForSelected(skill));
       if (current + other >= cap) return;
       this.state.skillRanks[which][skill] = current + 1;
       this.render();
@@ -1547,8 +1684,9 @@ export class CharacterWizard extends BaseApplication {
       ui.notifications.warn("Enter a name for your custom race before finishing character creation.");
       return;
     }
-    if (!this.state.classes.primary) {
-      ui.notifications.warn("Choose a primary class before finishing character creation.");
+    const chosenClasses = this._getChosenClasses(allowGestalt);
+    if (!chosenClasses.length) {
+      ui.notifications.warn("Add at least one class before finishing character creation.");
       return;
     }
     if (allowGestalt && this.state.classes.secondary && this.state.classes.secondary === this.state.classes.primary) {
@@ -1651,11 +1789,6 @@ export class CharacterWizard extends BaseApplication {
     await this.actor.update(updates);
 
     // Ensure selected class choices become actual class items with chosen levels.
-    const chosenClasses = [
-      { uuid: this.state.classes.primary, level: Math.max(1, this.state.classLevels.primary || 1) },
-      { uuid: allowGestalt ? this.state.classes.secondary : "", level: allowGestalt ? Math.max(1, this.state.classLevels.secondary || 0) : 0 }
-    ].filter((c) => c.uuid && c.level > 0);
-
     const grantedFeatures = [];
     const chosenClassHpEntries = [];
     for (const cls of chosenClasses) {

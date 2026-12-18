@@ -148,8 +148,12 @@
             </span>
             <span class="class-choice-tags">
               {{#unless c.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
-              {{#if c.isPrimary}}<span class="wizard-class-tag">Primary</span>{{/if}}
-              {{#if c.isSecondary}}<span class="wizard-class-tag wizard-class-tag-secondary">Secondary</span>{{/if}}
+              {{#if ../allowGestalt}}
+                {{#if c.isPrimary}}<span class="wizard-class-tag">Primary</span>{{/if}}
+                {{#if c.isSecondary}}<span class="wizard-class-tag wizard-class-tag-secondary">Secondary</span>{{/if}}
+              {{else}}
+                {{#if c.selectedLevel}}<span class="wizard-class-tag">Lvl {{c.selectedLevel}}</span>{{/if}}
+              {{/if}}
             </span>
           </div>
           {{/each}}
@@ -167,11 +171,38 @@
           {{/if}}
           <div class="wizard-detail-body">{{#if activeClass}}{{{activeClass.description}}}{{else}}<p class="notes">Choose a class from the list.</p>{{/if}}</div>
           <div class="wizard-inline-actions flexcol" style="margin-top:8px;">
-            <button type="button" class="cts-btn set-primary-class">Set as Primary</button>
             {{#if allowGestalt}}
+            <button type="button" class="cts-btn set-primary-class">Set as Primary</button>
             <button type="button" class="cts-btn secondary set-secondary-class" style="margin-top:6px;">Set as Secondary</button>
+            {{else}}
+            <button type="button" class="cts-btn add-class">
+              <i class="fas fa-plus"></i> {{#if activeClassSelectedLevel}}Add Level ({{activeClassSelectedLevel}} → +1){{else}}Add Class{{/if}}
+            </button>
             {{/if}}
           </div>
+          {{#unless allowGestalt}}
+          <div class="wizard-selected-classes">
+            <div class="wizard-selected-classes-head">
+              <strong>Selected Classes</strong>
+              {{#if selectedClassesList.length}}<span class="notes">Total Level: <strong>{{totalCharacterLevel}}</strong></span>{{/if}}
+            </div>
+            {{#if selectedClassesList.length}}
+              {{#each selectedClassesList as |sc|}}
+              <div class="wizard-selected-class-row">
+                <span class="wizard-selected-class-name">{{sc.name}}</span>
+                <div class="wizard-selected-class-ctl">
+                  <button type="button" class="wizard-skill-adjust class-level-dec" data-uuid="{{sc.uuid}}" title="Decrease level">−</button>
+                  <span class="wizard-selected-class-lvl">Lvl {{sc.level}}</span>
+                  <button type="button" class="wizard-skill-adjust class-level-inc" data-uuid="{{sc.uuid}}" title="Increase level">+</button>
+                  <button type="button" class="cts-btn secondary remove-class" data-uuid="{{sc.uuid}}" title="Remove class">Remove</button>
+                </div>
+              </div>
+              {{/each}}
+            {{else}}
+              <div class="notes">No classes added yet. Select a class and click Add Class.</div>
+            {{/if}}
+          </div>
+          {{/unless}}
         </div>
       </div>
       {{/if}}

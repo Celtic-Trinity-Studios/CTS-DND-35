@@ -732,12 +732,95 @@
 }
 .cts-dnd-35.wizard-classic .remove-feat,
 .cts-dnd-35.wizard-classic .remove-flaw,
-.cts-dnd-35.wizard-classic .remove-spell {
+.cts-dnd-35.wizard-classic .remove-spell,
+.cts-dnd-35.wizard-classic .remove-class {
   width: auto;
   flex: 0 0 auto;
   height: auto;
   min-height: 0;
   padding: 3px 10px;
+}
+.cts-dnd-35.wizard-classic .wizard-selected-classes {
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: #121216;
+  border: 1px solid #444;
+  border-radius: var(--cts-radius);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cts-dnd-35.wizard-classic .wizard-selected-classes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.cts-dnd-35.wizard-classic .wizard-selected-class-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+  border-top: 1px solid #2b2b33;
+}
+.cts-dnd-35.wizard-classic .wizard-selected-class-name {
+  font-weight: 600;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cts-dnd-35.wizard-classic .wizard-selected-class-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.cts-dnd-35.wizard-classic .wizard-selected-class-lvl {
+  min-width: 38px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e8c84a;
+}
+.cts-dnd-35.wizard-classic .wizard-levelup-hp-panel {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  background: #121216;
+  border: 1px solid #444;
+  border-radius: var(--cts-radius);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cts-dnd-35.wizard-classic .wizard-levelup-hp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cts-dnd-35.wizard-classic .wizard-levelup-hp-row .form-group {
+  flex: 1 1 210px;
+  margin: 0;
+}
+.cts-dnd-35.wizard-classic .wizard-levelup-hp-row .form-group > label {
+  min-width: auto;
+  white-space: nowrap;
+}
+.cts-dnd-35.wizard-classic .wizard-levelup-hp-preview {
+  font-size: 13px;
+  color: #e8c84a;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+.cts-dnd-35.wizard-classic .wizard-levelup-features {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 12px;
 }
 .cts-dnd-35.wizard-classic .wizard-classic-nav .cts-btn {
   width: 100%;

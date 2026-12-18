@@ -1,204 +1,244 @@
-<form class="cts-dnd-35 wizard" autocomplete="off" onsubmit="event.preventDefault();">
-  <header class="wizard-header flexrow">
-    <button type="button" class="step-indicator {{#if isStep1}}active{{/if}}" data-step="1">1. Class & HP</button>
-    <button type="button" class="step-indicator {{#if isStep2}}active{{/if}}" data-step="2">2. Skills</button>
-    <button type="button" class="step-indicator {{#if isStep3}}active{{/if}}" data-step="3">3. Feat</button>
-  </header>
-
-  <div class="wizard-content">
-    {{#if isStep1}}
-    <div class="wizard-step-head">
-      <h3>Level {{nextLevel}} Advancement</h3>
-      {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
-    </div>
-    <p class="notes">Current level: {{totalLevel}} | New class level after gain: {{classLevelAfterGain}}</p>
-
-    <div class="form-group">
-      <label>Class Search</label>
-      <input type="text" data-prop="classSearch" value="{{state.classSearch}}" placeholder="Type here to search classes" />
-    </div>
-    <div class="wizard-split">
-      <div class="wizard-scroll-list">
-        {{#each classChoicesForSelect as |c|}}
-        <div class="class-choice" data-uuid="{{c.uuid}}" style="padding:4px 6px; cursor:pointer; border-bottom:1px solid var(--cts-border-dark);">
-          <strong>{{c.name}}</strong>
-          {{#if c.source}}<span class="wizard-source-tag">{{c.source}}</span>{{/if}}
-          {{#unless c.available}}
-          <div class="notes" style="color:#c94c4c;">Unavailable: {{c.unavailableReason}}</div>
-          {{/unless}}
-        </div>
-        {{/each}}
-      </div>
-      <div class="wizard-detail-column">
-        <h4 style="margin:0 0 6px 0;">{{#if activeClass}}{{activeClass.name}}{{else}}Select a class{{/if}}</h4>
-        {{#if activeClass.source}}<div class="wizard-detail-source">Source: {{activeClass.source}}</div>{{/if}}
-        <div class="wizard-detail-body">
-          {{{activeClass.description}}}
-        </div>
-        <button type="button" class="cts-btn set-levelup-class" style="margin-top:8px; width:100%;">Use for Level Up</button>
-      </div>
-    </div>
-
-    <div class="form-group">
-      <label>HP Gain Method</label>
-      <select data-prop="hpMethod">
-        <option value="fixed" {{#if (cts-eq state.hpMethod "fixed")}}selected{{/if}}>Fixed Average</option>
-        <option value="max" {{#if (cts-eq state.hpMethod "max")}}selected{{/if}}>Max HP</option>
-        <option value="roll" {{#if (cts-eq state.hpMethod "roll")}}selected{{/if}}>Roll Hit Die</option>
-        <option value="manual" {{#if (cts-eq state.hpMethod "manual")}}selected{{/if}}>Manual</option>
-      </select>
-    </div>
-
-    <div class="form-group">
-      <label>HP Gain</label>
-      <input type="number" data-prop="hpManual" value="{{state.hpManual}}" min="1" />
-      <button type="button" class="cts-btn secondary roll-hp" style="margin-left:8px;">Roll HP</button>
-    </div>
-    <p class="notes">Preview HP gain: <strong>{{hpGainPreview}}</strong></p>
-    {{#if pendingFeatures.length}}
-    <p class="notes" style="margin-bottom:4px;"><strong>Class Features Gained</strong></p>
-    <ul style="max-height:100px; overflow-y:auto; margin-top:0;">
-      {{#each pendingFeatures as |feat|}}
-      <li>{{feat.name}}</li>
-      {{/each}}
-    </ul>
-    {{/if}}
-    {{#if spellcastingPreview}}
-    <p class="notes">
-      Spellcasting update: {{spellcastingPreview.data.className}} ({{spellcastingPreview.data.type}})
-      caster level {{spellcastingPreview.data.casterLevel}}
-      {{#if spellcastingPreview.data.ability}}using {{spellcastingPreview.data.ability}}{{/if}}.
-    </p>
-    {{/if}}
-    {{/if}}
-
-    {{#if isStep2}}
-    <div class="wizard-step-head">
-      <h3 style="margin-top:0;">Skill Allocation</h3>
-      <div class="wizard-availability-toggle" role="group" aria-label="Which skills to list">
-        <button type="button" class="set-availability-view{{#if (cts-eq skillFilter "all")}}{{#if showUnavailableOptions}} active{{/if}}{{/if}}" data-show-unavailable="true" data-reset-skill-filter="true" title="List every skill">Show All</button>
-        <button type="button" class="set-availability-view{{#if (cts-eq skillFilter "all")}}{{#unless showUnavailableOptions}} active{{/unless}}{{/if}}" data-show-unavailable="false" data-reset-skill-filter="true" title="List class skills and skills you already have ranks in">Available</button>
-        <button type="button" class="set-skill-filter{{#if (cts-eq skillFilter "class")}} active{{/if}}" data-skill-filter="class" title="List only class skills">Class</button>
-        <button type="button" class="set-skill-filter{{#if (cts-eq skillFilter "cross")}} active{{/if}}" data-skill-filter="cross" title="List only cross-class skills">Cross-Class</button>
-      </div>
-    </div>
-    <p class="notes">Points remaining: <strong>{{skillPointRemaining}}</strong> / {{skillPointBudget}}</p>
-
-    <div style="max-height: 430px; overflow-y: auto; border: 1px solid var(--cts-border-dark); padding: 6px;">
-      <div class="flexrow" style="font-weight: bold; margin-bottom: 6px;">
-        <div style="flex: 2;">Skill</div>
-        <div style="flex: 0.7; text-align:center;">Curr</div>
-        <div style="flex: 1; text-align:center;">Add</div>
-        <div style="flex: 0.7; text-align:center;">Ability</div>
-        <div style="flex: 0.7; text-align:center;">Cap</div>
-        <div style="flex: 0.6; text-align:center;">Cost</div>
-        <div style="flex: 0.9; text-align:center;">Total</div>
-      </div>
-      {{#each skillRows as |row|}}
-      <div class="flexrow" style="align-items: center; margin-bottom: 4px;">
-        <div style="flex: 2;">
-          {{#if row.isClassSkill}}<i class="fas fa-star" style="color:var(--cts-accent); margin-right:4px;"></i>{{/if}}
-          {{row.label}}{{#unless row.isClassSkill}} <span class="notes">(cross-class)</span>{{/unless}}
-        </div>
-        <div style="flex: 0.7; text-align:center;">{{row.currentRanks}}</div>
-        <div style="flex: 1; text-align:center;">
-          <button type="button" class="skill-dec" data-skill="{{row.key}}">-</button>
-          <span style="display:inline-block; min-width: 20px;">{{row.addRanks}}</span>
-          <button type="button" class="skill-inc" data-skill="{{row.key}}">+</button>
-        </div>
-        <div style="flex: 0.7; text-align:center;">{{row.ability}}</div>
-        <div style="flex: 0.7; text-align:center;">{{row.rankCap}}</div>
-        <div style="flex: 0.6; text-align:center;">{{row.pointCost}}</div>
-        <div style="flex: 0.9; text-align:center; font-weight: bold;">{{cts-sign row.projectedTotal}}</div>
-      </div>
-      {{/each}}
-    </div>
-    {{/if}}
-
-    {{#if isStep3}}
-    <div class="wizard-step-head">
-      <h3>Feat & Spell Selection</h3>
-      {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
-    </div>
-    {{#if requiresFeatChoice}}
-    <p class="notes">This level grants a feat choice. Choose one to continue.</p>
-    {{else}}
-    <p class="notes">No general feat gained at this level. Feat choice is optional.</p>
-    {{/if}}
-
-    <div class="form-group">
-      <label>Search</label>
-      <input type="text" data-prop="featSearch" value="{{state.featSearch}}" placeholder="Type here to search" />
-    </div>
-    <div class="form-group">
-      <label>Feat</label>
-      <select data-prop="selectedFeatUuid">
-        <option value="">-- None --</option>
-        {{#each featChoices as |feat|}}
-        <option value="{{feat.uuid}}" {{#if (cts-eq feat.uuid ../state.selectedFeatUuid)}}selected{{/if}} {{#if (cts-eq feat.prereqOk false)}}disabled{{/if}}>
-          {{feat.name}} ({{feat.type}}){{#if feat.source}} [{{feat.source}}]{{/if}}{{#if (cts-eq feat.prereqOk false)}} - unmet prereq{{/if}}
-        </option>
-        {{/each}}
-      </select>
-    </div>
-    {{#if state.selectedFeatUuid}}
-      {{#each featChoices as |feat|}}
-        {{#if (cts-eq feat.uuid ../state.selectedFeatUuid)}}
-          {{#if (cts-eq feat.prereqOk false)}}
-          <p class="notes" style="color: var(--cts-danger);">Missing prerequisites: {{feat.prereqReason}}</p>
-          {{/if}}
-        {{/if}}
-      {{/each}}
-    {{/if}}
-
-    {{#if spellcastingPreview}}
-    <hr />
-    <p class="notes">
-      Caster progression allows spells up to level <strong>{{maxSpellLevel}}</strong>.
-      {{#if isSpontaneousCaster}}Known picks: <strong>{{spellPickCount}}</strong> / {{spellPickCap}}.{{/if}}
-      {{#if isPreparedCaster}}Prepared caster mode: picks are optional references (no strict known-spell cap).{{/if}}
-    </p>
-    {{#if isSpontaneousCaster}}
-    <p class="notes" style="margin-top:2px;">
-      {{#each spellPickCapsByLevel}}
-        L{{@key}}: {{lookup ../spellPickCountByLevel @key}} / {{this}}&nbsp;
-      {{/each}}
-    </p>
-    {{/if}}
-    <div class="form-group">
-      <label>Spell Search</label>
-      <input type="text" data-prop="spellSearch" value="{{state.spellSearch}}" placeholder="Type here to search class spells" />
-    </div>
-    <div class="wizard-split" style="min-height: 200px;">
-      <div class="wizard-scroll-list" style="max-height: min(40vh, 360px);">
-        {{#each availableSpells as |spell|}}
-        <div class="spell-choice{{#unless spell.available}} is-unavailable{{/unless}}" data-uuid="{{spell.uuid}}" style="padding:4px 6px; cursor:pointer; border-bottom:1px solid var(--cts-border-dark);">
-          <strong>{{spell.name}}</strong>
-          <span class="notes"> ({{spell.spellLevel}})</span>
-          {{#if spell.source}}<span class="wizard-source-tag">{{spell.source}}</span>{{/if}}
-          {{#unless spell.available}}<div class="notes" style="color:#c94c4c;">{{spell.unavailableReason}}</div>{{/unless}}
-        </div>
-        {{/each}}
-      </div>
-      <div class="wizard-scroll-list" style="max-height: min(40vh, 360px); padding:6px;">
-        <strong>Selected Spells</strong>
-        {{#if selectedSpells.length}}
-          {{#each selectedSpells as |spell|}}
-          <div class="flexrow" style="align-items:center; margin-top:4px;">
-            <span style="flex:1;">{{spell.name}} ({{spell.spellLevel}})</span>
-            <button type="button" class="remove-spell" data-uuid="{{spell.uuid}}">Remove</button>
-          </div>
-          {{/each}}
-        {{else}}
-        <p class="notes" style="margin:6px 0 0;">No spells selected.</p>
-        {{/if}}
-      </div>
-    </div>
-    {{/if}}
-    {{/if}}
+<form class="cts-dnd-35 wizard wizard-classic wizard-levelup" autocomplete="off" onsubmit="event.preventDefault();">
+  <div class="wizard-classic-title">Level Up — Level {{nextLevel}}</div>
+  <div class="wizard-selection-summary" role="navigation" aria-label="Level up summary">
+    <button type="button" class="wizard-summary-chip{{#if isStep1}} active{{/if}}" data-step="1" title="Go to Class & HP">
+      <span class="wizard-summary-chip-label">Class</span>
+      <span class="wizard-summary-chip-value">{{#if selectedClassName}}{{selectedClassName}} {{classLevelAfterGain}}{{else}}—{{/if}}</span>
+    </button>
+    <button type="button" class="wizard-summary-chip{{#if isStep1}} active{{/if}}" data-step="1" title="Go to Class & HP">
+      <span class="wizard-summary-chip-label">HP Gain</span>
+      <span class="wizard-summary-chip-value">+{{hpGainPreview}}</span>
+    </button>
+    <button type="button" class="wizard-summary-chip{{#if isStep2}} active{{/if}}" data-step="2" title="Go to Skills">
+      <span class="wizard-summary-chip-label">Skills</span>
+      <span class="wizard-summary-chip-value">{{skillPointRemaining}}/{{skillPointBudget}}</span>
+    </button>
+    <button type="button" class="wizard-summary-chip{{#if isStep3}} active{{/if}}" data-step="3" title="Go to Feat & Spells">
+      <span class="wizard-summary-chip-label">Feat</span>
+      <span class="wizard-summary-chip-value">{{#if state.selectedFeatUuid}}Chosen{{else if requiresFeatChoice}}Required{{else}}Optional{{/if}}</span>
+    </button>
   </div>
 
-  <footer class="wizard-footer flexrow" style="gap:8px; margin-top:16px; padding-top:16px; border-top:1px solid var(--cts-border-dark);">
-    <button type="button" class="cts-btn apply-levelup" style="flex:1;">Apply Level Up</button>
-  </footer>
+  <div class="wizard-classic-body">
+    <aside class="wizard-classic-nav">
+      <button type="button" class="step-indicator {{#if isStep1}}active{{/if}}" data-step="1">Class &amp; HP</button>
+      <button type="button" class="step-indicator {{#if isStep2}}active{{/if}}" data-step="2">Skills</button>
+      <button type="button" class="step-indicator {{#if isStep3}}active{{/if}}" data-step="3">Feat{{#if spellcastingPreview}} &amp; Spells{{/if}}</button>
+      <div class="wizard-nav-spacer"></div>
+      <button type="button" class="cts-btn secondary cancel-levelup">Cancel</button>
+      <button type="button" class="cts-btn apply-levelup">Apply Level Up</button>
+    </aside>
+
+    <section class="wizard-content wizard-classic-content">
+      {{#if isStep1}}
+      <div class="wizard-step-head">
+        <h3>Level {{nextLevel}} Advancement</h3>
+        {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
+      </div>
+      <p class="notes" style="margin:0;">Current level: <strong>{{totalLevel}}</strong> | New class level after gain: <strong>{{classLevelAfterGain}}</strong></p>
+
+      <div class="form-group">
+        <label>Class Search</label>
+        <input type="text" data-prop="classSearch" value="{{state.classSearch}}" placeholder="Type here to search classes" />
+      </div>
+      <div class="wizard-split">
+        <div class="wizard-scroll-list wizard-choice-list">
+          {{#each classChoicesForSelect as |c|}}
+          <div class="class-choice wizard-choice-button {{#if c.isActive}}active{{/if}}{{#if c.isSelected}} class-choice-primary{{/if}}{{#unless c.available}} is-unavailable{{/unless}}" data-uuid="{{c.uuid}}">
+            <span class="class-choice-name">
+              <strong>{{c.name}}</strong>
+              {{#if c.source}}<span class="wizard-source-tag">{{c.source}}</span>{{/if}}
+            </span>
+            <span class="class-choice-tags">
+              {{#unless c.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
+              {{#if c.isSelected}}<span class="wizard-class-tag">Selected</span>{{/if}}
+            </span>
+          </div>
+          {{/each}}
+        </div>
+        <div class="wizard-detail-column">
+          <h4>{{#if activeClass}}{{activeClass.name}}{{else}}Select a class{{/if}}</h4>
+          {{#if activeClass.source}}<div class="wizard-detail-source">Source: {{activeClass.source}}</div>{{/if}}
+          {{#if activeClass}}
+          {{#unless activeClassIsAvailable}}
+          <div class="wizard-class-requirements wizard-class-requirements--unmet">
+            <strong>Requirements not met</strong>
+            <p>{{activeClassRequirementText}}</p>
+          </div>
+          {{/unless}}
+          {{/if}}
+          <div class="wizard-detail-body">
+            {{#if activeClass}}{{{activeClass.description}}}{{else}}<p class="notes">Choose a class from the list.</p>{{/if}}
+          </div>
+          <div class="wizard-inline-actions" style="margin-top:8px;">
+            <button type="button" class="cts-btn set-levelup-class">
+              {{#if activeClassIsSelected}}<i class="fas fa-check"></i> Selected for Level Up{{else}}Use for Level Up{{/if}}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="wizard-levelup-hp-panel">
+        <div class="wizard-levelup-hp-row">
+          <div class="form-group">
+            <label>HP Gain Method</label>
+            <select data-prop="hpMethod">
+              <option value="fixed" {{#if (cts-eq state.hpMethod "fixed")}}selected{{/if}}>Fixed Average</option>
+              <option value="max" {{#if (cts-eq state.hpMethod "max")}}selected{{/if}}>Max HP</option>
+              <option value="roll" {{#if (cts-eq state.hpMethod "roll")}}selected{{/if}}>Roll Hit Die</option>
+              <option value="manual" {{#if (cts-eq state.hpMethod "manual")}}selected{{/if}}>Manual</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>HP Gain</label>
+            <input type="number" data-prop="hpManual" value="{{state.hpManual}}" min="1" />
+            <button type="button" class="cts-btn secondary roll-hp wizard-method-btn"><i class="fas fa-dice"></i> Roll HP</button>
+          </div>
+          <div class="wizard-levelup-hp-preview">Preview: <strong>+{{hpGainPreview}} HP</strong></div>
+        </div>
+        {{#if pendingFeatures.length}}
+        <div class="wizard-levelup-features">
+          <strong>Class Features Gained:</strong>
+          {{#each pendingFeatures as |feat|}}<span class="wizard-source-tag">{{feat.name}}</span>{{/each}}
+        </div>
+        {{/if}}
+        {{#if spellcastingPreview}}
+        <p class="notes" style="margin:4px 0 0 0;">
+          Spellcasting update: <strong>{{spellcastingPreview.data.className}}</strong> ({{spellcastingPreview.data.type}})
+          caster level <strong>{{spellcastingPreview.data.casterLevel}}</strong>{{#if spellcastingPreview.data.ability}} using {{spellcastingPreview.data.ability}}{{/if}}.
+        </p>
+        {{/if}}
+      </div>
+      {{/if}}
+
+      {{#if isStep2}}
+      <div class="wizard-step-head">
+        <h3>Skill Allocation</h3>
+        <div class="wizard-availability-toggle" role="group" aria-label="Which skills to list">
+          <button type="button" class="set-availability-view{{#if (cts-eq skillFilter "all")}}{{#if showUnavailableOptions}} active{{/if}}{{/if}}" data-show-unavailable="true" data-reset-skill-filter="true" title="List every skill">Show All</button>
+          <button type="button" class="set-availability-view{{#if (cts-eq skillFilter "all")}}{{#unless showUnavailableOptions}} active{{/unless}}{{/if}}" data-show-unavailable="false" data-reset-skill-filter="true" title="List class skills and skills you already have ranks in">Available</button>
+          <button type="button" class="set-skill-filter{{#if (cts-eq skillFilter "class")}} active{{/if}}" data-skill-filter="class" title="List only class skills">Class</button>
+          <button type="button" class="set-skill-filter{{#if (cts-eq skillFilter "cross")}} active{{/if}}" data-skill-filter="cross" title="List only cross-class skills">Cross-Class</button>
+        </div>
+      </div>
+      <p class="notes" style="margin:0;">Points remaining: <strong>{{skillPointRemaining}}</strong> / {{skillPointBudget}}</p>
+
+      <div class="wizard-skill-table-wrap">
+        <div class="flexrow" style="font-weight: bold; margin-bottom: 6px;">
+          <div style="flex: 2;">Skill</div>
+          <div style="flex: 0.7; text-align:center;">Curr</div>
+          <div style="flex: 1; text-align:center;">Add</div>
+          <div style="flex: 0.7; text-align:center;">Ability</div>
+          <div style="flex: 0.7; text-align:center;">Cap</div>
+          <div style="flex: 0.6; text-align:center;">Cost</div>
+          <div style="flex: 0.9; text-align:center;">Total</div>
+        </div>
+        {{#each skillRows as |row|}}
+        <div class="flexrow" style="align-items: center; margin-bottom: 4px;">
+          <div style="flex: 2;">
+            {{#if row.isClassSkill}}<i class="fas fa-star" style="color:var(--cts-accent); margin-right:4px;"></i>{{/if}}
+            {{row.label}}{{#unless row.isClassSkill}} <span class="notes">(cross-class)</span>{{/unless}}
+          </div>
+          <div style="flex: 0.7; text-align:center;">{{row.currentRanks}}</div>
+          <div class="wizard-skill-controls" style="flex: 1; text-align:center;">
+            <button type="button" class="skill-dec wizard-skill-adjust" data-skill="{{row.key}}">−</button>
+            <span style="display:inline-block; min-width: 24px; text-align:center;">{{row.addRanks}}</span>
+            <button type="button" class="skill-inc wizard-skill-adjust" data-skill="{{row.key}}">+</button>
+          </div>
+          <div style="flex: 0.7; text-align:center;">{{row.ability}}</div>
+          <div style="flex: 0.7; text-align:center;">{{row.rankCap}}</div>
+          <div style="flex: 0.6; text-align:center;">{{row.pointCost}}</div>
+          <div style="flex: 0.9; text-align:center; font-weight: bold;">{{cts-sign row.projectedTotal}}</div>
+        </div>
+        {{/each}}
+      </div>
+      {{/if}}
+
+      {{#if isStep3}}
+      <div class="wizard-step-head">
+        <h3>Feat{{#if spellcastingPreview}} &amp; Spell{{/if}} Selection</h3>
+        {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
+      </div>
+      {{#if requiresFeatChoice}}
+      <p class="notes" style="margin:0;">This level grants a feat choice. Choose one to continue.</p>
+      {{else}}
+      <p class="notes" style="margin:0;">No general feat gained at this level. Feat choice is optional.</p>
+      {{/if}}
+
+      <div class="form-group">
+        <label>Search</label>
+        <input type="text" data-prop="featSearch" value="{{state.featSearch}}" placeholder="Type here to search" />
+      </div>
+      <div class="form-group">
+        <label>Feat</label>
+        <select data-prop="selectedFeatUuid">
+          <option value="">-- None --</option>
+          {{#each featChoices as |feat|}}
+          <option value="{{feat.uuid}}" {{#if (cts-eq feat.uuid ../state.selectedFeatUuid)}}selected{{/if}} {{#if (cts-eq feat.prereqOk false)}}disabled{{/if}}>
+            {{feat.name}} ({{feat.type}}){{#if feat.source}} [{{feat.source}}]{{/if}}{{#if (cts-eq feat.prereqOk false)}} - unmet prereq{{/if}}
+          </option>
+          {{/each}}
+        </select>
+      </div>
+      {{#if state.selectedFeatUuid}}
+        {{#each featChoices as |feat|}}
+          {{#if (cts-eq feat.uuid ../state.selectedFeatUuid)}}
+            {{#if (cts-eq feat.prereqOk false)}}
+            <p class="notes" style="color: #ff6b6b;">Missing prerequisites: {{feat.prereqReason}}</p>
+            {{/if}}
+          {{/if}}
+        {{/each}}
+      {{/if}}
+
+      {{#if spellcastingPreview}}
+      <hr style="border-color:#3a3a44; width:100%; margin:4px 0;" />
+      <p class="notes" style="margin:0;">
+        Caster progression allows spells up to level <strong>{{maxSpellLevel}}</strong>.
+        {{#if isSpontaneousCaster}}Known picks: <strong>{{spellPickCount}}</strong> / {{spellPickCap}}.{{/if}}
+        {{#if isPreparedCaster}}Prepared caster mode: picks are optional references (no strict known-spell cap).{{/if}}
+      </p>
+      {{#if isSpontaneousCaster}}
+      <p class="notes" style="margin:2px 0 0 0;">
+        {{#each spellPickCapsByLevel}}
+          L{{@key}}: {{lookup ../spellPickCountByLevel @key}} / {{this}}&nbsp;
+        {{/each}}
+      </p>
+      {{/if}}
+      <div class="form-group">
+        <label>Spell Search</label>
+        <input type="text" data-prop="spellSearch" value="{{state.spellSearch}}" placeholder="Type here to search class spells" />
+      </div>
+      <div class="wizard-split">
+        <div class="wizard-scroll-list">
+          {{#each availableSpells as |spell|}}
+          <div class="spell-choice wizard-choice-button{{#unless spell.available}} is-unavailable{{/unless}}" data-uuid="{{spell.uuid}}">
+            <span>
+              <strong>{{spell.name}}</strong>
+              <span class="notes"> ({{spell.spellLevel}})</span>
+              {{#if spell.source}}<span class="wizard-source-tag">{{spell.source}}</span>{{/if}}
+            </span>
+            {{#unless spell.available}}<span class="wizard-class-tag wizard-class-tag-locked" title="{{spell.unavailableReason}}">Unavailable</span>{{/unless}}
+          </div>
+          {{/each}}
+        </div>
+        <div class="wizard-detail-column">
+          <h4>Selected Spells</h4>
+          <div class="wizard-detail-body">
+            {{#if selectedSpells.length}}
+              {{#each selectedSpells as |spell|}}
+              <div class="flexrow" style="align-items:center; margin-bottom:6px; gap:8px;">
+                <span style="flex:1;">{{spell.name}} ({{spell.spellLevel}})</span>
+                <button type="button" class="cts-btn secondary remove-spell" data-uuid="{{spell.uuid}}">Remove</button>
+              </div>
+              {{/each}}
+            {{else}}
+              <p class="notes" style="margin:0;">No spells selected.</p>
+            {{/if}}
+          </div>
+        </div>
+      </div>
+      {{/if}}
+      {{/if}}
+    </section>
+  </div>
 </form>

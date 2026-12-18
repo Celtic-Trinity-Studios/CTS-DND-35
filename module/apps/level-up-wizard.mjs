@@ -54,11 +54,11 @@ export class LevelUpWizard extends BaseApplication {
       id: "level-up-wizard",
       classes: ["cts-dnd-35", "wizard"],
       template: "systems/cts-dnd-35/templates/apps/level-up-wizard.hbs",
-      width: 720,
-      height: 820,
+      width: 980,
+      height: 740,
       title: "Level Up Wizard",
       resizable: true,
-      scrollY: [".wizard-scroll-list", ".wizard-detail-body", ".window-content"]
+      scrollY: [".wizard-scroll-list", ".wizard-detail-body", ".wizard-skill-table-wrap", ".window-content"]
     });
   }
 
@@ -358,17 +358,32 @@ export class LevelUpWizard extends BaseApplication {
     context.isStep3 = this.state.step === 3;
     context.classChoicesForSelect = showUnavailable ? allClassChoices : allClassChoices.filter((c) => c.available);
     const classSearch = this.state.classSearch.toLowerCase().trim();
-    context.classChoicesForSelect = context.classChoicesForSelect.filter((c) => !classSearch || c.name.toLowerCase().includes(classSearch));
-    const activeClassRaw = this.classChoices.find((c) => c.uuid === this.state.activeClassUuid) || null;
+    context.classChoicesForSelect = context.classChoicesForSelect
+      .filter((c) => !classSearch || c.name.toLowerCase().includes(classSearch))
+      .map((c) => ({
+        ...c,
+        isSelected: c.uuid === this.state.selectedClassUuid,
+        isActive: c.uuid === (this.state.activeClassUuid || this.state.selectedClassUuid)
+      }));
+    const previewUuid = this.state.activeClassUuid || this.state.selectedClassUuid;
+    const activeClassRaw = allClassChoices.find((c) => c.uuid === previewUuid) || null;
     if (activeClassRaw) {
       const TextEditorImpl = foundry?.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
       const enriched = TextEditorImpl?.enrichHTML
         ? await TextEditorImpl.enrichHTML(String(activeClassRaw.description || ""), { async: true })
         : String(activeClassRaw.description || "");
       context.activeClass = { ...activeClassRaw, description: enriched };
+      context.activeClassIsAvailable = activeClassRaw.available;
+      context.activeClassRequirementText = activeClassRaw.unavailableReason || "";
+      context.activeClassIsSelected = activeClassRaw.uuid === this.state.selectedClassUuid;
     } else {
       context.activeClass = null;
+      context.activeClassIsAvailable = true;
+      context.activeClassRequirementText = "";
+      context.activeClassIsSelected = false;
     }
+    const selectedClassObj = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
+    context.selectedClassName = selectedClassObj?.name || "";
     context.totalLevel = this._totalLevel();
     context.nextLevel = nextLevel;
     context.classLevelAfterGain = this._classLevelAfterGain();
@@ -525,6 +540,19 @@ export class LevelUpWizard extends BaseApplication {
     html.find(".apply-levelup").click(async (ev) => {
       ev.preventDefault();
       await this._apply();
+    });
+
+    html.find(".cancel-levelup").click((ev) => {
+      ev.preventDefault();
+      this.close();
+    });
+
+    html.find(".wizard-summary-chip").click((ev) => {
+      ev.preventDefault();
+      const step = Number(ev.currentTarget.dataset.step);
+      if (!Number.isFinite(step)) return;
+      this.state.step = Math.min(3, Math.max(1, step));
+      this.render();
     });
 
     html.find(".class-choice").click((ev) => {
