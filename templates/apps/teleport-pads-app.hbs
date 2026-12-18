@@ -1,0 +1,89 @@
+<div class="cts-tp-root">
+  <div class="cts-tp-toolbar">
+    <button type="button" class="cts-btn" data-action="place-pair" title="Click on the map to place Pad A, then click again (same scene or another scene) to place and link Pad B.">
+      <i class="fa-solid fa-link"></i> Place &amp; Pair
+    </button>
+    <button type="button" class="cts-btn secondary" data-action="place-single" title="Click on the map to place a single unlinked teleport pad.">
+      <i class="fa-solid fa-plus"></i> Place Single
+    </button>
+    <input
+      type="search"
+      class="cts-tp-search"
+      placeholder="Filter pads or scenes..."
+      value="{{query}}"
+      autocomplete="off"
+    />
+  </div>
+
+  {{#if pendingPair}}
+  <div class="cts-tp-pending-bar">
+    <span>
+      <i class="fa-solid fa-link"></i>
+      Pairing from <strong>{{pendingPair.sceneName}}: {{pendingPair.padName}}</strong> — click any square on this scene or switch to another scene and click to finish.
+    </span>
+    <button type="button" class="cts-btn secondary" data-action="cancel-pair">Cancel</button>
+  </div>
+  {{/if}}
+
+  <div class="cts-tp-list">
+    {{#if groups.length}}
+      {{#each groups}}
+      <section class="cts-tp-group">
+        <header class="cts-tp-group-header">
+          <span>{{sceneName}} ({{pads.length}})</span>
+          {{#if isCurrent}}<span class="cts-tp-group-badge">Current</span>{{/if}}
+        </header>
+        {{#each pads}}
+        <div class="cts-tp-row {{#if hidden}}is-hidden{{/if}} {{#if isPending}}is-pending{{/if}}" data-scene-id="{{../sceneId}}" data-pad-id="{{id}}">
+          <span class="cts-tp-dot" style="background: {{statusColor}};" title="{{statusLabel}}"></span>
+          <div class="cts-tp-main">
+            <span class="cts-tp-name" title="{{name}}">{{name}}</span>
+            <span class="cts-tp-meta">
+              <span class="cts-tp-pill">{{gx}}, {{gy}}</span>
+              {{#if sizeLabel}}<span class="cts-tp-pill">{{sizeLabel}}</span>{{/if}}
+              <span class="cts-tp-pill">{{triggerLabel}}</span>
+              {{#if oneWay}}<span class="cts-tp-pill">1-Way</span>{{/if}}
+              {{#if confirm}}<span class="cts-tp-pill">Confirm</span>{{/if}}
+              {{#if locked}}<span class="cts-tp-pill is-locked">Locked</span>{{/if}}
+              {{#if hidden}}<span class="cts-tp-pill">Hidden</span>{{/if}}
+            </span>
+          </div>
+          <div class="cts-tp-dest {{#unless hasDest}}is-unlinked{{/unless}}" title="{{destLabel}}">
+            {{#if hasDest}}→ {{destLabel}}{{else}}Unlinked{{/if}}
+          </div>
+          <div class="cts-tp-actions">
+            <button type="button" class="cts-tp-icon-btn" data-action="pair-from" title="Pair this pad with a new pad on any scene">
+              <i class="fa-solid fa-link"></i>
+            </button>
+            <button type="button" class="cts-tp-icon-btn" data-action="jump" title="Jump camera to this pad">
+              <i class="fa-solid fa-crosshairs"></i>
+            </button>
+            <button type="button" class="cts-tp-icon-btn" data-action="edit" title="Edit teleport pad">
+              <i class="fa-solid fa-pen-to-square"></i>
+            </button>
+            <button type="button" class="cts-tp-icon-btn {{#if locked}}is-active{{/if}}" data-action="toggle-lock" title="{{#if locked}}Unlock pad{{else}}Lock pad{{/if}}">
+              <i class="fa-solid {{#if locked}}fa-lock{{else}}fa-lock-open{{/if}}"></i>
+            </button>
+            <button type="button" class="cts-tp-icon-btn {{#if hidden}}is-active{{/if}}" data-action="toggle-hide" title="{{#if hidden}}Show pad to players{{else}}Hide pad from players{{/if}}">
+              <i class="fa-solid {{#if hidden}}fa-eye-slash{{else}}fa-eye{{/if}}"></i>
+            </button>
+            <button type="button" class="cts-tp-icon-btn is-danger" data-action="delete" title="Delete teleport pad">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+        </div>
+        {{/each}}
+      </section>
+      {{/each}}
+    {{else}}
+      <div class="cts-tp-empty">
+        <i class="fa-solid fa-stairs" style="font-size: 22px; margin-bottom: 6px; display: block;"></i>
+        No teleport pads found. Click <strong>Place &amp; Pair</strong> to create a linked pair on this map or across two maps.
+      </div>
+    {{/if}}
+  </div>
+
+  <div class="cts-tp-hint-footer">
+    <strong>Canvas shortcuts (GM):</strong> Left-click a pad (no token selected) to follow it · Double-click to edit · Right-click to lock/unlock · Alt+Right-click to hide/show.
+  </div>
+</div>

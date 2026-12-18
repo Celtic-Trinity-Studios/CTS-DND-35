@@ -401,6 +401,15 @@
     "UserConfig.ErrorNameNoPermission": "You do not have permission to change this player's name.",
     "UserConfig.ErrorNameNoGm": "An active GM is required to change your player name right now.",
     "UserConfig.ErrorNameTimeout": "Timed out waiting for the GM to update your player name.",
-    "UserConfig.ErrorNameGeneric": "Could not update player name."
+    "UserConfig.ErrorNameGeneric": "Could not update player name.",
+
+    "TeleportPads.EnableName": "Enable Teleport Pads",
+    "TeleportPads.EnableHint": "Allow GM-placed teleport pads to move tokens between paired locations on the same map or across different scenes.",
+    "TeleportPads.ConfirmTitle": "Use Teleport Pad",
+    "TeleportPads.ConfirmPrompt": "Teleport using \"{pad}\" to {destination}?",
+    "TeleportPads.PairedNotice": "Linked teleport pads: {from} ↔ {to}.",
+    "TeleportPads.SelectTokenHint": "Select your token (or assign a character) before clicking a teleport pad.",
+    "TeleportPads.ErrorNoGm": "An active GM is required to use this teleport pad.",
+    "TeleportPads.ErrorTimeout": "Timed out waiting for the GM to complete the teleport."
   }
 }

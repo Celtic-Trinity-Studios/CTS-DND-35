@@ -80,6 +80,14 @@ import {
   syncAllCharactersLevelUpStatus,
 } from "./hooks/status-effects.mjs";
 import { registerSceneLighting } from "./hooks/scene-lighting.mjs";
+import {
+  getTeleportPads,
+  registerTeleportPadHooks,
+  registerTeleportPadSockets,
+  renderTeleportPads,
+  teleportTokenToPad,
+} from "./hooks/teleport-pads.mjs";
+import { TeleportPadsApp } from "./apps/teleport-pads-app.mjs";
 import { getItemAndActorFromHookArgs } from "./utils/item-hook-args.mjs";
 import { isFactionBulkPushActive } from "./utils/faction-bulk-push-guard.mjs";
 import { adjustedGearPrice, computeGearPricePercentTotal } from "./utils/trade-modifiers.mjs";
@@ -167,6 +175,10 @@ Hooks.once("init", function () {
     openItemWizard: (options) => ItemWizard.open(options),
     createCharacter: (user) => createCharacterForUser(user),
     openCompendiumSearch: (options) => CompendiumSearchApp.open(options),
+    openTeleportPads: () => TeleportPadsApp.open(),
+    getTeleportPads: (scene) => getTeleportPads(scene),
+    teleportTokenToPad: (tokens, targetSceneId, targetPadId, options) =>
+      teleportTokenToPad(tokens, targetSceneId, targetPadId, options),
     /** Documented Active Effect attribute keys for this system */
     activeEffectAttributeKeys: ACTIVE_EFFECT_ATTRIBUTE_KEYS,
     bonusSpellsForScore,
@@ -191,6 +203,7 @@ Hooks.once("init", function () {
   registerSpellAreaSockets();
   registerSpellAutomationSockets();
   registerUserConfigSockets();
+  registerTeleportPadSockets();
   registerCritFumbleChatHooks();
   try {
     registerInGameHelpHooks();
@@ -571,8 +584,19 @@ Hooks.once("init", function () {
       },
     });
   }
+  game.settings.register("cts-dnd-35", "enableTeleportPads", {
+    name: game.i18n.localize("CTSDND35.TeleportPads.EnableName"),
+    hint: game.i18n.localize("CTSDND35.TeleportPads.EnableHint"),
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => renderTeleportPads(canvas?.scene),
+  });
+
   registerLootHooks();
   registerSceneLighting();
+  registerTeleportPadHooks();
   registerItemWizardHooks();
   registerUserConfigHooks();
   registerCompendiumSearchHooks();

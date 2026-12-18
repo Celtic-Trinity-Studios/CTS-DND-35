@@ -1,0 +1,443 @@
+/**
+ * Pure data, geometry, pairing, and validation helpers for Teleport Pads.
+ * No Foundry globals required so these can be unit-tested directly in Node.
+ */
+
+export const TELEPORT_FLAG_SCOPE = "cts-dnd-35";
+export const TELEPORT_FLAG_KEY = "teleportPads";
+export const TELEPORT_SOCKET_NAME = "system.cts-dnd-35";
+export const TELEPORT_COOLDOWN_MS = 1500;
+
+export const TELEPORT_TRIGGERS = Object.freeze(["auto", "click", "both"]);
+
+export const DEFAULT_PAD_COLORS = Object.freeze({
+  crossScene: "#38bdf8",
+  sameScene: "#a78bfa",
+  unlinked: "#f59e0b",
+  locked: "#94a3b8",
+});
+
+const HEX_COLOR_RE = /^#([0-9a-f]{6})$/i;
+
+/**
+ * Clamp an integer to [min, max].
+ */
+function clampInt(value, min, max, fallback) {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+/**
+ * Sanitize a `#rrggbb` color string, returning `""` if blank or invalid.
+ */
+export function sanitizeHexColor(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  return HEX_COLOR_RE.test(raw) ? raw.toLowerCase() : "";
+}
+
+/**
+ * Convert a `#rrggbb` CSS color string into a 24-bit integer for PIXI.
+ */
+export function hexCssToNumber(css, fallback = 0x38bdf8) {
+  const clean = sanitizeHexColor(css);
+  if (!clean) return fallback;
+  return parseInt(clean.slice(1), 16);
+}
+
+/**
+ * Normalize a raw teleport pad record into a canonical, serializable shape.
+ * @param {object} raw
+ * @param {object} [opts]
+ * @param {string} [opts.fallbackId]
+ * @returns {object}
+ */
+export function normalizeTeleportPad(raw = {}, { fallbackId = "" } = {}) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const id = String(src.id || fallbackId || "").trim();
+  const triggerRaw = String(src.trigger || "auto").toLowerCase();
+  const trigger = TELEPORT_TRIGGERS.includes(triggerRaw) ? triggerRaw : "auto";
+  const targetSceneId = String(src.targetSceneId || "").trim();
+  const targetPadId = targetSceneId ? String(src.targetPadId || "").trim() : "";
+
+  return {
+    id,
+    name: String(src.name || "Teleport Pad").trim() || "Teleport Pad",
+    gx: clampInt(src.gx, -100000, 100000, 0),
+    gy: clampInt(src.gy, -100000, 100000, 0),
+    size: clampInt(src.size, 1, 6, 1),
+    targetSceneId: targetPadId ? targetSceneId : "",
+    targetPadId,
+    trigger,
+    oneWay: Boolean(src.oneWay),
+    locked: Boolean(src.locked),
+    hidden: Boolean(src.hidden),
+    confirm: Boolean(src.confirm),
+    pullUsers: src.pullUsers === undefined ? true : Boolean(src.pullUsers),
+    snap: src.snap === undefined ? true : Boolean(src.snap),
+    color: sanitizeHexColor(src.color),
+  };
+}
+
+/**
+ * Normalize an array of pad records, dropping entries without an ID.
+ */
+export function normalizeTeleportPadList(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const entry of rawList) {
+    const pad = normalizeTeleportPad(entry);
+    if (!pad.id || seen.has(pad.id)) continue;
+    seen.add(pad.id);
+    out.push(pad);
+  }
+  return out;
+}
+
+/**
+ * Return the pixel bounding box of a pad on a square grid.
+ */
+export function getPadBoundsPx(pad, gridSize = 100) {
+  const gs = Math.max(10, Number(gridSize) || 100);
+  const size = clampInt(pad?.size, 1, 6, 1);
+  return {
+    x: Number(pad?.gx || 0) * gs,
+    y: Number(pad?.gy || 0) * gs,
+    width: size * gs,
+    height: size * gs,
+  };
+}
+
+/**
+ * Return the pixel center of a pad on a square grid.
+ */
+export function getPadCenterPx(pad, gridSize = 100) {
+  const b = getPadBoundsPx(pad, gridSize);
+  return {
+    x: b.x + b.width / 2,
+    y: b.y + b.height / 2,
+  };
+}
+
+/**
+ * Return true if canvas pixel point `(px, py)` lies inside `pad`.
+ */
+export function isPointInPad(px, py, pad, gridSize = 100) {
+  const x = Number(px);
+  const y = Number(py);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !pad) return false;
+  const b = getPadBoundsPx(pad, gridSize);
+  return x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+}
+
+/**
+ * Return the pixel center of a token (using optional overridden `x`/`y` from an update delta).
+ */
+export function getTokenCenterPx(tokenDoc, gridSize = 100, { xOverride, yOverride } = {}) {
+  const gs = Math.max(10, Number(gridSize) || 100);
+  const x = Number(xOverride !== undefined ? xOverride : tokenDoc?.x ?? 0);
+  const y = Number(yOverride !== undefined ? yOverride : tokenDoc?.y ?? 0);
+  const w = Math.max(0.5, Number(tokenDoc?.width) || 1);
+  const h = Math.max(0.5, Number(tokenDoc?.height) || w);
+  return {
+    x: x + (w * gs) / 2,
+    y: y + (h * gs) / 2,
+  };
+}
+
+/**
+ * Return true if a token's center point lies inside `pad`.
+ */
+export function isTokenCenterOnPad(tokenDoc, pad, gridSize = 100, overrides = {}) {
+  if (!tokenDoc || !pad) return false;
+  const center = getTokenCenterPx(tokenDoc, gridSize, overrides);
+  return isPointInPad(center.x, center.y, pad, gridSize);
+}
+
+/**
+ * Compute the top-left `{ x, y }` coordinates for placing `tokenDoc` onto `destPad`.
+ * Supports multi-token teleport offsets via `slotIndex` so simultaneous arrivals fan out cleanly.
+ */
+export function computeDestinationTokenPosition(
+  tokenDoc,
+  destPad,
+  destGridSize = 100,
+  { snap = true, slotIndex = 0 } = {},
+) {
+  const gs = Math.max(10, Number(destGridSize) || 100);
+  const w = Math.max(0.5, Number(tokenDoc?.width) || 1);
+  const h = Math.max(0.5, Number(tokenDoc?.height) || w);
+  const tokenW = w * gs;
+  const tokenH = h * gs;
+  const padSize = clampInt(destPad?.size, 1, 6, 1);
+  const center = getPadCenterPx(destPad, gs);
+
+  let targetX = center.x - tokenW / 2;
+  let targetY = center.y - tokenH / 2;
+
+  const idx = Math.max(0, Math.floor(Number(slotIndex) || 0));
+  if (idx > 0) {
+    if (padSize > 1) {
+      // Fill interior grid squares of the pad first before spiraling outward.
+      const interior = [];
+      for (let dy = 0; dy < padSize; dy++) {
+        for (let dx = 0; dx < padSize; dx++) {
+          interior.push({ dx, dy });
+        }
+      }
+      const cell = interior[idx % interior.length];
+      targetX = (destPad.gx + cell.dx) * gs;
+      targetY = (destPad.gy + cell.dy) * gs;
+    } else {
+      // Deterministic ring offsets around the 1x1 pad (E, S, W, N, NE, SE, SW, NW).
+      const offsets = [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+        [1, 1],
+        [-1, 1],
+        [-1, -1],
+        [1, -1],
+      ];
+      const [ox, oy] = offsets[idx % offsets.length];
+      const ring = Math.floor(idx / offsets.length) + (idx >= offsets.length ? 1 : 0);
+      const scale = Math.max(1, ring);
+      targetX += ox * gs * scale;
+      targetY += oy * gs * scale;
+    }
+  }
+
+  if (snap) {
+    targetX = Math.round(targetX / gs) * gs;
+    targetY = Math.round(targetY / gs) * gs;
+  } else {
+    targetX = Math.round(targetX);
+    targetY = Math.round(targetY);
+  }
+
+  return { x: targetX, y: targetY };
+}
+
+/**
+ * Determine status and display color for a pad.
+ */
+export function getPadStatusColor(pad, sourceSceneId = "") {
+  if (!pad) {
+    return {
+      status: "unlinked",
+      css: DEFAULT_PAD_COLORS.unlinked,
+      hex: hexCssToNumber(DEFAULT_PAD_COLORS.unlinked, 0xf59e0b),
+    };
+  }
+  if (pad.locked) {
+    return {
+      status: "locked",
+      css: DEFAULT_PAD_COLORS.locked,
+      hex: hexCssToNumber(DEFAULT_PAD_COLORS.locked, 0x94a3b8),
+    };
+  }
+  const hasTarget = Boolean(pad.targetSceneId && pad.targetPadId);
+  if (!hasTarget) {
+    return {
+      status: "unlinked",
+      css: DEFAULT_PAD_COLORS.unlinked,
+      hex: hexCssToNumber(DEFAULT_PAD_COLORS.unlinked, 0xf59e0b),
+    };
+  }
+  const isCrossScene = Boolean(sourceSceneId && pad.targetSceneId !== sourceSceneId);
+  const status = isCrossScene ? "cross-scene" : "same-scene";
+  const defaultCss = isCrossScene ? DEFAULT_PAD_COLORS.crossScene : DEFAULT_PAD_COLORS.sameScene;
+  const css = sanitizeHexColor(pad.color) || defaultCss;
+  return {
+    status,
+    css,
+    hex: hexCssToNumber(css),
+  };
+}
+
+/**
+ * Resolve a pad's destination from a scene lookup map/collection.
+ * Accepts either a `Map<id, scene>` or an object with `.get(id)` (like `game.scenes`).
+ */
+export function resolvePadDestination(pad, scenes, getPadsForScene) {
+  if (!pad?.targetSceneId || !pad?.targetPadId || !scenes) return null;
+  const destScene = typeof scenes.get === "function" ? scenes.get(pad.targetSceneId) : scenes[pad.targetSceneId];
+  if (!destScene) return null;
+  const pads = typeof getPadsForScene === "function"
+    ? getPadsForScene(destScene)
+    : normalizeTeleportPadList(destScene.flags?.[TELEPORT_FLAG_SCOPE]?.[TELEPORT_FLAG_KEY]);
+  const destPad = pads.find((p) => p.id === pad.targetPadId) || null;
+  if (!destPad) return null;
+  return { scene: destScene, pad: destPad };
+}
+
+/**
+ * Build a readable caption for a pad on the canvas.
+ */
+export function getPadDisplayLabel(pad, { destSceneName = "", destPadName = "", isSameScene = false, isGM = false } = {}) {
+  if (!pad) return "";
+  const title = pad.name || "Teleport Pad";
+  if (pad.locked) return `${title} (Locked)`;
+  if (!pad.targetSceneId || !pad.targetPadId) return isGM ? `${title} (Unlinked)` : title;
+  if (destSceneName && !isSameScene) {
+    return destPadName && destPadName !== title ? `${title}\n→ ${destSceneName}` : `${title}\n→ ${destSceneName}`;
+  }
+  if (isSameScene && destPadName && destPadName !== title) {
+    return `${title}\n→ ${destPadName}`;
+  }
+  return title;
+}
+
+/**
+ * Return a stable cooldown key for a token.
+ * Linked-actor tokens use their `actorId` so crossing scenes (which creates a new token `_id`)
+ * still suppresses immediate bounce-back on a two-way destination pad.
+ */
+export function getTeleportCooldownKey(tokenDoc) {
+  if (!tokenDoc) return "";
+  const actorLink = Boolean(tokenDoc.actorLink);
+  const actorId = String(tokenDoc.actorId || tokenDoc.actor?.id || "").trim();
+  if (actorLink && actorId) return `actor:${actorId}`;
+  const tokenId = String(tokenDoc.id || tokenDoc._id || "").trim();
+  return tokenId ? `token:${tokenId}` : "";
+}
+
+/**
+ * Check whether `key` is currently inside the teleport cooldown window.
+ */
+export function isCooldownActive(cooldownMap, key, now = Date.now(), cooldownMs = TELEPORT_COOLDOWN_MS) {
+  if (!cooldownMap || !key) return false;
+  const ts = cooldownMap.get(key);
+  if (typeof ts !== "number") return false;
+  return now - ts < cooldownMs;
+}
+
+/**
+ * Record a teleport cooldown entry and prune expired entries.
+ */
+export function recordCooldown(cooldownMap, key, now = Date.now(), cooldownMs = TELEPORT_COOLDOWN_MS) {
+  if (!cooldownMap || !key) return;
+  for (const [k, ts] of cooldownMap.entries()) {
+    if (now - ts >= cooldownMs) cooldownMap.delete(k);
+  }
+  cooldownMap.set(key, now);
+}
+
+/**
+ * Return non-GM user IDs who should be pulled to the destination scene when `tokenDoc` teleports.
+ */
+export function resolveOwningPlayerIds(tokenDoc, users, { triggeringUserId = "" } = {}) {
+  const ids = new Set();
+  const userList = Array.isArray(users) ? users : Array.from(users ?? []);
+  const actor = tokenDoc?.actor ?? null;
+
+  for (const user of userList) {
+    if (!user || user.isGM || !user.id) continue;
+    if (user.active === false) continue;
+    if (triggeringUserId && user.id === triggeringUserId) {
+      ids.add(user.id);
+      continue;
+    }
+    if (actor) {
+      if (typeof actor.testUserPermission === "function") {
+        if (actor.testUserPermission(user, "OWNER")) ids.add(user.id);
+      } else if (Number(actor.ownership?.[user.id] ?? 0) >= 3) {
+        ids.add(user.id);
+      }
+    }
+  }
+  return Array.from(ids);
+}
+
+/**
+ * Build a clean embedded Token creation payload from a serialized token object.
+ */
+export function buildTransferredTokenData(tokenObject, destPos) {
+  const clone = structuredClone(tokenObject && typeof tokenObject === "object" ? tokenObject : {});
+  delete clone._id;
+  clone.x = Number(destPos?.x ?? 0);
+  clone.y = Number(destPos?.y ?? 0);
+  return clone;
+}
+
+/**
+ * Validate whether `user` may trigger `pad` in the given `mode` (`"auto"` or `"click"`).
+ */
+export function validatePadTriggerForUser(pad, user, { mode = "auto", hasDestination = true } = {}) {
+  if (!pad) return { allowed: false, reason: "Pad not found." };
+  if (!hasDestination) return { allowed: false, reason: "This teleport pad is not linked to a destination." };
+  const isGM = Boolean(user?.isGM);
+  if (pad.locked && !isGM) return { allowed: false, reason: "This teleport pad is locked." };
+  if (pad.hidden && mode === "click" && !isGM) return { allowed: false, reason: "This teleport pad is hidden." };
+  if (mode === "auto" && pad.trigger !== "auto" && pad.trigger !== "both") {
+    return { allowed: false, reason: "This pad is click-to-activate." };
+  }
+  if (mode === "click" && pad.trigger !== "click" && pad.trigger !== "both" && !isGM) {
+    return { allowed: false, reason: "Step onto this pad to activate it." };
+  }
+  return { allowed: true };
+}
+
+/**
+ * Return updated pad arrays for linking `sourcePadId` on `sourceSceneId` to `targetPadId` on `targetSceneId`.
+ * When `oneWay` is false, links `targetPadId` back to `sourcePadId` as well.
+ * Handles both same-scene (`sourceSceneId === targetSceneId`) and cross-scene pairs.
+ */
+export function pairPadsPatch(sourcePads, sourceSceneId, sourcePadId, targetPads, targetSceneId, targetPadId, { oneWay = false } = {}) {
+  if (!sourceSceneId || !sourcePadId || !targetSceneId || !targetPadId) return null;
+  if (sourceSceneId === targetSceneId && sourcePadId === targetPadId) return null;
+
+  const sameScene = sourceSceneId === targetSceneId;
+  const nextSource = normalizeTeleportPadList(sourcePads).map((p) => ({ ...p }));
+  const srcIdx = nextSource.findIndex((p) => p.id === sourcePadId);
+  if (srcIdx === -1) return null;
+
+  if (sameScene) {
+    const dstIdx = nextSource.findIndex((p) => p.id === targetPadId);
+    if (dstIdx === -1) return null;
+    nextSource[srcIdx].targetSceneId = targetSceneId;
+    nextSource[srcIdx].targetPadId = targetPadId;
+    nextSource[srcIdx].oneWay = Boolean(oneWay);
+    if (!oneWay) {
+      nextSource[dstIdx].targetSceneId = sourceSceneId;
+      nextSource[dstIdx].targetPadId = sourcePadId;
+      nextSource[dstIdx].oneWay = false;
+    }
+    return { sameScene: true, sourcePads: nextSource, targetPads: nextSource };
+  }
+
+  const nextTarget = normalizeTeleportPadList(targetPads).map((p) => ({ ...p }));
+  const dstIdx = nextTarget.findIndex((p) => p.id === targetPadId);
+  if (dstIdx === -1) return null;
+
+  nextSource[srcIdx].targetSceneId = targetSceneId;
+  nextSource[srcIdx].targetPadId = targetPadId;
+  nextSource[srcIdx].oneWay = Boolean(oneWay);
+
+  if (!oneWay) {
+    nextTarget[dstIdx].targetSceneId = sourceSceneId;
+    nextTarget[dstIdx].targetPadId = sourcePadId;
+    nextTarget[dstIdx].oneWay = false;
+  }
+
+  return { sameScene: false, sourcePads: nextSource, targetPads: nextTarget };
+}
+
+/**
+ * Clear dangling `targetSceneId`/`targetPadId` links in `pads` that point to `(removedSceneId, removedPadId)`.
+ */
+export function unlinkReferencesToPad(pads, removedSceneId, removedPadId) {
+  let changed = false;
+  const next = normalizeTeleportPadList(pads).map((p) => {
+    if (p.targetSceneId === removedSceneId && p.targetPadId === removedPadId) {
+      changed = true;
+      return { ...p, targetSceneId: "", targetPadId: "" };
+    }
+    return { ...p };
+  });
+  return { changed, pads: next };
+}
