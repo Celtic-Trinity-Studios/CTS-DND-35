@@ -2169,6 +2169,44 @@
   margin-top: 8px;
 }
 
+.cts-npc-card-sheet .cts-header-subline {
+  flex-wrap: wrap;
+}
+
+.cts-npc-header-row {
+  align-items: center;
+}
+
+.cts-npc-field-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ead7a5;
+  white-space: nowrap;
+}
+
+.cts-npc-cr-input {
+  width: 54px;
+}
+
+.cts-npc-xp-input {
+  width: 78px;
+}
+
+.cts-npc-source-input {
+  flex: 1 1 140px;
+  min-width: 110px;
+}
+
+.cts-save-class-add {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ead7a5;
+  white-space: nowrap;
+}
+
 .cts-group-row input[name="system.details.groups"] {
   width: 100%;
 }

@@ -256,7 +256,8 @@ export class LevelUpWizard extends BaseApplication {
     const everClassSkill =
       this._isClassSkill(skillKey) ||
       Boolean(this.actor.system?.skills?.[skillKey]?.classSkill);
-    return getSkillRankCap(this._nextLevel(), everClassSkill, {
+    const racialHd = Math.max(0, Math.floor(Number(this.actor.system?.details?.racialHd) || 0));
+    return getSkillRankCap(this._nextLevel() + racialHd, everClassSkill, {
       crossClassFullCap: getHouseRules().crossClassFullCap,
     });
   }
@@ -452,8 +453,9 @@ export class LevelUpWizard extends BaseApplication {
     }
     const isFreeLevel1Now = this._isFreeLevel1();
     const hasExistingClass = !isFreeLevel1Now && (classXpSummary?.activeClassCount ?? this._totalLevel()) > 0;
-    const requireTrainer = useClassLevelXp && Boolean(hr.requireTrainerForNewClass);
-    const unlockBase = useClassLevelXp ? Math.max(0, Math.floor(Number(hr.classUnlockXpBase) || 0)) : 0;
+    const bypassNpcTrainingGate = this.actor.type === "npc" && isGM;
+    const requireTrainer = useClassLevelXp && Boolean(hr.requireTrainerForNewClass) && !bypassNpcTrainingGate;
+    const unlockBase = useClassLevelXp && !bypassNpcTrainingGate ? Math.max(0, Math.floor(Number(hr.classUnlockXpBase) || 0)) : 0;
     const nextUnlockCost = useClassLevelXp ? getNextClassUnlockCost(this.actor, hr) : 0;
 
     if (!this._appliedInitialClass && this.initialClassItemId) {
@@ -891,7 +893,8 @@ export class LevelUpWizard extends BaseApplication {
       const summary = getActorClassXpSummary(this.actor);
       const hasActive = summary.activeClassCount > 0;
       const isGM = Boolean(game.user?.isGM);
-      if (!existing && hasActive && (hr.requireTrainerForNewClass || Number(hr.classUnlockXpBase) > 0)) {
+      const bypassNpcTrainingGate = this.actor.type === "npc" && isGM;
+      if (!existing && hasActive && !bypassNpcTrainingGate && (hr.requireTrainerForNewClass || Number(hr.classUnlockXpBase) > 0)) {
         if (hr.requireTrainerForNewClass && !isGM) {
           ui.notifications?.warn(`${choice.name} requires a trainer before you can begin training it.`);
         } else {
@@ -1246,6 +1249,7 @@ export class LevelUpWizard extends BaseApplication {
         ui.notifications.warn("Skill rank changes cannot be negative.");
         return;
       }
+      if (addNum === 0) continue;
       const current = Number(this.actor.system?.skills?.[key]?.ranks) || 0;
       const cap = this._skillRankCap(key);
       if (current + addNum > cap) {
@@ -1391,7 +1395,9 @@ export class LevelUpWizard extends BaseApplication {
       }
     }
     for (const [key, add] of Object.entries(this.state.skillRanks)) {
-      updates[`system.skills.${key}.ranks`] = (Number(this.actor.system?.skills?.[key]?.ranks) || 0) + (Number(add) || 0);
+      const addNum = Number(add) || 0;
+      if (addNum === 0) continue;
+      updates[`system.skills.${key}.ranks`] = (Number(this.actor.system?.skills?.[key]?.ranks) || 0) + addNum;
     }
     const spellcastingGain = getSpellcastingProgression(classDoc.system, classDoc.name, newClassLevel, this.actor.system?.spellcasting);
     if (spellcastingGain) {

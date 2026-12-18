@@ -140,7 +140,7 @@ export class CTSDND35Actor extends Actor {
     if (this.type === "character" && systemData.details.xpValue != null && Number(systemData.details.level?.xp) === 0) {
       systemData.details.level.xp = Number(systemData.details.xpValue) || 0;
     }
-    if (this.type === "character") {
+    if (this.type === "character" || this.type === "npc") {
       systemData.details.spellCraftingXpPool = Math.max(0, Math.floor(Number(systemData.details.spellCraftingXpPool) || 0));
     }
 
@@ -866,7 +866,14 @@ export class CTSDND35Actor extends Actor {
   /**
    * Prepare NPC-specific derived data.
    */
-  _prepareNpcData(_actorData, systemData) {
+  _prepareNpcData(actorData, systemData) {
+    const classItems = actorData.items.filter((i) => i.type === "class");
+    let totalLevel = 0;
+    for (const cls of classItems) {
+      totalLevel += Math.max(0, Math.floor(Number(cls.system?.level) || 0));
+    }
+    systemData.details.level.value = totalLevel;
+
     const cr = systemData.details?.cr ?? systemData.details?.challengeRating;
     const hr = getHouseRules();
     const derived = cr != null && cr !== "" ? monsterXpForCr(cr, hr.xpCurve) : 0;
@@ -1009,11 +1016,13 @@ export class CTSDND35Actor extends Actor {
     }
 
     const saves = systemData.attributes?.savingThrows ?? {};
+    const isNpc = this.type === "npc";
     for (const [key, save] of Object.entries(saves)) {
       const abilityMod = systemData.abilities[save.ability]?.mod || 0;
       save.classBase = classSave[key] || 0;
       save.baseFromClasses = anyClassSave;
-      const baseUsed = anyClassSave ? save.classBase : Math.floor(Number(save.base) || 0);
+      const racialBase = isNpc ? Math.floor(Number(save.base) || 0) : 0;
+      const baseUsed = anyClassSave ? save.classBase + racialBase : Math.floor(Number(save.base) || 0);
       save.baseUsed = baseUsed;
       const typedSave =
         Math.floor(Number(save.circumstance) || 0) +

@@ -30,7 +30,7 @@ import {
 export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
   constructor(object, options = {}) {
-    const tabInitial = object.type === "character" ? "main" : "combat";
+    const tabInitial = "main";
     super(
       object,
       foundry.utils.mergeObject(options, {
@@ -140,7 +140,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const spellBuckets = context.items?.spells ?? {};
     context.hasActorSpells = Object.keys(spellBuckets).some((lvl) => (spellBuckets[lvl]?.length ?? 0) > 0);
 
-    if (this.actor.type === "character") {
+    if (this.actor.type === "character" || this.actor.type === "npc") {
       const classTabs = buildClassTabEntries({
         classes: context.items.classes,
         features: context.items.features,
@@ -470,7 +470,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         ? CSS.escape(primaryTab.active)
         : primaryTab.active.replace(/"/g, '\\"');
       if (!html[0].querySelector(`.sheet-tabs [data-tab="${escaped}"]`)) {
-        primaryTab.activate(this.actor.type === "character" ? "main" : "combat");
+        primaryTab.activate("main");
       }
     }
 

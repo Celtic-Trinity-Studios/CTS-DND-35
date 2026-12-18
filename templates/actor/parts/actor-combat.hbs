@@ -355,7 +355,12 @@
       {{cts-sign save.total}}
     </span>
     {{#if save.baseFromClasses}}
-    <span class="stat-value derived" style="width:36px;text-align:center;" title="Base save from class progression">{{save.classBase}}</span>
+      {{#if (cts-eq @root.actor.type "npc")}}
+      <input type="number" name="system.attributes.savingThrows.{{key}}.base" value="{{save.base}}" style="width:36px;text-align:center;" title="Racial / NPC base save (stacks with class progression +{{save.classBase}})" />
+      <span class="cts-save-class-add" title="Base save from class progression (+{{save.classBase}}; total base {{save.baseUsed}})">+{{save.classBase}}</span>
+      {{else}}
+      <span class="stat-value derived" style="width:36px;text-align:center;" title="Base save from class progression">{{save.classBase}}</span>
+      {{/if}}
     {{else}}
     <input type="number" name="system.attributes.savingThrows.{{key}}.base" value="{{save.base}}" style="width:36px;text-align:center;" title="Base Save" />
     {{/if}}

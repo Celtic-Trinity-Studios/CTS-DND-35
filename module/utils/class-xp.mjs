@@ -207,7 +207,7 @@ export async function setClassXpPercent(actor, itemId, nextPercent) {
  * @param {number} nextPoolXp
  */
 export async function setActorSpellCraftingPool(actor, nextPoolXp) {
-  if (!actor || actor.type !== "character") return;
+  if (!actor || (actor.type !== "character" && actor.type !== "npc")) return;
   const poolXp = Math.max(0, Math.floor(Number(nextPoolXp) || 0));
   const classItems = getActorClassItems(actor);
   const classTotalXp = classItems.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.system?.xp) || 0)), 0);
@@ -240,7 +240,7 @@ export async function distributeEqualClassXpSplits(actor) {
  * @param {Actor} actor
  */
 export async function syncActorTotalXpFromClasses(actor) {
-  if (!actor || actor.type !== "character") return;
+  if (!actor || (actor.type !== "character" && actor.type !== "npc")) return;
   const classItems = getActorClassItems(actor);
   const classTotalXp = classItems.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.system?.xp) || 0)), 0);
   const totalXp = classTotalXp + getActorSpellCraftingPool(actor);

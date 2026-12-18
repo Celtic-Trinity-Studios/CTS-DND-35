@@ -1,18 +1,10 @@
-<form class="{{cssClass}}" autocomplete="off">
-  {{!-- Sheet Header --}}
-  <header class="sheet-header">
-    <img class="profile-img" src="{{actor.img}}" data-edit="img" title="{{actor.name}}" />
-    <div class="header-fields">
-      <div class="flex-row">
-        <input class="char-name flex-grow" name="name" type="text" value="{{actor.name}}" placeholder="NPC Name" />
-      </div>
-      <div class="flex-row">
-        <label>CR:</label>
-        <input type="number" name="system.details.cr" value="{{system.details.cr}}" step="any" min="0" style="width: 50px;" />
-        <label title="Flat XP awarded for defeating this NPC. Leave blank to auto-fill from CR using the active XP curve.">XP:</label>
-        <input type="number" class="cts-npc-xp-input" name="system.details.xpValue" value="{{#if system.details.xpHasOverride}}{{system.details.xpValue}}{{/if}}" placeholder="{{system.details.xpDerived}}" min="0" step="1" style="width: 74px;" {{#unless canEditXp}}disabled{{/unless}} title="{{#if canEditXp}}{{#if system.details.xpHasOverride}}Custom flat XP (clear to revert to {{system.details.xpDerived}} XP from CR){{else}}Auto-filled {{system.details.xpDerived}} XP from CR (type a number to override){{/if}}{{else}}Only the GM can edit XP{{/if}}" />
-        <label>Size:</label>
-        <select name="system.traits.size">
+<form class="{{cssClass}} cts-card-sheet cts-npc-card-sheet sheet-theme--{{sheetVisualTheme}}" autocomplete="off">
+  <header class="cts-card-header">
+    <div class="cts-header-left">
+      <input class="cts-name-input" name="name" type="text" value="{{actor.name}}" placeholder="NPC / Monster Name" />
+      <div class="cts-header-subline">
+        <input type="text" name="system.details.race" value="{{system.details.race}}" placeholder="Race (for trade rules)" />
+        <select name="system.traits.size" title="Creature size category">
           {{#each config.sizes as |label key|}}
           <option value="{{key}}" {{#if (cts-eq key ../system.traits.size)}}selected{{/if}}>{{label}}</option>
           {{/each}}
@@ -20,30 +12,79 @@
         {{#if system.traits.sizeSteps}}
         <span class="cts-size-eff-badge" title="Effective size modified by active buff(s) ({{cts-sign system.traits.sizeSteps}} step)">→ {{system.traits.effectiveSizeLabel}}</span>
         {{/if}}
-        <label>Type:</label>
-        <input type="text" name="system.traits.type" value="{{system.traits.type}}" />
-        <label>Race:</label>
-        <input type="text" name="system.details.race" value="{{system.details.race}}" placeholder="For trade rules" style="width:120px;" />
-        <label>Alignment:</label>
+        <input type="text" name="system.traits.type" value="{{system.traits.type}}" placeholder="Creature Type" title="Creature type (e.g. Humanoid, Giant, Undead)" />
         <select name="system.details.alignment">
-          <option value="">—</option>
+          <option value="">Alignment</option>
           {{#each config.alignments as |label key|}}
           <option value="{{key}}" {{#if (cts-eq key ../system.details.alignment)}}selected{{/if}}>{{label}}</option>
           {{/each}}
         </select>
       </div>
-      <div class="flex-row">
-        <label>Source:</label>
-        <input type="text" name="system.details.source" value="{{system.details.source}}" class="flex-grow" />
-        <button type="button" class="cts-btn cts-open-combat-window" title="Open Combat Window" style="flex:0 0 auto;width:auto;"><i class="fas fa-swords"></i> Combat</button>
+      <div class="cts-header-subline cts-npc-header-row">
+        <label class="cts-npc-field-inline" title="Challenge Rating">
+          <span>CR</span>
+          <input type="number" class="cts-npc-cr-input" name="system.details.cr" value="{{system.details.cr}}" step="any" min="0" />
+        </label>
+        <label class="cts-npc-field-inline" title="Flat XP awarded for defeating this NPC. Leave blank to auto-fill from CR using the active XP curve.">
+          <span>XP</span>
+          <input type="number" class="cts-npc-xp-input" name="system.details.xpValue" value="{{#if system.details.xpHasOverride}}{{system.details.xpValue}}{{/if}}" placeholder="{{system.details.xpDerived}}" min="0" step="1" {{#unless canEditXp}}disabled{{/unless}} title="{{#if canEditXp}}{{#if system.details.xpHasOverride}}Custom flat XP (clear to revert to {{system.details.xpDerived}} XP from CR){{else}}Auto-filled {{system.details.xpDerived}} XP from CR (type a number to override){{/if}}{{else}}Only the GM can edit XP{{/if}}" />
+        </label>
+        <input type="text" class="cts-npc-source-input" name="system.details.source" value="{{system.details.source}}" placeholder="Source" title="Book / source" />
+      </div>
+      <div class="cts-header-meta">
+        <div class="cts-header-level {{#if classTabs.length}}has-classes{{/if}}">
+          {{#if classLevelXp}}
+            {{#unless classTabs.length}}
+            <span class="cts-level-total" title="No class levels yet">No classes</span>
+            {{/unless}}
+          {{else}}
+            {{#if classTabs.length}}
+            <span class="cts-level-total" {{#if classLevelSummary}}title="{{classLevelSummary}}"{{/if}}>Level {{system.details.level.value}}</span>
+            {{else}}
+            <span class="cts-level-total" title="Class level total (use Level Up to add a class)">Level {{system.details.level.value}}</span>
+            {{/if}}
+          {{/if}}
+          {{#if classTabs.length}}
+          <span class="cts-level-classes" aria-label="Classes">
+            {{#each classTabs}}
+            <button type="button" class="cts-level-class-pill {{#if @root.classLevelXp}}{{#if this.classXp.ready}}is-ready{{/if}} {{#if this.classXp.isApprentice}}is-apprentice{{/if}}{{/if}}" data-cts-jump-tab="{{this.tabId}}" title="{{#if @root.classLevelXp}}{{this.name}} {{#if this.classXp.isApprentice}}(Training){{else}}{{this.level}}{{/if}}{{#if this.classXp}} — {{this.classXp.xpFormatted}} / {{this.classXp.xpNextFormatted}} XP ({{this.classXp.percent}}%){{#if this.classXp.ready}} — Ready!{{/if}}{{/if}}{{else}}Open {{this.name}} tab{{/if}}">
+              <span class="cts-level-class-name">{{this.name}}</span>
+              <span class="cts-level-class-lvl">{{this.level}}</span>
+              {{#if @root.classLevelXp}}{{#if this.classXp}}<span class="cts-level-class-pct">{{this.classXp.percent}}%</span>{{/if}}{{/if}}
+            </button>
+            {{/each}}
+          </span>
+          {{/if}}
+        </div>
+        {{#if classLevelXp}}
+        {{#if classTabs.length}}
+        <span class="cts-class-xp-award-wrap cts-header-xp-split" title="{{#if canEditXp}}Total class XP; enter XP to split by class percentages{{else}}Total class XP (GM only to edit or add XP){{/if}}">
+          Class XP <strong>{{classXp.totalXp}}</strong>
+          {{#if canEditXp}}
+          <input type="number" class="cts-class-xp-award-input" min="1" step="1" placeholder="+XP" aria-label="Add XP to split across classes" />
+          <button type="button" class="cts-btn secondary cts-class-xp-award-btn" title="Split XP across classes by percentage">Add</button>
+          {{/if}}
+        </span>
+        {{/if}}
+        {{/if}}
+        <span title="Derived land speed">SPD {{system.attributes.speed.land.total}} ft</span>
+        <span title="Melee reach">Reach {{system.traits.reachFt}} ft</span>
+      </div>
+      <div class="cts-header-actions">
+        {{#if editable}}
+        <button type="button" class="cts-btn open-levelup" title="Add a class or advance an existing class level">
+          <i class="fas fa-arrow-up"></i> {{#if classTabs.length}}Level Up{{else}}Add Class / Level Up{{/if}}
+        </button>
+        {{/if}}
+        <button type="button" class="cts-btn cts-open-combat-window" title="Open Combat Window"><i class="fas fa-swords"></i> Combat</button>
         {{#if isLootable}}
-        <button type="button" class="cts-btn cts-open-loot" title="{{localize "CTSDND35.Loot.OpenHud"}}" style="flex:0 0 auto;width:auto;"><i class="fas fa-box-open"></i> {{localize "CTSDND35.Loot.Button"}}</button>
+        <button type="button" class="cts-btn cts-open-loot" title="{{localize "CTSDND35.Loot.OpenHud"}}"><i class="fas fa-box-open"></i> {{localize "CTSDND35.Loot.Button"}}</button>
         {{/if}}
       </div>
       {{#if activeConditions.length}}
       <div class="cts-active-conditions-bar" aria-label="Active conditions">
         {{#each activeConditions}}
-        <span class="cts-active-condition-pill {{#if this.auto}}is-auto{{/if}}" data-cts-jump-status title="{{this.summary}}{{#if this.auto}} (Auto-applied from HP/nonlethal){{/if}}">
+        <span class="cts-active-condition-pill {{#if this.auto}}is-auto{{/if}} {{#if this.positive}}is-positive{{/if}}" data-cts-jump-status title="{{this.summary}}{{#if this.auto}} (Auto-applied from HP/nonlethal){{/if}}">
           <img src="{{this.img}}" alt="" />
           <span>{{this.label}}</span>
         </span>
@@ -51,46 +92,144 @@
       </div>
       {{/if}}
     </div>
+    <img class="cts-portrait" src="{{actor.img}}" data-edit="img" title="{{actor.name}}" />
   </header>
 
-  {{!-- Ability Scores --}}
-  {{> "systems/cts-dnd-35/templates/actor/parts/actor-abilities.hbs"}}
-
-  {{!-- Sheet Tabs --}}
-  <nav class="sheet-tabs tabs" data-group="primary">
+  <nav class="sheet-tabs tabs cts-pc-sheet-tabs" data-group="primary">
+    <a class="item active" data-tab="main"><i class="fas fa-user"></i> Main</a>
     <a class="item" data-tab="combat"><i class="fas fa-fist-raised"></i> Combat</a>
+    <a class="item" data-tab="skills"><i class="fas fa-list"></i> Skills</a>
     <a class="item" data-tab="features"><i class="fas fa-star"></i> Features</a>
     <a class="item" data-tab="inventory"><i class="fas fa-backpack"></i> Inventory</a>
     <a class="item" data-tab="spells"><i class="fas fa-magic"></i> Spells</a>
     <a class="item" data-tab="status"><i class="fas fa-heart-pulse"></i> Status</a>
-    <a class="item" data-tab="biography"><i class="fas fa-book"></i> Bio</a>
+    <a class="item" data-tab="biography"><i class="fas fa-id-card"></i> Bio</a>
     <a class="item" data-tab="trade"><i class="fas fa-coins"></i> Trade &amp; factions</a>
+    {{#each classTabs}}
+    <a class="item cts-class-tab-item" data-tab="{{this.tabId}}" title="{{this.name}} (Level {{this.level}})">
+      <i class="{{this.icon}}"></i> {{this.name}} <span class="cts-class-tab-lvl">{{this.level}}</span>
+    </a>
+    {{/each}}
+    {{#if classLevelXp}}
+    <a class="item cts-xp-split-tab-item {{#if classXp.isOverAllocated}}is-over{{/if}}" data-tab="xp-split" title="Manage per-class XP splits and Spell &amp; Crafting Pool">
+      <i class="fas fa-chart-pie"></i> XP Split
+    </a>
+    {{/if}}
   </nav>
 
-  {{!-- Sheet Body --}}
-  <section class="sheet-body">
+  <section class="sheet-body cts-pc-sheet-body">
+    <div class="tab active" data-group="primary" data-tab="main">
+      <section class="cts-top-grid">
+        <div class="cts-abilities-panel">
+          {{#each system.abilities as |ability key|}}
+          <div class="cts-ability-tile" title="Effective {{ability.effective}} (incl. damage/drain/aging/polymorph)">
+            <div class="cts-ability-label">{{lookup ../config.abilityAbbreviations key}}</div>
+            <input class="cts-ability-value" type="number" name="system.abilities.{{key}}.value" value="{{ability.value}}" />
+            <div class="cts-ability-mod rollable ability-roll" data-ability="{{key}}">{{cts-sign ability.mod}}</div>
+          </div>
+          {{/each}}
+        </div>
+
+        <div class="cts-combat-panel">
+          <h3>Combat Stats</h3>
+          <div class="cts-combat-grid">
+            <div class="cts-stat-box cts-stat-box--hp">
+              <span>HP</span>
+              <div class="hp-bar" title="Current / max hit points{{#if system.attributes.hp.formula}} ({{system.attributes.hp.formula}}){{/if}}">
+                <input type="number" data-sync-field="system.attributes.hp.value" value="{{system.attributes.hp.value}}" step="1" />
+                <span class="hp-sep">/</span>
+                <input type="number" data-sync-field="system.attributes.hp.max" value="{{system.attributes.hp.max}}" min="0" step="1" />
+              </div>
+            </div>
+            <div class="cts-stat-box">
+              <span>AC</span>
+              <strong>{{system.attributes.ac.normal}}</strong>
+            </div>
+            <div class="cts-stat-box rollable init-roll" title="Roll Initiative">
+              <span>Init</span>
+              <strong>{{cts-sign system.attributes.init.total}}</strong>
+            </div>
+          </div>
+
+          <div class="cts-attack-lines">
+            <h4>Attacks</h4>
+            {{#each items.attacks}}
+            <div class="cts-line item" data-item-id="{{this._id}}">
+              <span class="item-name item-roll">{{this.name}}</span>
+              <span title="{{this.system.derived.damageFormula}}">{{this.system.derived.attackLabel}}</span>
+              <span class="cts-line-controls">
+                <a class="item-edit" title="Edit"><i class="fas fa-edit"></i></a>
+                <a class="item-delete" title="Delete"><i class="fas fa-trash"></i></a>
+              </span>
+            </div>
+            {{/each}}
+            {{#each items.weapons}}
+            <div class="cts-line item" data-item-id="{{this._id}}">
+              <span class="item-name item-roll">{{this.name}}</span>
+              <span title="{{this.system.derived.damageFormula}}">{{this.system.derived.attackLabel}}</span>
+              <span class="cts-line-controls">
+                <a class="item-edit" title="Edit"><i class="fas fa-edit"></i></a>
+                <a class="item-delete" title="Delete"><i class="fas fa-trash"></i></a>
+              </span>
+            </div>
+            {{/each}}
+          </div>
+
+          <div class="cts-saves-row">
+            <h4>Saving Throws</h4>
+            <div class="cts-save-box rollable save-roll" data-save="fort">Fort {{cts-sign system.attributes.savingThrows.fort.total}}</div>
+            <div class="cts-save-box rollable save-roll" data-save="ref">Ref {{cts-sign system.attributes.savingThrows.ref.total}}</div>
+            <div class="cts-save-box rollable save-roll" data-save="will">Will {{cts-sign system.attributes.savingThrows.will.total}}</div>
+          </div>
+        </div>
+      </section>
+      <p class="cts-tab-hint">Use the <strong>Combat</strong> tab for Hit Dice, temp HP, negative levels, save bases, speed, DR, and reach override. Use <strong>Inventory</strong> for shop / merchant controls.</p>
+    </div>
+
     <div class="tab" data-group="primary" data-tab="combat">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-combat.hbs"}}
     </div>
+
+    <div class="tab" data-group="primary" data-tab="skills">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-skills.hbs"}}
+    </div>
+
     <div class="tab" data-group="primary" data-tab="features">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-features.hbs"}}
     </div>
+
     <div class="tab" data-group="primary" data-tab="inventory">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-merchant.hbs"}}
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-inventory.hbs"}}
     </div>
+
     <div class="tab" data-group="primary" data-tab="spells">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-spells.hbs"}}
     </div>
+
     <div class="tab" data-group="primary" data-tab="status">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-status.hbs"}}
     </div>
+
     <div class="tab" data-group="primary" data-tab="biography">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-biography.hbs"}}
     </div>
+
     <div class="tab" data-group="primary" data-tab="trade">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-faction-items-block.hbs"}}
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-factions-relations.hbs"}}
     </div>
+
+    {{#each classTabs}}
+    <div class="tab" data-group="primary" data-tab="{{this.tabId}}">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-class-tab.hbs"}}
+    </div>
+    {{/each}}
+
+    {{#if classLevelXp}}
+    <div class="tab" data-group="primary" data-tab="xp-split">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-class-xp.hbs"}}
+    </div>
+    {{/if}}
   </section>
 </form>

@@ -186,3 +186,35 @@ test("character sheet template and preloader wire actor-class-tab partial", () =
   assert.match(sheetHbs, /cts-class-tab-item/);
   assert.match(templatesMjs, /actor-class-tab\.hbs/);
 });
+
+test("NPC sheet uses card layout with classes, level up, skills, and NPC-only sections", () => {
+  const npcHbs = fs.readFileSync(path.join(rootDir, "templates/actor/actor-npc-sheet.hbs"), "utf8");
+  const actorSheetJs = fs.readFileSync(path.join(rootDir, "module/sheets/actor-sheet.mjs"), "utf8");
+  const actorJs = fs.readFileSync(path.join(rootDir, "module/documents/actor.mjs"), "utf8");
+  assert.match(npcHbs, /cts-card-sheet/);
+  assert.match(npcHbs, /sheet-theme--\{\{sheetVisualTheme\}\}/);
+  assert.match(npcHbs, /open-levelup/);
+  assert.match(npcHbs, /data-tab="main"/);
+  assert.match(npcHbs, /data-tab="skills"/);
+  assert.match(npcHbs, /actor-skills\.hbs/);
+  assert.match(npcHbs, /actor-class-tab\.hbs/);
+  assert.match(npcHbs, /actor-class-xp\.hbs/);
+  assert.match(npcHbs, /cts-class-tab-item/);
+  assert.match(npcHbs, /data-cts-jump-tab/);
+  // NPC-only features preserved
+  assert.match(npcHbs, /name="system\.details\.cr"/);
+  assert.match(npcHbs, /name="system\.details\.xpValue"/);
+  assert.match(npcHbs, /name="system\.traits\.type"/);
+  assert.match(npcHbs, /name="system\.details\.source"/);
+  assert.match(npcHbs, /actor-merchant\.hbs/);
+  assert.match(npcHbs, /data-tab="trade"/);
+  assert.match(npcHbs, /actor-factions-relations\.hbs/);
+  assert.match(npcHbs, /actor-faction-items-block\.hbs/);
+  assert.match(npcHbs, /items\.attacks/);
+  // Sheet builds classTabs and defaults to main for NPCs
+  assert.match(actorSheetJs, /this\.actor\.type === "character" \|\| this\.actor\.type === "npc"/);
+  assert.match(actorSheetJs, /const tabInitial = "main"/);
+  // Actor computes class level sum for NPCs and stacks NPC racial save base with class save base
+  assert.match(actorJs, /_prepareNpcData\(actorData, systemData\)[\s\S]{0,300}systemData\.details\.level\.value = totalLevel/);
+  assert.match(actorJs, /const racialBase = isNpc \? Math\.floor\(Number\(save\.base\) \|\| 0\) : 0/);
+});

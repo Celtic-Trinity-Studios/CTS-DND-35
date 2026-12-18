@@ -478,14 +478,16 @@ export function registerStatusEffectHooks() {
     const userId = typeof args.at(-1) === "string" ? args.at(-1) : null;
     if (userId && userId !== game.user?.id) return;
     const { item, actor, changed } = getUpdateItemHookContext(args[0], args[1], args[2]);
-    if (item?.type !== "class" || actor?.type !== "character") return;
+    if (item?.type !== "class" || (actor?.type !== "character" && actor?.type !== "npc")) return;
     const levelChanged = foundry.utils.hasProperty(changed, "system.level");
     const xpChanged = foundry.utils.hasProperty(changed, "system.xp");
     if (!levelChanged && !xpChanged) return;
     if (xpChanged && getHouseRules().classLevelXp) {
       void syncActorTotalXpFromClasses(actor);
     }
-    void syncCharacterLevelUpStatus(actor);
+    if (actor.type === "character") {
+      void syncCharacterLevelUpStatus(actor);
+    }
   });
 
   Hooks.on("deleteItem", (...args) => {
