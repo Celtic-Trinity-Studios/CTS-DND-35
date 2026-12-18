@@ -225,7 +225,13 @@ export class MerchantApp extends BaseApplication {
         }
       };
       this._onActorUpdate = refreshIfMatch;
-      this._onItemChange = (item) => refreshIfMatch(item?.parent ?? item?.actor);
+      this._onItemChange = (item) => {
+        if (item?.type === "faction" && !item?.parent) {
+          this.render(false);
+          return;
+        }
+        refreshIfMatch(item?.parent ?? item?.actor);
+      };
       Hooks.on("updateActor", this._onActorUpdate);
       Hooks.on("createItem", this._onItemChange);
       Hooks.on("updateItem", this._onItemChange);

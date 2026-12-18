@@ -24,6 +24,7 @@ import {
 import { isFlawItem } from "../helpers/flaws.mjs";
 import { findStackableTargetItem, isActorLootable } from "../helpers/loot.mjs";
 import { isMerchantTradableItem } from "../utils/merchant-trade.mjs";
+import { findWorldMasterFaction, getFactionSourceUuids, resolveEffectiveFaction } from "../utils/faction-groups.mjs";
 import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placement.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
 import { canConvertActorType, promptConvertActorType } from "../helpers/actor-type.mjs";
@@ -115,16 +116,23 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     // Organize items by type
     context.items = this._organizeItems(context);
 
-    // Available world factions for one-click add picker (excluding already-attached factions)
+    // Resolve each embedded faction against its canonical world Faction item so Gear % / name stay live,
+    // and build the one-click add picker excluding already-attached factions.
+    const allWorldFactions = (game.items ?? []).filter((i) => i.type === "faction");
     const existingFactionSourceIds = new Set();
     const existingFactionNames = new Set();
     for (const f of context.items.factions) {
-      const src = f.flags?.core?.sourceId || f._stats?.compendiumSource;
-      if (src) existingFactionSourceIds.add(String(src));
-      const nm = String(f.name ?? "").trim().toLowerCase();
-      if (nm) existingFactionNames.add(nm);
+      const rawName = String(f.name ?? "").trim().toLowerCase();
+      if (rawName) existingFactionNames.add(rawName);
+      for (const src of getFactionSourceUuids(f)) existingFactionSourceIds.add(src);
+      const resolved = resolveEffectiveFaction(f, allWorldFactions);
+      f.name = resolved.name;
+      if (resolved.img) f.img = resolved.img;
+      f.system = { ...(f.system ?? {}), gearPct: resolved.gearPct, description: resolved.description };
+      if (resolved.master?.uuid) existingFactionSourceIds.add(resolved.master.uuid);
+      const resolvedName = String(resolved.name ?? "").trim().toLowerCase();
+      if (resolvedName) existingFactionNames.add(resolvedName);
     }
-    const allWorldFactions = (game.items ?? []).filter((i) => i.type === "faction");
     context.hasWorldFactions = allWorldFactions.length > 0;
     context.availableWorldFactions = allWorldFactions
       .filter((f) => {
@@ -605,6 +613,13 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const li = $(ev.currentTarget).closest(".item");
       const item = this.actor.items.get(li.data("item-id"));
       if (!item) return;
+      if (item.type === "faction") {
+        const master = findWorldMasterFaction(item);
+        if (master && (game.user?.isGM || master.testUserPermission?.(game.user, "OBSERVER"))) {
+          master.sheet.render(true);
+          return;
+        }
+      }
       item.sheet.render(true);
     });
 
@@ -757,8 +772,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const normName = String(master.name ?? "").trim().toLowerCase();
       const already = this.actor.items.some((i) => {
         if (i.type !== "faction") return false;
-        const src = i.getFlag?.("core", "sourceId") || i._stats?.compendiumSource;
-        if (src && src === master.uuid) return true;
+        if (getFactionSourceUuids(i).includes(master.uuid)) return true;
+        if (resolveEffectiveFaction(i).master?.uuid === master.uuid) return true;
         return normName && String(i.name ?? "").trim().toLowerCase() === normName;
       });
       if (already) return;

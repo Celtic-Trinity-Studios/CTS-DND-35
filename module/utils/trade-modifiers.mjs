@@ -3,6 +3,8 @@
  * Factions: embedded Item documents (type `faction`) stack system.gearPct; legacy affiliation rows still count if no items.
  */
 
+import { resolveEffectiveFaction } from "./faction-groups.mjs";
+
 export function normalizeRaceLabel(s) {
   return String(s ?? "")
     .trim()
@@ -12,7 +14,7 @@ export function normalizeRaceLabel(s) {
 
 function buyerFactionGearPctTotal(buyer) {
   const items = buyer?.items?.filter((i) => i.type === "faction") ?? [];
-  if (items.length) return items.reduce((sum, i) => sum + (Number(i.system?.gearPct) || 0), 0);
+  if (items.length) return items.reduce((sum, i) => sum + resolveEffectiveFaction(i).gearPct, 0);
   const legacy = buyer?.system?.details?.factionAffiliations ?? [];
   return legacy.reduce((sum, r) => sum + (Number(r?.gearPct) || 0), 0);
 }

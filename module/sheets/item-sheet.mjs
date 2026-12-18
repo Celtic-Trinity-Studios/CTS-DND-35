@@ -3,7 +3,6 @@
  * Extends ItemSheet to display item data.
  */
 
-import { CTSDND35ActorSheet } from "./actor-sheet.mjs";
 import { ItemWizard } from "../apps/item-wizard.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
 import { getCompendiumItemIndex } from "../helpers/compendium-packs.mjs";
@@ -15,7 +14,7 @@ import {
   normalizeCustomClassSpells,
   upsertSpellLevelInDescription,
 } from "../helpers/spell-list.mjs";
-import { propagateFactionSnapshotToAllActors } from "../utils/faction-propagation.mjs";
+import { propagateFactionSnapshotToAllActors, redrawOpenFactionSheets } from "../utils/faction-propagation.mjs";
 
 export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
 
@@ -110,7 +109,11 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     // Everything below here is only for editable sheets
     if (!this.isEditable) return;
 
-    if (this.item.type === "spell") {
+    if (this.item.type === "faction" && !this.options?.submitOnChange) {
+      html.on("change", 'input[name="name"], input[name="system.gearPct"]', () => {
+        this.submit({ preventClose: true });
+      });
+    } else if (this.item.type === "spell") {
       html.on("click", ".cts-spell-class-add", this._onSpellClassAdd.bind(this));
       html.on("click", ".cts-spell-class-remove", this._onSpellClassRemove.bind(this));
       html.on("change", ".cts-spell-class-entry-level", this._onSpellClassLevelChange.bind(this));
@@ -365,25 +368,15 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     }
 
     const snapshot = this._mergeFactionSnapshotFromSheet();
-    const { embeddedUpdated } = await propagateFactionSnapshotToAllActors(this.item, snapshot);
+    const { embeddedUpdated, actorsTotal } = await propagateFactionSnapshotToAllActors(this.item, snapshot);
 
     // Let embedded collections + hooks settle before actor sheets read getData (avoids needing a second click).
     await new Promise((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(resolve));
     });
 
-    let sheetsRedrawn = 0;
-    for (const actor of game.actors ?? []) {
-      const sheet = actor.sheet;
-      if (!sheet?.rendered) continue;
-      const isOurs =
-        sheet instanceof CTSDND35ActorSheet || sheet.constructor?.name === "CTSDND35ActorSheet";
-      if (!isOurs) continue;
-      await sheet.render(false);
-      sheetsRedrawn++;
-    }
+    const sheetsRedrawn = await redrawOpenFactionSheets();
 
-    const actorsTotal = game.actors?.size ?? 0;
     ui.notifications?.info(
       game.i18n.format("CTSDND35.FactionRefreshSheetsDone", {
         embeddedUpdated,

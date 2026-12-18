@@ -6,6 +6,19 @@
 import { actorFactionFilterTokens, syncActorGroupsFromFactionItems } from "../utils/faction-groups.mjs";
 import { getItemAndActorFromHookArgs, getUpdateItemHookContext } from "../utils/item-hook-args.mjs";
 import { isFactionBulkPushActive } from "../utils/faction-bulk-push-guard.mjs";
+import { propagateFactionSnapshotToAllActors, redrawOpenFactionSheets } from "../utils/faction-propagation.mjs";
+
+const _previousFactionNameByUuid = new Map();
+let _factionRedrawScheduled = false;
+
+function _scheduleFactionSheetsRedraw() {
+  if (_factionRedrawScheduled) return;
+  _factionRedrawScheduled = true;
+  queueMicrotask(async () => {
+    _factionRedrawScheduled = false;
+    await redrawOpenFactionSheets();
+  });
+}
 
 const STORAGE_KEY_BASE = "cts-dnd-35.actorGroupDirectoryFilter";
 /** @type {WeakMap<HTMLSelectElement, HTMLElement>} */
@@ -105,6 +118,7 @@ function _repopulateFilterSelect(sel, htmlRoot) {
 }
 
 function _refreshAllDirectoryGroupFilters() {
+  if (typeof document === "undefined") return;
   document.querySelectorAll(".cts-actor-group-toolbar select.cts-actor-group-filter").forEach((sel) => {
     const htmlRoot = directoryRootByFilterSelect.get(sel) ?? sel.closest(".directory-sidebar") ?? sel.closest("#actors");
     if (htmlRoot) _repopulateFilterSelect(sel, htmlRoot);
@@ -193,30 +207,90 @@ export function registerActorFactionGroupHooks() {
     queueMicrotask(() => _refreshAllDirectoryGroupFilters());
   });
 
+  Hooks.on("preUpdateItem", (...args) => {
+    const { item } = getItemAndActorFromHookArgs(args[0], args[1]);
+    if (item?.type === "faction" && item.uuid) {
+      _previousFactionNameByUuid.set(item.uuid, item.name ?? "");
+    }
+  });
+
   Hooks.on("createItem", (...args) => {
     const userId = typeof args.at(-1) === "string" ? args.at(-1) : null;
-    if (userId && userId !== game.user?.id) return;
     const { item, actor } = getItemAndActorFromHookArgs(args[0], args[1]);
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
-    if (item?.type === "faction" && owner && (owner.isOwner || game.user?.isGM)) _scheduleFactionGroupSync(owner);
+    if (item?.type !== "faction") return;
+    if (!owner) {
+      _scheduleFactionSheetsRedraw();
+      return;
+    }
+    if (userId && userId !== game.user?.id) return;
+    if (owner.isOwner || game.user?.isGM) _scheduleFactionGroupSync(owner);
   });
 
   Hooks.on("updateItem", (...args) => {
-    if (isFactionBulkPushActive()) return;
-    const userId = typeof args.at(-1) === "string" ? args.at(-1) : null;
-    if (userId && userId !== game.user?.id) return;
     const { item, actor, changed } = getUpdateItemHookContext(args[0], args[1], args[2]);
+    const previousName = item?.uuid ? _previousFactionNameByUuid.get(item.uuid) : undefined;
+    if (item?.uuid) _previousFactionNameByUuid.delete(item.uuid);
+    if (isFactionBulkPushActive()) return;
+    if (item?.type !== "faction") return;
+
+    const userId = typeof args.at(-1) === "string" ? args.at(-1) : null;
+    const isInitiator = !userId || userId === game.user?.id;
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
-    if (item?.type !== "faction" || !owner || (!owner.isOwner && !game.user?.isGM)) return;
     const c = changed ?? {};
-    if ("name" in c || "system" in c) _scheduleFactionGroupSync(owner);
+    const factionFieldChanged = "name" in c || "img" in c || "system" in c;
+    if (!factionFieldChanged) return;
+
+    if (!owner) {
+      // World faction updated: redraw open sheets & merchant shops on every client immediately,
+      // and persist matching embedded copies across all world actors & unlinked tokens from the initiating GM.
+      _scheduleFactionSheetsRedraw();
+      if (isInitiator && game.user?.isGM) {
+        queueMicrotask(async () => {
+          try {
+            await propagateFactionSnapshotToAllActors(
+              item,
+              { name: item.name, img: item.img, system: item.system },
+              { skipMasterUpdate: true, previousName }
+            );
+          } catch (err) {
+            console.warn("CTS 3.5e SRD | Could not propagate world faction update:", err);
+          }
+          _scheduleFactionSheetsRedraw();
+        });
+      }
+      return;
+    }
+
+    if (isInitiator && (owner.isOwner || game.user?.isGM)) {
+      _scheduleFactionGroupSync(owner);
+      if (game.user?.isGM) {
+        queueMicrotask(async () => {
+          try {
+            await propagateFactionSnapshotToAllActors(
+              item,
+              { name: item.name, img: item.img, system: item.system },
+              { skipMasterUpdate: true, previousName }
+            );
+          } catch (err) {
+            console.warn("CTS 3.5e SRD | Could not propagate embedded faction update:", err);
+          }
+          _scheduleFactionSheetsRedraw();
+        });
+      }
+    }
   });
 
   Hooks.on("deleteItem", (...args) => {
     const userId = typeof args.at(-1) === "string" ? args.at(-1) : null;
-    if (userId && userId !== game.user?.id) return;
     const { item, actor } = getItemAndActorFromHookArgs(args[0], args[1]);
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
-    if (item?.type === "faction" && owner && (owner.isOwner || game.user?.isGM)) _scheduleFactionGroupSync(owner);
+    if (item?.type !== "faction") return;
+    if (!owner) {
+      _scheduleFactionSheetsRedraw();
+      return;
+    }
+    if (userId && userId !== game.user?.id) return;
+    if (owner.isOwner || game.user?.isGM) _scheduleFactionGroupSync(owner);
   });
 }
