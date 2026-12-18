@@ -141,6 +141,19 @@ function removeOverlay(token) {
 }
 
 /**
+ * Whether the current user is allowed to view a token's movement range overlay.
+ * GMs may inspect any token; players only see tokens they own.
+ * @param {Token} token
+ * @param {User} [user]
+ * @returns {boolean}
+ */
+export function canSeeMoveRange(token, user = globalThis.game?.user) {
+  if (!token) return false;
+  if (user?.isGM) return true;
+  return Boolean(token.isOwner || token.document?.isOwner || token.actor?.isOwner);
+}
+
+/**
  * Draw or remove the movement overlay for one token.
  * @param {Token} token
  * @param {boolean} active whether the token is currently hovered
@@ -149,6 +162,7 @@ export function drawMoveRange(token, active = Boolean(token?.hover)) {
   if (!token) return;
   const speed = Number(token.actor?.system?.attributes?.speed?.land?.total) || 0;
   const ready = active
+    && canSeeMoveRange(token)
     && settingEnabled("showMoveRange")
     && speed > 0
     && canvas.grid?.type !== 0
