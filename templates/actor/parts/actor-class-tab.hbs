@@ -82,14 +82,13 @@
         <input type="number" class="cts-class-xp-input" data-item-id="{{this.id}}" value="{{this.classXp.xp}}" min="0" step="1" {{#unless @root.editable}}disabled{{/unless}} />
         <span class="cts-class-xp-next">/ {{this.classXp.xpNextFormatted}}</span>
       </label>
-      <label class="cts-class-xp-field">
-        <span>XP Share</span>
-        <input type="number" class="cts-class-xp-pct-input" data-item-id="{{this.id}}" value="{{this.classXp.percent}}" min="0" max="100" step="1" {{#unless @root.editable}}disabled{{/unless}} />
-        <span>%</span>
-        {{#unless @root.classXp.isBalanced}}
-        <span class="cts-class-xp-total is-unbalanced">(total {{@root.classXp.totalPercent}}%)</span>
-        {{/unless}}
-      </label>
+      <button type="button" class="cts-class-xp-share-link" data-cts-jump-tab="xp-split" title="Manage XP splits on the XP Split tab">
+        <i class="fas fa-chart-pie"></i>
+        <span>XP Share: <strong>{{this.classXp.percent}}%</strong></span>
+        {{#if @root.classXp.isOverAllocated}}
+        <span class="cts-class-xp-total is-unbalanced">(over 100%)</span>
+        {{/if}}
+      </button>
     </div>
     {{#if @root.classXpTable.length}}
     <details class="cts-class-xp-table-details">

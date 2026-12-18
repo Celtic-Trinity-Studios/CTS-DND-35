@@ -98,6 +98,11 @@
       <i class="{{this.icon}}"></i> {{this.name}} <span class="cts-class-tab-lvl">{{this.level}}</span>
     </a>
     {{/each}}
+    {{#if classLevelXp}}
+    <a class="item cts-xp-split-tab-item {{#if classXp.isOverAllocated}}is-over{{/if}}" data-tab="xp-split" title="Manage per-class XP splits and Spell &amp; Crafting Pool">
+      <i class="fas fa-chart-pie"></i> XP Split
+    </a>
+    {{/if}}
   </nav>
 
   <section class="sheet-body cts-pc-sheet-body">
@@ -156,9 +161,6 @@
           </div>
         </div>
       </section>
-      {{#if classLevelXp}}
-      {{> "systems/cts-dnd-35/templates/actor/parts/actor-class-xp.hbs"}}
-      {{/if}}
       <p class="cts-tab-hint">Use the <strong>Combat</strong> tab for temp HP, negative levels, save bases, speed, and reach override.</p>
     </div>
 
@@ -171,9 +173,6 @@
     </div>
 
     <div class="tab" data-group="primary" data-tab="features">
-      {{#if classLevelXp}}
-      {{> "systems/cts-dnd-35/templates/actor/parts/actor-class-xp.hbs"}}
-      {{/if}}
       <div class="cts-features-tab">
         <div class="cts-column">
           <h3>Feats</h3>
@@ -222,5 +221,11 @@
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-class-tab.hbs"}}
     </div>
     {{/each}}
+
+    {{#if classLevelXp}}
+    <div class="tab" data-group="primary" data-tab="xp-split">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-class-xp.hbs"}}
+    </div>
+    {{/if}}
   </section>
 </form>

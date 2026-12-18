@@ -138,6 +138,9 @@ export class CTSDND35Actor extends Actor {
     if (this.type === "character" && systemData.details.xpValue != null && Number(systemData.details.level?.xp) === 0) {
       systemData.details.level.xp = Number(systemData.details.xpValue) || 0;
     }
+    if (this.type === "character") {
+      systemData.details.spellCraftingXpPool = Math.max(0, Math.floor(Number(systemData.details.spellCraftingXpPool) || 0));
+    }
 
     systemData.traits ??= {};
     systemData.traits.size ??= "med";
@@ -722,7 +725,7 @@ export class CTSDND35Actor extends Actor {
         ? summary.rows.map((r) => (r.isApprentice ? `${r.name} (Training)` : `${r.name} ${r.level}`)).join(" / ")
         : "No classes";
     } else {
-      systemData.details.classXp = { enabled: false, rows: [], totalXp: 0, totalXpFormatted: "0", totalPercent: 0, isBalanced: true, readyClasses: [], anyReady: false, xpCurve: hr.xpCurve, multiplier: 1, multiplierLabel: "1×", hasMultiplier: false };
+      systemData.details.classXp = { enabled: false, rows: [], classTotalXp: 0, classTotalXpFormatted: "0", poolXp: 0, poolXpFormatted: "0", totalXp: 0, totalXpFormatted: "0", totalPercent: 0, poolPercent: 0, isBalanced: true, isOverAllocated: false, readyClasses: [], anyReady: false, xpCurve: hr.xpCurve, multiplier: 1, multiplierLabel: "1×", hasMultiplier: false };
       systemData.details.classLevelSummary = "";
     }
     systemData.attributes.classFeatures = classFeatureList(

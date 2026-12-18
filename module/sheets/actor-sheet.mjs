@@ -20,7 +20,12 @@ import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
 import { buildClassXpTable, buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
-import { applyClassXpGain, distributeEqualClassXpSplits } from "../utils/class-xp.mjs";
+import {
+  applyClassXpGain,
+  distributeEqualClassXpSplits,
+  setActorSpellCraftingPool,
+  setClassXpPercent,
+} from "../utils/class-xp.mjs";
 
 export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
@@ -161,7 +166,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const hr = getHouseRules();
     context.stackAllBonuses = Boolean(hr.stackAllBonuses);
     context.classLevelXp = Boolean(hr.classLevelXp);
-    context.classXp = context.system.details?.classXp ?? { enabled: false, rows: [], totalXp: 0, totalXpFormatted: "0", totalPercent: 0, isBalanced: true, readyClasses: [], anyReady: false, xpCurve: hr.xpCurve, xpCurveLabel: "", multiplier: 1, multiplierLabel: "1×", hasMultiplier: false, nextUnlockCost: 0, requireTrainerForNewClass: false, classUnlockXpBase: 0 };
+    context.classXp = context.system.details?.classXp ?? { enabled: false, rows: [], classTotalXp: 0, classTotalXpFormatted: "0", poolXp: 0, poolXpFormatted: "0", totalXp: 0, totalXpFormatted: "0", totalPercent: 0, poolPercent: 0, isBalanced: true, isOverAllocated: false, readyClasses: [], anyReady: false, xpCurve: hr.xpCurve, xpCurveLabel: "", multiplier: 1, multiplierLabel: "1×", hasMultiplier: false, nextUnlockCost: 0, requireTrainerForNewClass: false, classUnlockXpBase: 0 };
     context.classXpTable = context.classLevelXp
       ? buildClassXpTable(20, { curve: context.classXp.xpCurve || hr.xpCurve, multiplier: context.classXp.multiplier || 1 })
       : [];
@@ -543,10 +548,33 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ev.stopPropagation();
       if (!this.isEditable) return;
       const itemId = ev.currentTarget.dataset.itemId;
-      const item = this.actor.items.get(itemId);
-      if (!item || item.type !== "class") return;
       const val = Math.max(0, Math.min(100, Math.round(Number(ev.currentTarget.value) || 0)));
-      await item.update({ "system.xpPercent": val });
+      await setClassXpPercent(this.actor, itemId, val);
+    });
+
+    html.on("click", ".cts-class-xp-pct-step", async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!this.isEditable) return;
+      const btn = ev.currentTarget;
+      const itemId = btn.dataset.itemId;
+      const rawDelta = Number(btn.dataset.delta) || 0;
+      if (!itemId || !rawDelta) return;
+      const step = ev.shiftKey ? (rawDelta > 0 ? 1 : -1) : rawDelta;
+      const input = btn.closest(".cts-class-xp-pct-stepper")?.querySelector(".cts-class-xp-pct-input");
+      const current = input
+        ? Math.max(0, Math.min(100, Math.round(Number(input.value) || 0)))
+        : Math.max(0, Math.min(100, Math.round(Number(this.actor.items.get(itemId)?.system?.xpPercent) || 0)));
+      const next = Math.max(0, Math.min(100, current + step));
+      if (next === current) return;
+      await setClassXpPercent(this.actor, itemId, next);
+    });
+
+    html.on("change", ".cts-spell-crafting-pool-input", async (ev) => {
+      ev.stopPropagation();
+      if (!this.isEditable) return;
+      const val = Math.max(0, Math.floor(Number(ev.currentTarget.value) || 0));
+      await setActorSpellCraftingPool(this.actor, val);
     });
 
     html.on("click", ".cts-class-xp-equal", async (ev) => {
@@ -568,9 +596,12 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         const parts = result.allocations
           .filter((a) => a.gained > 0)
           .map((a) => `${a.name} +${a.gained} (${a.percent}%)`);
+        if (result.poolGained > 0) {
+          parts.push(`Spell & Crafting Pool +${result.poolGained} (${result.poolPercent}%)`);
+        }
         ui.notifications?.info(`Awarded ${result.totalAllocated} XP: ${parts.join(", ")}.`);
       } else {
-        ui.notifications?.warn("No class XP percentages are set above 0%.");
+        ui.notifications?.warn("No classes available to receive XP.");
       }
     });
 

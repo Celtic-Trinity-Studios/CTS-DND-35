@@ -212,24 +212,55 @@ assert.deepEqual(equalPercentages(3), [34, 33, 33]);
 }
 
 {
-  // Unbalanced percentages normalize proportionally so XP is neither lost nor duplicated
+  // Under-allocated percentages route the remainder into the Spell & Crafting Pool
   const split = splitXpByClassPercentage(100, [
     { id: "a", name: "Fighter", level: 1, xp: 0, xpPercent: 25 },
     { id: "b", name: "Wizard", level: 1, xp: 0, xpPercent: 25 },
   ]);
   assert.equal(split.isBalanced, false);
+  assert.equal(split.isOverAllocated, false);
   assert.equal(split.totalPercent, 50);
+  assert.equal(split.poolPercent, 50);
+  assert.equal(split.classAllocated, 50);
+  assert.equal(split.poolGained, 50);
+  assert.equal(split.totalAllocated, 100);
+  assert.deepEqual(split.allocations.map((a) => a.gained), [25, 25]);
+}
+
+{
+  // Over-allocated percentages (> 100%) normalize proportionally with 0 to the pool
+  const split = splitXpByClassPercentage(100, [
+    { id: "a", name: "Fighter", level: 1, xp: 0, xpPercent: 60 },
+    { id: "b", name: "Wizard", level: 1, xp: 0, xpPercent: 60 },
+  ]);
+  assert.equal(split.isOverAllocated, true);
+  assert.equal(split.totalPercent, 120);
+  assert.equal(split.poolPercent, 0);
+  assert.equal(split.poolGained, 0);
   assert.equal(split.totalAllocated, 100);
   assert.deepEqual(split.allocations.map((a) => a.gained), [50, 50]);
 }
 
 {
-  // Zero total explicit percent allocates 0
+  // Zero total explicit percent routes 100% into the Spell & Crafting Pool
   const split = splitXpByClassPercentage(500, [
     { id: "a", name: "Fighter", level: 1, xp: 0, xpPercent: 0 },
   ]);
-  assert.equal(split.totalAllocated, 0);
+  assert.equal(split.poolPercent, 100);
+  assert.equal(split.poolGained, 500);
+  assert.equal(split.totalAllocated, 500);
   assert.equal(split.allocations[0].gained, 0);
+}
+
+{
+  // Rounding remainder with pool preserves total XP without loss
+  const split = splitXpByClassPercentage(10, [
+    { id: "a", name: "Fighter", level: 1, xp: 0, xpPercent: 33 },
+    { id: "b", name: "Wizard", level: 1, xp: 0, xpPercent: 33 },
+  ]);
+  assert.equal(split.poolPercent, 34);
+  assert.equal(split.totalAllocated, 10);
+  assert.equal(split.allocations[0].gained + split.allocations[1].gained + split.poolGained, 10);
 }
 
 {
@@ -278,10 +309,15 @@ assert.deepEqual(equalPercentages(3), [34, 33, 33]);
   const actorSheetJs = fs.readFileSync(path.join(rootDir, "module/sheets/actor-sheet.mjs"), "utf8");
 
   assert.ok(pcSheet.includes("actor-class-xp.hbs"), "PC sheet must render actor-class-xp.hbs");
+  assert.ok(pcSheet.includes('data-tab="xp-split"'), "PC sheet must provide dedicated XP Split tab");
   assert.ok(templatesMjs.includes("actor-class-xp.hbs"), "templates.mjs must preload actor-class-xp.hbs");
-  assert.ok(classXpPartial.includes("cts-class-xp-pct-input"), "class XP partial must include XP % input");
-  assert.ok(classXpPartial.includes("cts-class-xp-ref-grid"), "class XP partial must include 1-20 XP table");
+  assert.ok(classXpPartial.includes("cts-class-xp-pct-input"), "XP Split partial must include XP % input");
+  assert.ok(classXpPartial.includes("cts-class-xp-pct-step"), "XP Split partial must include +/- step buttons");
+  assert.ok(classXpPartial.includes("cts-spell-crafting-pool-input"), "XP Split partial must include Spell & Crafting Pool input");
+  assert.ok(classXpPartial.includes("cts-class-xp-ref-grid"), "XP Split partial must include 1-20 XP table");
   assert.ok(classTab.includes("cts-class-tab-xp-box"), "class tab must include per-class XP box");
+  assert.ok(classTab.includes("cts-class-xp-share-link"), "class tab must link to XP Split tab");
+  assert.ok(!classTab.includes("cts-class-xp-pct-input"), "class tab must not embed editable XP share input");
   assert.ok(classTab.includes("cts-class-xp-ref-grid"), "class tab must include 1-20 XP table");
   assert.match(actorSheetJs, /cts-class-xp-award-input.*[\s\S]{0,80}stopPropagation/);
 }

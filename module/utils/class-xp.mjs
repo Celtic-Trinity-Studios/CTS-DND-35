@@ -60,11 +60,15 @@ export function getActorClassXpInputs(actor) {
   }));
 }
 
+export function getActorSpellCraftingPool(actor) {
+  return Math.max(0, Math.floor(Number(actor?.system?.details?.spellCraftingXpPool) || 0));
+}
+
 export function getActorClassXpSummary(actor) {
   const opts = getClassXpOptions();
   const inputs = getActorClassXpInputs(actor);
   const metaById = new Map(inputs.map((c) => [c.id, c]));
-  const { rows, totalPercent, isBalanced, xpCurve, multiplier, activeClassCount } = normalizeClassXpSplits(inputs, opts);
+  const { rows, totalPercent, poolPercent, isBalanced, isOverAllocated, xpCurve, multiplier, activeClassCount } = normalizeClassXpSplits(inputs, opts);
   const enriched = rows.map((r) => {
     const meta = metaById.get(r.id);
     const isApprentice = Boolean(r.isApprentice);
@@ -89,15 +93,23 @@ export function getActorClassXpSummary(actor) {
       progressPct,
     };
   });
-  const totalXp = enriched.reduce((sum, r) => sum + r.xp, 0);
+  const classTotalXp = enriched.reduce((sum, r) => sum + r.xp, 0);
+  const poolXp = getActorSpellCraftingPool(actor);
+  const totalXp = classTotalXp + poolXp;
   const readyClasses = enriched.filter((r) => r.ready);
   const multiplierLabel = Number.isInteger(multiplier) ? `${multiplier}×` : `${multiplier}×`;
   return {
     rows: enriched,
+    classTotalXp,
+    classTotalXpFormatted: classTotalXp.toLocaleString("en-US"),
+    poolXp,
+    poolXpFormatted: poolXp.toLocaleString("en-US"),
     totalXp,
     totalXpFormatted: totalXp.toLocaleString("en-US"),
     totalPercent,
+    poolPercent,
     isBalanced,
+    isOverAllocated,
     readyClasses,
     anyReady: readyClasses.length > 0,
     xpCurve,
@@ -114,7 +126,8 @@ export function getActorClassXpSummary(actor) {
 
 /**
  * Distribute an XP gain across an actor's class items by their configured percentages,
- * then keep `system.details.level.xp` mirrored to the sum of class XP.
+ * route any unallocated percentage into `system.details.spellCraftingXpPool`,
+ * and keep `system.details.level.xp` mirrored to the sum of class XP plus the pool.
  *
  * @param {Actor} actor
  * @param {number} amount
@@ -127,6 +140,18 @@ export async function applyClassXpGain(actor, amount) {
     return result;
   }
 
+  const prevPool = getActorSpellCraftingPool(actor);
+  const poolGained = result.poolGained || 0;
+  const newPool = prevPool + poolGained;
+
+  // Update the pool before embedded class items so any async updateItem total-XP sync sees newPool.
+  if (poolGained > 0) {
+    await actor.update(
+      { "system.details.spellCraftingXpPool": newPool },
+      { ctsClassXpHandled: true }
+    );
+  }
+
   const updates = result.allocations
     .filter((a) => a.gained > 0)
     .map((a) => ({ _id: a.id, "system.xp": a.newXp }));
@@ -135,13 +160,64 @@ export async function applyClassXpGain(actor, amount) {
     await actor.updateEmbeddedDocuments("Item", updates);
   }
 
-  const totalXp = result.allocations.reduce((sum, a) => sum + a.newXp, 0);
+  const classTotalXp = result.allocations.reduce((sum, a) => sum + a.newXp, 0);
+  const totalXp = classTotalXp + newPool;
   await actor.update(
     { "system.details.level.xp": totalXp },
     { ctsClassXpHandled: true }
   );
 
-  return { ...result, totalXp };
+  return { ...result, prevPool, newPool, totalXp };
+}
+
+/**
+ * Update a single class item's `system.xpPercent` while locking in any previously
+ * unset sibling classes at their currently displayed normalized percentages so
+ * lowering one class sends the remainder into the Spell & Crafting Pool instead
+ * of silently shifting it onto an unset sibling.
+ *
+ * @param {Actor} actor
+ * @param {string} itemId
+ * @param {number} nextPercent
+ */
+export async function setClassXpPercent(actor, itemId, nextPercent) {
+  if (!actor || !itemId) return;
+  const clamped = Math.max(0, Math.min(100, Math.round(Number(nextPercent) || 0)));
+  const inputs = getActorClassXpInputs(actor);
+  if (!inputs.some((c) => c.id === itemId)) return;
+  const { rows } = normalizeClassXpSplits(inputs, getClassXpOptions());
+  const updates = [];
+  for (const row of rows) {
+    if (row.id === itemId) {
+      updates.push({ _id: row.id, "system.xpPercent": clamped });
+    } else if (!row.isExplicit) {
+      updates.push({ _id: row.id, "system.xpPercent": row.percent });
+    }
+  }
+  if (updates.length) {
+    await actor.updateEmbeddedDocuments("Item", updates);
+  }
+}
+
+/**
+ * Set the actor's Spell & Crafting XP pool directly and keep `system.details.level.xp`
+ * mirrored to the combined total of class XP and pool XP.
+ *
+ * @param {Actor} actor
+ * @param {number} nextPoolXp
+ */
+export async function setActorSpellCraftingPool(actor, nextPoolXp) {
+  if (!actor || actor.type !== "character") return;
+  const poolXp = Math.max(0, Math.floor(Number(nextPoolXp) || 0));
+  const classItems = getActorClassItems(actor);
+  const classTotalXp = classItems.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.system?.xp) || 0)), 0);
+  await actor.update(
+    {
+      "system.details.spellCraftingXpPool": poolXp,
+      "system.details.level.xp": classTotalXp + poolXp,
+    },
+    { ctsClassXpHandled: true }
+  );
 }
 
 /**
@@ -160,13 +236,14 @@ export async function distributeEqualClassXpSplits(actor) {
 }
 
 /**
- * Mirror the sum of class item XP back to `system.details.level.xp`.
+ * Mirror the sum of class item XP plus the Spell & Crafting Pool back to `system.details.level.xp`.
  * @param {Actor} actor
  */
 export async function syncActorTotalXpFromClasses(actor) {
   if (!actor || actor.type !== "character") return;
   const classItems = getActorClassItems(actor);
-  const totalXp = classItems.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.system?.xp) || 0)), 0);
+  const classTotalXp = classItems.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.system?.xp) || 0)), 0);
+  const totalXp = classTotalXp + getActorSpellCraftingPool(actor);
   const current = Math.max(0, Math.floor(Number(actor.system?.details?.level?.xp) || 0));
   if (totalXp !== current) {
     await actor.update(

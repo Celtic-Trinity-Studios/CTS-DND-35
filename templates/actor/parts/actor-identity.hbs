@@ -28,7 +28,7 @@
     <strong>Class-level XP active:</strong> each class levels up independently. Total XP: {{classXp.totalXp}}.
     {{#each classXp.rows}}
       {{this.name}} {{this.level}}: {{this.xp}} / {{this.xpNext}} XP ({{this.percent}}%){{#unless @last}} · {{/unless}}
-    {{/each}}
+    {{/each}}{{#if (cts-or classXp.poolXp classXp.poolPercent)}} · Spell &amp; Crafting Pool: {{classXp.poolXp}} XP ({{classXp.poolPercent}}%){{/if}}
   </p>
   {{else if isLevel0PendingFreeLevel1}}
   <p class="cts-hint-block"><strong>Zero to Hero:</strong> Next level (Level 1) is free — choose a standard class when ready. (+2 stat points per level up to Level 12, max +1 per stat.)</p>

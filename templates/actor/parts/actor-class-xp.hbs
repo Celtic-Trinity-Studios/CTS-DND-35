@@ -1,7 +1,7 @@
-{{!-- Per-Class XP & Percentage Split Panel (shown on PC sheet when classLevelXp house rule is active) --}}
+{{!-- Per-Class XP Split & Spell/Crafting Pool Tab (shown when classLevelXp house rule is active) --}}
 <section class="cts-class-xp-panel">
   <header class="cts-class-xp-panel-header">
-    <h3><i class="fas fa-chart-line"></i> Class XP &amp; Splits</h3>
+    <h3><i class="fas fa-chart-pie"></i> XP Split</h3>
     <div class="cts-class-xp-panel-meta">
       {{#if classXp.xpCurveLabel}}
       <span class="cts-class-xp-total-badge" title="Active XP advancement curve">{{classXp.xpCurveLabel}}</span>
@@ -9,11 +9,17 @@
       {{#if classXp.hasMultiplier}}
       <span class="cts-class-xp-split-badge is-unbalanced" title="XP multiplier from holding {{classXp.activeClassCount}} active classes (Level 1+)">{{classXp.multiplierLabel}} XP</span>
       {{/if}}
-      <span class="cts-class-xp-total-badge" title="Sum of XP across all classes">
+      <span class="cts-class-xp-total-badge" title="Sum of XP across all classes plus the Spell &amp; Crafting Pool">
         Total: <strong>{{classXp.totalXpFormatted}} XP</strong>
       </span>
-      <span class="cts-class-xp-split-badge {{#unless classXp.isBalanced}}is-unbalanced{{/unless}}" title="{{#if classXp.isBalanced}}Percentages total 100%{{else}}Percentages do not total 100% — XP gains are normalized proportionally{{/if}}">
-        Split: <strong>{{classXp.totalPercent}}%</strong>
+      <span class="cts-class-xp-split-badge {{#if classXp.isOverAllocated}}is-unbalanced{{else if classXp.poolPercent}}is-pooled{{/if}}" title="{{#if classXp.isOverAllocated}}Class percentages exceed 100% — XP gains are normalized proportionally{{else if classXp.poolPercent}}Unallocated percentage goes automatically into the Spell &amp; Crafting Pool{{else}}All 100% of XP gains go to classes{{/if}}">
+        {{#if classXp.isOverAllocated}}
+          Allocated: <strong>{{classXp.totalPercent}}%</strong>
+        {{else if classXp.poolPercent}}
+          Classes: <strong>{{classXp.totalPercent}}%</strong> · Pool: <strong>{{classXp.poolPercent}}%</strong>
+        {{else}}
+          Allocated: <strong>100%</strong>
+        {{/if}}
       </span>
     </div>
   </header>
@@ -27,7 +33,7 @@
           <th class="col-lvl">Lvl</th>
           <th class="col-hd">HD</th>
           <th class="col-xp">XP / Next Level</th>
-          <th class="col-pct">XP %</th>
+          <th class="col-pct">XP Share</th>
         </tr>
       </thead>
       <tbody>
@@ -62,31 +68,61 @@
             </div>
           </td>
           <td class="col-pct">
-            <span class="cts-class-xp-pct-cell">
+            <span class="cts-class-xp-pct-cell cts-class-xp-pct-stepper">
+              {{#if @root.editable}}
+              <button type="button" class="cts-class-xp-pct-step" data-item-id="{{this.id}}" data-delta="-5" title="Decrease by 5% (Shift+click for 1%)" aria-label="Decrease {{this.name}} XP share">−</button>
+              {{/if}}
               <input type="number" class="cts-class-xp-pct-input" data-item-id="{{this.id}}" value="{{this.percent}}" min="0" max="100" step="1" aria-label="{{this.name}} XP percentage" {{#unless @root.editable}}disabled{{/unless}} />
-              <span>%</span>
+              {{#if @root.editable}}
+              <button type="button" class="cts-class-xp-pct-step" data-item-id="{{this.id}}" data-delta="5" title="Increase by 5% (Shift+click for 1%)" aria-label="Increase {{this.name}} XP share">+</button>
+              {{/if}}
+              <span class="cts-class-xp-pct-sign">%</span>
             </span>
           </td>
         </tr>
         {{/each}}
+        <tr class="cts-class-xp-pool-row">
+          <td class="col-class">
+            <div class="cts-class-xp-name-wrap">
+              <span class="cts-class-xp-pool-icon" aria-hidden="true"><i class="fas fa-flask"></i></span>
+              <span class="cts-class-xp-pool-name" title="Any XP percentage not allocated to a class goes here for casting XP-cost spells and crafting magic items">Spell &amp; Crafting Pool</span>
+            </div>
+          </td>
+          <td class="col-lvl" colspan="2"><span class="cts-class-xp-pool-tag">Reserve</span></td>
+          <td class="col-xp">
+            <div class="cts-class-xp-cell">
+              <input type="number" class="cts-class-xp-input cts-spell-crafting-pool-input" value="{{classXp.poolXp}}" min="0" step="1" aria-label="Spell and Crafting Pool XP" {{#unless editable}}disabled{{/unless}} />
+              <span class="cts-class-xp-next">XP</span>
+              <span class="cts-class-xp-rem">Unallocated reserve</span>
+            </div>
+          </td>
+          <td class="col-pct">
+            <span class="cts-class-xp-pool-pct" title="Automatically receives 100% minus the allocated class shares">
+              <strong>{{classXp.poolPercent}}%</strong>
+              <span class="cts-class-xp-pool-auto">auto</span>
+            </span>
+          </td>
+        </tr>
       </tbody>
     </table>
   </div>
 
   <div class="cts-class-xp-bar">
-    <span class="cts-class-xp-total {{#unless classXp.isBalanced}}is-unbalanced{{/unless}}">
-      {{#if classXp.isBalanced}}
-        XP gains split by the percentages above.
+    <span class="cts-class-xp-total {{#if classXp.isOverAllocated}}is-unbalanced{{/if}}">
+      {{#if classXp.isOverAllocated}}
+        Class splits total <strong>{{classXp.totalPercent}}%</strong> — over 100% (normalized proportionally on XP gain; 0% to pool).
+      {{else if classXp.poolPercent}}
+        <strong>{{classXp.totalPercent}}%</strong> to classes · <strong>{{classXp.poolPercent}}%</strong> unallocated goes to the <strong>Spell &amp; Crafting Pool</strong>.
       {{else}}
-        Split totals <strong>{{classXp.totalPercent}}%</strong> (normalized proportionally to 100% on XP gain).
+        XP gains split across classes by the percentages above.
       {{/if}}
     </span>
     {{#if editable}}
     <div class="cts-class-xp-bar-actions">
-      <button type="button" class="cts-btn secondary cts-class-xp-equal" title="Split XP percentages evenly across all classes">Split Evenly</button>
+      <button type="button" class="cts-btn secondary cts-class-xp-equal" title="Split XP percentages evenly across all classes (100% total)">Split Evenly</button>
       <span class="cts-class-xp-award-wrap">
         <input type="number" class="cts-class-xp-award-input" min="1" step="1" placeholder="Gain XP" aria-label="Gain XP amount" />
-        <button type="button" class="cts-btn cts-class-xp-award-btn" title="Distribute XP across classes by percentage">Add XP</button>
+        <button type="button" class="cts-btn cts-class-xp-award-btn" title="Distribute XP across classes and the Spell &amp; Crafting Pool">Add XP</button>
       </span>
     </div>
     {{/if}}

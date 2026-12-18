@@ -723,6 +723,11 @@
   color: #fbd38d;
   background: rgba(156, 66, 33, 0.25);
 }
+.cts-card-sheet .cts-class-xp-split-badge.is-pooled {
+  border-color: #6b46c1;
+  color: #e9d8fd;
+  background: rgba(85, 60, 154, 0.28);
+}
 .cts-card-sheet .cts-class-xp-table-wrap {
   overflow-x: auto;
   margin-bottom: 8px;
@@ -873,6 +878,122 @@
   gap: 5px;
   font-size: 12px;
   color: #d7cca8;
+}
+.cts-class-xp-share-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  width: auto;
+  height: 24px;
+  min-height: 0;
+  font-size: 12px;
+  line-height: 1.2;
+  color: #e9d9a8;
+  background: rgba(20, 28, 52, 0.85);
+  border: 1px solid rgba(125, 106, 53, 0.65);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cts-class-xp-share-link:hover {
+  color: #fff2c6;
+  border-color: #c9a227;
+  background: rgba(34, 46, 80, 0.95);
+  box-shadow: none;
+}
+
+/* XP Split percentage stepper & Spell/Crafting Pool row */
+.cts-dnd-35 .cts-class-xp-pct-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.cts-dnd-35 .cts-class-xp-pct-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  color: #f3e4b2;
+  background: rgba(24, 34, 62, 0.9);
+  border: 1px solid rgba(125, 106, 53, 0.75);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.cts-dnd-35 .cts-class-xp-pct-step:hover {
+  color: #fff6dc;
+  border-color: #c9a227;
+  background: rgba(46, 60, 98, 0.95);
+  box-shadow: none;
+}
+.cts-dnd-35 .cts-class-xp-pct-stepper .cts-class-xp-pct-input {
+  width: 44px;
+  text-align: center;
+  -moz-appearance: textfield;
+}
+.cts-dnd-35 .cts-class-xp-pct-stepper .cts-class-xp-pct-input::-webkit-outer-spin-button,
+.cts-dnd-35 .cts-class-xp-pct-stepper .cts-class-xp-pct-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.cts-dnd-35 .cts-class-xp-pct-sign {
+  margin-left: 1px;
+  font-size: 12px;
+  color: #bfb391;
+}
+.cts-card-sheet .cts-class-xp-table tr.cts-class-xp-pool-row td {
+  background: rgba(68, 51, 122, 0.22);
+  border-top: 1px dashed rgba(159, 122, 234, 0.55);
+  border-bottom: none;
+}
+.cts-card-sheet .cts-class-xp-pool-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 3px;
+  background: rgba(85, 60, 154, 0.45);
+  border: 1px solid rgba(159, 122, 234, 0.65);
+  color: #d6bcfa;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.cts-card-sheet .cts-class-xp-pool-name {
+  font-weight: 600;
+  color: #e9d8fd;
+}
+.cts-card-sheet .cts-class-xp-pool-tag {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #d6bcfa;
+  opacity: 0.85;
+}
+.cts-card-sheet .cts-class-xp-pool-pct {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 4px;
+  background: rgba(15, 20, 40, 0.65);
+  border: 1px solid rgba(159, 122, 234, 0.5);
+  color: #e9d8fd;
+  font-size: 12px;
+}
+.cts-card-sheet .cts-class-xp-pool-auto {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #b794f4;
 }
 
 /* Collapsible Levels 1-20 XP reference table */
@@ -2647,6 +2768,28 @@ select.cts-actor-group-filter {
   border-color: #c9a227;
   background: rgba(26, 35, 60, 0.98);
   border-bottom-color: rgba(26, 35, 60, 0.98);
+}
+
+.cts-card-sheet .cts-pc-sheet-tabs .cts-xp-split-tab-item {
+  color: #d6bcfa;
+  border-color: rgba(159, 122, 234, 0.4);
+  background: rgba(45, 34, 82, 0.45);
+  margin-right: 2px;
+}
+.cts-card-sheet .cts-pc-sheet-tabs .cts-xp-split-tab-item:hover {
+  color: #e9d8fd;
+  border-color: rgba(183, 148, 244, 0.75);
+  background: rgba(68, 51, 122, 0.65);
+}
+.cts-card-sheet .cts-pc-sheet-tabs .cts-xp-split-tab-item.active {
+  color: #faf5ff;
+  border-color: #9f7aea;
+  background: rgba(26, 35, 60, 0.98);
+  border-bottom-color: rgba(26, 35, 60, 0.98);
+}
+.cts-card-sheet .cts-pc-sheet-tabs .cts-xp-split-tab-item.is-over {
+  color: #fbd38d;
+  border-color: rgba(221, 107, 32, 0.75);
 }
 
 .cts-class-tab-lvl {
