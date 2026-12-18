@@ -18,6 +18,7 @@ import {
   computeCoveredSquares,
   computeSquarePerimeterEdges,
   formatRemainingDuration,
+  getAreaTargetFilter,
   schoolColorHex,
   squareCentroid,
 } from "../helpers/spell-area.mjs";
@@ -26,6 +27,7 @@ const FLAG_SCOPE = "cts-dnd-35";
 const FLAG_KEY = "spellAreas";
 const CONTAINER_NAME = "cts-spell-areas";
 const PREVIEW_NAME = "cts-spell-area-preview";
+const FLASH_NAME = "cts-spell-area-flash";
 const SOCKET_NAME = "system.cts-dnd-35";
 
 const pendingRequests = new Map();
@@ -133,6 +135,61 @@ async function writeSpellAreasAsGm(scene, areas) {
 }
 
 /**
+ * Compute covered grid squares for `area` at `origin` using the active scene's
+ * grid distance and 3.5e 5-10-5 diagonal setting.
+ * @param {{ gx: number, gy: number }} origin
+ * @param {object} area
+ * @param {{ angleDeg?: number }} [opts]
+ * @returns {Array<{ gx: number, gy: number }>}
+ */
+export function resolveAreaSquares(origin, area, { angleDeg = 0 } = {}) {
+  if (!origin || !area) return [];
+  return computeCoveredSquares(origin, area, {
+    gridDistFt: getGridDistFt(),
+    angleDeg,
+    fiveTenFive: isFiveTenFiveEnabled(),
+  });
+}
+
+/**
+ * Briefly flash and fade out the covered squares of an instantaneous spell area
+ * on the active canvas so players can see the exact footprint that was hit.
+ * @param {Array<{ gx: number, gy: number }>} squares
+ * @param {{ color?: number, origin?: { gx: number, gy: number } | null, durationMs?: number }} [opts]
+ */
+export function flashSpellArea(squares, { color = 0x3a86ff, origin = null, durationMs = 1500 } = {}) {
+  if (!canvas?.ready || typeof PIXI === "undefined" || !Array.isArray(squares) || !squares.length) return;
+  const container = getOrCreateContainer(FLASH_NAME);
+  if (!container) return;
+  const gridSize = getGridSize();
+  const g = drawSquaresGraphics(squares, gridSize, {
+    color,
+    fillAlpha: 0.36,
+    cellLineAlpha: 0.35,
+    borderAlpha: 0.95,
+    borderWidth: 3,
+    origin,
+  });
+  container.addChild(g);
+
+  const totalMs = Math.max(250, Number(durationMs) || 1500);
+  const start = performance.now();
+  const step = (now) => {
+    if (!g || g.destroyed || !g.parent) return;
+    const elapsed = now - start;
+    if (elapsed >= totalMs) {
+      g.parent.removeChild(g);
+      g.destroy({ children: true });
+      return;
+    }
+    const t = elapsed / totalMs;
+    g.alpha = t < 0.35 ? 1 : Math.max(0, 1 - (t - 0.35) / 0.65);
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/**
  * Build a serializable persistent spell area record.
  */
 export function buildSpellAreaRecord({
@@ -146,12 +203,10 @@ export function buildSpellAreaRecord({
   squares = null,
   combat = globalThis.game?.combat ?? null,
 }) {
-  const gridDistFt = getGridDistFt();
-  const fiveTenFive = isFiveTenFiveEnabled();
   const school = String(spell?.system?.school || "").trim();
   const computed = Array.isArray(squares)
     ? squares
-    : computeCoveredSquares(origin, area, { gridDistFt, angleDeg, fiveTenFive });
+    : resolveAreaSquares(origin, area, { angleDeg });
 
   return {
     id: foundry.utils.randomID(),
@@ -563,6 +618,7 @@ export function pickSpellSquare({
           gy: hovered.gy,
           origin: st.origin,
           angleDeg: st.angleDeg,
+          squares: st.squares,
           sceneId,
         });
       } else if (ev.button === 2) {
@@ -904,18 +960,34 @@ export function paintSpellSquares({
 
 /**
  * Return all tokens whose footprint overlaps any of `squares`.
+ * When `area` and `casterToken` are supplied, respects explicit "allies" or
+ * "enemies" wording (e.g. Bless, Bane) via token disposition.
  * @param {Array<{ gx: number, gy: number }>} squares
  * @param {Iterable<Token>} [tokens]
+ * @param {{ casterToken?: Token | null, area?: object | null }} [opts]
  * @returns {Token[]}
  */
-export function tokensInSquares(squares, tokens = canvas?.tokens?.placeables ?? []) {
+export function tokensInSquares(squares, tokens = canvas?.tokens?.placeables ?? [], { casterToken = null, area = null } = {}) {
   if (!Array.isArray(squares) || !squares.length) return [];
+  const list = tokens ?? canvas?.tokens?.placeables ?? [];
   const set = new Set(squares.map((s) => `${s.gx},${s.gy}`));
   const gridSize = getGridSize();
+  const filterMode = area ? getAreaTargetFilter(area.raw) : "all";
+  const casterDoc = casterToken?.document ?? casterToken ?? null;
+  const casterDisp = casterDoc != null ? Number(casterDoc.disposition) : NaN;
+  const casterTokId = casterToken?.id ?? casterDoc?.id ?? null;
+  const useDispFilter = filterMode !== "all" && Number.isFinite(casterDisp) && casterDisp !== 0;
+
   const hits = [];
-  for (const tok of tokens) {
+  for (const tok of list) {
     if (!tok?.actor) continue;
     const doc = tok.document ?? tok;
+    if (useDispFilter) {
+      const tokDisp = Number(doc.disposition);
+      const isCaster = casterTokId != null && (tok.id === casterTokId || doc.id === casterTokId);
+      if (filterMode === "allies" && !isCaster && tokDisp !== casterDisp) continue;
+      if (filterMode === "enemies" && (isCaster || tokDisp !== -casterDisp)) continue;
+    }
     const x0 = Math.floor(Number(doc.x ?? tok.x ?? 0) / gridSize);
     const y0 = Math.floor(Number(doc.y ?? tok.y ?? 0) / gridSize);
     const w = Math.max(1, Math.ceil(Number(doc.width ?? tok.width) || 1));
@@ -1086,6 +1158,12 @@ export function registerSpellAreaHooks() {
 
   Hooks.on("canvasTearDown", () => {
     cancelSpellSquarePicker();
+    const flash = getOverlayParent()?.children?.find?.((c) => c?.name === FLASH_NAME);
+    if (flash) {
+      clearContainer(flash);
+      flash.parent?.removeChild?.(flash);
+      flash.destroy?.({ children: true });
+    }
   });
 
   Hooks.on("updateScene", (scene, changes) => {

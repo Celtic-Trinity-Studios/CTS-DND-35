@@ -35,10 +35,12 @@ import {
   buildSpellAreaRecord,
   cancelSpellSquarePicker,
   clearSpellAreas,
+  flashSpellArea,
   getActiveSpellAreas,
   paintSpellSquares,
   pickSpellSquare,
   removeSpellArea,
+  resolveAreaSquares,
   resolveTokenSquare,
   tokensInSquares,
 } from "../hooks/spell-areas.mjs";
@@ -1041,8 +1043,10 @@ export class SpellcastingWindow extends BaseApplication {
         : resolveSpellPersistence(spell, effCl, { rangeFt: parsedRange.feet });
 
       // Resolve placement square(s) BEFORE spending slots/rolling so cancelling aborts cleanly.
+      // Works for both persistent areas (e.g. Web, Grease) and instantaneous areas (e.g. Fireball, Burning Hands).
       let areaPlacement = null;
       let paintedSquares = null;
+      let areaSquares = null;
       if (persistence.area?.paintable && canvas?.ready && canvas?.scene) {
         const painted = await this._pickWithMinimize(
           {
@@ -1056,8 +1060,9 @@ export class SpellcastingWindow extends BaseApplication {
         );
         if (!painted?.squares?.length) return;
         paintedSquares = painted.squares;
+        areaSquares = painted.squares;
         areaPlacement = { origin: painted.origin, angleDeg: 0, targetSq: painted.origin, squares: painted.squares };
-      } else if (persistence.isPersistentArea && canvas?.ready && canvas?.scene) {
+      } else if (persistence.area && canvas?.ready && canvas?.scene) {
         const casterSq = resolveTokenSquare(casterToken);
         const angleBetween = (from, to) => (
           from && to && (from.gx !== to.gx || from.gy !== to.gy)
@@ -1088,7 +1093,18 @@ export class SpellcastingWindow extends BaseApplication {
             rangeFt: Number.isFinite(parsedRange.feet) ? parsedRange.feet : null,
           });
           if (!picked) return;
-          areaPlacement = { origin: picked.origin, angleDeg: picked.angleDeg, targetSq: picked };
+          areaPlacement = {
+            origin: picked.origin,
+            angleDeg: picked.angleDeg,
+            targetSq: picked,
+            squares: picked.squares ?? null,
+          };
+        }
+        if (areaPlacement) {
+          areaSquares = Array.isArray(areaPlacement.squares)
+            ? areaPlacement.squares
+            : resolveAreaSquares(areaPlacement.origin, persistence.area, { angleDeg: areaPlacement.angleDeg });
+          areaPlacement.squares = areaSquares;
         }
       }
 
@@ -1181,9 +1197,10 @@ export class SpellcastingWindow extends BaseApplication {
       }
 
       const penetration = Math.floor(Number(derived.spellPenetration) || 0);
-      const targetSr = target ? Math.max(0, Math.floor(Number(target.system?.attributes?.sr?.value) || 0)) : 0;
+      const hasAreaCoverage = Boolean(areaSquares?.length);
+      const targetSr = !hasAreaCoverage && target ? Math.max(0, Math.floor(Number(target.system?.attributes?.sr?.value) || 0)) : 0;
       let srResisted = false;
-      if ((effCl || penetration) && (!target || targetSr > 0)) {
+      if ((effCl || penetration) && (hasAreaCoverage || !target || targetSr > 0)) {
         const srBonus = effCl + penetration;
         const srRoll = new foundry.dice.Roll(`1d20 ${srBonus >= 0 ? "+" : "-"} ${Math.abs(srBonus)}`);
         await srRoll.evaluate();
@@ -1224,25 +1241,28 @@ export class SpellcastingWindow extends BaseApplication {
           }
         }
       } else if (!failed && paintedSquares?.length) {
+        flashSpellArea(paintedSquares, { color: schoolColorHex(schoolRaw), origin: areaPlacement?.origin ?? null });
         const sqWord = paintedSquares.length === 1 ? "square" : "squares";
         lines.push(`Painted coverage: <strong>${paintedSquares.length} ${sqWord}</strong>.`);
         notes.push(`Painted ${paintedSquares.length} sq`);
+      } else if (!failed && hasAreaCoverage && persistence.area) {
+        flashSpellArea(areaSquares, { color: schoolColorHex(schoolRaw), origin: areaPlacement?.origin ?? null });
+        const sqWord = areaSquares.length === 1 ? "square" : "squares";
+        lines.push(`Area: <strong>${_escapeHtml(persistence.area.label)}</strong> (${areaSquares.length} ${sqWord})`);
+        notes.push(`Area: ${areaSquares.length} ${sqWord}`);
       }
 
       if (!failed && !srResisted) {
         const userTargets = [...(game.user?.targets ?? [])].filter((t) => t?.actor);
         let autoTargets = [];
-        if (paintedSquares?.length) {
-          const areaHits = tokensInSquares(paintedSquares);
-          if (areaHits.length) {
-            autoTargets = areaHits.map((t) => ({ actor: t.actor, token: t }));
-          }
-        }
-        if (!autoTargets.length && targetToken && target && !paintedSquares?.length) {
+        if (hasAreaCoverage) {
+          const areaHits = tokensInSquares(areaSquares, undefined, { casterToken, area: persistence.area });
+          autoTargets = areaHits.map((t) => ({ actor: t.actor, token: t }));
+        } else if (targetToken && target) {
           autoTargets = userTargets.length > 1 && userTargets.some((t) => t.id === targetToken.id)
             ? userTargets.map((t) => ({ actor: t.actor, token: t }))
             : [{ actor: target, token: targetToken }];
-        } else if (!autoTargets.length && userTargets.length && !paintedSquares?.length) {
+        } else if (userTargets.length) {
           autoTargets = userTargets.map((t) => ({ actor: t.actor, token: t }));
         }
         const autoRes = await applySpellAutomation({
@@ -1253,6 +1273,7 @@ export class SpellcastingWindow extends BaseApplication {
           casterLevel: effCl || 1,
           saveDc: effDc,
           rangeKind: parsedRange.kind,
+          hasArea: hasAreaCoverage,
         });
         if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
         if (autoRes.lines?.length) lines.push(...autoRes.lines);

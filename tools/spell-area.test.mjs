@@ -9,6 +9,7 @@ import {
   computeSquarePerimeterEdges,
   extractSpellHeaderFields,
   formatRemainingDuration,
+  getAreaTargetFilter,
   parseSpellArea,
   parseSpellDuration,
   resolveSpellPersistence,
@@ -271,4 +272,48 @@ test("paintable spells are detected only when player chooses coverage", () => {
   assert.equal(resolveSpellPersistence({ name: "Burning Hands", system: { area: "15-ft. cone" } }, 5).isPaintable, false);
   assert.equal(resolveSpellPersistence({ name: "Earthquake", system: { area: "80-ft.-radius spread (S)", duration: "1 round" } }, 15).isPaintable, false);
   assert.equal(resolveSpellPersistence({ name: "Enlarge Person", system: { target: "One humanoid creature", duration: "1 min./level" } }, 5).isPaintable, false);
+});
+
+test("instantaneous area spells produce full area geometry for targeting", () => {
+  const fb = resolveSpellPersistence(
+    { name: "Fireball", system: { area: "20-ft.-radius spread", duration: "Instantaneous", range: "Long (400 ft. + 40 ft./level)" } },
+    5,
+  );
+  assert.equal(fb.isPersistentArea, false);
+  assert.equal(fb.area?.shape, "circle");
+  assert.equal(fb.area?.radiusFt, 20);
+  const fbSquares = computeCoveredSquares({ gx: 10, gy: 10 }, fb.area);
+  const hasSq = (gx, gy) => fbSquares.some((s) => s.gx === gx && s.gy === gy);
+  assert.equal(hasSq(10, 10), true); // center
+  assert.equal(hasSq(14, 10), true); // 20 ft east
+  assert.equal(hasSq(12, 12), true); // 15 ft SE (5-10-5)
+  assert.equal(hasSq(15, 10), false); // 25 ft east (outside)
+
+  const lb = resolveSpellPersistence(
+    { name: "Lightning Bolt", system: { area: "120-ft. line", duration: "Instantaneous", range: "120 ft." } },
+    5,
+    { rangeFt: 120 },
+  );
+  assert.equal(lb.isPersistentArea, false);
+  assert.equal(lb.area?.shape, "line");
+  assert.equal(lb.area?.lengthFt, 120);
+  assert.equal(lb.area?.fromCaster, true);
+
+  const bh = resolveSpellPersistence(
+    { name: "Burning Hands", system: { area: "Cone-shaped burst", duration: "Instantaneous", range: "15 ft." } },
+    5,
+    { rangeFt: 15 },
+  );
+  assert.equal(bh.isPersistentArea, false);
+  assert.equal(bh.area?.shape, "cone");
+  assert.equal(bh.area?.lengthFt, 15);
+  assert.equal(bh.area?.fromCaster, true);
+});
+
+test("getAreaTargetFilter distinguishes allies-only, enemies-only, and all", () => {
+  assert.equal(getAreaTargetFilter("20-ft.-radius spread"), "all");
+  assert.equal(getAreaTargetFilter("The caster and all allies within a 50-ft. burst, centered on the caster"), "allies");
+  assert.equal(getAreaTargetFilter("All enemies within 50 ft."), "enemies");
+  assert.equal(getAreaTargetFilter("All allies and foes within a 40-ft.-radius burst centered on you"), "all");
+  assert.equal(getAreaTargetFilter(""), "all");
 });

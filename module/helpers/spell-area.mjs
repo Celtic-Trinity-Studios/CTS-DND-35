@@ -518,12 +518,13 @@ export function parseSpellArea(spell, casterLevel = 1, { rangeFt = null, headers
     const lengthFt = explicit ? parseScaledFeet(explicit[1], perLvl, null, cl) : effRangeFt;
     if (!lengthFt || lengthFt <= 0 || lengthFt > MAX_AREA_DIM_FT) return null;
     const widthFt = 5;
+    const lineFromCaster = fromCaster || (effRangeFt != null && Math.abs(effRangeFt - lengthFt) < 0.01);
     return {
       shape: "line",
       lengthFt,
       widthFt,
-      centeredOnCaster: fromCaster,
-      fromCaster,
+      centeredOnCaster: lineFromCaster,
+      fromCaster: lineFromCaster,
       needsDirection: true,
       shapeable,
       label: `${lengthFt}-ft line`,
@@ -887,6 +888,23 @@ export function squareCentroid(squares) {
     sy += gy + 0.5;
   }
   return { x: sx / squares.length, y: sy / squares.length };
+}
+
+/**
+ * Determine whether a spell's area text explicitly restricts affected creatures
+ * to allies only (e.g. Bless) or enemies only (e.g. Bane), or affects everyone
+ * inside the area (e.g. Fireball, Web, Burning Hands).
+ * @param {string} areaRaw
+ * @returns {"allies" | "enemies" | "all"}
+ */
+export function getAreaTargetFilter(areaRaw) {
+  const lower = String(areaRaw ?? "").toLowerCase();
+  if (!lower) return "all";
+  const hasAllies = /\ballies\b|\bfriendly\b/.test(lower);
+  const hasEnemies = /\benemies\b|\bfoes\b/.test(lower);
+  if (hasAllies && !hasEnemies) return "allies";
+  if (hasEnemies && !hasAllies) return "enemies";
+  return "all";
 }
 
 /**

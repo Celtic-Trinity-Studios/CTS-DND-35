@@ -528,6 +528,7 @@ export async function applySpellAsBuff({ targetActor, spell, targetToken = null,
  * @param {number} [opts.casterLevel]
  * @param {number | null} [opts.saveDc]
  * @param {string} [opts.rangeKind]
+ * @param {boolean} [opts.hasArea]
  */
 export async function applySpellAutomation({
   spell,
@@ -537,6 +538,7 @@ export async function applySpellAutomation({
   casterLevel = 1,
   saveDc = null,
   rangeKind = "",
+  hasArea = false,
 } = {}) {
   if (!getHouseRules().autoApplySpellEffects) {
     return { enabled: false, lines: [], notes: [], rolls: [] };
@@ -646,7 +648,10 @@ export async function applySpellAutomation({
     const btn = encoded
       ? ` <button type="button" class="cts-spell-auto-btn cts-sa-apply-selected" data-cts-spell-payload="${encoded}">Apply to Selected Token</button>`
       : "";
-    lines.push(`<div class="cts-spell-auto-box">No target selected — nothing was applied automatically.${btn}</div>`);
+    const emptyMsg = hasArea
+      ? "No creatures in the spell's area — nothing was applied automatically."
+      : "No target selected — nothing was applied automatically.";
+    lines.push(`<div class="cts-spell-auto-box">${emptyMsg}${btn}</div>`);
     return { enabled: true, lines, notes, rolls };
   }
 

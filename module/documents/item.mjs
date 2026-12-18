@@ -28,8 +28,10 @@ import { parseSpellRangeFt } from "../helpers/spell-range.mjs";
 import {
   addSpellArea,
   buildSpellAreaRecord,
+  flashSpellArea,
   paintSpellSquares,
   pickSpellSquare,
+  resolveAreaSquares,
   resolveTokenSquare,
   tokensInSquares,
 } from "../hooks/spell-areas.mjs";
@@ -584,7 +586,7 @@ export class CTSDND35Item extends Item {
     const level = Math.floor(Number(this.system.spellLevel) || 0);
     const casterLevel = Math.floor(Number(derived.casterLevel) || 0);
 
-    // If this is a persistent area spell cast while a scene canvas is active,
+    // If this is an area spell (persistent or instantaneous) cast while a scene canvas is active,
     // pick the target square before spending slots/rolling so cancelling aborts cleanly.
     const casterToken = actor?.getActiveTokens?.()?.[0] ?? null;
     const basePersistence = resolveSpellPersistence(this, casterLevel);
@@ -595,31 +597,35 @@ export class CTSDND35Item extends Item {
       : resolveSpellPersistence(this, casterLevel, { rangeFt: parsedRange.feet });
     let areaPlacement = null;
     let paintedSquares = null;
+    let areaSquares = null;
     let castFailed = false;
-    if (persistence.area?.paintable && globalThis.canvas?.ready && globalThis.canvas?.scene) {
+    const runWithSheetMinimized = async (fn) => {
       const sheet = actor?.sheet;
       const shouldMinimize = Boolean(sheet?.rendered && !sheet._minimized && typeof sheet.minimize === "function");
       if (shouldMinimize) {
         try { await sheet.minimize(); } catch { /* ignore */ }
       }
-      let painted = null;
       try {
-        painted = await paintSpellSquares({
-          spellName: this.name,
-          area: persistence.area,
-          color: schoolColorHex(this.system.school),
-          casterToken,
-          rangeFt: Number.isFinite(parsedRange.feet) ? parsedRange.feet : null,
-        });
+        return await fn();
       } finally {
         if (shouldMinimize && sheet?.rendered && typeof sheet.maximize === "function") {
           try { await sheet.maximize(); } catch { /* ignore */ }
         }
       }
+    };
+    if (persistence.area?.paintable && globalThis.canvas?.ready && globalThis.canvas?.scene) {
+      const painted = await runWithSheetMinimized(() => paintSpellSquares({
+        spellName: this.name,
+        area: persistence.area,
+        color: schoolColorHex(this.system.school),
+        casterToken,
+        rangeFt: Number.isFinite(parsedRange.feet) ? parsedRange.feet : null,
+      }));
       if (!painted?.squares?.length) return null;
       paintedSquares = painted.squares;
+      areaSquares = painted.squares;
       areaPlacement = { origin: painted.origin, angleDeg: 0, squares: painted.squares };
-    } else if (persistence.isPersistentArea && globalThis.canvas?.ready && globalThis.canvas?.scene) {
+    } else if (persistence.area && globalThis.canvas?.ready && globalThis.canvas?.scene) {
       const casterSq = resolveTokenSquare(casterToken);
       const targeted = [...(globalThis.game?.user?.targets ?? [])][0] ?? null;
       const angleBetween = (from, to) => (
@@ -637,15 +643,21 @@ export class CTSDND35Item extends Item {
           areaPlacement = { origin, angleDeg };
         }
       } else {
-        const picked = await pickSpellSquare({
+        const picked = await runWithSheetMinimized(() => pickSpellSquare({
           spellName: this.name,
           area: persistence.area,
           color: schoolColorHex(this.system.school),
           casterToken,
           rangeFt: Number.isFinite(parsedRange.feet) ? parsedRange.feet : null,
-        });
+        }));
         if (!picked) return null;
-        areaPlacement = { origin: picked.origin, angleDeg: picked.angleDeg };
+        areaPlacement = { origin: picked.origin, angleDeg: picked.angleDeg, squares: picked.squares ?? null };
+      }
+      if (areaPlacement) {
+        areaSquares = Array.isArray(areaPlacement.squares)
+          ? areaPlacement.squares
+          : resolveAreaSquares(areaPlacement.origin, persistence.area, { angleDeg: areaPlacement.angleDeg });
+        areaPlacement.squares = areaSquares;
       }
     }
 
@@ -725,12 +737,18 @@ export class CTSDND35Item extends Item {
         }
       }
     } else if (!castFailed && paintedSquares?.length) {
+      flashSpellArea(paintedSquares, { color: schoolColorHex(this.system.school), origin: areaPlacement?.origin ?? null });
       const sqWord = paintedSquares.length === 1 ? "square" : "squares";
       lines.push(`Painted coverage: <strong>${paintedSquares.length} ${sqWord}</strong>.`);
+    } else if (!castFailed && areaSquares?.length && persistence.area) {
+      flashSpellArea(areaSquares, { color: schoolColorHex(this.system.school), origin: areaPlacement?.origin ?? null });
+      const sqWord = areaSquares.length === 1 ? "square" : "squares";
+      lines.push(`Area: <strong>${esc(persistence.area.label)}</strong> (${areaSquares.length} ${sqWord})`);
     }
     if (!castFailed) {
-      const autoTargets = paintedSquares?.length
-        ? tokensInSquares(paintedSquares).map((t) => ({ actor: t.actor, token: t }))
+      const hasAreaCoverage = Boolean(areaSquares?.length);
+      const autoTargets = hasAreaCoverage
+        ? tokensInSquares(areaSquares, undefined, { casterToken, area: persistence.area }).map((t) => ({ actor: t.actor, token: t }))
         : [...(globalThis.game?.user?.targets ?? [])]
             .filter((t) => t?.actor)
             .map((t) => ({ actor: t.actor, token: t }));
@@ -742,6 +760,7 @@ export class CTSDND35Item extends Item {
         casterLevel: casterLevel || 1,
         saveDc: derived.dc != null ? Math.floor(Number(derived.dc)) : null,
         rangeKind: parsedRange.kind,
+        hasArea: hasAreaCoverage,
       });
       if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
       if (autoRes.lines?.length) lines.push(...autoRes.lines);
