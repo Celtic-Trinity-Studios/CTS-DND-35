@@ -234,6 +234,9 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
       const modifiers = payload.buff.modifiers && typeof payload.buff.modifiers === "object"
         ? foundry.utils.deepClone(payload.buff.modifiers)
         : {};
+      const modifierTypes = payload.buff.modifierTypes && typeof payload.buff.modifierTypes === "object"
+        ? foundry.utils.deepClone(payload.buff.modifierTypes)
+        : {};
       const roundsRemaining =
         payload.buff.durationRounds != null && Number.isFinite(Number(payload.buff.durationRounds))
           ? Math.max(1, Math.floor(Number(payload.buff.durationRounds)))
@@ -252,7 +255,7 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
       };
       const descParts = [];
       if (payload.casterName) descParts.push(`<p><em>Applied by ${_esc(payload.casterName)}.</em></p>`);
-      const modSummary = formatModifierSummary(modifiers);
+      const modSummary = formatModifierSummary(modifiers, modifierTypes);
       if (modSummary.length) descParts.push(`<p><strong>Modifiers:</strong> ${_esc(modSummary.join(", "))}</p>`);
       if (durationLabel) descParts.push(`<p><strong>Duration:</strong> ${_esc(durationLabel)}</p>`);
       for (const n of payload.notes || []) descParts.push(`<p>${_esc(n)}</p>`);
@@ -265,6 +268,7 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
         await existing.update({
           "system.active": true,
           "system.modifiers": modifiers,
+          "system.modifierTypes": modifierTypes,
           "system.description": descParts.join(""),
           [`flags.${FLAG_SCOPE}.${FLAG_BUFF_KEY}`]: meta,
         });
@@ -278,6 +282,7 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
             system: {
               active: true,
               modifiers,
+              modifierTypes,
               description: descParts.join(""),
             },
             flags: {
@@ -500,7 +505,7 @@ export async function applySpellAsBuff({ targetActor, spell, targetToken = null,
       payload,
     });
   }
-  const modSummary = formatModifierSummary(payload.buff?.modifiers || {});
+  const modSummary = formatModifierSummary(payload.buff?.modifiers || {}, payload.buff?.modifierTypes || {});
   const durText = formatRemainingDuration(payload.buff?.durationRounds, payload.buff?.durationLabel);
   return {
     ...res,

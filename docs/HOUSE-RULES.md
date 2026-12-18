@@ -721,12 +721,13 @@ Tighter dice distributions (like `2d10` or `1d10`) make high Dexterity and Impro
 
 - **Key:** `stackAllBonuses` | **RAW:** Disabled | **CTS Default:** Disabled
 
-Turns off 3.5e's typed-bonus overlap rule. Typed AC buff bonuses, same-named active buffs, multiple armor/shield bonuses (including the *Shield* spell), masterwork + enhancement bonuses on weapons, and masterwork + circumstance bonuses on skills all stack additively. Penalties always stack as normal.
+Turns off 3.5e's typed-bonus overlap rule. Typed buff bonuses (abilities, AC, attacks, damage, saves, initiative, grapple, speed, and skills), same-named active buffs, multiple armor/shield bonuses (including the *Shield* spell), masterwork + enhancement bonuses on weapons, and masterwork + circumstance bonuses on skills all stack additively. Penalties always stack as normal.
 
 **RAW 3.5e:** In D&D 3.5e, positive bonuses of the same type (e.g. two enhancement or two deflection bonuses) do not stack — only the highest applies (except dodge, untyped, and most circumstance bonuses). Penalties always stack.
 
 **Examples:**
 - A +1 shield (+3 AC total) plus the *Shield* spell (+4 shield AC): RAW gives +4 (highest); Stack All gives +7.
+- *Bull's Strength* (+4 enhancement Str), *Strength of Stone* (+8 enhancement Str), and *Enlarge Person* (+2 size Str): RAW gives +10 (8 enhancement + 2 size); Stack All gives +14.
 
 ## Additional Controls & GM Tools
 

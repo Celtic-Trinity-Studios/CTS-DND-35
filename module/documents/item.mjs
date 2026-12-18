@@ -61,6 +61,8 @@ export class CTSDND35Item extends Item {
     if (itemData.type === "buff") {
       systemData.active = systemData.active === true || systemData.active === "true";
       systemData.modifiers ??= {};
+      systemData.modifierTypes ??= {};
+      systemData.bonusType ??= "";
     }
 
     if (itemData.type === "armor") {

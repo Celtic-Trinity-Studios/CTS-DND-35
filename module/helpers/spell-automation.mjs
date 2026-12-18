@@ -9,6 +9,7 @@
 
 import { extractSpellHeaderFields, parseSpellDuration } from "./spell-area.mjs";
 import { getSizeIndex } from "./size-rules.mjs";
+import { normalizeBonusType } from "./house-rules.mjs";
 
 const NAME_ALIASES = Object.freeze({
   enlarge: "enlarge person",
@@ -141,6 +142,7 @@ const SPELL_REGISTRY = {
   "enlarge person": () => ({
     harmless: true,
     modifiers: { sizeSteps: 1, str: 2, dex: -2 },
+    modifierTypes: { str: "size", dex: "size" },
     notes: [
       "Size increases 1 category (+2 size Str, −2 size Dex).",
       "Attack/AC (−1), grapple (+4), Hide (−4), reach, and weapon damage scale automatically.",
@@ -150,6 +152,7 @@ const SPELL_REGISTRY = {
   "reduce person": () => ({
     harmless: true,
     modifiers: { sizeSteps: -1, dex: 2, str: -2 },
+    modifierTypes: { dex: "size", str: "size" },
     notes: [
       "Size decreases 1 category (+2 size Dex, −2 size Str).",
       "Attack/AC (+1), grapple (−4), Hide (+4), reach, and weapon damage scale automatically.",
@@ -159,6 +162,7 @@ const SPELL_REGISTRY = {
   "righteous might": (cl) => ({
     harmless: true,
     modifiers: { sizeSteps: 1, str: 4, con: 2, naturalArmor: 2 },
+    modifierTypes: { str: "size", con: "size", naturalArmor: "enhancement" },
     notes: [
       "Size increases 1 category (+4 size Str, +2 size Con, +2 enhancement natural armor).",
       `Also grants DR ${cl >= 15 ? 9 : cl >= 12 ? 6 : 3}/evil or good (not auto-tracked).`,
@@ -167,11 +171,13 @@ const SPELL_REGISTRY = {
   expansion: () => ({
     harmless: true,
     modifiers: { sizeSteps: 1, str: 2, dex: -2 },
+    modifierTypes: { str: "size", dex: "size" },
     notes: ["Size increases 1 category (+2 size Str, −2 size Dex)."],
   }),
   compression: () => ({
     harmless: true,
     modifiers: { sizeSteps: -1, dex: 2, str: -2 },
+    modifierTypes: { dex: "size", str: "size" },
     notes: ["Size decreases 1 category (+2 size Dex, −2 size Str)."],
   }),
 
@@ -179,11 +185,13 @@ const SPELL_REGISTRY = {
   "bull's strength": () => ({
     harmless: true,
     modifiers: { str: 4 },
+    modifierTypes: { str: "enhancement" },
     notes: ["+4 enhancement bonus to Strength."],
   }),
   "strength of stone": () => ({
     harmless: true,
     modifiers: { str: 8 },
+    modifierTypes: { str: "enhancement" },
     notes: [
       "+8 enhancement bonus to Strength.",
       "Ends immediately if you lose contact with the ground.",
@@ -192,31 +200,37 @@ const SPELL_REGISTRY = {
   "cat's grace": () => ({
     harmless: true,
     modifiers: { dex: 4 },
+    modifierTypes: { dex: "enhancement" },
     notes: ["+4 enhancement bonus to Dexterity."],
   }),
   "bear's endurance": () => ({
     harmless: true,
     modifiers: { con: 4 },
+    modifierTypes: { con: "enhancement" },
     notes: ["+4 enhancement bonus to Constitution (+2 HP per HD while active)."],
   }),
   "fox's cunning": () => ({
     harmless: true,
     modifiers: { int: 4 },
+    modifierTypes: { int: "enhancement" },
     notes: ["+4 enhancement bonus to Intelligence (does not grant bonus skill points or spells)."],
   }),
   "owl's wisdom": () => ({
     harmless: true,
     modifiers: { wis: 4 },
+    modifierTypes: { wis: "enhancement" },
     notes: ["+4 enhancement bonus to Wisdom (does not grant bonus spells)."],
   }),
   "eagle's splendor": () => ({
     harmless: true,
     modifiers: { cha: 4 },
+    modifierTypes: { cha: "enhancement" },
     notes: ["+4 enhancement bonus to Charisma."],
   }),
   rage: () => ({
     harmless: true,
     modifiers: { str: 2, con: 2, will: 1, ac: -2 },
+    modifierTypes: { str: "morale", con: "morale", will: "morale" },
     notes: ["+2 morale Str, +2 morale Con, +1 morale Will, −2 AC."],
   }),
 
@@ -224,16 +238,19 @@ const SPELL_REGISTRY = {
   "mage armor": () => ({
     harmless: true,
     modifiers: { armor: 4 },
+    modifierTypes: { armor: "armor" },
     notes: ["+4 armor bonus to AC (does not stack with worn armor unless All Bonuses Stack is enabled)."],
   }),
   "mage armor, greater": () => ({
     harmless: true,
     modifiers: { armor: 6 },
+    modifierTypes: { armor: "armor" },
     notes: ["+6 armor bonus to AC."],
   }),
   shield: () => ({
     harmless: true,
     modifiers: { shield: 4 },
+    modifierTypes: { shield: "shield" },
     notes: ["+4 shield bonus to AC; negates Magic Missile directed at you."],
   }),
   "shield of faith": (cl) => {
@@ -241,6 +258,7 @@ const SPELL_REGISTRY = {
     return {
       harmless: true,
       modifiers: { deflection: b },
+      modifierTypes: { deflection: "deflection" },
       notes: [`+${b} deflection bonus to AC.`],
     };
   },
@@ -249,22 +267,26 @@ const SPELL_REGISTRY = {
     return {
       harmless: true,
       modifiers: { naturalArmor: b },
+      modifierTypes: { naturalArmor: "enhancement" },
       notes: [`+${b} enhancement bonus to natural armor.`],
     };
   },
   "protection from evil": () => ({
     harmless: true,
     modifiers: { deflection: 2, fort: 2, ref: 2, will: 2 },
+    modifierTypes: { deflection: "deflection", fort: "resistance", ref: "resistance", will: "resistance" },
     notes: ["+2 deflection AC & +2 resistance saves (RAW: against attacks/effects from chosen alignment)."],
   }),
   "magic circle against evil": () => ({
     harmless: true,
     modifiers: { deflection: 2, fort: 2, ref: 2, will: 2 },
+    modifierTypes: { deflection: "deflection", fort: "resistance", ref: "resistance", will: "resistance" },
     notes: ["+2 deflection AC & +2 resistance saves (10-ft radius; RAW: vs chosen alignment)."],
   }),
   "shield other": () => ({
     harmless: true,
     modifiers: { deflection: 1, fort: 1, ref: 1, will: 1 },
+    modifierTypes: { deflection: "deflection", fort: "resistance", ref: "resistance", will: "resistance" },
     notes: ["+1 deflection AC & +1 resistance saves; half damage redirected to caster."],
   }),
   blur: () => ({
@@ -292,6 +314,7 @@ const SPELL_REGISTRY = {
   haste: () => ({
     harmless: true,
     modifiers: { attack: 1, dodge: 1, ref: 1, landSpeed: 30 },
+    modifierTypes: { dodge: "dodge", ref: "dodge", landSpeed: "enhancement" },
     notes: [
       "+1 attack, +1 dodge AC, +1 Reflex, +30 ft land speed (max double base speed).",
       "Grants 1 extra attack at highest BAB during a full attack.",
@@ -300,33 +323,39 @@ const SPELL_REGISTRY = {
   bless: () => ({
     harmless: true,
     modifiers: { attack: 1 },
+    modifierTypes: { attack: "morale" },
     notes: ["+1 morale bonus on attack rolls (and on saves against fear)."],
   }),
   aid: (cl) => ({
     harmless: true,
     modifiers: { attack: 1 },
+    modifierTypes: { attack: "morale" },
     tempHp: { formula: `1d8 + ${Math.min(10, cl)}` },
     notes: ["+1 morale bonus on attack rolls (and saves vs fear) plus temporary HP."],
   }),
   prayer: () => ({
     harmless: true,
     modifiers: { attack: 1, damage: 1, fort: 1, ref: 1, will: 1, allSkills: 1 },
+    modifierTypes: { attack: "luck", damage: "luck", fort: "luck", ref: "luck", will: "luck", allSkills: "luck" },
     notes: ["+1 luck bonus on attacks, weapon damage, saves, and skills (foes take −1)."],
   }),
   heroism: () => ({
     harmless: true,
     modifiers: { attack: 2, fort: 2, ref: 2, will: 2, allSkills: 2 },
+    modifierTypes: { attack: "morale", fort: "morale", ref: "morale", will: "morale", allSkills: "morale" },
     notes: ["+2 morale bonus on attack rolls, saves, and skill checks."],
   }),
   "heroism, greater": (cl) => ({
     harmless: true,
     modifiers: { attack: 4, fort: 4, ref: 4, will: 4, allSkills: 4 },
+    modifierTypes: { attack: "morale", fort: "morale", ref: "morale", will: "morale", allSkills: "morale" },
     tempHp: { formula: String(Math.min(20, cl)) },
     notes: ["+4 morale bonus on attacks, saves, and skills; immunity to fear; temporary HP."],
   }),
   "good hope": () => ({
     harmless: true,
     modifiers: { attack: 2, damage: 2, fort: 2, ref: 2, will: 2, allSkills: 2 },
+    modifierTypes: { attack: "morale", damage: "morale", fort: "morale", ref: "morale", will: "morale", allSkills: "morale" },
     notes: ["+2 morale bonus on attacks, weapon damage, saves, and skill checks."],
   }),
   "divine favor": (cl) => {
@@ -334,28 +363,33 @@ const SPELL_REGISTRY = {
     return {
       harmless: true,
       modifiers: { attack: b, damage: b },
+      modifierTypes: { attack: "luck", damage: "luck" },
       notes: [`+${b} luck bonus on attack and weapon damage rolls.`],
     };
   },
   "divine power": (cl) => ({
     harmless: true,
     modifiers: { str: 6 },
+    modifierTypes: { str: "enhancement" },
     tempHp: { formula: String(cl) },
     notes: ["+6 enhancement Str & +1 temp HP/CL; BAB becomes equal to character level (adjust manually if lower)."],
   }),
   "true strike": () => ({
     harmless: true,
     modifiers: { attack: 20 },
+    modifierTypes: { attack: "insight" },
     notes: ["+20 insight bonus on your next single attack roll; ignores concealment."],
   }),
   "expeditious retreat": () => ({
     harmless: true,
     modifiers: { landSpeed: 30 },
+    modifierTypes: { landSpeed: "enhancement" },
     notes: ["+30 ft enhancement bonus to base land speed."],
   }),
   longstrider: () => ({
     harmless: true,
     modifiers: { landSpeed: 10 },
+    modifierTypes: { landSpeed: "enhancement" },
     notes: ["+10 ft enhancement bonus to base land speed."],
   }),
   jump: (cl) => {
@@ -363,22 +397,26 @@ const SPELL_REGISTRY = {
     return {
       harmless: true,
       modifiers: { skills: { jmp: b } },
+      modifierTypes: { skills: { jmp: "enhancement" } },
       notes: [`+${b} enhancement bonus on Jump checks.`],
     };
   },
   guidance: () => ({
     harmless: true,
     modifiers: { attack: 1 },
+    modifierTypes: { attack: "competence" },
     notes: ["+1 competence bonus on one attack roll, saving throw, or skill check."],
   }),
   resistance: () => ({
     harmless: true,
     modifiers: { fort: 1, ref: 1, will: 1 },
+    modifierTypes: { fort: "resistance", ref: "resistance", will: "resistance" },
     notes: ["+1 resistance bonus on saving throws."],
   }),
   foresight: () => ({
     harmless: true,
     modifiers: { insight: 2, ref: 2 },
+    modifierTypes: { insight: "insight", ref: "insight" },
     notes: ["+2 insight bonus to AC and Reflex saves; never surprised or flat-footed."],
   }),
   nerveskitter: () => ({
@@ -845,6 +883,37 @@ const AC_BONUS_TYPE_TO_KEY = Object.freeze({
   morale: "morale",
 });
 
+const BONUS_TYPE_WORDS =
+  "enhancement|morale|sacred|profane|luck|insight|circumstance|alchemical|competence|resistance|deflection|dodge|armor|shield|natural\\s+armor|natural|size|inherent|racial";
+
+const BONUS_TARGET_WORDS =
+  "strength|dexterity|constitution|intelligence|wisdom|charisma|armor\\s+class|ac|natural\\s+armor|all\\s+saving\\s+throws|saving\\s+throws|fortitude\\s+saves?|reflex\\s+saves?|will\\s+saves?|melee\\s+attack\\s+rolls?|ranged\\s+attack\\s+rolls?|attack\\s+rolls?|damage\\s+rolls?|initiative(?:\\s+checks?)?|grapple\\s+checks?";
+
+function mapBonusTarget(target, bonusType = "") {
+  if (Object.prototype.hasOwnProperty.call(ABILITY_NAME_TO_KEY, target)) {
+    return { keys: [ABILITY_NAME_TO_KEY[target]], prep: "to", label: `${target[0].toUpperCase()}${target.slice(1)}` };
+  }
+  if (target === "natural armor") {
+    return { keys: ["naturalArmor"], prep: "to", label: "natural armor" };
+  }
+  if (target === "ac" || target === "armor class") {
+    return { keys: [AC_BONUS_TYPE_TO_KEY[bonusType] || "ac"], prep: "to", label: "AC" };
+  }
+  if (target === "saving throws" || target === "all saving throws") {
+    return { keys: ["fort", "ref", "will"], prep: "on", label: "saving throws" };
+  }
+  if (target.startsWith("fortitude")) return { keys: ["fort"], prep: "on", label: "Fortitude saves" };
+  if (target.startsWith("reflex")) return { keys: ["ref"], prep: "on", label: "Reflex saves" };
+  if (target.startsWith("will")) return { keys: ["will"], prep: "on", label: "Will saves" };
+  if (target.startsWith("melee attack")) return { keys: ["meleeAttack"], prep: "on", label: "melee attack rolls" };
+  if (target.startsWith("ranged attack")) return { keys: ["rangedAttack"], prep: "on", label: "ranged attack rolls" };
+  if (target.startsWith("attack")) return { keys: ["attack"], prep: "on", label: "attack rolls" };
+  if (target.startsWith("damage")) return { keys: ["damage"], prep: "on", label: "damage rolls" };
+  if (target.startsWith("initiative")) return { keys: ["init"], prep: "on", label: "initiative" };
+  if (target.startsWith("grapple")) return { keys: ["grapple"], prep: "on", label: "grapple checks" };
+  return null;
+}
+
 /**
  * Conservative fallback parser for unconditional numeric buff bonuses in non-SRD
  * spell descriptions (e.g. "You gain a +8 enhancement bonus to Strength.").
@@ -855,67 +924,119 @@ function parseGenericBuffModifiers(bodyText) {
   const text = String(bodyText ?? "");
   if (!text) return null;
 
-  const re =
-    /\b(?:gains?|grants?|receives?)\s+(?:(?:a|an)\s+)?\+(\d+)\s+(?:(enhancement|morale|sacred|profane|luck|insight|circumstance|alchemical|competence|resistance|deflection|dodge|armor|shield|natural\s+armor|natural|size|inherent)\s+)?bonus\s+(?:to|on)\s+(?:(?:your|his|her|its|their|the\s+(?:subject's|target's|recipient's|creature's))\s+)?(strength|dexterity|constitution|intelligence|wisdom|charisma|armor\s+class|ac|natural\s+armor|all\s+saving\s+throws|saving\s+throws|fortitude\s+saves?|reflex\s+saves?|will\s+saves?|melee\s+attack\s+rolls?|ranged\s+attack\s+rolls?|attack\s+rolls?|damage\s+rolls?|initiative(?:\s+checks?)?|grapple\s+checks?)\b(?!\s+(?:against|vs\.?|versus|to\s+resist|on\s+checks|for\s+every|per\b))/gi;
+  const re = new RegExp(
+    `\\b(?:gains?|grants?|receives?)\\s+(?:(?:a|an)\\s+)?\\+(\\d+)\\s+(?:(${BONUS_TYPE_WORDS})\\s+)?bonus\\s+(?:to|on)\\s+(?:(?:your|his|her|its|their|the\\s+(?:subject's|target's|recipient's|creature's))\\s+)?(${BONUS_TARGET_WORDS})\\b(?!\\s+(?:against|vs\\.?|versus|to\\s+resist|on\\s+checks|for\\s+every|per\\b))`,
+    "gi",
+  );
 
   const modifiers = {};
+  const modifierTypes = {};
   const notes = [];
   let match;
   while ((match = re.exec(text)) !== null) {
     const val = parseInt(match[1], 10);
     if (!Number.isFinite(val) || val <= 0 || val > 30) continue;
-    const bonusType = String(match[2] || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const rawBonusType = String(match[2] || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const normBonusType = normalizeBonusType(rawBonusType);
     const target = String(match[3] || "").replace(/\s+/g, " ").trim().toLowerCase();
-    const typeLabel = bonusType ? `${bonusType} ` : "";
+    const mapped = mapBonusTarget(target, rawBonusType);
+    if (!mapped) continue;
 
-    if (Object.prototype.hasOwnProperty.call(ABILITY_NAME_TO_KEY, target)) {
-      const key = ABILITY_NAME_TO_KEY[target];
-      modifiers[key] = Math.max(Number(modifiers[key]) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus to ${target[0].toUpperCase()}${target.slice(1)}.`);
-    } else if (target === "natural armor") {
-      modifiers.naturalArmor = Math.max(Number(modifiers.naturalArmor) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus to natural armor.`);
-    } else if (target === "ac" || target === "armor class") {
-      const key = AC_BONUS_TYPE_TO_KEY[bonusType] || "ac";
-      modifiers[key] = Math.max(Number(modifiers[key]) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus to AC.`);
-    } else if (target === "saving throws" || target === "all saving throws") {
-      modifiers.fort = Math.max(Number(modifiers.fort) || 0, val);
-      modifiers.ref = Math.max(Number(modifiers.ref) || 0, val);
-      modifiers.will = Math.max(Number(modifiers.will) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus on saving throws.`);
-    } else if (target.startsWith("fortitude")) {
-      modifiers.fort = Math.max(Number(modifiers.fort) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus on Fortitude saves.`);
-    } else if (target.startsWith("reflex")) {
-      modifiers.ref = Math.max(Number(modifiers.ref) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus on Reflex saves.`);
-    } else if (target.startsWith("will")) {
-      modifiers.will = Math.max(Number(modifiers.will) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus on Will saves.`);
-    } else if (target.startsWith("melee attack")) {
-      modifiers.meleeAttack = Math.max(Number(modifiers.meleeAttack) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus on melee attack rolls.`);
-    } else if (target.startsWith("ranged attack")) {
-      modifiers.rangedAttack = Math.max(Number(modifiers.rangedAttack) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus on ranged attack rolls.`);
-    } else if (target.startsWith("attack")) {
-      modifiers.attack = Math.max(Number(modifiers.attack) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus on attack rolls.`);
-    } else if (target.startsWith("damage")) {
-      modifiers.damage = Math.max(Number(modifiers.damage) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus on damage rolls.`);
-    } else if (target.startsWith("initiative")) {
-      modifiers.init = Math.max(Number(modifiers.init) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus on initiative.`);
-    } else if (target.startsWith("grapple")) {
-      modifiers.grapple = Math.max(Number(modifiers.grapple) || 0, val);
-      notes.push(`+${val} ${typeLabel}bonus on grapple checks.`);
+    for (const key of mapped.keys) {
+      const prev = Number(modifiers[key]) || 0;
+      if (val >= prev) {
+        modifiers[key] = val;
+        if (normBonusType) modifierTypes[key] = normBonusType;
+      }
     }
+    const typeLabel = rawBonusType ? `${rawBonusType} ` : "";
+    notes.push(`+${val} ${typeLabel}bonus ${mapped.prep} ${mapped.label}.`);
   }
 
   if (!Object.keys(modifiers).length) return null;
-  return { harmless: true, modifiers, notes };
+  return {
+    harmless: true,
+    modifiers,
+    ...(Object.keys(modifierTypes).length ? { modifierTypes } : {}),
+    notes,
+  };
+}
+
+/**
+ * Extract bonus types from a legacy buff's HTML/plain description (e.g. "+6 enhancement bonus to Strength.").
+ * Only informs types for modifier keys already present on the buff; never creates new modifiers.
+ * @param {string} html
+ * @returns {Record<string, string>}
+ */
+function inferModifierTypesFromDescription(html) {
+  const plain = decodeHtml(String(html ?? "").replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!plain) return {};
+
+  const re = new RegExp(
+    `\\+\\d+\\s+(${BONUS_TYPE_WORDS})\\s+bonus\\s+(?:to|on)\\s+(?:(?:your|his|her|its|their|the\\s+(?:subject's|target's|recipient's|creature's))\\s+)?(${BONUS_TARGET_WORDS})\\b`,
+    "gi",
+  );
+  const out = {};
+  let match;
+  while ((match = re.exec(plain)) !== null) {
+    const rawBonusType = String(match[1] || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const normBonusType = normalizeBonusType(rawBonusType);
+    if (!normBonusType) continue;
+    const target = String(match[2] || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const mapped = mapBonusTarget(target, rawBonusType);
+    if (!mapped) continue;
+    for (const key of mapped.keys) {
+      if (!out[key]) out[key] = normBonusType;
+    }
+  }
+  return out;
+}
+
+/**
+ * Resolve bonus types for a buff item, preferring explicit `system.modifierTypes`
+ * and `system.bonusType`, then falling back to `SPELL_REGISTRY` lookup and
+ * parsed bonus-type phrases in `system.description` so legacy buffs on existing
+ * actors respect RAW 3.5e stacking without needing to be re-applied.
+ *
+ * @param {object} item - Buff Item document or plain object `{ name, system, flags }`
+ * @returns {{ modifierTypes: Record<string, any>, defaultType: string }}
+ */
+export function resolveBuffModifierTypes(item) {
+  const sys = item?.system || {};
+  const explicit = sys.modifierTypes && typeof sys.modifierTypes === "object" ? sys.modifierTypes : null;
+  const defaultType = normalizeBonusType(sys.bonusType);
+
+  let inferred = {};
+  const flagSpellName = item?.flags?.["cts-dnd-35"]?.spellAutomation?.spellName;
+  const normName = normalizeSpellName(flagSpellName || item?.name || "");
+  if (normName && Object.prototype.hasOwnProperty.call(SPELL_REGISTRY, normName)) {
+    const spec = SPELL_REGISTRY[normName](1);
+    if (spec?.modifierTypes && typeof spec.modifierTypes === "object") {
+      inferred = structuredClone(spec.modifierTypes);
+    }
+  } else if (sys.description) {
+    const rawDesc = typeof sys.description === "object" ? String(sys.description.value ?? "") : String(sys.description ?? "");
+    if (rawDesc) {
+      inferred = inferModifierTypesFromDescription(rawDesc);
+    }
+  }
+
+  const merged = { ...inferred };
+  if (inferred.skills && typeof inferred.skills === "object") {
+    merged.skills = { ...inferred.skills };
+  }
+  if (explicit) {
+    for (const [k, v] of Object.entries(explicit)) {
+      if (k === "skills" && v && typeof v === "object") {
+        merged.skills = { ...(merged.skills || {}), ...v };
+      } else {
+        merged[k] = v;
+      }
+    }
+  }
+  return { modifierTypes: merged, defaultType };
 }
 
 /**
@@ -1042,6 +1163,7 @@ export function resolveSpellAutomation(spell, casterLevel = 1, { extended = fals
           name: String(spell.name || "Spell"),
           img: String(spell.img || "icons/svg/aura.svg"),
           modifiers: spec.modifiers ? structuredClone(spec.modifiers) : {},
+          modifierTypes: spec.modifierTypes ? structuredClone(spec.modifierTypes) : {},
           dynamicModifiers: spec.dynamicModifiers ? structuredClone(spec.dynamicModifiers) : null,
           durationRounds,
           durationLabel,
@@ -1104,6 +1226,7 @@ export function buildSpellBuffPayload(
         name: spellName,
         img,
         modifiers: {},
+        modifierTypes: {},
         durationRounds,
         durationLabel,
         isDebuff: false,
@@ -1212,32 +1335,53 @@ const MOD_LABELS = Object.freeze({
   allSkills: "skills",
 });
 
+const LABELED_AC_MOD_KEYS = new Set([
+  "armor",
+  "shield",
+  "naturalArmor",
+  "deflection",
+  "dodge",
+  "insight",
+  "luck",
+  "sacred",
+  "profane",
+  "circumstance",
+  "morale",
+]);
+
 /**
  * Format a buff's `modifiers` object into a compact list of human-readable chips.
  * @param {object} modifiers
+ * @param {object} [modifierTypes]
  * @returns {string[]}
  */
-export function formatModifierSummary(modifiers = {}) {
+export function formatModifierSummary(modifiers = {}, modifierTypes = {}) {
   const out = [];
   if (!modifiers || typeof modifiers !== "object") return out;
+  const types = modifierTypes && typeof modifierTypes === "object" ? modifierTypes : {};
   for (const [key, label] of Object.entries(MOD_LABELS)) {
     const val = Math.trunc(Number(modifiers[key]) || 0);
     if (!val) continue;
     const sign = val > 0 ? `+${val}` : `−${Math.abs(val)}`;
+    const bType = val > 0 && !LABELED_AC_MOD_KEYS.has(key) ? normalizeBonusType(types[key]) : "";
+    const typePrefix = bType ? `${bType} ` : "";
     if (key === "sizeSteps") {
       out.push(`${sign} ${label} step${Math.abs(val) === 1 ? "" : "s"}`);
     } else if (key === "landSpeed") {
-      out.push(`${sign} ${label}`);
+      out.push(`${sign} ${label}${bType ? ` (${bType})` : ""}`);
     } else {
-      out.push(`${sign} ${label}`);
+      out.push(`${sign} ${typePrefix}${label}`);
     }
   }
   if (modifiers.skills && typeof modifiers.skills === "object") {
+    const skTypes = types.skills && typeof types.skills === "object" ? types.skills : {};
     for (const [sk, raw] of Object.entries(modifiers.skills)) {
       const val = Math.trunc(Number(raw) || 0);
       if (!val) continue;
       const sign = val > 0 ? `+${val}` : `−${Math.abs(val)}`;
-      out.push(`${sign} ${sk.toUpperCase()}`);
+      const bType = val > 0 ? normalizeBonusType(skTypes[sk]) : "";
+      const typePrefix = bType ? `${bType} ` : "";
+      out.push(`${sign} ${typePrefix}${sk.toUpperCase()}`);
     }
   }
   return out;

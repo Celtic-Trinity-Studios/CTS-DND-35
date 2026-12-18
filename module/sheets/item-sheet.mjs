@@ -7,6 +7,7 @@ import { CTSDND35ActorSheet } from "./actor-sheet.mjs";
 import { ItemWizard } from "../apps/item-wizard.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
 import { getCompendiumItemIndex } from "../helpers/compendium-packs.mjs";
+import { BONUS_TYPE_LABELS } from "../helpers/house-rules.mjs";
 import {
   DEFAULT_SPELL_CLASS_SUGGESTIONS,
   formatSpellClassLevelEntries,
@@ -90,6 +91,8 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       );
       context.availableClassNames = await this._getAvailableClassNames();
       context.availableSpellNames = await this._getAvailableSpellNames();
+    } else if (this.item.type === "buff") {
+      context.bonusTypeOptions = BONUS_TYPE_LABELS;
     }
 
     return context;

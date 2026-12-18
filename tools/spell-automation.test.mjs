@@ -5,6 +5,7 @@ import {
   formatModifierSummary,
   gridSizeForSizeKey,
   normalizeSpellName,
+  resolveBuffModifierTypes,
   resolveSpellAutomation,
 } from "../module/helpers/spell-automation.mjs";
 import { DEFAULT_HOUSE_RULES, RAW_D35_RULES, normalizeHouseRules } from "../module/helpers/house-rules.mjs";
@@ -269,6 +270,68 @@ assert.deepEqual(formatModifierSummary({ sizeSteps: 1, str: 2, dex: -2 }), ["+1 
   assert.equal(payload.buff.durationRounds, 400);
   assert.equal(payload.hasAutoModifiers, false);
   assert.ok(payload.rawDescription.includes("nonmagical rain"));
+}
+
+// --- Typed modifiers on registry, generic parser, and legacy buffs ---
+{
+  const bulls = resolveSpellAutomation({ name: "Bull's Strength", system: {} }, 3);
+  assert.deepEqual(bulls.buff.modifierTypes, { str: "enhancement" });
+
+  const stone = resolveSpellAutomation({ name: "Strength of Stone", system: {} }, 5);
+  assert.deepEqual(stone.buff.modifierTypes, { str: "enhancement" });
+
+  const enlarge = resolveSpellAutomation({ name: "Enlarge Person", system: {} }, 3);
+  assert.deepEqual(enlarge.buff.modifierTypes, { str: "size", dex: "size" });
+
+  const rage = resolveSpellAutomation({ name: "Rage", system: {} }, 5);
+  assert.deepEqual(rage.buff.modifierTypes, { str: "morale", con: "morale", will: "morale" });
+
+  const generic = resolveSpellAutomation(
+    {
+      name: "Bite of the Wererat",
+      system: {
+        description: "<p>You gain a +6 enhancement bonus to Dexterity.</p>",
+      },
+    },
+    5,
+  );
+  assert.deepEqual(generic.buff.modifierTypes, { dex: "enhancement" });
+
+  // Legacy buff without system.modifierTypes resolves from SPELL_REGISTRY
+  const legacyBulls = resolveBuffModifierTypes({
+    name: "Bull's Strength",
+    system: { modifiers: { str: 4 } },
+  });
+  assert.deepEqual(legacyBulls.modifierTypes, { str: "enhancement" });
+  assert.equal(legacyBulls.defaultType, "");
+
+  // Legacy non-SRD buff resolves from description note
+  const legacyCustom = resolveBuffModifierTypes({
+    name: "Fist of Stone",
+    system: {
+      modifiers: { str: 6 },
+      description: "<p>+6 enhancement bonus to Strength.</p>",
+    },
+  });
+  assert.deepEqual(legacyCustom.modifierTypes, { str: "enhancement" });
+
+  // Explicit modifierTypes and bonusType override defaults
+  const explicitOverride = resolveBuffModifierTypes({
+    name: "Bull's Strength",
+    system: {
+      modifiers: { str: 4 },
+      modifierTypes: { str: "sacred" },
+      bonusType: "morale",
+    },
+  });
+  assert.equal(explicitOverride.modifierTypes.str, "sacred");
+  assert.equal(explicitOverride.defaultType, "morale");
+
+  // formatModifierSummary with modifierTypes annotates non-AC positive bonuses
+  assert.deepEqual(
+    formatModifierSummary({ sizeSteps: 1, str: 4, dex: -2, deflection: 2, landSpeed: 30 }, { str: "enhancement", dex: "size", deflection: "deflection", landSpeed: "enhancement" }),
+    ["+1 size step", "+4 enhancement Str", "−2 Dex", "+2 deflection AC", "+30 ft speed (enhancement)"],
+  );
 }
 
 console.log("spell-automation tests passed");

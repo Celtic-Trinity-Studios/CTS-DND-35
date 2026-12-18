@@ -10,12 +10,14 @@ import { summarizeCritFumbleModifiers } from "../helpers/crit-fumble.mjs";
 import {
   combineTypedBonus,
   computeMulticlassXpPenalty,
+  createTypedBonusPool,
   monsterXpForCr,
   xpToReachNextLevelForCurve,
 } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { getActorClassXpSummary } from "../utils/class-xp.mjs";
 import { resetActorEffectBuckets } from "../helpers/modifier-pipeline.mjs";
+import { resolveBuffModifierTypes } from "../helpers/spell-automation.mjs";
 import {
   agingAdjustments,
   classFeatureList,
@@ -449,7 +451,8 @@ export class CTSDND35Actor extends Actor {
     const nz = (x) => Math.trunc(Number(x) || 0);
     const stackAll = Boolean(getHouseRules().stackAllBonuses);
     const seenBuffs = new Set();
-    const abilityTotals = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
+    const abilityKeys = ["str", "dex", "con", "int", "wis", "cha"];
+    const pool = createTypedBonusPool({ stackAll });
     let sizeSteps = 0;
 
     for (const item of this.items) {
@@ -460,15 +463,19 @@ export class CTSDND35Actor extends Actor {
       if (!stackAll && buffName && seenBuffs.has(buffName)) continue;
       if (buffName) seenBuffs.add(buffName);
       const m = item.system.modifiers || {};
-      for (const k of Object.keys(abilityTotals)) {
-        abilityTotals[k] += nz(m[k]);
+      const { modifierTypes, defaultType } = resolveBuffModifierTypes(item);
+      for (const k of abilityKeys) {
+        const val = nz(m[k]);
+        if (!val) continue;
+        const bType = Object.prototype.hasOwnProperty.call(modifierTypes, k) ? modifierTypes[k] : defaultType;
+        pool.add(k, val, bType);
       }
       sizeSteps += nz(m.sizeSteps);
     }
 
     for (const [k, ability] of Object.entries(systemData.abilities ?? {})) {
       if (ability && typeof ability === "object") {
-        ability.buffBonus = abilityTotals[k] || 0;
+        ability.buffBonus = pool.total(k);
       }
     }
 
@@ -490,10 +497,21 @@ export class CTSDND35Actor extends Actor {
     const nz = (x) => Math.floor(Number(x) || 0);
     const stackAll = Boolean(getHouseRules().stackAllBonuses);
     const seenBuffs = new Set();
-    let buffAttack = 0;
-    let buffMeleeAttack = 0;
-    let buffRangedAttack = 0;
-    let buffDamage = 0;
+    const pool = createTypedBonusPool({ stackAll });
+    const skillKeys = Object.keys(CTSDND35.skills);
+    const scalarKeys = [
+      "attack",
+      "meleeAttack",
+      "rangedAttack",
+      "damage",
+      "fort",
+      "ref",
+      "will",
+      "init",
+      "bab",
+      "grapple",
+      "landSpeed",
+    ];
     for (const item of this.items) {
       if (item.type !== "buff") continue;
       const active = item.system.active === true || item.system.active === "true";
@@ -502,6 +520,8 @@ export class CTSDND35Actor extends Actor {
       if (!stackAll && buffName && seenBuffs.has(buffName)) continue;
       if (buffName) seenBuffs.add(buffName);
       const m = item.system.modifiers || {};
+      const { modifierTypes, defaultType } = resolveBuffModifierTypes(item);
+      const typeFor = (key) => (Object.prototype.hasOwnProperty.call(modifierTypes, key) ? modifierTypes[key] : defaultType);
       const stackTyped = (key, val) => {
         acb[key] = combineTypedBonus(acb[key], val, { stackAll });
       };
@@ -517,34 +537,44 @@ export class CTSDND35Actor extends Actor {
       acb.circumstance += nz(m.circumstance);
       stackTyped("morale", nz(m.morale));
       acb.misc += nz(m.ac) + nz(m.acMisc);
-      buffAttack += nz(m.attack);
-      buffMeleeAttack += nz(m.meleeAttack);
-      buffRangedAttack += nz(m.rangedAttack);
-      buffDamage += nz(m.damage);
-      systemData.attributes.savingThrows.fort.effectBonus += nz(m.fort);
-      systemData.attributes.savingThrows.ref.effectBonus += nz(m.ref);
-      systemData.attributes.savingThrows.will.effectBonus += nz(m.will);
-      systemData.attributes.init.effectBonus += nz(m.init);
-      systemData.attributes.bab.effectBonus += nz(m.bab);
-      systemData.attributes.grapple.effectBonus += nz(m.grapple);
-      systemData.attributes.speed.land.effectBonus += nz(m.landSpeed);
+      for (const k of scalarKeys) {
+        const val = nz(m[k]);
+        if (val) pool.add(k, val, typeFor(k));
+      }
       const allSk = nz(m.allSkills);
       if (allSk) {
-        for (const key of Object.keys(CTSDND35.skills)) {
-          systemData.skills[key].effectBonus += allSk;
+        const allSkType = typeFor("allSkills");
+        for (const key of skillKeys) {
+          pool.add(`skill:${key}`, allSk, allSkType);
         }
       }
       const sk = m.skills || {};
+      const skTypes = modifierTypes.skills && typeof modifierTypes.skills === "object" ? modifierTypes.skills : {};
       if (sk && typeof sk === "object") {
         for (const [k, v] of Object.entries(sk)) {
-          if (systemData.skills[k]) systemData.skills[k].effectBonus += nz(v);
+          const val = nz(v);
+          if (val && systemData.skills[k]) {
+            const skType = Object.prototype.hasOwnProperty.call(skTypes, k) ? skTypes[k] : defaultType;
+            pool.add(`skill:${k}`, val, skType);
+          }
         }
       }
     }
-    systemData.attributes.buffAttackBonus = buffAttack;
-    systemData.attributes.buffMeleeAttackBonus = buffMeleeAttack;
-    systemData.attributes.buffRangedAttackBonus = buffRangedAttack;
-    systemData.attributes.buffDamageBonus = buffDamage;
+    systemData.attributes.buffAttackBonus = pool.total("attack");
+    systemData.attributes.buffMeleeAttackBonus = pool.total("meleeAttack");
+    systemData.attributes.buffRangedAttackBonus = pool.total("rangedAttack");
+    systemData.attributes.buffDamageBonus = pool.total("damage");
+    systemData.attributes.savingThrows.fort.effectBonus += pool.total("fort");
+    systemData.attributes.savingThrows.ref.effectBonus += pool.total("ref");
+    systemData.attributes.savingThrows.will.effectBonus += pool.total("will");
+    systemData.attributes.init.effectBonus += pool.total("init");
+    systemData.attributes.bab.effectBonus += pool.total("bab");
+    systemData.attributes.grapple.effectBonus += pool.total("grapple");
+    systemData.attributes.speed.land.effectBonus += pool.total("landSpeed");
+    for (const key of skillKeys) {
+      const bonus = pool.total(`skill:${key}`);
+      if (bonus) systemData.skills[key].effectBonus += bonus;
+    }
   }
 
   _inventoryWeightLb() {

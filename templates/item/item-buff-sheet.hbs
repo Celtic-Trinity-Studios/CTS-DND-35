@@ -23,8 +23,16 @@
           <option value="true" {{#if system.active}}selected{{/if}}>Active</option>
         </select>
       </div>
-      <h4>Modifiers (stack with Active Effects)</h4>
-      <p class="notes">Numeric bonuses while active. Use Active Effects on the actor for richer formulas.</p>
+      <h4>Modifiers</h4>
+      <div class="form-group">
+        <label>Default bonus type</label>
+        <select name="system.bonusType">
+          {{#each bonusTypeOptions as |label key|}}
+          <option value="{{key}}" {{#if (cts-eq ../system.bonusType key)}}selected{{/if}}>{{label}}</option>
+          {{/each}}
+        </select>
+      </div>
+      <p class="notes">Positive bonuses of the same type do not stack (highest wins) unless <em>All bonuses stack</em> is enabled in House Rules. Penalties, untyped, dodge, and circumstance bonuses always stack. Automated spells apply per-stat bonus types automatically.</p>
       <div class="flexrow" style="gap:8px;flex-wrap:wrap;">
         <div class="form-group"><label>Str</label><input type="number" name="system.modifiers.str" value="{{system.modifiers.str}}" step="1" /></div>
         <div class="form-group"><label>Dex</label><input type="number" name="system.modifiers.dex" value="{{system.modifiers.dex}}" step="1" /></div>

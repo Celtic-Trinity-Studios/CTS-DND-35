@@ -402,6 +402,85 @@ export function combineTypedBonus(current, incoming, { stackAll = false } = {}) 
   return cur > 0 ? Math.max(cur, val) : cur + val;
 }
 
+/** Bonus types that always stack with themselves in RAW D&D 3.5e. */
+export const ALWAYS_STACKING_BONUS_TYPES = new Set(["", "untyped", "dodge", "circumstance"]);
+
+/** Standard D&D 3.5e bonus types for buff editing UIs. */
+export const BONUS_TYPE_LABELS = Object.freeze({
+  "": "Untyped (stacks)",
+  enhancement: "Enhancement",
+  morale: "Morale",
+  size: "Size",
+  sacred: "Sacred",
+  profane: "Profane",
+  luck: "Luck",
+  insight: "Insight",
+  alchemical: "Alchemical",
+  competence: "Competence",
+  resistance: "Resistance",
+  inherent: "Inherent",
+  racial: "Racial",
+  deflection: "Deflection",
+  armor: "Armor",
+  shield: "Shield",
+  natural: "Natural armor",
+  dodge: "Dodge (stacks)",
+  circumstance: "Circumstance (stacks)",
+});
+
+/**
+ * Normalize a bonus type string to a canonical lowercase key.
+ * @param {string | null | undefined} raw
+ * @returns {string}
+ */
+export function normalizeBonusType(raw) {
+  const s = String(raw ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (!s || s === "none" || s === "untyped") return "";
+  if (s === "natural armor") return "natural";
+  return s;
+}
+
+/**
+ * Create a lightweight accumulator for D&D 3.5e typed bonuses keyed by target stat.
+ * - Penalties (value < 0) always stack.
+ * - Untyped, dodge, and circumstance bonuses stack (when from different sources).
+ * - Other named positive bonus types keep only the highest value per type per target.
+ * - When `stackAll` is true, every modifier stacks additively.
+ *
+ * @param {{ stackAll?: boolean }} [opts]
+ */
+export function createTypedBonusPool({ stackAll = false } = {}) {
+  /** @type {Map<string, { additive: number, typed: Map<string, number> }>} */
+  const buckets = new Map();
+
+  function add(target, rawValue, rawType = "") {
+    const val = Math.trunc(Number(rawValue) || 0);
+    if (!val) return;
+    let bucket = buckets.get(target);
+    if (!bucket) {
+      bucket = { additive: 0, typed: new Map() };
+      buckets.set(target, bucket);
+    }
+    const type = normalizeBonusType(rawType);
+    if (stackAll || val < 0 || ALWAYS_STACKING_BONUS_TYPES.has(type)) {
+      bucket.additive += val;
+    } else {
+      const prev = bucket.typed.get(type) ?? 0;
+      if (val > prev) bucket.typed.set(type, val);
+    }
+  }
+
+  function total(target) {
+    const bucket = buckets.get(target);
+    if (!bucket) return 0;
+    let sum = bucket.additive;
+    for (const v of bucket.typed.values()) sum += v;
+    return sum;
+  }
+
+  return { add, total };
+}
+
 /**
  * Compute integer percentages summing to 100 for `count` items (largest shares first).
  * @param {number} count
