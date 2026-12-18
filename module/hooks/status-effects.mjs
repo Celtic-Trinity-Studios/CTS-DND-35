@@ -6,12 +6,15 @@
 import { CTSDND35 } from "../helpers/config.mjs";
 import { computeDeathThreshold } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
+import { getItemAndActorFromHookArgs, getUpdateItemHookContext } from "../utils/item-hook-args.mjs";
 import {
+  LEVEL_UP_STATUS_KEY,
   OVERLAY_STATUS_KEYS,
   buildStatusEffectsConfig,
   computeVitalityFromHp,
   diffAutoConditions,
   formatVitalityTransition,
+  isReadyToLevelUp,
 } from "../helpers/status-effects.mjs";
 
 const FLAG_SCOPE = "cts-dnd-35";
@@ -208,6 +211,52 @@ async function _postVitalityMessage(actor, transition) {
   }
 }
 
+function _getCharacterLevel(actor) {
+  const classItems = actor?.items?.filter?.((i) => i.type === "class") ?? [];
+  if (classItems.length) {
+    return classItems.reduce((sum, i) => sum + Math.max(0, Math.floor(Number(i.system?.level) || 0)), 0);
+  }
+  return Math.max(0, Math.floor(Number(actor?.system?.details?.level?.value) || 0));
+}
+
+/**
+ * Sync a single character's `levelup` status condition and token ActiveEffect
+ * based on whether their current XP meets or exceeds the next-level threshold.
+ *
+ * @param {Actor} actor
+ */
+export async function syncCharacterLevelUpStatus(actor) {
+  if (!actor || actor.type !== "character") return;
+  if (!actor.isOwner && !game.user?.isGM) return;
+
+  const xp = actor.system?.details?.level?.xp ?? 0;
+  const level = _getCharacterLevel(actor);
+  const want = isReadyToLevelUp({ xp, level });
+  const cur = Boolean(actor.system?.details?.status?.conditions?.[LEVEL_UP_STATUS_KEY]);
+  const hasEffect = Boolean(actor.statuses?.has?.(LEVEL_UP_STATUS_KEY));
+
+  try {
+    if (want !== cur) {
+      await actor.update({ [`system.details.status.conditions.${LEVEL_UP_STATUS_KEY}`]: want });
+    } else if (want !== hasEffect) {
+      await syncActorStatusEffects(actor, [LEVEL_UP_STATUS_KEY]);
+    }
+  } catch (err) {
+    console.warn(`CTS DND 3.5 | Failed to sync level-up status on ${actor.name}:`, err);
+  }
+}
+
+/**
+ * Sync the `levelup` status effect for all world character actors (e.g. on GM ready).
+ */
+export async function syncAllCharactersLevelUpStatus() {
+  if (!game.user?.isGM) return;
+  for (const actor of game.actors ?? []) {
+    if (actor.type !== "character") continue;
+    await syncCharacterLevelUpStatus(actor);
+  }
+}
+
 /**
  * Register all status effect synchronization and auto-vitality hooks.
  */
@@ -223,6 +272,22 @@ export function registerStatusEffectHooks() {
       foundry.utils.setProperty(changed, `flags.${FLAG_SCOPE}.lootable`, false);
       foundry.utils.setProperty(changed, `flags.${FLAG_SCOPE}.lootableFromDeath`, false);
     }
+
+    // Auto-toggle "Level Up" status when a character's XP crosses the next-level threshold.
+    const levelUpPath = `system.details.status.conditions.${LEVEL_UP_STATUS_KEY}`;
+    if (
+      actor.type === "character" &&
+      foundry.utils.hasProperty(changed, "system.details.level.xp") &&
+      !foundry.utils.hasProperty(changed, levelUpPath)
+    ) {
+      const nextXp = Math.max(0, Math.floor(Number(foundry.utils.getProperty(changed, "system.details.level.xp")) || 0));
+      const wantLevelUp = isReadyToLevelUp({ xp: nextXp, level: _getCharacterLevel(actor) });
+      const curLevelUp = Boolean(actor.system?.details?.status?.conditions?.[LEVEL_UP_STATUS_KEY]);
+      if (wantLevelUp !== curLevelUp) {
+        foundry.utils.setProperty(changed, levelUpPath, wantLevelUp);
+      }
+    }
+
     if (!_isAutoApplyEnabled()) return;
 
     const hpChanged = _hasAnyProperty(changed, [
@@ -361,5 +426,37 @@ export function registerStatusEffectHooks() {
   Hooks.on("updateActiveEffect", (effect, changed, _options, userId) => {
     if (changed.disabled === undefined && changed.statuses === undefined) return;
     _syncEffectToConditions(effect, userId, { syncAll: changed.statuses !== undefined });
+  });
+
+  // 4. Sync "Level Up" status when a character is created or its class levels change.
+  Hooks.on("createActor", (actor, _options, userId) => {
+    if (userId && userId !== game.user?.id) return;
+    if (actor?.type !== "character") return;
+    void syncCharacterLevelUpStatus(actor);
+  });
+
+  Hooks.on("createItem", (...args) => {
+    const userId = typeof args.at(-1) === "string" ? args.at(-1) : null;
+    if (userId && userId !== game.user?.id) return;
+    const { item, actor } = getItemAndActorFromHookArgs(args[0], args[1]);
+    if (item?.type !== "class" || actor?.type !== "character") return;
+    void syncCharacterLevelUpStatus(actor);
+  });
+
+  Hooks.on("updateItem", (...args) => {
+    const userId = typeof args.at(-1) === "string" ? args.at(-1) : null;
+    if (userId && userId !== game.user?.id) return;
+    const { item, actor, changed } = getUpdateItemHookContext(args[0], args[1], args[2]);
+    if (item?.type !== "class" || actor?.type !== "character") return;
+    if (!foundry.utils.hasProperty(changed, "system.level")) return;
+    void syncCharacterLevelUpStatus(actor);
+  });
+
+  Hooks.on("deleteItem", (...args) => {
+    const userId = typeof args.at(-1) === "string" ? args.at(-1) : null;
+    if (userId && userId !== game.user?.id) return;
+    const { item, actor } = getItemAndActorFromHookArgs(args[0], args[1]);
+    if (item?.type !== "class" || actor?.type !== "character") return;
+    void syncCharacterLevelUpStatus(actor);
   });
 }

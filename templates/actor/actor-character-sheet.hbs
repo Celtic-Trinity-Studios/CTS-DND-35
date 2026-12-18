@@ -9,6 +9,9 @@
           <option value="{{key}}" {{#if (cts-eq key ../system.traits.size)}}selected{{/if}}>{{label}}</option>
           {{/each}}
         </select>
+        {{#if system.traits.sizeSteps}}
+        <span class="cts-size-eff-badge" title="Effective size modified by active buff(s) ({{cts-sign system.traits.sizeSteps}} step)">→ {{system.traits.effectiveSizeLabel}}</span>
+        {{/if}}
         <select name="system.details.alignment">
           <option value="">Alignment</option>
           {{#each config.alignments as |label key|}}
@@ -37,7 +40,7 @@
       {{#if activeConditions.length}}
       <div class="cts-active-conditions-bar" aria-label="Active conditions">
         {{#each activeConditions}}
-        <span class="cts-active-condition-pill {{#if this.auto}}is-auto{{/if}}" data-cts-jump-status title="{{this.summary}}{{#if this.auto}} (Auto-applied from HP/nonlethal){{/if}}">
+        <span class="cts-active-condition-pill {{#if this.auto}}is-auto{{/if}} {{#if this.positive}}is-positive{{/if}}" data-cts-jump-status title="{{this.summary}}{{#if this.auto}} (Auto-applied from HP/nonlethal){{/if}}">
           <img src="{{this.img}}" alt="" />
           <span>{{this.label}}</span>
         </span>

@@ -13,6 +13,7 @@ import { MerchantApp } from "../apps/merchant-app.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
 import { isActorLootable } from "../helpers/loot.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
+import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
 import { buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
@@ -122,6 +123,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       summary: summary || label,
       on: !!(context.system.details?.status?.conditions?.[key]),
       auto: autoConditions.has(key),
+      positive: key === LEVEL_UP_STATUS_KEY,
     }));
     context.activeConditions = context.statusConditionRows.filter((row) => row.on);
     context.isLootable = isActorLootable(this.actor);
@@ -335,6 +337,17 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     // Rollable skills
     html.on("click", ".skill-roll", this._onSkillRoll.bind(this));
+
+    // Toggle buff active state
+    html.on("click", ".cts-buff-toggle", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const li = $(ev.currentTarget).closest(".item");
+      const item = this.actor.items.get(li.data("item-id"));
+      if (!item || item.type !== "buff") return;
+      const cur = item.system?.active === true || item.system?.active === "true";
+      await item.update({ "system.active": !cur });
+    });
 
     // Rollable item
     html.on("click", ".item-roll", (ev) => {
@@ -633,8 +646,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       speed: system.attributes?.speed?.land?.total || 0,
       fly: system.attributes?.speed?.fly?.total || 0,
       reach: system.traits?.reachFt || 0,
-      size: system.traits?.size || "med",
-      sizeMod: (CTSDND35.sizeMods[system.traits?.size || "med"] || CTSDND35.sizeMods.med).grapple || 0,
+      size: system.traits?.effectiveSize || system.traits?.size || "med",
+      sizeMod: (CTSDND35.sizeMods[system.traits?.effectiveSize || system.traits?.size || "med"] || CTSDND35.sizeMods.med).grapple || 0,
       hp: system.attributes?.hp?.value || 0,
       hpMax: system.attributes?.hp?.max || 0,
       ac: system.attributes?.ac?.normal || 0,
@@ -717,7 +730,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const system = this.actor.system;
     const bab = Math.floor(Number(system.attributes?.bab?.total) || 0);
     const str = Math.floor(Number(system.abilities?.str?.mod) || 0);
-    const sizeKey = system.traits?.size || "med";
+    const sizeKey = system.traits?.effectiveSize || system.traits?.size || "med";
     const size = CTSDND35.sizeMods[sizeKey] || CTSDND35.sizeMods.med;
     const penalty = Math.floor(Number(system.attributes?.attackRollPenalty) || 0);
     const speaker = foundry.documents.ChatMessage.getSpeaker({ actor: this.actor });

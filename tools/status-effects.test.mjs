@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import {
   AUTO_VITALITY_KEYS,
+  LEVEL_UP_STATUS_KEY,
   buildStatusEffectsConfig,
   computeVitalityFromHp,
   diffAutoConditions,
   formatVitalityTransition,
   isImmuneToNonlethal,
+  isReadyToLevelUp,
 } from "../module/helpers/status-effects.mjs";
 import { CTSDND35 } from "../module/helpers/config.mjs";
 import { summarizeConditions } from "../module/helpers/combat-rules.mjs";
@@ -158,10 +160,14 @@ assert.equal(isImmuneToNonlethal("Humanoid"), false);
   assert.equal(list.length, CTSDND35.statusConditions.length);
   const dead = list.find((e) => e.id === "dead");
   const unc = list.find((e) => e.id === "unconscious");
+  const lvl = list.find((e) => e.id === LEVEL_UP_STATUS_KEY);
   assert.ok(dead, "dead status effect should exist");
   assert.equal(dead.img, "icons/svg/skull.svg");
   assert.ok(unc, "unconscious status effect should exist");
   assert.equal(unc.img, "icons/svg/unconscious.svg");
+  assert.ok(lvl, "levelup status effect should exist");
+  assert.equal(lvl.name, "Level Up");
+  assert.equal(lvl.img, "icons/svg/upgrade.svg");
   for (const key of AUTO_VITALITY_KEYS) {
     assert.ok(list.some((e) => e.id === key), `missing auto vitality status: ${key}`);
   }
@@ -198,5 +204,30 @@ assert.equal(
   formatVitalityTransition({ actorName: "Hero", added: [], removed: ["unconscious"], hpValue: 8, nonlethal: 4 }),
   "Hero is no longer Unconscious.",
 );
+
+// isReadyToLevelUp: XP threshold checks
+assert.equal(isReadyToLevelUp({ xp: 0, level: 0 }), false);
+assert.equal(isReadyToLevelUp({ xp: 5000, level: 0 }), false); // unfinished level-0 character
+assert.equal(isReadyToLevelUp({ xp: 999, level: 1 }), false);
+assert.equal(isReadyToLevelUp({ xp: 1000, level: 1 }), true);
+assert.equal(isReadyToLevelUp({ xp: 1500, level: 1 }), true);
+assert.equal(isReadyToLevelUp({ xp: 1500, level: 2 }), false); // after leveling to 2 (needs 3000)
+assert.equal(isReadyToLevelUp({ xp: 3000, level: 2 }), true);
+assert.equal(isReadyToLevelUp({ xp: 3500, level: 2 }), true); // still ready for another level
+assert.equal(isReadyToLevelUp({ xp: 3500, level: 3 }), false); // needs 6000
+assert.equal(isReadyToLevelUp({ xp: 209999, level: 20 }), false);
+assert.equal(isReadyToLevelUp({ xp: 210000, level: 20 }), true);
+assert.equal(isReadyToLevelUp({ xp: 500, level: 1, xpNext: 500 }), true);
+assert.equal(isReadyToLevelUp({ xp: -100, level: 1 }), false);
+assert.equal(isReadyToLevelUp({ xp: NaN, level: 1 }), false);
+
+// levelup status imposes no combat penalties
+{
+  const summary = summarizeConditions({ [LEVEL_UP_STATUS_KEY]: true });
+  assert.equal(summary.cannotAttack, false);
+  assert.equal(summary.attackPenalty, 0);
+  assert.equal(summary.strPen, 0);
+  assert.equal(summary.dexPen, 0);
+}
 
 console.log("status-effects.test.mjs: all assertions passed");

@@ -1,7 +1,7 @@
 {{!-- Status tab: sub-panels Conditions | Spells, then buffs --}}
 <section class="cts-panel-block cts-status-panel">
   <h3><i class="fas fa-notes-medical"></i> Status</h3>
-  <p class="cts-tab-hint cts-status-hint">Tick conditions on <strong>Conditions</strong> (synced with the Token HUD). Staggered, Unconscious, Disabled, Dying, and Dead apply automatically from HP and nonlethal damage. Dragging from the <strong>SRD Spells</strong> compendium adds <strong>Spell</strong> items — open the <strong>Spells</strong> sub-tab to see slots and DCs. Use <strong>Buff</strong> items only below for ongoing item-based effects.</p>
+  <p class="cts-tab-hint cts-status-hint">Tick conditions on <strong>Conditions</strong> (synced with the Token HUD). Staggered, Unconscious, Disabled, Dying, and Dead apply automatically from HP and nonlethal damage, and <strong>Level Up</strong> turns on when a character has enough XP for the next level. Dragging from the <strong>SRD Spells</strong> compendium adds <strong>Spell</strong> items — open the <strong>Spells</strong> sub-tab to see slots and DCs. Use <strong>Buff</strong> items only below for ongoing item-based effects.</p>
 
   <nav class="cts-status-subtabs" aria-label="Status sections">
     <button type="button" class="item active" data-cts-status-sub="conditions">Conditions</button>
@@ -14,7 +14,7 @@
         <legend class="cts-sr-only">Condition toggles</legend>
         <div class="cts-condition-grid">
           {{#each statusConditionRows}}
-          <label class="cts-condition-chip {{#if this.on}}is-on{{/if}} {{#if this.auto}}is-auto{{/if}}" title="{{this.summary}}{{#if this.auto}} (Auto-applied from HP/nonlethal){{/if}}">
+          <label class="cts-condition-chip {{#if this.on}}is-on{{/if}} {{#if this.auto}}is-auto{{/if}} {{#if this.positive}}is-positive{{/if}}" title="{{this.summary}}{{#if this.auto}} (Auto-applied from HP/nonlethal){{/if}}">
             <input type="checkbox" data-condition-key="{{this.key}}" {{#if this.on}}checked{{/if}} />
             <img class="cts-condition-icon" src="{{this.img}}" alt="" />
             <span>{{this.label}}</span>
@@ -60,7 +60,7 @@
   <div class="cts-line item" data-item-id="{{this._id}}">
     <img class="item-img" src="{{this.img}}" alt="" />
     <span class="item-name item-roll flex-grow">{{this.name}}</span>
-    <span class="cts-buff-active" title="Active on item">{{#if this.system.active}}✓{{else}}—{{/if}}</span>
+    <a class="cts-buff-active cts-buff-toggle" title="Click to toggle active">{{#if this.system.active}}✓{{else}}—{{/if}}</a>
     <span class="cts-line-controls">
       <a class="item-edit" title="Edit"><i class="fas fa-edit"></i></a>
       <a class="item-delete" title="Remove"><i class="fas fa-trash"></i></a>

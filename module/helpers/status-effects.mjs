@@ -3,6 +3,10 @@
  * Zero Foundry globals — safe to unit-test directly under Node.
  */
 
+import { xpToReachNextLevel } from "./open-rules.mjs";
+
+export const LEVEL_UP_STATUS_KEY = "levelup";
+
 export const AUTO_VITALITY_KEYS = Object.freeze([
   "dead",
   "dying",
@@ -155,6 +159,24 @@ export function diffAutoConditions({
   }
 
   return { changes, added, removed };
+}
+
+/**
+ * Check whether a character has enough XP to advance to the next level.
+ * Returns false for unfinished level-0 characters (no class levels yet).
+ *
+ * @param {object} params
+ * @param {number} [params.xp]
+ * @param {number} [params.level]
+ * @param {number} [params.xpNext]
+ * @returns {boolean}
+ */
+export function isReadyToLevelUp({ xp = 0, level = 0, xpNext = 0 } = {}) {
+  const lvl = Math.max(0, Math.floor(Number(level) || 0));
+  if (lvl < 1) return false;
+  const curXp = Math.max(0, Math.floor(Number(xp) || 0));
+  const threshold = Math.max(0, Math.floor(Number(xpNext) || 0)) || xpToReachNextLevel(lvl);
+  return threshold > 0 && curXp >= threshold;
 }
 
 /**

@@ -71,6 +71,7 @@ import {
   registerStatusEffectHooks,
   registerStatusEffectsConfig,
   syncActorStatusEffects,
+  syncAllCharactersLevelUpStatus,
 } from "./hooks/status-effects.mjs";
 import { registerSceneLighting } from "./hooks/scene-lighting.mjs";
 import { getItemAndActorFromHookArgs } from "./utils/item-hook-args.mjs";
@@ -632,6 +633,7 @@ Hooks.once("ready", async function () {
   if (!game.user?.isGM) return;
 
   await ensurePlayerActorCreatePermission();
+  await syncAllCharactersLevelUpStatus();
 
   if (game.settings.get("cts-dnd-35", "enforceD35Diagonals")) {
     try {

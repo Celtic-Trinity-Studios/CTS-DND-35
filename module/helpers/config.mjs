@@ -229,6 +229,7 @@ CTSDND35.statusConditions = [
   { key: "helpless", label: "Helpless", img: "icons/svg/padlock.svg", summary: "Effective Dex 0 (−5 modifier); vulnerable to coup de grace." },
   { key: "incorporeal", label: "Incorporeal", img: "icons/svg/cowled.svg", summary: "No physical body; 50% miss chance against nonmagical/magic attacks." },
   { key: "invisible", label: "Invisible", img: "icons/svg/invisible.svg", summary: "Visually undetectable; 50% miss chance for attackers who cannot see you." },
+  { key: "levelup", label: "Level Up", img: "icons/svg/upgrade.svg", summary: "Enough XP to advance to the next level." },
   { key: "nauseated", label: "Nauseated", img: "icons/svg/poison.svg", summary: "Unable to attack, cast spells, or concentrate; single move action only." },
   { key: "panicked", label: "Panicked", img: "icons/svg/terror.svg", summary: "Drops held items and flees; −2 on saves, skills, and ability checks." },
   { key: "paralyzed", label: "Paralyzed", img: "icons/svg/paralysis.svg", summary: "Frozen and helpless; effective Str and Dex 0." },

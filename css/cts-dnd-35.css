@@ -2277,6 +2277,12 @@ select.cts-actor-group-filter {
   box-shadow: inset 0 0 0 1px rgba(217, 102, 74, 0.25);
 }
 
+.cts-condition-chip.is-on.is-positive {
+  border-color: rgba(232, 200, 74, 0.95);
+  background: rgba(34, 88, 56, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(232, 200, 74, 0.3);
+}
+
 .cts-condition-icon {
   width: 14px;
   height: 14px;
@@ -2315,6 +2321,12 @@ select.cts-actor-group-filter {
 .cts-active-condition-pill.is-auto {
   border-color: rgba(217, 102, 74, 0.9);
   background: rgba(110, 30, 24, 0.85);
+}
+
+.cts-active-condition-pill.is-positive {
+  border-color: rgba(232, 200, 74, 0.95);
+  background: rgba(34, 88, 56, 0.88);
+  color: #fff6d1;
 }
 
 .cts-active-condition-pill img {
