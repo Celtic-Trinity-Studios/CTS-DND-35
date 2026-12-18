@@ -19,10 +19,10 @@ export function registerActorCharacterMechanicsHooks() {
 
     const oldVal = _pendingConValue.get(actor.uuid);
     _pendingConValue.delete(actor.uuid);
-    if (oldVal === undefined) return;
+    if (oldVal === undefined || !foundry.utils.hasProperty(changed, "system.abilities.con.value")) return;
 
     const newVal = Number(actor.system?.abilities?.con?.value);
-    if (!Number.isFinite(newVal) || newVal === oldVal) return;
+    if (!Number.isFinite(oldVal) || !Number.isFinite(newVal) || newVal === oldVal) return;
 
     const oldMod = Math.floor((Number(oldVal) - 10) / 2);
     const newMod = Math.floor((newVal - 10) / 2);

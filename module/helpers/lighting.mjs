@@ -133,7 +133,7 @@ export function concealmentNote(presetId, senses = {}) {
   const preset = lightingPreset(presetId);
   if (!preset || preset.miss <= 0) return "";
   const darkvision = hasSense(senses.darkvision);
-  const blindsight = hasSense(senses.blindsight) || hasSense(senses.blindsense);
+  const blindsight = hasSense(senses.blindsight);
   const lowLight = hasLowLight(senses);
   if (blindsight) return `${preset.label}: blindsight ignores this concealment.`;
   if (preset.band === "magical") {

@@ -67,7 +67,8 @@ async function _promptPlayersForInitiative(combat) {
   }
 
   const names = unrolled.map((c) => _escapeHtml(c.name || c.actor?.name || "Unknown")).join(", ");
-  await foundry.documents.BaseChatMessage.create({
+  const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+  await ChatMessageDoc.create({
     speaker: { alias: game.i18n.localize("CTSDND35.Combat.InitPromptTitle") },
     content: `
       <div class="cts-dnd-35 chat-card cts-xp-chat-card">

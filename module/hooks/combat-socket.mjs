@@ -18,12 +18,34 @@ export function registerCombatSockets() {
     }
 
     if (!game.user?.isGM) return;
-    if (data.gmUserId && data.gmUserId !== game.user.id) return;
+    const targetGm = data.gmUserId || game.users?.activeGM?.id;
+    if (!targetGm || game.user.id !== targetGm) return;
+
+    const sender = data.userId ? game.users?.get?.(data.userId) : null;
+    if (!sender) {
+      game.socket.emit("system.cts-dnd-35", {
+        type: "combatDamageResponse",
+        requestId: data.requestId,
+        targetUserId: data.userId,
+        result: { ok: false, error: "Unauthorized damage request." },
+      });
+      return;
+    }
 
     if (data.action === "combatApplyDamage") {
+      const amount = Number(data.amount);
+      if (!Number.isFinite(amount) || amount < 0 || amount > 100000) {
+        game.socket.emit("system.cts-dnd-35", {
+          type: "combatDamageResponse",
+          requestId: data.requestId,
+          targetUserId: data.userId,
+          result: { ok: false, error: "Invalid damage amount." },
+        });
+        return;
+      }
       const result = await executeApplyDamage({
         targetActorUuid: data.targetActorUuid,
-        amount: data.amount,
+        amount: Math.floor(amount),
         nonlethal: Boolean(data.nonlethal),
       });
       game.socket.emit("system.cts-dnd-35", {

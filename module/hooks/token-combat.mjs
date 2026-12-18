@@ -63,32 +63,62 @@ function drawThreat(token) {
   }
 }
 
-export function detectFlanking(actor) {
+export function detectFlanking(actor, attackerToken = null, targetToken = null) {
   try {
     const tokens = actor?.getActiveTokens?.() || [];
-    const attacker = tokens[0];
-    const target = [...(globalThis.game?.user?.targets || [])][0];
+    const attacker = attackerToken || tokens[0];
+    const target = targetToken || [...(globalThis.game?.user?.targets || [])][0];
     if (!attacker || !target || attacker === target) return false;
-    const center = (token) => ({ x: token.center?.x ?? token.x ?? 0, y: token.center?.y ?? token.y ?? 0 });
+    const atkDoc = attacker.document ?? attacker;
+    const tgtDoc = target.document ?? target;
+    if (atkDoc?.id && tgtDoc?.id && atkDoc.id === tgtDoc.id) return false;
+    const center = (token) => {
+      if (token.center) return token.center;
+      const g = canvas?.grid?.size || 100;
+      const d = token.document ?? token;
+      return { x: (d.x ?? 0) + ((d.width || 1) * g) / 2, y: (d.y ?? 0) + ((d.height || 1) * g) / 2 };
+    };
     const from = center(attacker);
     const at = center(target);
     const vx = from.x - at.x;
     const vy = from.y - at.y;
+    const vLen = Math.hypot(vx, vy);
+    if (!vLen) return false;
     const grid = canvas?.grid?.size || 100;
     const feet = Number(canvas?.scene?.grid?.distance) || 5;
-    const reach = Number(actor.system?.traits?.reachFt) || 5;
-    if (Math.hypot(vx, vy) > ((reach / feet) + (attacker.document?.width || 1)) * grid) return false;
+    const reach = Number(actor?.system?.traits?.reachFt) || 5;
+    const tgtHalf = ((tgtDoc?.width || 1) + (tgtDoc?.height || 1)) / 4;
+    const atkHalf = ((atkDoc?.width || 1) + (atkDoc?.height || 1)) / 4;
+    if (vLen > ((reach / feet) * Math.SQRT2 + atkHalf + tgtHalf) * grid) return false;
+    // Also verify grid-edge Chebyshev distance is within reach
+    const edgeDistFt = (aDoc, bDoc) => {
+      const ax1 = (aDoc.x ?? 0) / grid, ay1 = (aDoc.y ?? 0) / grid;
+      const ax2 = ax1 + (aDoc.width || 1), ay2 = ay1 + (aDoc.height || 1);
+      const bx1 = (bDoc.x ?? 0) / grid, by1 = (bDoc.y ?? 0) / grid;
+      const bx2 = bx1 + (bDoc.width || 1), by2 = by1 + (bDoc.height || 1);
+      const dx = Math.max(0, ax1 - bx2, bx1 - ax2);
+      const dy = Math.max(0, ay1 - by2, by1 - ay2);
+      return (Math.max(dx, dy) + 1) * feet;
+    };
+    if (edgeDistFt(atkDoc, tgtDoc) > reach + 0.01) return false;
     for (const other of canvas?.tokens?.placeables || []) {
-      if (other === attacker || other === target) continue;
-      if ((other.document?.disposition ?? 0) !== (attacker.document?.disposition ?? 0)) continue;
+      if (!other || other === attacker || other === target) continue;
+      const oDoc = other.document ?? other;
+      if ((oDoc?.id && oDoc.id === atkDoc?.id) || (oDoc?.id && oDoc.id === tgtDoc?.id)) continue;
+      if ((oDoc?.disposition ?? 0) !== (atkDoc?.disposition ?? 0)) continue;
       const otherActor = other.actor;
       if (!otherActor) continue;
+      const oConds = otherActor.system?.details?.status?.conditions || {};
+      if (otherActor.statuses?.has?.("dead") || oConds.dead || oConds.unconscious || oConds.helpless || oConds.dying) continue;
       const otherReach = Number(otherActor.system?.traits?.reachFt) || 5;
+      if (edgeDistFt(oDoc, tgtDoc) > otherReach + 0.01) continue;
       const spot = center(other);
       const ox = spot.x - at.x;
       const oy = spot.y - at.y;
-      if (Math.hypot(ox, oy) > ((otherReach / feet) + (other.document?.width || 1)) * grid) continue;
-      if (vx * ox + vy * oy < 0) return true;
+      const oLen = Math.hypot(ox, oy);
+      if (!oLen) continue;
+      // Opposite sides (angle >= ~120 deg; cos <= -0.5)
+      if ((vx * ox + vy * oy) / (vLen * oLen) <= -0.5) return true;
     }
   } catch (err) {
     console.warn("CTS DND 3.5 | Flanking check failed.", err);
@@ -107,35 +137,43 @@ function visionModeForScene(vision, scene) {
 export async function applySensesToTokens(actor, scene = null) {
   if (!actor) return;
   const vision = visionFromSenses(actor.system?.traits?.senses || {});
-  if (!vision.range && !vision.lowLight) return;
   const range = vision.range || 0;
   const home = scene || canvas?.scene;
   const visionMode = visionModeForScene(vision, home);
-  const prototype = {
-    "prototypeToken.sight.enabled": true,
-    "prototypeToken.sight.visionMode": visionMode,
-  };
-  if (range) prototype["prototypeToken.sight.range"] = range;
   const sightActor = actorForPersist(actor);
-  if (sightActor) {
-    try {
-      await sightActor.update(prototype);
-    } catch (err) {
-      console.warn("CTS DND 3.5 | Could not update prototype token sight.", err);
+  const docs = new Set();
+
+  if (actor.isToken) {
+    const tokDoc = actor.token;
+    if (tokDoc?.id && tokDoc.parent?.tokens?.get(tokDoc.id) === tokDoc) docs.add(tokDoc);
+  } else {
+    const prototype = {
+      "prototypeToken.sight.enabled": true,
+      "prototypeToken.sight.visionMode": visionMode,
+      "prototypeToken.sight.range": range,
+    };
+    if (sightActor && (sightActor.isOwner || game.user?.isGM)) {
+      try {
+        await sightActor.update(prototype);
+      } catch (err) {
+        console.warn("CTS DND 3.5 | Could not update prototype token sight.", err);
+      }
+    }
+    for (const token of home?.tokens || []) {
+      if (!token?.id || token.parent?.tokens?.get(token.id) !== token) continue;
+      if (token.actor === actor || token.actor === sightActor || (token.actorLink && (token.actorId === actor.id || token.actorId === sightActor?.id))) {
+        docs.add(token);
+      }
+    }
+    for (const token of actor.getActiveTokens?.(false, true) || []) {
+      if (token?.id && token.parent?.tokens?.get(token.id) === token) docs.add(token);
     }
   }
-  const docs = new Set();
-  for (const token of home?.tokens || []) {
-    if (!token?.id || token.parent?.tokens?.get(token.id) !== token) continue;
-    if (token.actor === actor || token.actor === sightActor || token.actorId === actor.id || token.actorId === sightActor?.id) docs.add(token);
-  }
-  for (const token of actor.getActiveTokens?.(false, true) || []) {
-    if (token?.id && token.parent?.tokens?.get(token.id) === token) docs.add(token);
-  }
+
   for (const token of docs) {
+    if (!token.isOwner && !game.user?.isGM) continue;
     const mode = visionModeForScene(vision, token.parent || home);
-    const patch = { "sight.enabled": true, "sight.visionMode": mode };
-    if (range) patch["sight.range"] = range;
+    const patch = { "sight.enabled": true, "sight.visionMode": mode, "sight.range": range };
     try {
       await token.update(patch);
     } catch (err) {
@@ -200,13 +238,16 @@ export function registerTokenCombatHooks() {
     }
   });
 
-  Hooks.on("updateActor", (actor, changes) => {
+  Hooks.on("updateActor", (actor, changes, _options, userId) => {
+    if (userId && userId !== game.user?.id) return;
     if (!sensesChanged(changes)) return;
     applySensesToTokens(actor);
   });
 
-  Hooks.on("updateCombat", async (combat, changed) => {
+  Hooks.on("updateCombat", async (combat, changed, options) => {
     if (changed.turn === undefined && changed.round === undefined) return;
+    if (!combat?.round || combat.round <= 0) return;
+    if (typeof options?.direction === "number" && options.direction < 0) return;
     const actor = combat.combatant?.actor;
     if (!actor) return;
     const activeGM = game.users?.activeGM;

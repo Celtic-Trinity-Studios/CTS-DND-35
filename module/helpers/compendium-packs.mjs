@@ -43,6 +43,7 @@ function normalizeNameKey(name) {
 function packCollectionId(pack) {
   if (!pack) return "";
   if (typeof pack.collection === "string" && pack.collection) return pack.collection;
+  if (typeof pack.metadata?.id === "string" && pack.metadata.id.includes(".")) return pack.metadata.id;
   const pkg = pack.metadata?.packageName || pack.metadata?.package || "";
   const name = pack.metadata?.name || pack.metadata?.id || "";
   return pkg && name ? `${pkg}.${name}` : String(name || "");
@@ -173,7 +174,8 @@ export async function getCompendiumItemIndex(
     const collection = packCollectionId(pack);
     for (const entry of index ?? []) {
       if (wantType && entry?.type !== wantType) continue;
-      const key = normalizeNameKey(entry?.name);
+      const nameKey = normalizeNameKey(entry?.name);
+      const key = nameKey ? `${String(entry?.type || "").toLowerCase()}:${nameKey}` : "";
       if (!key || seenNames.has(key)) continue;
       seenNames.add(key);
       const uuid = entry.uuid || (collection && entry._id ? `Compendium.${collection}.Item.${entry._id}` : "");
@@ -232,7 +234,8 @@ export async function getCompendiumItemDocuments(
     }
     for (const doc of loaded ?? []) {
       if (wantType && doc?.type !== wantType) continue;
-      const key = normalizeNameKey(doc?.name);
+      const nameKey = normalizeNameKey(doc?.name);
+      const key = nameKey ? `${String(doc?.type || "").toLowerCase()}:${nameKey}` : "";
       if (!key || seenNames.has(key)) continue;
       seenNames.add(key);
       docs.push(doc);

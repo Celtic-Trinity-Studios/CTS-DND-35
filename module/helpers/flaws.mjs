@@ -198,7 +198,9 @@ export function computeFeatSlotBudget({ isHuman = false, bonusFeatSlots = 0, fla
 export function totalAbilityModifier(abilities = {}) {
   let sum = 0;
   for (const key of ABILITY_KEYS) {
-    const score = Number(abilities?.[key]);
+    const raw = abilities?.[key];
+    if (raw === null || raw === undefined || raw === "") continue;
+    const score = Number(raw);
     if (!Number.isFinite(score)) continue;
     sum += Math.floor((score - 10) / 2);
   }
@@ -216,7 +218,8 @@ export function evaluateFlawEligibility(flawName, { abilities = {}, baseSpeed = 
   const normalized = String(flawName || "").trim().toLowerCase().replace(/\s*\(flaw\)\s*$/i, "");
 
   if (normalized === "frail") {
-    const con = Number(abilities?.con);
+    const rawCon = abilities?.con;
+    const con = rawCon === null || rawCon === undefined || rawCon === "" ? NaN : Number(rawCon);
     if (Number.isFinite(con) && con < 4 && !reasons.some((r) => /\bcon\b/i.test(r))) {
       reasons.push("CON 4+ required");
     }
@@ -226,7 +229,8 @@ export function evaluateFlawEligibility(flawName, { abilities = {}, baseSpeed = 
       reasons.push(`Total ability modifiers must be below +8 (currently ${modSum >= 0 ? `+${modSum}` : modSum})`);
     }
   } else if (normalized === "slow") {
-    const spd = Number(baseSpeed);
+    const rawSpd = baseSpeed;
+    const spd = rawSpd === null || rawSpd === undefined || rawSpd === "" ? NaN : Number(rawSpd);
     if (Number.isFinite(spd) && spd < 20) {
       reasons.push(`Base land speed 20 ft.+ required (currently ${spd} ft.)`);
     }

@@ -3,6 +3,7 @@
  * Extends the base Item class to implement system-specific logic.
  */
 
+import { classifyAttackMode } from "../helpers/combat-resolution.mjs";
 import { applyEnergyToDamage, resolveClassCombatProgression } from "../helpers/combat-rules.mjs";
 import {
   evaluateNat1Sequence,
@@ -70,17 +71,28 @@ export class CTSDND35Item extends Item {
     systemData.school ??= "";
     systemData.components ??= {};
     systemData.classLevels ??= "";
+    if (systemData.save && typeof systemData.save === "object") {
+      systemData.save.half = systemData.save.half === true || systemData.save.half === "true";
+    }
   }
 
   _prepareWeaponData(systemData) {
+    const asBool = (v) => v === true || v === "true";
     systemData.enhancement ??= 0;
     systemData.weaponSubtype ??= systemData.actionType === "rwak" ? "ranged" : "melee";
     systemData.proficient = systemData.proficient !== false && systemData.proficient !== "false";
-    systemData.finesse = systemData.finesse === true || systemData.finesse === "true";
-    systemData.twoHanded = systemData.twoHanded === true || systemData.twoHanded === "true";
-    systemData.offHand = systemData.offHand === true || systemData.offHand === "true";
-    systemData.thrown = systemData.thrown === true || systemData.thrown === "true";
-    systemData.secondary = systemData.secondary === true || systemData.secondary === "true";
+    systemData.finesse = asBool(systemData.finesse);
+    systemData.twoHanded = asBool(systemData.twoHanded);
+    systemData.offHand = asBool(systemData.offHand);
+    systemData.thrown = asBool(systemData.thrown);
+    systemData.secondary = asBool(systemData.secondary);
+    systemData.masterwork = asBool(systemData.masterwork);
+    systemData.double = asBool(systemData.double);
+    systemData.returning = asBool(systemData.returning);
+    systemData.keen = asBool(systemData.keen);
+    systemData.magic = asBool(systemData.magic);
+    systemData.nonlethal = asBool(systemData.nonlethal);
+    systemData.consumeAmmo = asBool(systemData.consumeAmmo);
   }
 
   _prepareClassData(systemData) {
@@ -101,45 +113,64 @@ export class CTSDND35Item extends Item {
   async roll(event) {
     const item = this;
     const actor = this.actor;
+    const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+    const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
+    const rawDesc = typeof item.system.description === "object"
+      ? (item.system.description?.value ?? "")
+      : (item.system.description || "");
 
     // If there's no actor, just display the item in chat
     if (!actor) {
-      return foundry.documents.BaseChatMessage.create({
-        content: `<h2>${item.name}</h2><p>${item.system.description || ""}</p>`,
+      return ChatMessageDoc.create({
+        content: `<h2>${esc(item.name)}</h2><p>${rawDesc}</p>`,
       });
     }
 
     if (item.type === "weapon" || item.type === "attack") return this._rollAttack(actor);
     if (item.type === "spell") return this._rollSpell(actor);
 
-    const speaker = foundry.documents.BaseChatMessage.getSpeaker({ actor: actor });
-    const rollMode = game.settings.get("core", "rollMode");
+    const speaker = ChatMessageDoc.getSpeaker({ actor: actor });
     const content = `
       <div class="cts-dnd-35 chat-card">
         <header class="card-header">
-          <img src="${item.img}" width="36" height="36" />
-          <h3>${item.name}</h3>
+          <img src="${esc(item.img)}" width="36" height="36" />
+          <h3>${esc(item.name)}</h3>
         </header>
         <div class="card-content">
-          <p>${item.system.description || ""}</p>
+          <p>${rawDesc}</p>
         </div>
       </div>
     `;
 
-    return foundry.documents.BaseChatMessage.create({
-      speaker: speaker,
-      rollMode: rollMode,
-      content: content,
-    });
+    const messageData = { speaker, content };
+    let messageMode;
+    try {
+      messageMode = game.settings.get("core", "messageMode");
+    } catch {
+      try {
+        messageMode = game.settings.get("core", "rollMode");
+      } catch {
+        messageMode = undefined;
+      }
+    }
+    if (typeof ChatMessageDoc.applyMode === "function") {
+      ChatMessageDoc.applyMode(messageData, messageMode);
+    } else if (typeof ChatMessageDoc.applyRollMode === "function" && messageMode) {
+      ChatMessageDoc.applyRollMode(messageData, messageMode);
+    }
+
+    return ChatMessageDoc.create(messageData, messageMode ? { messageMode } : undefined);
   }
 
   async _rollAttack(actor) {
+    const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+    const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
     const derived = this.system.derived;
-    const speaker = foundry.documents.BaseChatMessage.getSpeaker({ actor });
+    const speaker = ChatMessageDoc.getSpeaker({ actor });
     if (!derived?.attackBonuses?.length) {
-      return foundry.documents.BaseChatMessage.create({
+      return ChatMessageDoc.create({
         speaker,
-        content: `<p>${this.name} has no derived attack. Open it from a character sheet.</p>`,
+        content: `<p>${esc(this.name)} has no derived attack. Open it from a character sheet.</p>`,
       });
     }
 
@@ -152,7 +183,8 @@ export class CTSDND35Item extends Item {
     const targetName = targetToken?.name || targetActor?.name || "";
     const showExactAc = Boolean(game.user?.isGM || targetActor?.isOwner);
 
-    const flanked = detectFlanking(actor);
+    const attackMode = classifyAttackMode(this.system);
+    const flanked = !attackMode.isRanged && detectFlanking(actor);
     if (targetActor) {
       const acNote = showExactAc ? ` (${targetDefense.acLabel} ${targetDefense.ac})` : "";
       lines.push(`Target: <strong>${foundry.utils.escapeHTML(targetName)}</strong>${acNote}`);
@@ -187,10 +219,8 @@ export class CTSDND35Item extends Item {
       const isNat20 = natural === 20;
       const isNat1 = natural === 1;
       const isExpandedThreat = !isNat20 && !isNat1 && natural >= derived.threat;
-      const critImmune = targetDefense ? targetDefense.critImmune : Boolean(derived.critImmune);
-      const fortification = targetDefense
-        ? targetDefense.fortification
-        : Math.max(0, Math.floor(Number(actor.system.attributes?.fortification) || 0));
+      const critImmune = targetDefense ? targetDefense.critImmune : false;
+      const fortification = targetDefense ? targetDefense.fortification : 0;
 
       if (cfSettings.enabled && isNat20) {
         lines.push(`Attack ${i + 1}: <strong>${roll.total}</strong> — <span class="cts-cf-tag cts-cf-tag--crit">Natural 20! Critical Hit (×${derived.multiplier})</span>`);
@@ -358,50 +388,60 @@ export class CTSDND35Item extends Item {
         const damage = new foundry.dice.Roll(derived.damageFormula);
         await damage.evaluate();
         rolls.push(damage);
-        const applied = applyEnergyToDamage(damage.total, derived.damageType, targetActor?.system?.attributes?.energy ?? actor.system.attributes?.energy);
-        const reduced = applyDamageReduction(applied.amount, {
-          magic: derived.magic,
-          material: derived.material,
-          alignment: derived.alignment,
-          dr: targetActor?.system?.attributes?.dr ?? actor.system.attributes?.dr,
-        });
-        const typeNote = derived.damageType ? ` ${derived.damageType}` : "";
-        const resistNote = applied.note ? ` (${applied.note})` : "";
-        const drNote = reduced.applied ? ` after DR ${reduced.applied}/${reduced.bypass || "—"}` : "";
+        const targetEnergy = targetActor?.system?.attributes?.energy ?? {};
+        const targetDr = targetActor?.system?.attributes?.dr ?? [];
+        const applied = applyEnergyToDamage(damage.total, derived.damageType, targetEnergy);
+        const reduced = applied.isEnergy
+          ? { amount: applied.amount, applied: 0, bypass: "" }
+          : applyDamageReduction(applied.amount, {
+              magic: derived.magic,
+              material: derived.material,
+              alignment: derived.alignment,
+              damageType: derived.damageType,
+              dr: targetDr,
+            });
+        const typeNote = derived.damageType ? ` ${esc(derived.damageType)}` : "";
+        const resistNote = applied.note ? ` (${esc(applied.note)})` : "";
+        const drNote = reduced.applied ? ` after DR ${reduced.applied}/${esc(reduced.bypass || "—")}` : "";
         const lethal = derived.nonlethal ? " nonlethal" : "";
         lines.push(`Damage${typeNote}${lethal}: <strong>${reduced.amount}</strong>${resistNote}${drNote}`);
 
         if (anyNat20Crit && (derived.multiplier ?? 2) > 1) {
           const critMult = Math.max(2, Math.floor(Number(derived.multiplier) || 2)) + critExtraMult;
-          const critFormula = multiplyDamageFormula(derived.damageFormula, critMult);
+          const multBase = derived.damageFormulaNoSneak || derived.damageFormula;
+          let critFormula = multiplyDamageFormula(multBase, critMult);
+          if (derived.sneakDamageFormula) critFormula = `${critFormula} + ${derived.sneakDamageFormula}`;
           const critDamage = new foundry.dice.Roll(critFormula);
           await critDamage.evaluate();
           rolls.push(critDamage);
-          const critApplied = applyEnergyToDamage(critDamage.total + critExtraDamage, derived.damageType, targetActor?.system?.attributes?.energy ?? actor.system.attributes?.energy);
-          const critReduced = critIgnoreDr
+          const critApplied = applyEnergyToDamage(critDamage.total + critExtraDamage, derived.damageType, targetEnergy);
+          const critReduced = critIgnoreDr || critApplied.isEnergy
             ? { amount: critApplied.amount, applied: 0, bypass: "" }
             : applyDamageReduction(critApplied.amount, {
                 magic: derived.magic,
                 material: derived.material,
                 alignment: derived.alignment,
-                dr: targetActor?.system?.attributes?.dr ?? actor.system.attributes?.dr,
+                damageType: derived.damageType,
+                dr: targetDr,
               });
-          const critResistNote = critApplied.note ? ` (${critApplied.note})` : "";
+          const critResistNote = critApplied.note ? ` (${esc(critApplied.note)})` : "";
           const critDrNote = critIgnoreDr
             ? " (DR ignored)"
             : critReduced.applied
-              ? ` after DR ${critReduced.applied}/${critReduced.bypass || "—"}`
+              ? ` after DR ${critReduced.applied}/${esc(critReduced.bypass || "—")}`
               : "";
-          const critExtraNote = critExtraDamageLabels.length ? ` (includes ${critExtraDamageLabels.join(", ")})` : "";
+          const critExtraNote = critExtraDamageLabels.length ? ` (includes ${critExtraDamageLabels.map(esc).join(", ")})` : "";
           lines.push(`Critical Damage (×${critMult})${typeNote}${lethal}: <strong>${critReduced.amount}</strong>${critExtraNote}${critResistNote}${critDrNote}`);
         }
       } catch (err) {
-        lines.push(`Damage formula could not be rolled (${derived.damageFormula}).`);
+        lines.push(`Damage formula could not be rolled (${esc(derived.damageFormula)}).`);
         console.warn("CTS DND 3.5 | Damage roll failed", err);
       }
     }
 
-    const concealment = Math.max(0, Math.floor(Number(targetActor?.system?.attributes?.combat?.concealment ?? actor.system.attributes?.combat?.concealment) || 0));
+    const concealment = targetActor
+      ? Math.max(0, Math.floor(Number(targetActor.system?.attributes?.combat?.concealment) || 0))
+      : 0;
     if (concealment) {
       const miss = new foundry.dice.Roll("1d100");
       await miss.evaluate();
@@ -410,9 +450,10 @@ export class CTSDND35Item extends Item {
     }
     const returning = this.system.returning === true || this.system.returning === "true";
     const consumeAmmo = !returning && (this.system.consumeAmmo === true || this.system.consumeAmmo === "true");
-    if (this.system.ammoDamage) lines.push(`Ammunition damage: ${this.system.ammoDamage}`);
+    if (this.system.ammoDamage) lines.push(`Ammunition damage: ${esc(this.system.ammoDamage)}`);
     if (consumeAmmo && Math.floor(Number(this.system.quantity) || 0) > 0) {
-      const left = Math.max(0, Math.floor(Number(this.system.quantity) || 0) - 1);
+      const used = Math.max(1, attacksRolled);
+      const left = Math.max(0, Math.floor(Number(this.system.quantity) || 0) - used);
       await this.update({ "system.quantity": left });
       lines.push(`Ammunition left: ${left}`);
     }
@@ -422,11 +463,11 @@ export class CTSDND35Item extends Item {
       return /^<(div|button)\b/i.test(trimmed) ? trimmed : `<p>${line}</p>`;
     });
 
-    const msg = await foundry.documents.BaseChatMessage.create({
+    const msg = await ChatMessageDoc.create({
       speaker,
       rolls,
-      flavor: this.name,
-      content: `<div class="cts-dnd-35 chat-card"><h3>${this.name}</h3><p>${derived.attackLabel} · ${derived.damageFormula}</p>${renderedLines.join("")}</div>`,
+      flavor: esc(this.name),
+      content: `<div class="cts-dnd-35 chat-card"><h3>${esc(this.name)}</h3><p>${esc(derived.attackLabel)} · ${esc(derived.damageFormula)}</p>${renderedLines.join("")}</div>`,
     });
 
     if (fumbleEndedTurn && cfSettings.autoEndTurn) {
@@ -437,12 +478,14 @@ export class CTSDND35Item extends Item {
   }
 
   async _rollSpell(actor) {
+    const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+    const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
     const derived = this.system.derived || {};
-    const speaker = foundry.documents.BaseChatMessage.getSpeaker({ actor });
+    const speaker = ChatMessageDoc.getSpeaker({ actor });
     const rolls = [];
     const lines = [];
     const level = Math.floor(Number(this.system.spellLevel) || 0);
-    lines.push(`${this.system.school || "Spell"} ${level}${derived.className ? ` · ${derived.className} CL ${derived.casterLevel}` : ""}`);
+    lines.push(`${esc(this.system.school || "Spell")} ${level}${derived.className ? ` · ${esc(derived.className)} CL ${derived.casterLevel}` : ""}`);
     if (derived.dc != null) {
       const save = derived.saveAbility ? ` ${derived.saveAbility}` : "";
       lines.push(`Save DC <strong>${derived.dc}</strong>${save}`);
@@ -461,7 +504,7 @@ export class CTSDND35Item extends Item {
         await this.update({ "system.prepared": count - 1 });
         lines.push(`Prepared remaining: ${count - 1}`);
       }
-    } else if (derived.preparation === "spontaneous" && derived.classKey) {
+    } else if (derived.preparation === "spontaneous" && derived.classKey && derived.classKey !== "combined") {
       const slot = String(derived.slotLevel ?? level);
       const stored = foundry.utils.deepClone(actor.system.spellcasting?.classes?.[derived.classKey] || {});
       stored.expended = stored.expended || {};
@@ -494,11 +537,11 @@ export class CTSDND35Item extends Item {
       rolls.push(sr);
       lines.push(`Spell resistance check: <strong>${sr.total}</strong> (1d20 + CL ${casterLevel}${penetration ? ` + ${penetration}` : ""})`);
     }
-    return foundry.documents.BaseChatMessage.create({
+    return ChatMessageDoc.create({
       speaker,
       rolls,
-      flavor: this.name,
-      content: `<div class="cts-dnd-35 chat-card"><h3>${this.name}</h3>${lines.map((line) => `<p>${line}</p>`).join("")}</div>`,
+      flavor: esc(this.name),
+      content: `<div class="cts-dnd-35 chat-card"><h3>${esc(this.name)}</h3>${lines.map((line) => `<p>${line}</p>`).join("")}</div>`,
     });
   }
 }

@@ -74,7 +74,7 @@ CTSDND35.sizeMods = {
 CTSDND35.sizeReachFt = {
   fine: 0,
   dim: 0,
-  tiny: 5,
+  tiny: 0,
   sm: 5,
   med: 5,
   lg: 10,
@@ -139,18 +139,22 @@ CTSDND35.loadEncumbranceEffects = {
  */
 CTSDND35.speedFromLoadEncumbrance = function speedFromLoadEncumbrance(baseFt) {
   const b = Math.max(0, Math.floor(Number(baseFt) || 0));
+  if (b <= 0) return 0;
   const table = [
     [15, 10],
     [20, 15],
     [30, 20],
     [40, 30],
-    [50, 40],
-    [60, 45],
+    [50, 35],
+    [60, 40],
     [70, 50],
     [80, 55],
     [90, 60],
     [100, 70],
   ];
+  if (b > 100) {
+    return Math.max(5, Math.ceil(((b * 2) / 3) / 5) * 5);
+  }
   let enc = Math.max(5, Math.floor((b * 2) / 3));
   for (const [base, spd] of table) {
     if (b >= base) enc = spd;

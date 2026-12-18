@@ -79,8 +79,8 @@ export function normalizeSpellClassAlias(value) {
   return SPELL_CLASS_ALIASES[compact] || raw;
 }
 
-const SRD_LEVEL_CELL_RE = /(<(?:b|strong)>\s*Level:\s*<\/(?:b|strong)>[\s\S]*?<td[^>]*>)([\s\S]*?)(<\/td>)/i;
-const INLINE_HTML_LEVEL_RE = /(<(?:b|strong)>\s*Level:\s*<\/(?:b|strong)>\s*)([^<\n]*)/i;
+const SRD_LEVEL_CELL_RE = /(<(?:b|strong)>\s*Level:\s*<\/(?:b|strong)>(?:(?!(?:<\/tr|<\/p|<table)\b)[\s\S])*?<td[^>]*>)([\s\S]*?)(<\/td>)/i;
+const INLINE_HTML_LEVEL_RE = /(<(?:b|strong)>\s*Level:\s*<\/(?:b|strong)>\s*)((?:(?!<\/(?:p|div|li|td|th|tr)|<br\b|\n)[\s\S])*)/i;
 const EMPTY_PARAGRAPH_LEVEL_RE = /<p[^>]*>\s*<(?:b|strong)>\s*Level:\s*<\/(?:b|strong)>\s*<\/p>\s*/i;
 const PLAIN_LEVEL_LINE_RE = /(^|\n)([ \t]*Level:[ \t]*)([^\n]*)/i;
 
@@ -109,7 +109,10 @@ export function extractSpellLevelLine(description) {
   if (tableMatch) return stripInlineHtml(tableMatch[2]);
 
   const inlineMatch = desc.match(INLINE_HTML_LEVEL_RE);
-  if (inlineMatch) return stripInlineHtml(inlineMatch[2]);
+  if (inlineMatch) {
+    const cleaned = stripInlineHtml(inlineMatch[2]);
+    if (cleaned) return cleaned;
+  }
 
   const textOnly = desc
     .replace(/<br\s*\/?>/gi, "\n")

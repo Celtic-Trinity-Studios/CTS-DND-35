@@ -32,7 +32,8 @@ export function computeStartingHp(classes, conScore = 10, { gestalt = false } = 
     .filter((c) => c.level > 0);
   if (!entries.length) return 0;
 
-  const conMod = Math.floor(((Number(conScore) || 10) - 10) / 2);
+  const parsedCon = conScore === "" || conScore === null || conScore === undefined ? 10 : Number(conScore);
+  const conMod = Math.floor(((Number.isFinite(parsedCon) ? parsedCon : 10) - 10) / 2);
   const levelHds = [];
   if (gestalt && entries.length > 1) {
     const maxLevel = Math.max(...entries.map((e) => e.level));
@@ -209,7 +210,8 @@ function axisOfAlignment(code) {
   };
 }
 
-function alignmentClauseMatches(req, actorCode) {
+function alignmentClauseMatches(rawReq, actorCode) {
+  const req = String(rawReq || "").trim().toLowerCase().replace(/^or\s+/, "").replace(/\bnon-/g, "non");
   const actorAxis = axisOfAlignment(actorCode);
   if (ALIGNMENT_CODES.has(req)) return req === actorCode;
   const exactCode = normalizeAlignmentCode(req);
@@ -230,12 +232,12 @@ function alignmentClauseMatches(req, actorCode) {
 }
 
 export function alignmentRequirementMatches(requirement, actorAlignment) {
-  const req = String(requirement || "").trim().toLowerCase();
+  const req = String(requirement || "").trim().toLowerCase().replace(/\bnon-/g, "non");
   if (!req || req === "none" || req === "any") return true;
   const actorCode = normalizeAlignmentCode(actorAlignment);
   if (!actorCode) return false;
 
-  const parts = req.split(",").map((part) => part.trim()).filter(Boolean);
+  const parts = req.split(/,|\s+or\s+/).map((part) => part.replace(/^or\s+/, "").trim()).filter(Boolean);
   if (parts.length > 1) return parts.some((part) => alignmentClauseMatches(part, actorCode));
   return alignmentClauseMatches(req, actorCode);
 }
@@ -292,11 +294,28 @@ function hasWholePhrase(haystackLower, phraseLower) {
   return rx.test(haystackLower);
 }
 
+function splitTopLevel(str, delimiter) {
+  const out = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (ch === "(") depth += 1;
+    else if (ch === ")" && depth > 0) depth -= 1;
+    else if (depth === 0 && ch === delimiter) {
+      out.push(str.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(str.slice(start));
+  return out;
+}
+
 function splitPrereqClauses(raw) {
   const s = stripHlMarkup(raw);
   if (!s) return [];
-  if (s.includes(";")) return s.split(";").map(cleanPrereqClause).filter(Boolean);
-  return [cleanPrereqClause(s)].filter(Boolean);
+  const delim = s.includes(";") ? ";" : ",";
+  return splitTopLevel(s, delim).map(cleanPrereqClause).filter(Boolean);
 }
 
 const _skillLabelMapCache = new WeakMap();
@@ -416,7 +435,7 @@ function checkSpellcastingClause(clause, spellClasses, actorItems) {
     const need = Number(clNeed[2]) || 0;
     const have = spellClasses.reduce((best, row) => {
       if (kind === "manifester" && !String(row?.type || "").toLowerCase().includes("psionic")) return best;
-      return Math.max(best, Number(row?.casterLevel || row?.classLevel) || 0);
+      return Math.max(best, Number(row?.casterLevel ?? row?.classLevel) || 0);
     }, 0);
     return { matched: true, ok: have >= need, reason: have >= need ? "" : `${kind === "manifester" ? "Manifester" : "Caster"} level ${need}+ required` };
   }
@@ -464,7 +483,7 @@ function checkExtraVariableClause(clause, { actor, actorFeatures, knownFeatNames
   }
 
   if (/\bfly speed\b/i.test(lower)) {
-    const fly = Number(actor?.system?.attributes?.speed?.fly?.total || actor?.system?.attributes?.speed?.fly?.base) || 0;
+    const fly = Number(actor?.system?.attributes?.speed?.fly?.total ?? actor?.system?.attributes?.speed?.fly?.base) || 0;
     return { matched: true, ok: fly > 0, reason: fly > 0 ? "" : "Fly speed required" };
   }
 
@@ -621,8 +640,10 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
       continue;
     }
     if (/\brace\b/i.test(clause) || raceWords.some((r) => hasWholePhrase(clause.toLowerCase(), r))) {
-      const matched = raceWords.filter((r) => new RegExp(`\\b${r.replace("-", "[- ]?")}\\b`, "i").test(clause));
-      if (matched.length && !matched.some((r) => actorRace.includes(r.replace("-", " ")))) {
+      const rawMatched = raceWords.filter((r) => new RegExp(`(?<![a-z-])${r.replace("-", "[- ]?")}(?![a-z-])`, "i").test(clause));
+      const matched = rawMatched.filter((r) => !rawMatched.some((other) => other.length > r.length && other.includes(r)));
+      const normActorRace = actorRace.replace(/-/g, " ");
+      if (matched.length && !matched.some((r) => hasWholePhrase(normActorRace, r.replace(/-/g, " ")))) {
         reasons.push(`Race requirement: ${matched.join(" or ")}`);
       }
     }
@@ -636,17 +657,19 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
     "any nongood", "any non-good", "any nonevil", "any non-evil",
     "any lawful", "any chaotic", "any good", "any evil", "any neutral", "any alignment"
   ];
-  for (const phrase of alignmentPhrases) {
-    if (!text.includes(phrase)) continue;
-    const normalizedPhrase = phrase === "any alignment" ? "any" : phrase.replace(/non-/g, "non");
-    if (!alignmentRequirementMatches(normalizedPhrase, actorAlignment)) {
-      reasons.push(`Alignment requirement: ${phrase}`);
-      break;
+  const matchedAlignPhrases = alignmentPhrases.filter((phrase) => text.includes(phrase));
+  if (matchedAlignPhrases.length) {
+    const anyMatches = matchedAlignPhrases.some((phrase) => {
+      const normalizedPhrase = phrase === "any alignment" ? "any" : phrase.replace(/non-/g, "non");
+      return alignmentRequirementMatches(normalizedPhrase, actorAlignment);
+    });
+    if (!anyMatches) {
+      reasons.push(`Alignment requirement: ${matchedAlignPhrases.join(" or ")}`);
     }
   }
 
   // Skill ranks (both "Spot 8 ranks" and "8 ranks in Spot")
-  for (const m of raw.matchAll(/([A-Za-z][A-Za-z ()'-]+?)\s+([0-9]+)\s+ranks?\b/gi)) {
+  for (const m of raw.matchAll(/([A-Za-z][A-Za-z ()'-]+?)\s+([0-9]+)\s+ranks?\b(?!\s+in\b)/gi)) {
     const skillName = m[1].trim();
     const req = Number(m[2]) || 0;
     const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName);
@@ -793,7 +816,7 @@ export function evaluateClassAvailability({ requirements = {}, actor = {}, known
     ? actor.system.traits.languages.map((l) => String(l).toLowerCase())
     : String(actor?.system?.traits?.languages || "").split(",").map((l) => l.trim().toLowerCase()).filter(Boolean);
 
-  const reqBab = Number(String(requirements.req_base_attack_bonus || "").replace(/[^0-9]/g, "")) || 0;
+  const reqBab = Number(String(requirements.req_base_attack_bonus || "").match(/\d+/)?.[0]) || 0;
   if (reqBab > 0 && bab < reqBab) reasons.push(`BAB +${reqBab} required`);
 
   const reqRace = cleanPrereqClause(requirements.req_race);
@@ -809,12 +832,15 @@ export function evaluateClassAvailability({ requirements = {}, actor = {}, known
       const clause = cleanPrereqClause(rawClause);
       if (!clause) continue;
       if (/\bor\b/i.test(clause)) {
-        const opts = clause.split(/\s+or\s+|,/i).map((o) => cleanPrereqClause(o.replace(/^or\s+/i, ""))).filter(Boolean);
+        const opts = splitTopLevel(clause, ",")
+          .flatMap((seg) => seg.split(/\s+or\s+/i))
+          .map((o) => cleanPrereqClause(o.replace(/^or\s+/i, "")))
+          .filter(Boolean);
         if (opts.length && !opts.some((o) => hasFeatMatch(knownFeatNames, o))) {
           reasons.push(`Requires feat: ${clause}`);
         }
       } else {
-        const feats = clause.split(",").map(cleanPrereqClause).filter(Boolean);
+        const feats = splitTopLevel(clause, ",").map(cleanPrereqClause).filter(Boolean);
         for (const feat of feats) {
           if (!hasFeatMatch(knownFeatNames, feat)) {
             reasons.push(`Requires feat: ${feat}`);
@@ -833,7 +859,7 @@ export function evaluateClassAvailability({ requirements = {}, actor = {}, known
 
   const reqSkill = stripHlMarkup(requirements.req_skill);
   if (reqSkill && reqSkill.toLowerCase() !== "none") {
-    for (const m of reqSkill.matchAll(/([A-Za-z][A-Za-z ()'-]+?)\s+([0-9]+)\s*ranks?\b/gi)) {
+    for (const m of reqSkill.matchAll(/([A-Za-z][A-Za-z ()'-]+?)\s+([0-9]+)\s*ranks?\b(?!\s+in\b)/gi)) {
       const req = Number(m[2]) || 0;
       const skillName = m[1].trim();
       const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName);

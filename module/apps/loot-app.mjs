@@ -226,7 +226,7 @@ export class LootApp extends BaseApplication {
 
   /** @override */
   render(force = false, options = {}) {
-    if (!this._hooksBound) {
+    if ((force || this.rendered) && !this._hooksBound) {
       const refreshIfMatch = (doc) => {
         if (!doc) return;
         const uuid = doc.uuid ?? doc.actor?.uuid ?? doc.parent?.uuid;
@@ -313,7 +313,7 @@ export class LootApp extends BaseApplication {
         }
       } finally {
         this._busy = false;
-        this.render(false);
+        if (this.rendered) this.render(false);
       }
     });
 
@@ -337,7 +337,7 @@ export class LootApp extends BaseApplication {
         }
       } finally {
         this._busy = false;
-        this.render(false);
+        if (this.rendered) this.render(false);
       }
     });
 
@@ -361,7 +361,7 @@ export class LootApp extends BaseApplication {
         }
       } finally {
         this._busy = false;
-        this.render(false);
+        if (this.rendered) this.render(false);
       }
     });
   }

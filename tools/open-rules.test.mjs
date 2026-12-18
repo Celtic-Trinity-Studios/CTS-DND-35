@@ -24,11 +24,17 @@ assert.equal(xpRequiredForLevel(5), 10000);
 assert.equal(xpToReachNextLevel(1), 1000);
 assert.equal(xpToReachNextLevel(20), 210000);
 
+// PHB Table 3-6: favored class is excluded before comparing remaining classes
 assert.deepEqual(multiclassXpPenalty([{ name: "Fighter", level: 5 }, { name: "Wizard", level: 2 }], "fighter"), {
+  percent: 0,
+  counted: [],
+});
+assert.deepEqual(multiclassXpPenalty([{ name: "Fighter", level: 5 }, { name: "Wizard", level: 2 }, { name: "Rogue", level: 5 }], "fighter"), {
   percent: 20,
   counted: ["Wizard"],
 });
 assert.equal(multiclassXpPenalty([{ name: "Fighter", level: 5 }, { name: "Wizard", level: 4 }], "fighter").percent, 0);
+assert.equal(multiclassXpPenalty([{ name: "Fighter", level: 5 }, { name: "Wizard", level: 2 }], "any").percent, 0);
 
 const skills = { tmb: { ranks: 5 }, jmp: { ranks: 5 }, blf: { ranks: 4 } };
 assert.equal(synergyForSkill("bal", skills).bonus, 2);
@@ -62,7 +68,8 @@ assert.equal(psionPowerPoints(1, 2), 3);
 assert.equal(psionPowerPoints(2, 2), 8);
 assert.equal(psionPowerPoints(1, 2, "warrior"), 1);
 assert.equal(psionPowerPoints(11, 0, "psychic warrior"), 35);
-assert.equal(agingAdjustments("old").str, -2);
+assert.equal(agingAdjustments("old").str, -3);
+assert.equal(agingAdjustments("venerable").str, -6);
 assert.equal(slotLoad([{ system: { equipped: true, slot: "ring" } }, { system: { equipped: true, slot: "ring" } }, { system: { equipped: true, slot: "ring" } }]).overflow.length, 1);
 
 console.log("open-rules ok");

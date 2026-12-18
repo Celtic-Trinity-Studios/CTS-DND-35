@@ -126,7 +126,7 @@ export class CombatWindow extends BaseApplication {
    * @param {{ attacker?: Actor, attackerToken?: Token, targetToken?: Token, focus?: boolean }} [opts]
    * @returns {CombatWindow | null}
    */
-  static open({ attacker = null, attackerToken = null, targetToken = null, focus = true } = {}) {
+  static open({ attacker = null, attackerToken = null, targetToken = undefined, focus = true } = {}) {
     let resolvedActor = attacker;
     let resolvedToken = attackerToken;
 
@@ -230,7 +230,7 @@ export class CombatWindow extends BaseApplication {
   _isFlanking(attackerActor) {
     if (this.state.flankingOverride !== null) return Boolean(this.state.flankingOverride);
     if (!attackerActor) return false;
-    return Boolean(detectFlanking(attackerActor));
+    return Boolean(detectFlanking(attackerActor, this._getAttackerToken(), this._getTargetToken()));
   }
 
   /** @override */
@@ -264,7 +264,7 @@ export class CombatWindow extends BaseApplication {
     const gridDist = Number(canvas?.scene?.grid?.distance) || 5;
     const distanceFt = attackerToken && targetToken ? tokenDistanceFt(attackerToken, targetToken, gridSize, gridDist) : null;
 
-    const autoFlanking = Boolean(targetToken && detectFlanking(attacker));
+    const autoFlanking = Boolean(targetToken && detectFlanking(attacker, attackerToken, targetToken));
     const flanking = this.state.flankingOverride !== null ? Boolean(this.state.flankingOverride) : autoFlanking;
 
     const readActiveConditions = (act) => {
@@ -419,7 +419,7 @@ export class CombatWindow extends BaseApplication {
 
   /** @override */
   render(force = false, options = {}) {
-    this._bindHooks();
+    if (force || this.rendered) this._bindHooks();
     return super.render(force, options);
   }
 
@@ -821,7 +821,8 @@ export class CombatWindow extends BaseApplication {
 
         let concealmentRollVal = null;
         let concealmentManual = false;
-        if (defense?.concealment > 0) {
+        const wouldHit = natural !== 1 && (defense == null || natural === 20 || atkTotal >= defense.ac);
+        if (wouldHit && defense?.concealment > 0) {
           const cRes = await this._resolveDieRoll({
             formula: "1d100",
             manualMode,
@@ -1084,7 +1085,9 @@ export class CombatWindow extends BaseApplication {
         const dmgMult = confirmedCrit ? attack.multiplier + critExtraMult : 1;
 
         if (evalRes.hit && !autoKilled) {
-          const dmgFormula = composeDamageFormula(attack.damageFormula, tempDamage, dmgMult);
+          const baseDmg = attack.derived?.damageFormulaNoSneak || attack.damageFormula;
+          const sneakDmg = attack.derived?.sneakDamageFormula || "";
+          const dmgFormula = composeDamageFormula(baseDmg, tempDamage, dmgMult, sneakDmg);
           if (dmgFormula && dmgFormula !== "0") {
             try {
               const hitHeadline = confirmedCrit ? `CRIT ×${dmgMult}` : target ? "HIT" : "Damage";
@@ -1213,7 +1216,7 @@ export class CombatWindow extends BaseApplication {
           hasTarget: Boolean(target),
           autoKilled,
           confirmedCrit,
-          multiplier: attack.multiplier,
+          multiplier: dmgMult,
           swingFumbled,
           missReason: evalRes.missReason,
           damageSummary,
@@ -1241,8 +1244,8 @@ export class CombatWindow extends BaseApplication {
       const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
       const speaker = ChatMessageDoc.getSpeaker({ actor: attacker, token: attackerToken?.document ?? attackerToken });
       const flavor = targetName
-        ? `${attackerName} attacks ${targetName} with ${attack.name}${fullAttack ? " (Full Attack)" : ""}`
-        : `${attackerName} attacks with ${attack.name}${fullAttack ? " (Full Attack)" : ""}`;
+        ? `${_escapeHtml(attackerName)} attacks ${_escapeHtml(targetName)} with ${_escapeHtml(attack.name)}${fullAttack ? " (Full Attack)" : ""}`
+        : `${_escapeHtml(attackerName)} attacks with ${_escapeHtml(attack.name)}${fullAttack ? " (Full Attack)" : ""}`;
 
       const messageData = {
         speaker,
@@ -1278,60 +1281,70 @@ export class CombatWindow extends BaseApplication {
       }
     } finally {
       this._rolling = false;
-      this.render(false);
+      if (this.rendered) this.render(false);
     }
   }
 
   async _applyHistoryEntry(entryId) {
     const entry = this.history.find((e) => e.id === entryId);
-    if (!entry || entry.applied || !entry.targetActorUuid) return;
-    const doc = await fromUuid(entry.targetActorUuid);
-    const target = doc?.documentName === "Token" ? doc.actor : doc;
-    if (!target) {
-      ui.notifications.warn("Target actor could not be found.");
-      return;
-    }
-    const res = await applyDamageToTarget(target, {
-      amount: entry.damage,
-      nonlethal: entry.nonlethal,
-      attackName: entry.attackName,
-    });
-    if (res.ok) {
-      entry.applied = true;
-      entry.undone = false;
-      entry.canApply = false;
-      entry.canUndo = Boolean(res.undoState);
-      entry.undoState = res.undoState ?? null;
-      if (Array.isArray(res.statusAdded) && res.statusAdded.length) {
-        const extra = res.statusAdded.join(", ");
-        entry.notesText = entry.notesText ? `${entry.notesText} · ${extra}` : extra;
+    if (!entry || entry._pending || entry.applied || !entry.targetActorUuid) return;
+    entry._pending = true;
+    try {
+      const doc = await fromUuid(entry.targetActorUuid);
+      const target = doc?.documentName === "Token" ? doc.actor : doc;
+      if (!target) {
+        ui.notifications.warn("Target actor could not be found.");
+        return;
       }
-    } else {
-      ui.notifications.warn(res.error || "Could not apply damage.");
+      const res = await applyDamageToTarget(target, {
+        amount: entry.damage,
+        nonlethal: entry.nonlethal,
+        attackName: entry.attackName,
+      });
+      if (res.ok) {
+        entry.applied = true;
+        entry.undone = false;
+        entry.canApply = false;
+        entry.canUndo = Boolean(res.undoState);
+        entry.undoState = res.undoState ?? null;
+        if (Array.isArray(res.statusAdded) && res.statusAdded.length) {
+          const extra = res.statusAdded.join(", ");
+          entry.notesText = entry.notesText ? `${entry.notesText} · ${extra}` : extra;
+        }
+      } else {
+        ui.notifications.warn(res.error || "Could not apply damage.");
+      }
+    } finally {
+      entry._pending = false;
+      if (this.rendered) this.render(false);
     }
-    this.render(false);
   }
 
   async _undoHistoryEntry(entryId) {
     const entry = this.history.find((e) => e.id === entryId);
-    if (!entry || !entry.applied || !entry.undoState || !entry.targetActorUuid) return;
-    const doc = await fromUuid(entry.targetActorUuid);
-    const target = doc?.documentName === "Token" ? doc.actor : doc;
-    if (!target) {
-      ui.notifications.warn("Target actor could not be found.");
-      return;
+    if (!entry || entry._pending || !entry.applied || !entry.undoState || !entry.targetActorUuid) return;
+    entry._pending = true;
+    try {
+      const doc = await fromUuid(entry.targetActorUuid);
+      const target = doc?.documentName === "Token" ? doc.actor : doc;
+      if (!target) {
+        ui.notifications.warn("Target actor could not be found.");
+        return;
+      }
+      const res = await undoDamageOnTarget(target, entry.undoState);
+      if (res.ok) {
+        entry.applied = false;
+        entry.undone = true;
+        entry.canApply = true;
+        entry.canUndo = false;
+        entry.undoState = null;
+      } else {
+        ui.notifications.warn(res.error || "Could not undo damage.");
+      }
+    } finally {
+      entry._pending = false;
+      if (this.rendered) this.render(false);
     }
-    const res = await undoDamageOnTarget(target, entry.undoState);
-    if (res.ok) {
-      entry.applied = false;
-      entry.undone = true;
-      entry.canApply = true;
-      entry.canUndo = false;
-      entry.undoState = null;
-    } else {
-      ui.notifications.warn(res.error || "Could not undo damage.");
-    }
-    this.render(false);
   }
 
   _pushHistory(entry) {

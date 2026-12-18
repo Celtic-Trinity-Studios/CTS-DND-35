@@ -4,6 +4,7 @@
  */
 
 import { applyEnergyToDamage, buildWeaponDerived } from "./combat-rules.mjs";
+import { CTSDND35 } from "./config.mjs";
 import { applyDamageReduction, sneakDiceForClasses } from "./open-rules.mjs";
 import { critImmuneType } from "./phb-rest.mjs";
 import { computeVitalityFromHp } from "./status-effects.mjs";
@@ -55,15 +56,22 @@ export function classifyAttackMode(system = {}) {
  * @param {object} targetSystem
  * @param {{ isRanged?: boolean, isTouch?: boolean, acMode?: "auto"|"normal"|"touch"|"flatFooted" }} [opts]
  */
+function finiteIntOr(value, fallback) {
+  if (value === null || value === undefined || value === "") return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.floor(n) : fallback;
+}
+
 export function getTargetDefense(targetSystem = {}, opts = {}) {
   const attrs = targetSystem.attributes || {};
   const acData = attrs.ac || {};
-  const normal = Number.isFinite(Number(acData.normal)) ? Math.floor(Number(acData.normal)) : 10;
-  const touch = Number.isFinite(Number(acData.touch)) ? Math.floor(Number(acData.touch)) : normal;
-  const flatFooted = Number.isFinite(Number(acData.flatFooted)) ? Math.floor(Number(acData.flatFooted)) : normal;
+  const normal = finiteIntOr(acData.normal, 10);
+  const touch = finiteIntOr(acData.touch, normal);
+  const flatFooted = finiteIntOr(acData.flatFooted, normal);
+  const flatFootedTouch = finiteIntOr(acData.flatFootedTouch, touch - Math.max(0, normal - flatFooted));
   const prone = Boolean(acData.prone || targetSystem.details?.status?.conditions?.prone);
-  const vsMelee = Number.isFinite(Number(acData.vsMelee)) ? Math.floor(Number(acData.vsMelee)) : (prone ? normal - 4 : normal);
-  const vsRanged = Number.isFinite(Number(acData.vsRanged)) ? Math.floor(Number(acData.vsRanged)) : (prone ? normal + 4 : normal);
+  const vsMelee = finiteIntOr(acData.vsMelee, prone ? normal - 4 : normal);
+  const vsRanged = finiteIntOr(acData.vsRanged, prone ? normal + 4 : normal);
   const isFlatFlag = truthy(attrs.combat?.flatFooted) || acData.dexMode === "loseBonus" || acData.dexMode === "helpless";
 
   const mode = opts.acMode || "auto";
@@ -74,7 +82,7 @@ export function getTargetDefense(targetSystem = {}, opts = {}) {
     ac = touch;
     acLabel = "Touch AC";
   } else if (mode === "flatFooted") {
-    ac = opts.isTouch ? Math.min(touch, flatFooted) : flatFooted;
+    ac = opts.isTouch ? flatFootedTouch : flatFooted;
     acLabel = opts.isTouch ? "Flat-Footed Touch AC" : "Flat-Footed AC";
   } else if (mode === "normal") {
     ac = normal;
@@ -82,7 +90,7 @@ export function getTargetDefense(targetSystem = {}, opts = {}) {
   } else {
     // Auto mode follows D&D 3.5 attack subtype and target conditions
     if (opts.isTouch && isFlatFlag) {
-      ac = Math.min(touch, flatFooted);
+      ac = flatFootedTouch;
       acLabel = "Flat-Footed Touch AC";
     } else if (opts.isTouch) {
       ac = touch;
@@ -93,6 +101,10 @@ export function getTargetDefense(targetSystem = {}, opts = {}) {
     } else if (prone) {
       ac = opts.isRanged ? vsRanged : vsMelee;
       acLabel = opts.isRanged ? "AC (prone vs ranged)" : "AC (prone vs melee)";
+    }
+    if (prone && (opts.isTouch || isFlatFlag)) {
+      ac += opts.isRanged ? 4 : -4;
+      acLabel += opts.isRanged ? " (prone vs ranged)" : " (prone vs melee)";
     }
   }
 
@@ -140,7 +152,7 @@ export function evaluateAttackRoll({
   const isNat1 = nat === 1;
   const isNat20 = nat === 20;
 
-  if (concealmentPct > 0 && concealmentRoll != null && Math.floor(Number(concealmentRoll)) <= concealmentPct) {
+  if (concealmentPct > 0 && concealmentRoll != null && concealmentRoll !== "" && Number.isFinite(Number(concealmentRoll)) && Math.floor(Number(concealmentRoll)) <= concealmentPct) {
     return {
       hit: false,
       missReason: "concealment",
@@ -156,7 +168,7 @@ export function evaluateAttackRoll({
 
   let hit = true;
   let missReason = "";
-  if (targetAc != null && Number.isFinite(Number(targetAc))) {
+  if (targetAc != null && targetAc !== "" && Number.isFinite(Number(targetAc))) {
     if (isNat20) {
       hit = true;
     } else if (tot >= Math.floor(Number(targetAc))) {
@@ -183,19 +195,20 @@ export function evaluateAttackRoll({
  * @param {number} [multiplier]
  * @returns {string}
  */
-export function composeDamageFormula(baseFormula, bonusDamage = 0, multiplier = 1) {
+export function composeDamageFormula(baseFormula, bonusDamage = 0, multiplier = 1, extraFormula = "") {
   const base = String(baseFormula || "").trim();
   const bonus = Math.floor(Number(bonusDamage) || 0);
   const mult = Math.max(1, Math.floor(Number(multiplier) || 1));
+  const extra = String(extraFormula || "").trim();
 
   let core = base && base !== "0" ? base : "";
   if (bonus !== 0) {
     if (core) core = `${core} ${bonus > 0 ? "+" : "-"} ${Math.abs(bonus)}`;
     else core = String(bonus);
   }
-  if (!core) return "0";
-  if (mult <= 1) return core;
-  return Array.from({ length: mult }, () => `(${core})`).join(" + ");
+  const scaled = !core ? "" : mult <= 1 ? core : Array.from({ length: mult }, () => `(${core})`).join(" + ");
+  if (scaled && extra && extra !== "0") return `${scaled} + ${extra}`;
+  return scaled || (extra && extra !== "0" ? extra : "0");
 }
 
 /**
@@ -212,12 +225,15 @@ export function resolveIncomingDamage({ rawAmount, damageType = "", derived = {}
   const energyRes = applyEnergyToDamage(raw, damageType, targetDefense.energy || {});
   if (energyRes.note) notes.push(energyRes.note);
 
-  const drRes = applyDamageReduction(energyRes.amount, {
-    magic: Boolean(derived.magic),
-    material: derived.material || "",
-    alignment: derived.alignment || "",
-    dr: targetDefense.dr || [],
-  });
+  const drRes = energyRes.isEnergy
+    ? { amount: energyRes.amount, applied: 0, bypass: "" }
+    : applyDamageReduction(energyRes.amount, {
+        magic: Boolean(derived.magic),
+        material: derived.material || "",
+        alignment: derived.alignment || "",
+        damageType,
+        dr: targetDefense.dr || [],
+      });
   if (drRes.applied > 0) {
     notes.push(`DR ${drRes.applied}/${drRes.bypass || "—"}`);
   }
@@ -352,7 +368,7 @@ function buildUnarmedDerived(actor) {
     strMod: mods.str,
     dexMod: mods.dex,
     mods,
-    sizeAttack: 0,
+    sizeAttack: CTSDND35.sizeMods[sizeKey]?.attack || 0,
     attackPenalty: attrs.attackRollPenalty || 0,
     meleeAttackPenalty: feats.flawNoncombatant ? 2 : 0,
     rangedAttackPenalty: feats.flawShaky ? 2 : 0,

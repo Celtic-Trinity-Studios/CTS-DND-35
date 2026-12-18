@@ -11,8 +11,10 @@
       <span style="width:88px;" title="10 + level + ability">DC {{this.dc}}</span>
       {{#if this.total}}
       <span style="width:120px;" title="Class {{this.base}} + ability {{this.bonus}}">{{this.remaining}} / {{this.total}}</span>
+      {{#unless (cts-eq ../key "combined")}}
       <button type="button" class="cts-slot-spend" data-class-key="{{../key}}" data-level="{{this.level}}" title="Use a slot">Use</button>
       <button type="button" class="cts-slot-recover" data-class-key="{{../key}}" data-level="{{this.level}}" title="Restore a slot">+</button>
+      {{/unless}}
       {{else}}
       <span class="notes">DC only — no slots on the class</span>
       {{/if}}

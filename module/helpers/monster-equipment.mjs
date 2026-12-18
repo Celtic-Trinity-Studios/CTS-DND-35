@@ -1085,14 +1085,14 @@ export function parseMonsterPossessions(row, index, existingItems = [], { isShar
 
       let slot = "slotless";
       let equipped = false;
-      if (low.includes("ring")) { slot = "ring"; equipped = true; }
-      else if (low.includes("cloak") || low.includes("mantle") || low.includes("cape")) { slot = "shoulders"; equipped = true; }
-      else if (low.includes("gauntlet") || low.includes("glove")) { slot = "hands"; equipped = true; }
-      else if (low.includes("bracer")) { slot = "wrists"; equipped = true; }
-      else if (low.includes("boot")) { slot = "feet"; equipped = true; }
-      else if (low.includes("amulet") || low.includes("brooch") || low.includes("necklace") || low.includes("periapt")) { slot = "neck"; equipped = true; }
-      else if (low.includes("belt")) { slot = "waist"; equipped = true; }
-      else if (low.includes("helm") || low.includes("hat") || low.includes("headband") || low.includes("circlet")) { slot = "head"; equipped = true; }
+      if (/\brings?\b/.test(low)) { slot = "ring"; equipped = true; }
+      else if (/\b(cloaks?|mantles?|capes?)\b/.test(low)) { slot = "shoulders"; equipped = true; }
+      else if (/\b(gauntlets?|gloves?)\b/.test(low)) { slot = "hands"; equipped = true; }
+      else if (/\bbracers?\b/.test(low)) { slot = "wrists"; equipped = true; }
+      else if (/\bboots?\b/.test(low)) { slot = "feet"; equipped = true; }
+      else if (/\b(amulets?|brooch(?:es)?|necklaces?|periapts?)\b/.test(low)) { slot = "neck"; equipped = true; }
+      else if (/\bbelts?\b/.test(low)) { slot = "waist"; equipped = true; }
+      else if (/\b(helms?|hats?|headbands?|circlets?)\b/.test(low)) { slot = "head"; equipped = true; }
 
       parsedItems.push(_buildEquipmentItem(title, { slot, equipped, quantity: qty }, index));
     }

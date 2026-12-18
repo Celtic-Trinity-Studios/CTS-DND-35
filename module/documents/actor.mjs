@@ -268,7 +268,7 @@ export class CTSDND35Actor extends Actor {
     this._prepareSkills(systemData, nl);
     this._prepareSpellcasting(systemData);
     this._prepareAttacksAndSpells(systemData);
-    systemData.attributes.typeNotes = creatureTypeNotes(systemData.details?.creatureType);
+    systemData.attributes.typeNotes = creatureTypeNotes(systemData.details?.creatureType || systemData.traits?.type);
 
     this._prepareProgress(actorData, systemData);
     systemData.details.xpMulticlassHint = this._multiclassXpHint(actorData, systemData);
@@ -411,12 +411,14 @@ export class CTSDND35Actor extends Actor {
     const round = resolveRoundModifiers(systemData.attributes.combat, feats, systemData.attributes.bab?.total || 0);
     systemData.attributes.round = round;
     systemData.attributes.attackRollPenalty -= round.attack;
+    const dexMode = systemData.attributes.ac.dexMode || "normal";
+    const roundDodge = dexMode === "normal" ? round.dodge : 0;
     const meleeBefore = systemData.attributes.ac.vsMelee;
     const rangedBefore = systemData.attributes.ac.vsRanged;
-    systemData.attributes.ac.normal += round.dodge + round.ac;
-    systemData.attributes.ac.touch += round.dodge + round.ac;
+    systemData.attributes.ac.normal += roundDodge + round.ac;
+    systemData.attributes.ac.touch += roundDodge + round.ac;
     systemData.attributes.ac.flatFooted += round.ac;
-    const shift = round.dodge + round.ac;
+    const shift = roundDodge + round.ac;
     systemData.attributes.ac.vsMelee = (meleeBefore ?? systemData.attributes.ac.normal - shift) + shift;
     systemData.attributes.ac.vsRanged = (rangedBefore ?? systemData.attributes.ac.normal - shift) + shift;
     if (round.cannotAttack && systemData.attributes.conditionFlags) {
@@ -439,14 +441,19 @@ export class CTSDND35Actor extends Actor {
       if (buffName && seenBuffs.has(buffName)) continue;
       if (buffName) seenBuffs.add(buffName);
       const m = item.system.modifiers || {};
+      const stackTyped = (key, val) => {
+        if (!val) return;
+        if (val > 0) acb[key] = acb[key] > 0 ? Math.max(acb[key], val) : acb[key] + val;
+        else acb[key] += val;
+      };
       acb.dodge += nz(m.dodge);
-      acb.deflection += nz(m.deflection);
-      acb.insight += nz(m.insight);
-      acb.luck += nz(m.luck);
-      acb.sacred += nz(m.sacred);
-      acb.profane += nz(m.profane);
+      stackTyped("deflection", nz(m.deflection));
+      stackTyped("insight", nz(m.insight));
+      stackTyped("luck", nz(m.luck));
+      stackTyped("sacred", nz(m.sacred));
+      stackTyped("profane", nz(m.profane));
       acb.circumstance += nz(m.circumstance);
-      acb.morale += nz(m.morale);
+      stackTyped("morale", nz(m.morale));
       acb.misc += nz(m.ac) + nz(m.acMisc);
       systemData.attributes.savingThrows.fort.effectBonus += nz(m.fort);
       systemData.attributes.savingThrows.ref.effectBonus += nz(m.ref);
@@ -476,7 +483,8 @@ export class CTSDND35Actor extends Actor {
     for (const item of this.items) {
       if (!types.has(item.type)) continue;
       const wt = Math.max(0, Number(item.system.weight) || 0);
-      const qty = Math.max(1, Math.floor(Number(item.system.quantity) || 1));
+      const rawQty = item.system.quantity;
+      const qty = rawQty == null || rawQty === "" ? 1 : Math.max(0, Math.floor(Number(rawQty) || 0));
       sum += wt * qty;
     }
     return sum;
@@ -680,11 +688,15 @@ export class CTSDND35Actor extends Actor {
       Math.floor(Number(ability.burn) || 0) +
       agingPenalty;
     if (usePoly) {
-      const baseScore = Math.max(1, Math.floor(Number(poly[key]) || 10));
-      return Math.max(1, baseScore + racial - penal);
+      const rawPoly = poly[key];
+      const baseScore = rawPoly == null || rawPoly === "" ? 10 : Math.max(0, Math.floor(Number(rawPoly) || 0));
+      return Math.max(0, baseScore - penal);
     }
-    const combined = (Number(ability.value) || 10) + (Number(ability.bonus) || 0) + racial;
-    return Math.max(1, Math.floor(combined - penal));
+    const rawVal = ability.value;
+    const parsedVal = rawVal == null || rawVal === "" ? 10 : Number(rawVal);
+    const baseVal = Number.isFinite(parsedVal) ? parsedVal : 10;
+    const combined = baseVal + (Number(ability.bonus) || 0) + racial;
+    return Math.max(0, Math.floor(combined - penal));
   }
 
   _racialAdjustment(systemData, key) {
@@ -759,27 +771,35 @@ export class CTSDND35Actor extends Actor {
 
   _prepareSpeed(systemData) {
     const rawLandBase = Math.max(0, Number(systemData.attributes.speed.land.base) || 0);
-    const landBase = systemData.attributes.featProfile?.flawSlow ? slowFlawSpeed(rawLandBase) : rawLandBase;
-    const armorPen = this._armorSpeedPenaltyFt();
-    const speedArmor = Math.max(5, landBase - armorPen);
+    if (rawLandBase <= 0) {
+      const effectOnly = Math.max(0, Math.floor(Number(systemData.attributes.speed.land.effectBonus) || 0));
+      systemData.attributes.speed.land.total = effectOnly;
+      systemData.attributes.speed.land.armorPenaltyFt = 0;
+    } else {
+      const landBase = systemData.attributes.featProfile?.flawSlow ? slowFlawSpeed(rawLandBase) : rawLandBase;
+      const armorPen = this._armorSpeedPenaltyFt();
+      const speedArmor = Math.max(5, landBase - armorPen);
 
+      const enc = systemData.attributes.encumbrance || {};
+      const tier = enc.speedTier || "light";
+      let speedLoad = landBase;
+      if (tier === "overload") speedLoad = 5;
+      else if (tier === "medium" || tier === "heavy") speedLoad = CTSDND35.speedFromLoadEncumbrance(landBase);
+
+      let land = Math.max(5, Math.min(speedArmor, speedLoad));
+
+      if (systemData.traits?.difficultTerrain) land = Math.max(5, Math.floor(land / 2));
+
+      land += Math.floor(Number(systemData.attributes.speed.land.effectBonus) || 0);
+      const halves = Math.max(0, Math.floor(Number(systemData.attributes.speed.land.conditionHalves) || 0));
+      for (let i = 0; i < halves; i++) land = Math.floor(land / 2);
+      land = Math.max(5, land);
+
+      systemData.attributes.speed.land.total = land;
+      systemData.attributes.speed.land.armorPenaltyFt = armorPen;
+    }
     const enc = systemData.attributes.encumbrance || {};
     const tier = enc.speedTier || "light";
-    let speedLoad = landBase;
-    if (tier === "overload") speedLoad = 5;
-    else if (tier === "medium" || tier === "heavy") speedLoad = CTSDND35.speedFromLoadEncumbrance(landBase);
-
-    let land = Math.max(5, Math.min(speedArmor, speedLoad));
-
-    if (systemData.traits?.difficultTerrain) land = Math.max(5, Math.floor(land / 2));
-
-    land += Math.floor(Number(systemData.attributes.speed.land.effectBonus) || 0);
-    const halves = Math.max(0, Math.floor(Number(systemData.attributes.speed.land.conditionHalves) || 0));
-    for (let i = 0; i < halves; i++) land = Math.floor(land / 2);
-    land = Math.max(5, land);
-
-    systemData.attributes.speed.land.total = land;
-    systemData.attributes.speed.land.armorPenaltyFt = armorPen;
 
     const loadedSpeed = (base) => {
       if (tier === "overload") return 5;
@@ -816,6 +836,8 @@ export class CTSDND35Actor extends Actor {
     let bestBab = 0;
     const classSave = { fort: 0, ref: 0, will: 0 };
     const bestSave = { fort: 0, ref: 0, will: 0 };
+    const hasGoodSave = { fort: false, ref: false, will: false };
+    const useFractional = Boolean(systemData.details?.fractional);
     let anyClassSave = false;
     const classItems = this.items.filter((i) => i.type === "class");
     for (const cls of classItems) {
@@ -824,21 +846,28 @@ export class CTSDND35Actor extends Actor {
       const babTable = CTSDND35.babProgression[progression.bab] || CTSDND35.babProgression.med;
       if (level > 0) {
         let babValue = babTable[Math.min(level, 20) - 1] || 0;
-        if (systemData.details?.fractional) {
-          babValue = progression.bab === "high" ? level : progression.bab === "low" ? Math.floor(level / 2) : Math.floor((level * 3) / 4);
+        if (useFractional) {
+          babValue = progression.bab === "high" ? level : progression.bab === "low" ? level / 2 : (level * 3) / 4;
         }
         totalBAB += babValue;
-        bestBab = Math.max(bestBab, babValue);
+        bestBab = Math.max(bestBab, useFractional ? Math.floor(babValue) : babValue);
       }
       if (level <= 0) continue;
       for (const key of ["fort", "ref", "will"]) {
         const prog = progression.saves[key] === "high" ? "high" : "low";
         const table = CTSDND35.saveProgression[prog];
+        if (prog === "high") hasGoodSave[key] = true;
         let saveValue = table[Math.min(level, 20) - 1] || 0;
-        if (systemData.details?.fractional) saveValue = prog === "high" ? 2 + Math.floor(level / 2) : Math.floor(level / 3);
+        if (useFractional) saveValue = prog === "high" ? level / 2 : level / 3;
         classSave[key] += saveValue;
-        bestSave[key] = Math.max(bestSave[key], saveValue);
+        bestSave[key] = Math.max(bestSave[key], useFractional ? (prog === "high" ? 2 + Math.floor(level / 2) : Math.floor(level / 3)) : saveValue);
         anyClassSave = true;
+      }
+    }
+    if (useFractional) {
+      totalBAB = Math.floor(totalBAB);
+      for (const key of ["fort", "ref", "will"]) {
+        classSave[key] = Math.floor(classSave[key]) + (hasGoodSave[key] ? 2 : 0);
       }
     }
     if (systemData.details?.gestalt) {
@@ -894,12 +923,12 @@ export class CTSDND35Actor extends Actor {
       if (!armor.system.equipped) continue;
       const bonus = (armor.system.acBonus || 0) + (armor.system.enhancement || 0);
       if (armor.system.armorType === "shield") {
-        shieldBonus += bonus;
+        shieldBonus = bonus >= 0 ? Math.max(shieldBonus, bonus) : shieldBonus + bonus;
       } else {
-        armorBonus += bonus;
+        armorBonus = bonus >= 0 ? Math.max(armorBonus, bonus) : armorBonus + bonus;
       }
     }
-    if (systemData.attributes.combat?.shieldSpell) shieldBonus += 4;
+    if (systemData.attributes.combat?.shieldSpell) shieldBonus = Math.max(shieldBonus, 4);
 
     if (systemData.attributes.combat?.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal") {
       systemData.attributes.ac.dexMode = "loseBonus";
@@ -926,6 +955,8 @@ export class CTSDND35Actor extends Actor {
       Math.floor(Number(bon.morale) || 0) +
       Math.floor(Number(bon.misc) || 0);
     const flatFootedBonusAc = bonusAcSum - dodgeBonus;
+    const activeBonusAc = dexMode === "normal" ? bonusAcSum : flatFootedBonusAc;
+    const flatFootedDex = Math.min(0, effectiveDex);
 
     systemData.attributes.ac.normal =
       10 +
@@ -934,11 +965,11 @@ export class CTSDND35Actor extends Actor {
       effectiveDex +
       sizeMods.attack +
       naturalArmor +
-      bonusAcSum -
+      activeBonusAc -
       acCondition;
-    systemData.attributes.ac.touch = 10 + effectiveDex + sizeMods.attack + bonusAcSum - acCondition;
+    systemData.attributes.ac.touch = 10 + effectiveDex + sizeMods.attack + activeBonusAc - acCondition;
     systemData.attributes.ac.flatFooted =
-      10 + armorBonus + shieldBonus + sizeMods.attack + naturalArmor + flatFootedBonusAc - acCondition;
+      10 + armorBonus + shieldBonus + flatFootedDex + sizeMods.attack + naturalArmor + flatFootedBonusAc - acCondition;
     if (systemData.attributes.ac.prone) {
       systemData.attributes.ac.vsMelee = systemData.attributes.ac.normal - 4;
       systemData.attributes.ac.vsRanged = systemData.attributes.ac.normal + 4;
@@ -1026,6 +1057,7 @@ export class CTSDND35Actor extends Actor {
     const stored = systemData.spellcasting.classes || {};
     const merged = {};
     for (const [key, row] of Object.entries(stored)) {
+      if (key === "combined") continue;
       merged[key] = { ...row };
     }
     for (const item of this.items) {
@@ -1192,10 +1224,10 @@ export class CTSDND35Actor extends Actor {
       flurry: !!systemData.attributes.combat?.flurry,
       underwater: !!systemData.attributes.combat?.underwater,
       sizeKey,
-      critImmune: critImmuneType(systemData.details?.creatureType) || !!systemData.attributes.critImmune,
+      critImmune: critImmuneType(systemData.details?.creatureType || systemData.traits?.type) || !!systemData.attributes.critImmune,
       twf: resolveTwf(this.items, feats),
     };
-    const summary = systemData.spellcasting.summary || [];
+    const summary = (systemData.spellcasting.summary || []).filter((row) => row.key !== "combined");
     for (const item of this.items) {
       if (item.type === "weapon" || item.type === "attack") {
         item.system.derived = buildWeaponDerived(item.system, { ...ctx, itemName: item.name });

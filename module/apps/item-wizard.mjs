@@ -143,7 +143,11 @@ export class ItemWizard extends BaseApplication {
 
   /** @override */
   get id() {
-    return this.existingItem ? `cts-item-wizard-${this.existingItem.id}` : "cts-item-wizard-create";
+    if (this.existingItem) {
+      return `cts-item-wizard-${String(this.existingItem.uuid || this.existingItem.id).replaceAll(".", "-")}`;
+    }
+    this._createInstanceId ??= foundry.utils.randomID();
+    return `cts-item-wizard-create-${this._createInstanceId}`;
   }
 
   /** @override */
@@ -669,7 +673,7 @@ export class ItemWizard extends BaseApplication {
 
       let resultDoc = null;
       if (this.isEdit) {
-        resultDoc = await this.existingItem.update(payload);
+        resultDoc = (await this.existingItem.update(payload)) ?? this.existingItem;
         ui.notifications?.info(`Updated ${payload.name}.`);
       } else if (this.targetActor) {
         const created = await this.targetActor.createEmbeddedDocuments("Item", [payload]);

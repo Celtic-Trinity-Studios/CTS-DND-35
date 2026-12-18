@@ -23,6 +23,12 @@ export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = 
     }
     const target = actorForPersist(actor) ?? actor;
     const hp = target.system?.attributes?.hp || {};
+    const undoState = {
+      hpValue: Math.floor(Number(hp.value) || 0),
+      hpTemp: Math.max(0, Math.floor(Number(hp.temp) || 0)),
+      hpNonlethal: Math.max(0, Math.floor(Number(hp.nonlethal) || 0)),
+      tempSources: Array.isArray(hp.tempSources) ? foundry.utils.deepClone(hp.tempSources) : [],
+    };
     const beforeConds = {};
     for (const key of AUTO_VITALITY_KEYS) {
       beforeConds[key] = Boolean(target.system?.details?.status?.conditions?.[key]);
@@ -46,12 +52,7 @@ export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = 
       hpLost: calc.hpLost,
       nonlethalAdded: calc.nonlethalAdded,
       statusAdded,
-      undoState: {
-        hpValue: Math.floor(Number(hp.value) || 0),
-        hpTemp: Math.max(0, Math.floor(Number(hp.temp) || 0)),
-        hpNonlethal: Math.max(0, Math.floor(Number(hp.nonlethal) || 0)),
-        tempSources: Array.isArray(hp.tempSources) ? foundry.utils.deepClone(hp.tempSources) : [],
-      },
+      undoState,
     };
   } catch (err) {
     console.warn("CTS DND 3.5 | Failed to apply combat damage.", err);
@@ -65,6 +66,15 @@ export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = 
  */
 export async function executeUndoDamage({ targetActorUuid, undoState }) {
   try {
+    if (!undoState || typeof undoState !== "object") {
+      return { ok: false, error: "Invalid undo state." };
+    }
+    const hpValue = Number(undoState.hpValue);
+    const hpTemp = Number(undoState.hpTemp);
+    const hpNonlethal = Number(undoState.hpNonlethal);
+    if (!Number.isFinite(hpValue) || !Number.isFinite(hpTemp) || !Number.isFinite(hpNonlethal)) {
+      return { ok: false, error: "Invalid undo HP values." };
+    }
     const doc = await fromUuid(targetActorUuid);
     const actor = doc?.documentName === "Token" ? doc.actor : doc;
     if (!actor || actor.documentName !== "Actor") {
@@ -72,13 +82,13 @@ export async function executeUndoDamage({ targetActorUuid, undoState }) {
     }
     const target = actorForPersist(actor) ?? actor;
     const patch = {
-      "system.attributes.hp.value": undoState.hpValue,
-      "system.attributes.hp.temp": undoState.hpTemp,
-      "system.attributes.hp.nonlethal": undoState.hpNonlethal,
-      "system.attributes.hp.tempSources": undoState.tempSources ?? [],
+      "system.attributes.hp.value": Math.floor(hpValue),
+      "system.attributes.hp.temp": Math.max(0, Math.floor(hpTemp)),
+      "system.attributes.hp.nonlethal": Math.max(0, Math.floor(hpNonlethal)),
+      "system.attributes.hp.tempSources": Array.isArray(undoState.tempSources) ? foundry.utils.deepClone(undoState.tempSources) : [],
     };
     await target.update(patch);
-    return { ok: true, targetName: target.name, nextHp: undoState.hpValue };
+    return { ok: true, targetName: target.name, nextHp: Math.floor(hpValue) };
   } catch (err) {
     console.warn("CTS DND 3.5 | Failed to undo combat damage.", err);
     return { ok: false, error: err?.message || "Failed to undo damage." };

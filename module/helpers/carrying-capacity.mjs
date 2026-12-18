@@ -41,6 +41,9 @@ export const CARRYING_CAPACITY_MEDIUM_BIPED = [
  * @returns {{ lightMax: number; mediumMax: number; heavyMax: number }}
  */
 export function getCarryingLimitsForStrength(str) {
+  if (str !== null && str !== undefined && str !== "" && Number(str) <= 0) {
+    return { lightMax: 0, mediumMax: 0, heavyMax: 0 };
+  }
   const s = Math.max(1, Math.floor(Number(str) || 1));
   if (s <= 29) return CARRYING_CAPACITY_MEDIUM_BIPED[s - 1];
 

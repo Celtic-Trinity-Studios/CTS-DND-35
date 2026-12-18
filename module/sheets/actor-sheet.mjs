@@ -105,7 +105,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         classSkill: skillData.classSkill || false,
         untrained: skillDef.untrained,
         synergy: skillData.synergy || 0,
-        take10: skillData.take10 || 0,
+        take10: skillData.take10 === null ? "—" : (skillData.take10 ?? 0),
         take20: skillData.take20 || 0,
         untrainedBlocked: !!skillData.untrainedBlocked,
       });
@@ -252,15 +252,39 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         : foundry.utils.expandObject(formData);
     if (updateData.system?.details) this._normalizeRaceTradeSubmitData(updateData.system.details);
     if (updateData.system?.merchant) this._normalizeMerchantSubmitData(updateData.system.merchant);
+    this._normalizeIndexedArrays(updateData.system?.attributes);
     return super._updateObject(event, updateData);
+  }
+
+  _normalizeIndexedArrays(attributes) {
+    if (!attributes || typeof attributes !== "object") return;
+    const toArray = (raw) => {
+      if (Array.isArray(raw)) return raw;
+      if (!raw || typeof raw !== "object") return raw;
+      return Object.keys(raw)
+        .sort((a, b) => Number(a) - Number(b))
+        .map((k) => raw[k]);
+    };
+    if (attributes.dr && !Array.isArray(attributes.dr) && typeof attributes.dr === "object") {
+      attributes.dr = toArray(attributes.dr);
+    }
+    if (attributes.hp?.tempSources && !Array.isArray(attributes.hp.tempSources) && typeof attributes.hp.tempSources === "object") {
+      attributes.hp.tempSources = toArray(attributes.hp.tempSources);
+    }
   }
 
   _normalizeMerchantSubmitData(merchant) {
     if (!merchant || typeof merchant !== "object") return;
     merchant.enabled = merchant.enabled === true || merchant.enabled === "true";
     merchant.purchaseOnly = merchant.purchaseOnly === true || merchant.purchaseOnly === "true";
-    if (merchant.buyMultiplier != null) merchant.buyMultiplier = Math.max(0, Number(merchant.buyMultiplier) || 1);
-    if (merchant.sellMultiplier != null) merchant.sellMultiplier = Math.max(0, Number(merchant.sellMultiplier) || 0.5);
+    if (merchant.buyMultiplier != null && merchant.buyMultiplier !== "") {
+      const n = Number(merchant.buyMultiplier);
+      merchant.buyMultiplier = Number.isFinite(n) ? Math.max(0, n) : 1;
+    }
+    if (merchant.sellMultiplier != null && merchant.sellMultiplier !== "") {
+      const n = Number(merchant.sellMultiplier);
+      merchant.sellMultiplier = Number.isFinite(n) ? Math.max(0, n) : 0.5;
+    }
   }
 
   /** Buyer for shop UI: controlled token character, else user's assigned character. */
@@ -317,41 +341,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       if (item) item.roll(ev);
     });
 
-    // Everything below here is only for editable sheets
-    if (!this.isEditable) return;
-
-    // Edit item
-    html.on("click", ".item-edit", (ev) => {
-      const li = $(ev.currentTarget).closest(".item");
-      const item = this.actor.items.get(li.data("item-id"));
-      item.sheet.render(true);
-    });
-
-    // Delete item
-    html.on("click", ".item-delete", (ev) => {
-      const li = $(ev.currentTarget).closest(".item");
-      const item = this.actor.items.get(li.data("item-id"));
-      item.delete();
-      li.slideUp(200, () => this.render(false));
-    });
-
-    // Wizard buttons
-    html.find(".open-wizard").click(ev => {
-      ev.preventDefault();
-      new CharacterWizard(this.actor).render(true);
-    });
-
-    html.find(".open-levelup").click(ev => {
-      ev.preventDefault();
-      new LevelUpWizard(this.actor).render(true);
-    });
-
-    html.find(".cts-open-combat-window").click((ev) => {
-      ev.preventDefault();
-      const token = this.token?.object ?? this.actor.getActiveTokens?.()?.[0] ?? null;
-      CombatWindow.open({ attacker: this.actor, attackerToken: token });
-    });
-
+    // Accessible on non-editable sheets (e.g., player looting a corpse or browsing a merchant)
     html.find(".cts-open-loot").click((ev) => {
       ev.preventDefault();
       LootApp.open(this.actor);
@@ -371,6 +361,61 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         return;
       }
       MerchantApp.open(this.actor, buyer);
+    });
+
+    html.on("click", "[data-cts-jump-status]", () => {
+      this._tabs?.[0]?.activate?.("status");
+    });
+
+    html.on("click", ".cts-status-subtabs [data-cts-status-sub]", (ev) => {
+      ev.preventDefault();
+      const sub = ev.currentTarget.dataset.ctsStatusSub;
+      if (!sub) return;
+      const root = ev.currentTarget.closest(".cts-status-panel");
+      if (!root) return;
+      root.querySelectorAll(".cts-status-subtabs [data-cts-status-sub]").forEach((el) => {
+        el.classList.toggle("active", el === ev.currentTarget);
+      });
+      root.querySelectorAll(".cts-status-subpane").forEach((pane) => {
+        pane.classList.toggle("is-active", pane.dataset.ctsStatusSub === sub);
+      });
+    });
+
+    // Everything below here is only for editable sheets
+    if (!this.isEditable) return;
+
+    // Edit item
+    html.on("click", ".item-edit", (ev) => {
+      const li = $(ev.currentTarget).closest(".item");
+      const item = this.actor.items.get(li.data("item-id"));
+      if (!item) return;
+      item.sheet.render(true);
+    });
+
+    // Delete item
+    html.on("click", ".item-delete", (ev) => {
+      const li = $(ev.currentTarget).closest(".item");
+      const item = this.actor.items.get(li.data("item-id"));
+      if (!item) return;
+      item.delete();
+      li.slideUp(200, () => this.render(false));
+    });
+
+    // Wizard buttons
+    html.find(".open-wizard").click(ev => {
+      ev.preventDefault();
+      new CharacterWizard(this.actor).render(true);
+    });
+
+    html.find(".open-levelup").click(ev => {
+      ev.preventDefault();
+      new LevelUpWizard(this.actor).render(true);
+    });
+
+    html.find(".cts-open-combat-window").click((ev) => {
+      ev.preventDefault();
+      const token = this.token?.object ?? this.actor.getActiveTokens?.()?.[0] ?? null;
+      CombatWindow.open({ attacker: this.actor, attackerToken: token });
     });
 
     html.find(".cts-add-race-trade-row").click(async (ev) => {
@@ -422,7 +467,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     html.find(".cts-add-temp-hp").click(async (ev) => {
       ev.preventDefault();
-      const src = foundry.utils.deepClone(this.actor.system.attributes?.hp?.tempSources ?? []);
+      const raw = this.actor.system.attributes?.hp?.tempSources;
+      const src = Array.isArray(raw) ? foundry.utils.deepClone(raw) : [];
       src.push({ label: "", amount: 0 });
       await this.actor.update({ "system.attributes.hp.tempSources": src });
       this.render(false);
@@ -433,7 +479,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       if (!this.isEditable) return;
       const key = ev.currentTarget.dataset.classKey;
       const level = String(ev.currentTarget.dataset.level ?? "");
-      if (!key || level === "") return;
+      if (!key || key === "combined" || level === "") return;
       const summary = (this.actor.system.spellcasting?.summary || []).find((row) => row.key === key);
       const stored = foundry.utils.deepClone(this.actor.system.spellcasting?.classes?.[key] || {});
       stored.className = stored.className || summary?.className || key;
@@ -450,7 +496,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     html.find(".cts-add-dr").click(async (ev) => {
       ev.preventDefault();
-      const rows = foundry.utils.deepClone(this.actor.system.attributes?.dr ?? []);
+      const raw = this.actor.system.attributes?.dr;
+      const rows = Array.isArray(raw) ? foundry.utils.deepClone(raw) : [];
       rows.push({ amount: 0, bypass: "" });
       await this.actor.update({ "system.attributes.dr": rows });
       this.render(false);
@@ -459,7 +506,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     html.on("click", ".cts-remove-dr", async (ev) => {
       ev.preventDefault();
       const idx = Number(ev.currentTarget.dataset.index);
-      const rows = foundry.utils.deepClone(this.actor.system.attributes?.dr ?? []);
+      const raw = this.actor.system.attributes?.dr;
+      const rows = Array.isArray(raw) ? foundry.utils.deepClone(raw) : [];
       rows.splice(idx, 1);
       await this.actor.update({ "system.attributes.dr": rows });
       this.render(false);
@@ -468,7 +516,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     html.on("click", ".cts-remove-temp-hp", async (ev) => {
       ev.preventDefault();
       const idx = Number(ev.currentTarget.dataset.index);
-      const src = foundry.utils.deepClone(this.actor.system.attributes?.hp?.tempSources ?? []);
+      const raw = this.actor.system.attributes?.hp?.tempSources;
+      const src = Array.isArray(raw) ? foundry.utils.deepClone(raw) : [];
       src.splice(idx, 1);
       await this.actor.update({ "system.attributes.hp.tempSources": src });
       this.render(false);
@@ -524,10 +573,6 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       await this.actor.update({ [`system.details.status.conditions.${key}`]: ev.currentTarget.checked });
     });
 
-    html.on("click", "[data-cts-jump-status]", () => {
-      this._tabs?.[0]?.activate?.("status");
-    });
-
     html.on("change", "input[type='checkbox'][data-energy-immune]", async (ev) => {
       if (!this.isEditable) return;
       const key = ev.currentTarget.dataset.energyImmune;
@@ -556,20 +601,6 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ev.preventDefault();
       const max = Math.max(0, Math.floor(Number(this.actor.system.spellcasting?.powerPoints) || 0));
       await this.actor.update({ "system.spellcasting.powerPointsCurrent": max });
-    });
-
-    html.on("click", ".cts-status-subtabs [data-cts-status-sub]", (ev) => {
-      ev.preventDefault();
-      const sub = ev.currentTarget.dataset.ctsStatusSub;
-      if (!sub) return;
-      const root = ev.currentTarget.closest(".cts-status-panel");
-      if (!root) return;
-      root.querySelectorAll(".cts-status-subtabs [data-cts-status-sub]").forEach((el) => {
-        el.classList.toggle("active", el === ev.currentTarget);
-      });
-      root.querySelectorAll(".cts-status-subpane").forEach((pane) => {
-        pane.classList.toggle("is-active", pane.dataset.ctsStatusSub === sub);
-      });
     });
   }
 
@@ -600,6 +631,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       fly: system.attributes?.speed?.fly?.total || 0,
       reach: system.traits?.reachFt || 0,
       size: system.traits?.size || "med",
+      sizeMod: (CTSDND35.sizeMods[system.traits?.size || "med"] || CTSDND35.sizeMods.med).grapple || 0,
       hp: system.attributes?.hp?.value || 0,
       hpMax: system.attributes?.hp?.max || 0,
       ac: system.attributes?.ac?.normal || 0,
@@ -607,7 +639,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       nonlethal: system.attributes?.hp?.nonlethal || 0,
       negativeLevels: system.attributes?.negativeLevels || 0,
       fortification: system.attributes?.fortification || 0,
-      creatureType: system.details?.creatureType || "",
+      creatureType: system.details?.creatureType || system.traits?.type || "",
       casterLevel: system.spellcasting?.summary?.[0]?.casterLevel || 0,
       clericLevel: system.attributes?.turning?.level || 0,
       hd: system.details?.level?.value || 0,
@@ -635,18 +667,20 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       rolls.push(roll);
     }
     const label = PROCEDURES.find((row) => row.id === id)?.label || id;
-    return foundry.documents.BaseChatMessage.create({
-      speaker: foundry.documents.BaseChatMessage.getSpeaker({ actor: this.actor }),
+    const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
+    const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+    return ChatMessageDoc.create({
+      speaker: ChatMessageDoc.getSpeaker({ actor: this.actor }),
       rolls,
-      flavor: label,
-      content: `<div class="cts-dnd-35 chat-card"><h3>${label}</h3>${result.lines.map((line) => `<p>${line}</p>`).join("")}</div>`,
+      flavor: esc(label),
+      content: `<div class="cts-dnd-35 chat-card"><h3>${esc(label)}</h3>${result.lines.map((line) => `<p>${esc(line)}</p>`).join("")}</div>`,
     });
   }
 
   async _onTurnUndead() {
     const turning = this.actor.system.attributes?.turning || {};
     const cha = this.actor.system.abilities?.cha?.mod || 0;
-    const speaker = foundry.documents.BaseChatMessage.getSpeaker({ actor: this.actor });
+    const speaker = foundry.documents.ChatMessage.getSpeaker({ actor: this.actor });
     if (!turning.pool) {
       ui.notifications.warn(`${this.actor.name} has no turn undead uses.`);
       return;
@@ -657,7 +691,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     await damage.evaluate();
     const spent = Math.max(0, Math.floor(Number(turning.expended) || 0)) + 1;
     await this.actor.update({ "system.attributes.turning.expended": spent });
-    return foundry.documents.BaseChatMessage.create({
+    return foundry.documents.ChatMessage.create({
       speaker,
       rolls: [check, damage],
       flavor: "Turn undead",
@@ -671,7 +705,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const roll = new foundry.dice.Roll(`1d20 + ${skill}`);
     await roll.evaluate();
     return roll.toMessage({
-      speaker: foundry.documents.BaseChatMessage.getSpeaker({ actor: this.actor }),
+      speaker: foundry.documents.ChatMessage.getSpeaker({ actor: this.actor }),
       flavor: `Concentration vs DC ${dc} — ${roll.total >= dc ? "success" : "failure"}`,
     });
   }
@@ -683,7 +717,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const sizeKey = system.traits?.size || "med";
     const size = CTSDND35.sizeMods[sizeKey] || CTSDND35.sizeMods.med;
     const penalty = Math.floor(Number(system.attributes?.attackRollPenalty) || 0);
-    const speaker = foundry.documents.BaseChatMessage.getSpeaker({ actor: this.actor });
+    const speaker = foundry.documents.ChatMessage.getSpeaker({ actor: this.actor });
     const rolls = [];
     const lines = [];
     if (kind === "bullrush") {
@@ -698,13 +732,13 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const label = kind === "trip" ? "Trip touch" : kind === "disarm" ? "Disarm" : "Sunder";
       lines.push(`${label}: <strong>${attack.total}</strong>`);
       if (kind === "trip") {
-        const oppose = new foundry.dice.Roll(`1d20 + ${str}`);
+        const oppose = new foundry.dice.Roll(`1d20 + ${str + (size.grapple || 0)}`);
         await oppose.evaluate();
         rolls.push(oppose);
         lines.push(`Opposed Strength: <strong>${oppose.total}</strong>`);
       }
     }
-    return foundry.documents.BaseChatMessage.create({
+    return foundry.documents.ChatMessage.create({
       speaker,
       rolls,
       flavor: kind,
@@ -718,12 +752,13 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
   async _onAbilityRoll(event) {
     event.preventDefault();
     const ability = event.currentTarget.dataset.ability;
-    const abilityData = this.actor.system.abilities[ability];
+    const abilityData = this.actor.system.abilities?.[ability];
+    if (!abilityData) return;
     const label = CTSDND35.abilities[ability] ?? ability;
 
     const penalty = Math.floor(Number(this.actor.system.attributes?.abilityCheckPenalty) || 0);
     return new foundry.dice.Roll("1d20 + @mod", { mod: (abilityData.mod || 0) - penalty }).toMessage({
-      speaker: foundry.documents.BaseChatMessage.getSpeaker({ actor: this.actor }),
+      speaker: foundry.documents.ChatMessage.getSpeaker({ actor: this.actor }),
       flavor: `${label} Check`,
     });
   }
@@ -734,11 +769,12 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
   async _onSaveRoll(event) {
     event.preventDefault();
     const save = event.currentTarget.dataset.save;
-    const saveData = this.actor.system.attributes.savingThrows[save];
+    const saveData = this.actor.system.attributes?.savingThrows?.[save];
+    if (!saveData) return;
     const label = CTSDND35.saves[save] ?? save;
 
     return new foundry.dice.Roll("1d20 + @total", { total: saveData.total }).toMessage({
-      speaker: foundry.documents.BaseChatMessage.getSpeaker({ actor: this.actor }),
+      speaker: foundry.documents.ChatMessage.getSpeaker({ actor: this.actor }),
       flavor: `${label} Save`,
     });
   }
@@ -752,7 +788,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const total = Math.trunc(Number(this.actor.system?.attributes?.init?.total) || 0);
       const formula = total === 0 ? "1d20" : total > 0 ? `1d20 + ${total}` : `1d20 - ${Math.abs(total)}`;
       return new foundry.dice.Roll(formula).toMessage({
-        speaker: foundry.documents.BaseChatMessage.getSpeaker({ actor: this.actor }),
+        speaker: foundry.documents.ChatMessage.getSpeaker({ actor: this.actor }),
         flavor: "Initiative",
       });
     }
@@ -770,7 +806,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     if (!skillDef || !skillData) return;
 
     return new foundry.dice.Roll("1d20 + @total", { total: skillData.total }).toMessage({
-      speaker: foundry.documents.BaseChatMessage.getSpeaker({ actor: this.actor }),
+      speaker: foundry.documents.ChatMessage.getSpeaker({ actor: this.actor }),
       flavor: `${skillDef.label} Check`,
     });
   }

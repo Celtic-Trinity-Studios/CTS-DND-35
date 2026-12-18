@@ -140,7 +140,8 @@ export function registerSceneLighting() {
     }
   });
 
-  Hooks.on("updateScene", (scene, changes) => {
+  Hooks.on("updateScene", (scene, changes, _options, userId) => {
+    if (!game.user?.isGM || (userId && userId !== game.user.id)) return;
     const lighting = changes?.flags?.["cts-dnd-35"];
     if (!lighting || !Object.prototype.hasOwnProperty.call(lighting, "lighting")) return;
     refreshSensesOnScene(scene);

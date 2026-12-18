@@ -2,7 +2,9 @@
  * CTS DND 3.5 — In-game help (system mechanics for GMs and players).
  */
 
-export class CTSDND35HelpApp extends Application {
+const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
+
+export class CTSDND35HelpApp extends BaseApplication {
 
   /** @override */
   static get defaultOptions() {

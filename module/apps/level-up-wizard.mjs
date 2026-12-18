@@ -9,6 +9,7 @@ import {
   getSkillRankCap,
   getSpellcastingProgression,
   normalizeClassSkillKeys,
+  parseHitDieSides,
   evaluateClassAvailability
 } from "../helpers/progression-rules.mjs";
 import {
@@ -20,7 +21,9 @@ import {
 } from "../helpers/spell-list.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 
-export class LevelUpWizard extends Application {
+const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
+
+export class LevelUpWizard extends BaseApplication {
   constructor(actor, options = {}) {
     super(options);
     this.actor = actor;
@@ -157,7 +160,10 @@ export class LevelUpWizard extends Application {
   }
 
   _skillRankCap(skillKey) {
-    return getSkillRankCap(this._nextLevel(), this._isClassSkill(skillKey));
+    const everClassSkill =
+      this._isClassSkill(skillKey) ||
+      Boolean(this.actor.system?.skills?.[skillKey]?.classSkill);
+    return getSkillRankCap(this._nextLevel(), everClassSkill);
   }
 
   _skillSpent() {
@@ -304,12 +310,17 @@ export class LevelUpWizard extends Application {
   _hpGainForDisplay() {
     const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
     if (!cls) return 0;
-    const hd = Number((cls.hitDie || "d8").replace("d", "")) || 8;
-    if (this.state.hpMethod === "fixed") return Math.max(1, Math.floor((hd + 1) / 2));
-    if (this.state.hpMethod === "max") return hd;
-    if (this.state.hpMethod === "manual") return Math.max(1, Number(this.state.hpManual) || 1);
-    if (this.state.hpMethod === "roll") return Math.max(1, Number(this.state.hpManual) || 1);
-    return 1;
+    const hd = parseHitDieSides(cls.hitDie || "d8");
+    const conMod = Math.floor(Number(this.actor.system?.abilities?.con?.mod) || 0);
+    const hasFrail = Boolean(this.actor.system?.attributes?.featProfile?.flawFrail) ||
+      this.actor.items.some((i) => i.type === "feat" && isFlawItem(i) && /\bfrail\b/i.test(i.name || ""));
+    let raw = 1;
+    if (this.state.hpMethod === "fixed") raw = Math.floor(hd / 2) + 1;
+    else if (this.state.hpMethod === "max") raw = hd;
+    else if (this.state.hpMethod === "manual") raw = Math.max(1, Number(this.state.hpManual) || 1);
+    else if (this.state.hpMethod === "roll") raw = Math.max(1, Number(this.state.hpManual) || 1);
+    const afterCon = Math.max(1, raw + conMod);
+    return hasFrail ? Math.max(0, afterCon - 1) : afterCon;
   }
 
   _requiresFeatSelection(pendingFeatures = []) {
@@ -325,8 +336,18 @@ export class LevelUpWizard extends Application {
     const context = super.getData() ?? {};
     const showUnavailable = this.state.showUnavailable !== false;
     const featSearch = this.state.featSearch.toLowerCase().trim();
-    const selectedClassSkills = this.classSkillMap[this.state.selectedClassUuid] || [];
     const nextLevel = this._nextLevel();
+
+    const allClassChoices = this.classChoices.map((c) => {
+      const check = this._isClassAvailable(c);
+      return { ...c, available: check.ok, unavailableReason: check.reasons.join("; ") };
+    });
+    // Validate selected class against unfiltered availability so searching never clears it.
+    if (this.state.selectedClassUuid && !allClassChoices.some((c) => c.uuid === this.state.selectedClassUuid && c.available)) {
+      this.state.selectedClassUuid = "";
+      this.state.selectedSpellUuids = [];
+    }
+    const selectedClassSkills = this.classSkillMap[this.state.selectedClassUuid] || [];
     const budget = this._skillPointBudget();
     const spent = this._skillSpent();
 
@@ -335,17 +356,19 @@ export class LevelUpWizard extends Application {
     context.isStep1 = this.state.step === 1;
     context.isStep2 = this.state.step === 2;
     context.isStep3 = this.state.step === 3;
-    context.classChoicesForSelect = this.classChoices.map((c) => {
-      const check = this._isClassAvailable(c);
-      return { ...c, available: check.ok, unavailableReason: check.reasons.join("; ") };
-    });
-    if (!showUnavailable) context.classChoicesForSelect = context.classChoicesForSelect.filter((c) => c.available);
+    context.classChoicesForSelect = showUnavailable ? allClassChoices : allClassChoices.filter((c) => c.available);
     const classSearch = this.state.classSearch.toLowerCase().trim();
     context.classChoicesForSelect = context.classChoicesForSelect.filter((c) => !classSearch || c.name.toLowerCase().includes(classSearch));
-    if (this.state.selectedClassUuid && !context.classChoicesForSelect.some((c) => c.uuid === this.state.selectedClassUuid && c.available)) {
-      this.state.selectedClassUuid = "";
+    const activeClassRaw = this.classChoices.find((c) => c.uuid === this.state.activeClassUuid) || null;
+    if (activeClassRaw) {
+      const TextEditorImpl = foundry?.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+      const enriched = TextEditorImpl?.enrichHTML
+        ? await TextEditorImpl.enrichHTML(String(activeClassRaw.description || ""), { async: true })
+        : String(activeClassRaw.description || "");
+      context.activeClass = { ...activeClassRaw, description: enriched };
+    } else {
+      context.activeClass = null;
     }
-    context.activeClass = this.classChoices.find((c) => c.uuid === this.state.activeClassUuid) || null;
     context.totalLevel = this._totalLevel();
     context.nextLevel = nextLevel;
     context.classLevelAfterGain = this._classLevelAfterGain();
@@ -353,19 +376,26 @@ export class LevelUpWizard extends Application {
     context.skillPointBudget = budget;
     context.skillPointSpent = spent;
     context.skillPointRemaining = budget - spent;
+
+    const classDoc = await this._classDocument();
+    const spellcastingMode = this._spellcastingModeForClass(classDoc);
+    context.spellcastingMode = spellcastingMode;
+    context.isPreparedCaster = spellcastingMode === "prepared";
+    context.isSpontaneousCaster = spellcastingMode === "spontaneous";
+    context.pendingFeatures = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
     context.isFeatLevel = this._isFeatLevel();
-    context.featChoices = context.isFeatLevel
-      ? this.featChoices
-          .filter((f) => !featSearch || f.name.toLowerCase().includes(featSearch))
-          .map((f) => {
-            const check = this._evaluateFeatPrerequisites(f);
-            return { ...f, prereqOk: check.ok, prereqReason: check.reasons.join("; ") };
-          })
+    context.requiresFeatChoice = this._requiresFeatSelection(context.pendingFeatures);
+
+    const allFeatChoices = context.requiresFeatChoice
+      ? this.featChoices.map((f) => {
+          const check = this._evaluateFeatPrerequisites(f);
+          return { ...f, prereqOk: check.ok, prereqReason: check.reasons.join("; ") };
+        })
       : [];
-    if (!showUnavailable) context.featChoices = context.featChoices.filter((f) => f.prereqOk);
-    if (this.state.selectedFeatUuid && !context.featChoices.some((f) => f.uuid === this.state.selectedFeatUuid && f.prereqOk)) {
+    if (this.state.selectedFeatUuid && !allFeatChoices.some((f) => f.uuid === this.state.selectedFeatUuid && f.prereqOk)) {
       this.state.selectedFeatUuid = "";
     }
+    context.featChoices = allFeatChoices.filter((f) => (!featSearch || f.name.toLowerCase().includes(featSearch)) && (showUnavailable || f.prereqOk));
     context.showUnavailableOptions = showUnavailable;
     context.selectedClassSkills = new Set(selectedClassSkills);
     context.skillRows = Object.entries(CTSDND35.skills).map(([key, def]) => {
@@ -375,7 +405,6 @@ export class LevelUpWizard extends Application {
       const isClassSkill = selectedClassSkills.includes(key);
       const rankCap = this._skillRankCap(key);
       const projectedRanks = currentRanks + addRanks;
-      const classBonus = projectedRanks >= 1 && isClassSkill ? 3 : 0;
       return {
         key,
         label: def.label,
@@ -385,7 +414,7 @@ export class LevelUpWizard extends Application {
         isClassSkill,
         rankCap,
         pointCost: this._skillPointCostFor(key, 1),
-        projectedTotal: projectedRanks + abilityMod + classBonus
+        projectedTotal: projectedRanks + abilityMod
       };
     });
     const skillFilter = this.state.skillFilter || "all";
@@ -398,13 +427,6 @@ export class LevelUpWizard extends Application {
     } else if (!showUnavailable && classSkillsKnown) {
       context.skillRows = context.skillRows.filter((row) => row.isClassSkill || row.currentRanks > 0 || row.addRanks > 0);
     }
-    const classDoc = await this._classDocument();
-    const spellcastingMode = this._spellcastingModeForClass(classDoc);
-    context.spellcastingMode = spellcastingMode;
-    context.isPreparedCaster = spellcastingMode === "prepared";
-    context.isSpontaneousCaster = spellcastingMode === "spontaneous";
-    context.pendingFeatures = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
-    context.requiresFeatChoice = this._requiresFeatSelection(context.pendingFeatures);
     context.spellcastingPreview = getSpellcastingProgression(
       classDoc?.system,
       classDoc?.name || this._selectedClass()?.name || "",
@@ -517,6 +539,9 @@ export class LevelUpWizard extends Application {
       if (!uuid) return;
       const choice = this.classChoices.find((c) => c.uuid === uuid);
       if (!choice || !this._isClassAvailable(choice).ok) return;
+      if (this.state.selectedClassUuid !== uuid) {
+        this.state.selectedSpellUuids = [];
+      }
       this.state.selectedClassUuid = uuid;
       this.render();
     });
@@ -542,13 +567,14 @@ export class LevelUpWizard extends Application {
     html.find(".spell-choice").click(async (ev) => {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid;
-      if (!uuid) return;
+      if (!uuid || !this.state.selectedClassUuid) return;
       if (this.state.selectedSpellUuids.includes(uuid)) return;
       const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
       const existingClass = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === (cls?.name || "").toLowerCase());
       const oldClassLevel = Number(existingClass?.system?.level) || 0;
       const newClassLevel = oldClassLevel + 1;
       const classDoc = await fromUuid(this.state.selectedClassUuid);
+      if (!classDoc || this.state.selectedSpellUuids.includes(uuid)) return;
       const mode = this._spellcastingModeForClass(classDoc);
       const cap = mode === "spontaneous" ? this._spellPickCapForLevel(classDoc, oldClassLevel, newClassLevel) : 0;
       const capsByLevel = mode === "spontaneous" ? this._spellPickCapsByLevelForGain(classDoc, oldClassLevel, newClassLevel) : {};
@@ -561,8 +587,8 @@ export class LevelUpWizard extends Application {
       if (mode === "spontaneous") {
         if ((Number(capsByLevel[lvlKey]) || 0) <= 0) return;
         if ((currentByLevel[lvlKey] || 0) >= (Number(capsByLevel[lvlKey]) || 0)) return;
+        if (this.state.selectedSpellUuids.length >= cap) return;
       }
-      if (cap > 0 && this.state.selectedSpellUuids.length >= cap) return;
       this.state.selectedSpellUuids.push(uuid);
       this.render();
     });
@@ -576,6 +602,16 @@ export class LevelUpWizard extends Application {
   }
 
   async _apply() {
+    if (this._saving) return;
+    this._saving = true;
+    try {
+      return await this._applyInner();
+    } finally {
+      this._saving = false;
+    }
+  }
+
+  async _applyInner() {
     if (!this.state.selectedClassUuid) {
       ui.notifications.warn("Select a class to level up.");
       return;
@@ -583,6 +619,19 @@ export class LevelUpWizard extends Application {
     if (this._skillSpent() > this._skillPointBudget()) {
       ui.notifications.warn("You have spent more skill points than available.");
       return;
+    }
+    for (const [key, add] of Object.entries(this.state.skillRanks)) {
+      const addNum = Number(add) || 0;
+      if (addNum < 0) {
+        ui.notifications.warn("Skill rank changes cannot be negative.");
+        return;
+      }
+      const current = Number(this.actor.system?.skills?.[key]?.ranks) || 0;
+      const cap = this._skillRankCap(key);
+      if (current + addNum > cap) {
+        ui.notifications.warn(`${CTSDND35.skills[key]?.label || key} exceeds maximum rank cap (${cap}).`);
+        return;
+      }
     }
     const classDoc = await fromUuid(this.state.selectedClassUuid);
     const pendingFeaturePreview = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
@@ -603,9 +652,19 @@ export class LevelUpWizard extends Application {
     const previewOldClassLevel = Math.max(0, this._classLevelAfterGain() - 1);
     const newClassLevelPreview = this._classLevelAfterGain();
     const mode = this._spellcastingModeForClass(classDoc);
+    const maxSpellLevelPreview = this._maxSpellLevelAfterGain(classDoc);
+    const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
+    for (const uuid of this.state.selectedSpellUuids) {
+      const spell = this.spellChoices.find((s) => s.uuid === uuid);
+      const avail = this._spellAvailability(spell, classDoc || cls?.name || "", maxSpellLevelPreview);
+      if (!avail.available) {
+        ui.notifications.warn(`Selected spell "${spell?.name || uuid}" is not eligible for this class/level.`);
+        return;
+      }
+    }
     const spellPickCap = mode === "spontaneous" ? this._spellPickCapForLevel(classDoc, previewOldClassLevel, newClassLevelPreview) : 0;
     const spellPickCapsByLevel = mode === "spontaneous" ? this._spellPickCapsByLevelForGain(classDoc, previewOldClassLevel, newClassLevelPreview) : {};
-    if (spellPickCap > 0) {
+    if (mode === "spontaneous") {
       if (this.state.selectedSpellUuids.length > spellPickCap) {
         ui.notifications.warn(`You may pick at most ${spellPickCap} new spells for this level.`);
         return;
@@ -620,7 +679,6 @@ export class LevelUpWizard extends Application {
       }
     }
 
-    const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
     if (!cls) return;
     if (!classDoc) return;
 
@@ -629,8 +687,10 @@ export class LevelUpWizard extends Application {
       ui.notifications.error("This token was deleted, so the level-up was not saved. Open the actor from the Actors sidebar and level up there.");
       return;
     }
+    const newTotalLevel = this._nextLevel();
     const sheetActor = this.actor;
     this.actor = savedActor;
+    this._saving = true;
 
     try {
     const existingClass = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === cls.name.toLowerCase());
@@ -705,13 +765,14 @@ export class LevelUpWizard extends Application {
 
     savedActor.sheet?.render(true);
     } finally {
+      this._saving = false;
       this.actor = sheetActor;
     }
     const savedName = savedActor.name;
     if (savedActor !== sheetActor) {
-      ui.notifications.info(`${savedName} advanced to level ${this._nextLevel()} on the world actor because its token was deleted.`);
+      ui.notifications.info(`${savedName} advanced to level ${newTotalLevel} on the world actor because its token was deleted.`);
     } else {
-      ui.notifications.info(`${savedName} advanced to level ${this._nextLevel()}.`);
+      ui.notifications.info(`${savedName} advanced to level ${newTotalLevel}.`);
     }
     this.close();
   }

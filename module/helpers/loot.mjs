@@ -88,7 +88,9 @@ export function getLootableItems(actor) {
   const rows = [];
   for (const item of actor?.items ?? []) {
     if (!isItemLootable(item)) continue;
-    const qty = Math.max(1, Math.floor(Number(item.system?.quantity) || 1));
+    const rawQty = item.system?.quantity;
+    const qty = rawQty === undefined || rawQty === null || rawQty === "" ? 1 : Math.floor(Number(rawQty));
+    if (!Number.isFinite(qty) || qty <= 0) continue;
     const weight = Math.max(0, Number(item.system?.weight) || 0);
     const price = Math.max(0, Number(item.system?.price) || 0);
     rows.push({
@@ -153,7 +155,8 @@ export function isLootEmpty(actor) {
  * @returns {number}
  */
 export function clampTransferQuantity(requested, available) {
-  const max = Math.max(1, Math.floor(Number(available) || 1));
+  const max = Math.floor(Number(available));
+  if (!Number.isFinite(max) || max <= 0) return 0;
   const req = Math.floor(Number(requested) || 1);
   return Math.min(Math.max(req, 1), max);
 }

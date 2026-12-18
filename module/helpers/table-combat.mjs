@@ -92,7 +92,8 @@ export function isFinesseWeapon(system = {}, name = "") {
 }
 
 export function weaponChosen(name, selections = []) {
-  const label = String(name || "").toLowerCase();
+  const label = String(name || "").trim().toLowerCase();
+  if (!label) return false;
   return selections.some((choice) => choice && (label.includes(choice) || choice.includes(label)));
 }
 
@@ -140,8 +141,7 @@ export function resolveRoundModifiers(combat = {}, feats = {}, bab = 0) {
   const maxPower = feats.powerAttack ? babCap : 0;
   if (power > 0 && !feats.powerAttack) notes.push("Power Attack ignored until the feat is on the sheet");
   power = Math.min(power, maxPower);
-  attack -= power;
-  if (power) notes.push(`Power Attack ${power}: −${power} attack, +${power} damage (×2 two-handed)`);
+  if (power) notes.push(`Power Attack ${power}: −${power} melee attack, +${power} damage (×2 two-handed)`);
 
   const coverSelf = String(combat.coverSelf || "none");
   if (coverSelf === "partial") {
@@ -255,7 +255,7 @@ export function turningProfile({ clericLevel = 0, paladinLevel = 0, chaMod = 0, 
 
 export function visionFromSenses(senses = {}) {
   const dark = Math.max(0, Number(senses.darkvision) || 0);
-  const blind = Math.max(0, Number(senses.blindsight) || Number(senses.blindsense) || 0);
+  const blind = Math.max(0, Number(senses.blindsight) || 0);
   const range = Math.max(dark, blind);
   const lowLight = senses.lowLightVision === true || senses.lowLightVision === "true";
   let visionMode = "basic";

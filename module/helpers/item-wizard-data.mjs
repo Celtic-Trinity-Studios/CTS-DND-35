@@ -494,6 +494,7 @@ export function hydrateDraftFromItem(itemData, { folder = "", isTemplate = false
     };
     const sc = rawSys.spellcasting ?? {};
     system.spellcasting = {
+      ...sc,
       type: String(sc.type ?? ""),
       ability: String(sc.ability ?? ""),
       spellLists: String(sc.spellLists ?? ""),
@@ -583,19 +584,24 @@ export function buildItemPayload(draft, { isEdit = false, includeFolder = true }
   if (def.key === "spell") {
     const entries = Array.isArray(draft.spellClassEntries) ? draft.spellClassEntries : [];
     merged.classLevels = formatSpellClassLevelEntries(entries);
-    if (entries.length) {
+    if (entries.length || /level:/i.test(descHtml)) {
       descHtml = upsertSpellLevelInDescription(descHtml, entries);
     }
     merged.spellLevel = Math.min(9, Math.max(0, Math.floor(toNum(merged.spellLevel, 0))));
     merged.prepared = Math.max(0, Math.floor(toNum(merged.prepared, 0)));
     merged.save = {
+      ...(merged.save && typeof merged.save === "object" ? merged.save : {}),
       ability: String(merged.save?.ability ?? ""),
       dc: toNullableNum(merged.save?.dc),
       half: toBool(merged.save?.half, false),
     };
-    merged.range = { value: String(merged.range?.value ?? "") };
+    merged.range = {
+      ...(merged.range && typeof merged.range === "object" ? merged.range : {}),
+      value: String(merged.range?.value ?? ""),
+    };
     const mm = merged.metamagic ?? {};
     merged.metamagic = {
+      ...mm,
       heighten: Math.max(0, Math.floor(toNum(mm.heighten, 0))),
       empower: toBool(mm.empower, false) ? "true" : "false",
       extend: toBool(mm.extend, false) ? "true" : "false",
@@ -607,6 +613,7 @@ export function buildItemPayload(draft, { isEdit = false, includeFolder = true }
     merged.level = Math.max(0, Math.floor(toNum(merged.level, 1)));
     merged.skillRanksPerLevel = Math.max(0, Math.floor(toNum(merged.skillRanksPerLevel, 2)));
     merged.spellcasting = {
+      ...(merged.spellcasting && typeof merged.spellcasting === "object" ? merged.spellcasting : {}),
       type: String(merged.spellcasting?.type ?? ""),
       ability: String(merged.spellcasting?.ability ?? ""),
       spellLists: String(merged.spellcasting?.spellLists ?? ""),

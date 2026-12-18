@@ -18,7 +18,7 @@ function _normFactionName(s) {
  */
 export function embeddedFactionMatchesMaster(embed, masterDoc, snapshotName) {
   if (!embed || embed.type !== "faction" || !masterDoc || masterDoc.type !== "faction") return false;
-  if (embed.id === masterDoc.id) return false;
+  if (embed.uuid === masterDoc.uuid) return false;
   const mu = masterDoc.uuid;
   const flagSrc = embed.getFlag?.("core", "sourceId");
   if (flagSrc && flagSrc === mu) return true;
@@ -59,6 +59,7 @@ export async function propagateFactionSnapshotToAllActors(masterDoc, snapshot) {
     }
 
     let embeddedUpdated = 0;
+    const touchedActors = [];
     for (const actor of game.actors ?? []) {
       const batch = [];
       for (const it of actor.items) {
@@ -74,13 +75,22 @@ export async function propagateFactionSnapshotToAllActors(masterDoc, snapshot) {
         });
       }
       if (batch.length) {
-        await actor.updateEmbeddedDocuments("Item", batch);
-        embeddedUpdated += batch.length;
+        try {
+          await actor.updateEmbeddedDocuments("Item", batch);
+          embeddedUpdated += batch.length;
+          touchedActors.push(actor);
+        } catch (err) {
+          console.warn(`CTS DND 3.5 | Faction propagation failed for actor ${actor.name}:`, err);
+        }
       }
     }
 
-    for (const actor of game.actors ?? []) {
-      await syncActorGroupsFromFactionItems(actor);
+    for (const actor of touchedActors) {
+      try {
+        await syncActorGroupsFromFactionItems(actor);
+      } catch (err) {
+        console.warn(`CTS DND 3.5 | Faction group sync failed for actor ${actor.name}:`, err);
+      }
     }
 
     refreshActorDirectoryFactionFilters();

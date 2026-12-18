@@ -74,185 +74,227 @@ function _snapshotSource(source) {
   };
 }
 
+const _lootActorLocks = new Map();
+
+function _withLootLocks(keys, fn) {
+  const unique = [...new Set(keys.filter(Boolean))].sort();
+  if (!unique.length) return fn();
+  const prev = Promise.all(unique.map((k) => _lootActorLocks.get(k)?.catch(() => {})));
+  const run = prev.then(() => fn());
+  const settled = run.finally(() => {
+    for (const k of unique) {
+      if (_lootActorLocks.get(k) === settled) _lootActorLocks.delete(k);
+    }
+  });
+  for (const k of unique) _lootActorLocks.set(k, settled);
+  return run;
+}
+
+function _resolveRequestingUser(requestingUserId) {
+  if (requestingUserId === undefined) return game.user;
+  if (!requestingUserId) return null;
+  return game.users?.get?.(requestingUserId) ?? null;
+}
+
 /**
  * Inspect a lootable actor and return its sanitized loot snapshot.
  */
-export async function executeLootInspect({ sourceActorUuid }) {
+export async function executeLootInspect({ sourceActorUuid, requestingUserId }) {
   const source = await _resolveActor(sourceActorUuid);
   if (!source) return { ok: false, error: "CTSDND35.Loot.ErrorInvalidActor" };
+  const user = _resolveRequestingUser(requestingUserId);
+  if (!isActorLootable(source) && !user?.isGM && !source.testUserPermission?.(user, "OBSERVER")) {
+    return { ok: false, error: "CTSDND35.Loot.ErrorNotLootable" };
+  }
   return _snapshotSource(source);
 }
 
 /**
  * Transfer an item (or partial stack) from a lootable actor to a receiving actor.
  */
-export async function executeLootTakeItem({
+export function executeLootTakeItem({
   sourceActorUuid,
   targetActorUuid,
   itemId,
   quantity = 1,
   requestingUserId,
 }) {
-  const source = await _resolveActor(sourceActorUuid);
-  const target = await _resolveActor(targetActorUuid);
-  const user = requestingUserId ? game.users?.get?.(requestingUserId) : game.user;
+  return _withLootLocks([sourceActorUuid, targetActorUuid], async () => {
+    const source = await _resolveActor(sourceActorUuid);
+    const target = await _resolveActor(targetActorUuid);
+    const user = _resolveRequestingUser(requestingUserId);
 
-  if (!source || !target) return { ok: false, error: "CTSDND35.Loot.ErrorInvalidActor" };
-  if (source.uuid === target.uuid) return { ok: false, error: "CTSDND35.Loot.ErrorSameActor" };
-  if (!isActorLootable(source)) return { ok: false, error: "CTSDND35.Loot.ErrorNotLootable" };
-  if (!_userMayControl(user, target)) return { ok: false, error: "CTSDND35.Loot.ErrorNoPermission" };
+    if (!source || !target) return { ok: false, error: "CTSDND35.Loot.ErrorInvalidActor" };
+    if (source.uuid === target.uuid) return { ok: false, error: "CTSDND35.Loot.ErrorSameActor" };
+    if (!isActorLootable(source)) return { ok: false, error: "CTSDND35.Loot.ErrorNotLootable" };
+    if (!_userMayControl(user, target)) return { ok: false, error: "CTSDND35.Loot.ErrorNoPermission" };
 
-  const item = source.items?.get?.(itemId);
-  if (!item || !isItemLootable(item)) return { ok: false, error: "CTSDND35.Loot.ErrorBadItem" };
+    const item = source.items?.get?.(itemId);
+    if (!item || !isItemLootable(item)) return { ok: false, error: "CTSDND35.Loot.ErrorBadItem" };
 
-  const available = Math.max(1, Math.floor(Number(item.system?.quantity) || 1));
-  const qty = clampTransferQuantity(quantity, available);
-  const itemData = buildTransferredItemData(item.toObject(), qty);
+    const rawAvail = item.system?.quantity;
+    const available = rawAvail === undefined || rawAvail === null || rawAvail === "" ? 1 : Math.floor(Number(rawAvail));
+    if (!Number.isFinite(available) || available <= 0) return { ok: false, error: "CTSDND35.Loot.ErrorBadItem" };
+    const qty = clampTransferQuantity(quantity, available);
+    if (qty <= 0) return { ok: false, error: "CTSDND35.Loot.ErrorBadItem" };
+    const itemData = buildTransferredItemData(item.toObject(), qty);
 
-  try {
-    const stackTarget = findStackableTargetItem(target.items, itemData);
-    if (stackTarget) {
-      const curQty = Math.max(1, Math.floor(Number(stackTarget.system?.quantity) || 1));
-      await stackTarget.update({ "system.quantity": curQty + qty });
-    } else {
-      await target.createEmbeddedDocuments("Item", [itemData]);
+    try {
+      // Debit source before crediting target to prevent duplication on failure.
+      const remaining = available - qty;
+      if (remaining <= 0) {
+        await source.deleteEmbeddedDocuments("Item", [itemId]);
+      } else {
+        await item.update({ "system.quantity": remaining });
+      }
+
+      const stackTarget = findStackableTargetItem(target.items, itemData);
+      if (stackTarget) {
+        const curQty = Math.max(0, Math.floor(Number(stackTarget.system?.quantity) || 0));
+        await stackTarget.update({ "system.quantity": curQty + qty });
+      } else {
+        await target.createEmbeddedDocuments("Item", [itemData]);
+      }
+    } catch (err) {
+      console.error("CTS DND 3.5 | Loot take item failed:", err);
+      return { ok: false, error: "CTSDND35.Loot.ErrorGeneric" };
     }
 
-    const remaining = available - qty;
-    if (remaining <= 0) {
-      await source.deleteEmbeddedDocuments("Item", [itemId]);
-    } else {
-      await item.update({ "system.quantity": remaining });
-    }
-  } catch (err) {
-    console.error("CTS DND 3.5 | Loot take item failed:", err);
-    return { ok: false, error: "CTSDND35.Loot.ErrorGeneric" };
-  }
-
-  _emitLootUpdated(source.uuid, target.uuid);
-  return {
-    ..._snapshotSource(source),
-    transferredName: item.name,
-    transferredQty: qty,
-  };
+    _emitLootUpdated(source.uuid, target.uuid);
+    return {
+      ..._snapshotSource(source),
+      transferredName: item.name,
+      transferredQty: qty,
+    };
+  });
 }
 
 /**
  * Transfer coins (pp/gp/sp/cp) from a lootable actor to a receiving actor.
  */
-export async function executeLootTakeCurrency({
+export function executeLootTakeCurrency({
   sourceActorUuid,
   targetActorUuid,
   currency,
   requestingUserId,
 }) {
-  const source = await _resolveActor(sourceActorUuid);
-  const target = await _resolveActor(targetActorUuid);
-  const user = requestingUserId ? game.users?.get?.(requestingUserId) : game.user;
+  return _withLootLocks([sourceActorUuid, targetActorUuid], async () => {
+    const source = await _resolveActor(sourceActorUuid);
+    const target = await _resolveActor(targetActorUuid);
+    const user = _resolveRequestingUser(requestingUserId);
 
-  if (!source || !target) return { ok: false, error: "CTSDND35.Loot.ErrorInvalidActor" };
-  if (source.uuid === target.uuid) return { ok: false, error: "CTSDND35.Loot.ErrorSameActor" };
-  if (!isActorLootable(source)) return { ok: false, error: "CTSDND35.Loot.ErrorNotLootable" };
-  if (!_userMayControl(user, target)) return { ok: false, error: "CTSDND35.Loot.ErrorNoPermission" };
+    if (!source || !target) return { ok: false, error: "CTSDND35.Loot.ErrorInvalidActor" };
+    if (source.uuid === target.uuid) return { ok: false, error: "CTSDND35.Loot.ErrorSameActor" };
+    if (!isActorLootable(source)) return { ok: false, error: "CTSDND35.Loot.ErrorNotLootable" };
+    if (!_userMayControl(user, target)) return { ok: false, error: "CTSDND35.Loot.ErrorNoPermission" };
 
-  const requested = currency ?? getLootableCurrency(source);
-  const { transfer, nextSource, any } = computeCurrencyTransfer(source.system?.currency, requested);
-  if (!any) return { ok: false, error: "CTSDND35.Loot.ErrorNoCoins" };
+    const requested = currency ?? getLootableCurrency(source);
+    const { transfer, nextSource, any } = computeCurrencyTransfer(source.system?.currency, requested);
+    if (!any) return { ok: false, error: "CTSDND35.Loot.ErrorNoCoins" };
 
-  const nextTarget = addCurrencyToWallet(target.system?.currency, transfer);
+    const nextTarget = addCurrencyToWallet(target.system?.currency, transfer);
 
-  try {
-    await target.update({ "system.currency": nextTarget });
-    await source.update({ "system.currency": nextSource });
-  } catch (err) {
-    console.error("CTS DND 3.5 | Loot take currency failed:", err);
-    return { ok: false, error: "CTSDND35.Loot.ErrorGeneric" };
-  }
+    try {
+      await source.update({ "system.currency": nextSource });
+      await target.update({ "system.currency": nextTarget });
+    } catch (err) {
+      console.error("CTS DND 3.5 | Loot take currency failed:", err);
+      return { ok: false, error: "CTSDND35.Loot.ErrorGeneric" };
+    }
 
-  _emitLootUpdated(source.uuid, target.uuid);
-  return {
-    ..._snapshotSource(source),
-    transferredCurrency: transfer,
-  };
+    _emitLootUpdated(source.uuid, target.uuid);
+    return {
+      ..._snapshotSource(source),
+      transferredCurrency: transfer,
+    };
+  });
 }
 
 /**
  * Transfer all lootable items and all coins from a lootable actor to a receiving actor.
  */
-export async function executeLootTakeAll({
+export function executeLootTakeAll({
   sourceActorUuid,
   targetActorUuid,
   requestingUserId,
 }) {
-  const source = await _resolveActor(sourceActorUuid);
-  const target = await _resolveActor(targetActorUuid);
-  const user = requestingUserId ? game.users?.get?.(requestingUserId) : game.user;
+  return _withLootLocks([sourceActorUuid, targetActorUuid], async () => {
+    const source = await _resolveActor(sourceActorUuid);
+    const target = await _resolveActor(targetActorUuid);
+    const user = _resolveRequestingUser(requestingUserId);
 
-  if (!source || !target) return { ok: false, error: "CTSDND35.Loot.ErrorInvalidActor" };
-  if (source.uuid === target.uuid) return { ok: false, error: "CTSDND35.Loot.ErrorSameActor" };
-  if (!isActorLootable(source)) return { ok: false, error: "CTSDND35.Loot.ErrorNotLootable" };
-  if (!_userMayControl(user, target)) return { ok: false, error: "CTSDND35.Loot.ErrorNoPermission" };
+    if (!source || !target) return { ok: false, error: "CTSDND35.Loot.ErrorInvalidActor" };
+    if (source.uuid === target.uuid) return { ok: false, error: "CTSDND35.Loot.ErrorSameActor" };
+    if (!isActorLootable(source)) return { ok: false, error: "CTSDND35.Loot.ErrorNotLootable" };
+    if (!_userMayControl(user, target)) return { ok: false, error: "CTSDND35.Loot.ErrorNoPermission" };
 
-  const lootable = [...(source.items ?? [])].filter((item) => isItemLootable(item));
-  const { transfer, nextSource, any: hasCoins } = computeCurrencyTransfer(
-    source.system?.currency,
-    getLootableCurrency(source),
-  );
+    const lootable = [...(source.items ?? [])].filter((item) => {
+      if (!isItemLootable(item)) return false;
+      const raw = item.system?.quantity;
+      const q = raw === undefined || raw === null || raw === "" ? 1 : Math.floor(Number(raw));
+      return Number.isFinite(q) && q > 0;
+    });
+    const { transfer, nextSource, any: hasCoins } = computeCurrencyTransfer(
+      source.system?.currency,
+      getLootableCurrency(source),
+    );
 
-  if (!lootable.length && !hasCoins) {
-    return { ok: false, error: "CTSDND35.Loot.Empty" };
-  }
+    if (!lootable.length && !hasCoins) {
+      return { ok: false, error: "CTSDND35.Loot.Empty" };
+    }
 
-  let itemsTaken = 0;
-  try {
-    const toCreate = [];
-    const stackUpdates = [];
-    const toDelete = [];
-    const pendingStacks = new Map();
+    let itemsTaken = 0;
+    try {
+      const toCreate = [];
+      const stackUpdates = [];
+      const toDelete = [];
+      const pendingStacks = new Map();
 
-    for (const item of lootable) {
-      const qty = Math.max(1, Math.floor(Number(item.system?.quantity) || 1));
-      const itemData = buildTransferredItemData(item.toObject(), qty);
-      const existing = findStackableTargetItem(target.items, itemData);
-      if (existing) {
-        const prev = pendingStacks.get(existing.id) ?? Math.max(1, Math.floor(Number(existing.system?.quantity) || 1));
-        pendingStacks.set(existing.id, prev + qty);
-      } else {
-        toCreate.push(itemData);
+      for (const item of lootable) {
+        const raw = item.system?.quantity;
+        const qty = raw === undefined || raw === null || raw === "" ? 1 : Math.floor(Number(raw));
+        const itemData = buildTransferredItemData(item.toObject(), qty);
+        const existing = findStackableTargetItem(target.items, itemData);
+        if (existing) {
+          const prev = pendingStacks.get(existing.id) ?? Math.max(0, Math.floor(Number(existing.system?.quantity) || 0));
+          pendingStacks.set(existing.id, prev + qty);
+        } else {
+          toCreate.push(itemData);
+        }
+        toDelete.push(item.id);
+        itemsTaken += 1;
       }
-      toDelete.push(item.id);
-      itemsTaken += 1;
+
+      for (const [_id, quantity] of pendingStacks.entries()) {
+        stackUpdates.push({ _id, "system.quantity": quantity });
+      }
+
+      if (toDelete.length) {
+        await source.deleteEmbeddedDocuments("Item", toDelete);
+      }
+      if (stackUpdates.length) {
+        await target.updateEmbeddedDocuments("Item", stackUpdates);
+      }
+      if (toCreate.length) {
+        await target.createEmbeddedDocuments("Item", toCreate);
+      }
+      if (hasCoins) {
+        const nextTarget = addCurrencyToWallet(target.system?.currency, transfer);
+        await source.update({ "system.currency": nextSource });
+        await target.update({ "system.currency": nextTarget });
+      }
+    } catch (err) {
+      console.error("CTS DND 3.5 | Loot take all failed:", err);
+      return { ok: false, error: "CTSDND35.Loot.ErrorGeneric" };
     }
 
-    for (const [_id, quantity] of pendingStacks.entries()) {
-      stackUpdates.push({ _id, "system.quantity": quantity });
-    }
-
-    if (stackUpdates.length) {
-      await target.updateEmbeddedDocuments("Item", stackUpdates);
-    }
-    if (toCreate.length) {
-      await target.createEmbeddedDocuments("Item", toCreate);
-    }
-    if (toDelete.length) {
-      await source.deleteEmbeddedDocuments("Item", toDelete);
-    }
-    if (hasCoins) {
-      const nextTarget = addCurrencyToWallet(target.system?.currency, transfer);
-      await target.update({ "system.currency": nextTarget });
-      await source.update({ "system.currency": nextSource });
-    }
-  } catch (err) {
-    console.error("CTS DND 3.5 | Loot take all failed:", err);
-    return { ok: false, error: "CTSDND35.Loot.ErrorGeneric" };
-  }
-
-  _emitLootUpdated(source.uuid, target.uuid);
-  return {
-    ..._snapshotSource(source),
-    itemsTaken,
-    transferredCurrency: hasCoins ? transfer : null,
-  };
+    _emitLootUpdated(source.uuid, target.uuid);
+    return {
+      ..._snapshotSource(source),
+      itemsTaken,
+      transferredCurrency: hasCoins ? transfer : null,
+    };
+  });
 }
 
 function _sendLootSocket(action, payload) {
@@ -264,11 +306,11 @@ function _sendLootSocket(action, payload) {
   return new Promise((resolve) => {
     pendingLootRequests.set(requestId, resolve);
     game.socket.emit("system.cts-dnd-35", {
+      ...payload,
       action,
       requestId,
       userId: game.user?.id,
       gmUserId: activeGm.id,
-      ...payload,
     });
     window.setTimeout(() => {
       if (pendingLootRequests.has(requestId)) {

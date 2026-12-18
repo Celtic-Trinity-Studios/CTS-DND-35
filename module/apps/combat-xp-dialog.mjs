@@ -68,8 +68,9 @@ export class CombatXpDialog extends BaseApplication {
       const actor = combatant.actor;
       if (role === "recipient" && actor) {
         const persist = actorForPersist(actor) ?? actor;
-        if (seenRecipientActorIds.has(persist.id)) continue;
-        seenRecipientActorIds.add(persist.id);
+        const persistKey = persist.uuid || persist.id;
+        if (seenRecipientActorIds.has(persistKey)) continue;
+        seenRecipientActorIds.add(persistKey);
         recipients.push(_buildRecipientRow(combatant.id, persist, true, true));
       } else {
         const defeated = isCombatantDefeated(combatant);
@@ -143,7 +144,7 @@ export class CombatXpDialog extends BaseApplication {
       return null;
     }
     if (this._instance) {
-      this._instance.close();
+      this._instance.close({ force: true });
     }
     const app = new CombatXpDialog(target, options);
     this._instance = app;
@@ -189,6 +190,8 @@ export class CombatXpDialog extends BaseApplication {
     super.activateListeners(html);
     const root = html?.[0] ?? html;
     if (!root) return;
+
+    root.addEventListener("submit", (ev) => ev.preventDefault());
 
     const recalc = () => this._updateSummaryDom(root);
     recalc();
@@ -296,8 +299,9 @@ export class CombatXpDialog extends BaseApplication {
       if (badgeEl) badgeEl.hidden = !preview.leveledUp;
     }
 
+    const hasAnyAward = calc.rows.some((r) => r.included && r.awarded > 0);
     const btn = root.querySelector(".cts-xp-award-btn");
-    if (btn) btn.disabled = calc.recipientCount === 0 || calc.totalPool <= 0;
+    if (btn) btn.disabled = !hasAnyAward;
   }
 
   async _onAward(root) {
@@ -312,6 +316,9 @@ export class CombatXpDialog extends BaseApplication {
 
     if (calc.recipientCount === 0) {
       ui.notifications?.warn(game.i18n.localize("CTSDND35.CombatXp.NoRecipients"));
+      return;
+    }
+    if (!calc.rows.some((r) => r.included && r.awarded > 0)) {
       return;
     }
 
@@ -336,7 +343,8 @@ export class CombatXpDialog extends BaseApplication {
         await actor.update({ "system.details.level.xp": nextTotal });
 
         const penNote = preview.penaltyPct > 0 ? ` <span class="cts-xp-muted">(-${preview.penaltyPct}% multiclass)</span>` : "";
-        const lvlNote = preview.leveledUp ? ` <strong class="cts-xp-lvl-text">Level Up!</strong>` : "";
+        const leveledUp = preview.xpNext > 0 && nextTotal >= preview.xpNext;
+        const lvlNote = leveledUp ? ` <strong class="cts-xp-lvl-text">Level Up!</strong>` : "";
         awardedLines.push(
           `<li><strong>${_escapeHtml(actor.name)}</strong>: +${preview.awarded} XP${penNote} <span class="cts-xp-muted">(${nextTotal} / ${preview.xpNext})</span>${lvlNote}</li>`
         );
@@ -352,7 +360,8 @@ export class CombatXpDialog extends BaseApplication {
         const subtitle = this.mode === "full"
           ? `${calc.totalPool} XP each`
           : `${calc.totalPool} XP total (${defeatedCount} foe${defeatedCount === 1 ? "" : "s"}${calc.bonusXp ? `, ${calc.bonusXp > 0 ? "+" : ""}${calc.bonusXp} bonus` : ""})`;
-        await foundry.documents.BaseChatMessage.create({
+        const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+        await ChatMessageDoc.create({
           speaker: { alias: game.i18n.localize("CTSDND35.CombatXp.Title") },
           content: `
             <div class="cts-dnd-35 chat-card cts-xp-chat-card">

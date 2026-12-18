@@ -11,9 +11,47 @@ import {
 } from "../utils/merchant-trade.mjs";
 import { executeMerchantBuy, executeMerchantSell } from "../utils/merchant-transactions.mjs";
 
-export class MerchantApp extends Application {
+const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
+
+function _itemQty(item) {
+  const raw = item?.system?.quantity;
+  if (raw === undefined || raw === null || raw === "") return 1;
+  const n = Math.floor(Number(raw));
+  return Number.isFinite(n) ? Math.max(0, n) : 0;
+}
+
+async function _resolveActor(ref) {
+  if (!ref) return null;
+  if (typeof ref === "object") {
+    const uuid = ref.uuid;
+    if (uuid && typeof fromUuid === "function") {
+      try {
+        const doc = await fromUuid(uuid);
+        const actor = doc?.documentName === "Token" ? doc.actor : doc;
+        if (actor?.documentName === "Actor") return actor;
+      } catch {
+        /* ignore */
+      }
+    }
+    return game.actors?.get?.(ref.id) ?? ref;
+  }
+  if (typeof ref === "string" && ref.includes(".") && typeof fromUuid === "function") {
+    try {
+      const doc = await fromUuid(ref);
+      const actor = doc?.documentName === "Token" ? doc.actor : doc;
+      if (actor?.documentName === "Actor") return actor;
+    } catch {
+      /* ignore */
+    }
+  }
+  return game.actors?.get?.(ref) ?? null;
+}
+
+export class MerchantApp extends BaseApplication {
   /** @type {Map<string, (r: object) => void>} */
   static _pending = new Map();
+  /** @type {Map<string, MerchantApp>} */
+  static _instances = new Map();
 
   /**
    * @param {Actor} merchant
@@ -22,14 +60,19 @@ export class MerchantApp extends Application {
    */
   constructor(merchant, buyer, options = {}) {
     const title = `${game.i18n.localize("CTSDND35.MerchantShop")}: ${merchant?.name ?? ""}`;
+    const safeId = `cts-merchant-${String(merchant?.uuid || merchant?.id || "").replaceAll(".", "-")}-${String(buyer?.uuid || buyer?.id || "").replaceAll(".", "-")}`;
     super(
       foundry.utils.mergeObject(options, {
-        id: `cts-merchant-${merchant?.id}-${buyer?.id}`,
+        id: safeId,
         title,
       }),
     );
     this.merchant = merchant;
     this.buyer = buyer;
+    this.merchantUuid = merchant?.uuid || merchant?.id || "";
+    this.buyerUuid = buyer?.uuid || buyer?.id || "";
+    this._instanceKey = `${this.merchantUuid}:${this.buyerUuid}`;
+    this._busy = false;
   }
 
   /** @override */
@@ -48,9 +91,9 @@ export class MerchantApp extends Application {
    * @param {string|Actor} merchantRef
    * @param {string|Actor} buyerRef
    */
-  static open(merchantRef, buyerRef) {
-    const merchant = typeof merchantRef === "string" ? game.actors.get(merchantRef) : merchantRef;
-    const buyer = typeof buyerRef === "string" ? game.actors.get(buyerRef) : buyerRef;
+  static async open(merchantRef, buyerRef) {
+    const merchant = typeof merchantRef === "string" ? await _resolveActor(merchantRef) : merchantRef;
+    const buyer = typeof buyerRef === "string" ? await _resolveActor(buyerRef) : buyerRef;
     const settings = getMerchantSettings(merchant);
     if (!merchant || merchant.type !== "npc" || !settings.enabled) {
       ui.notifications.warn(game.i18n.localize("CTSDND35.MerchantErrorNotEnabled"));
@@ -60,7 +103,16 @@ export class MerchantApp extends Application {
       ui.notifications.warn(game.i18n.localize("CTSDND35.MerchantErrorNoBuyer"));
       return null;
     }
+    const key = `${merchant.uuid || merchant.id}:${buyer.uuid || buyer.id}`;
+    const existing = this._instances.get(key);
+    if (existing) {
+      existing.merchant = merchant;
+      existing.buyer = buyer;
+      existing.render(true, { focus: true });
+      return existing;
+    }
     const app = new MerchantApp(merchant, buyer);
+    this._instances.set(key, app);
     app.render(true);
     return app;
   }
@@ -68,8 +120,8 @@ export class MerchantApp extends Application {
   /** @override */
   async getData(options = {}) {
     const context = await super.getData(options);
-    const merchant = game.actors.get(this.merchant.id);
-    const buyer = game.actors.get(this.buyer.id);
+    const merchant = await _resolveActor(this.merchantUuid || this.merchant);
+    const buyer = await _resolveActor(this.buyerUuid || this.buyer);
     if (!merchant || !buyer) {
       return foundry.utils.mergeObject(context, { invalid: true });
     }
@@ -80,12 +132,14 @@ export class MerchantApp extends Application {
     const stock = [];
     for (const item of merchant.items) {
       if (!isMerchantTradableItem(item)) continue;
+      const qty = _itemQty(item);
+      if (qty <= 0) continue;
       stock.push({
         id: item.id,
         name: item.name,
         img: item.img || "icons/svg/item-bag.svg",
         type: item.type,
-        qty: Math.max(1, Math.floor(Number(item.system?.quantity) || 1)),
+        qty,
         unitBuyGp: computeBuyPriceGp(item, buyer, merchant, settings),
       });
     }
@@ -95,12 +149,14 @@ export class MerchantApp extends Application {
     if (!settings.purchaseOnly) {
       for (const item of buyer.items) {
         if (!isMerchantTradableItem(item)) continue;
+        const qty = _itemQty(item);
+        if (qty <= 0) continue;
         sellRows.push({
           id: item.id,
           name: item.name,
           img: item.img || "icons/svg/item-bag.svg",
           type: item.type,
-          qty: Math.max(1, Math.floor(Number(item.system?.quantity) || 1)),
+          qty,
           unitSellGp: computeSellPriceGp(item, buyer, merchant, settings),
         });
       }
@@ -127,13 +183,20 @@ export class MerchantApp extends Application {
 
   /** @override */
   render(force = false, options = {}) {
-    if (!this._hookBound) {
-      this._onActorUpdate = (doc) => {
-        if (doc.id === this.merchant?.id || doc.id === this.buyer?.id) {
+    if ((force || this.rendered) && !this._hookBound) {
+      const refreshIfMatch = (doc) => {
+        if (!doc) return;
+        const uuid = doc.uuid ?? doc.actor?.uuid ?? doc.parent?.uuid;
+        if (uuid === this.merchantUuid || uuid === this.buyerUuid || doc.id === this.merchant?.id || doc.id === this.buyer?.id) {
           this.render(false);
         }
       };
+      this._onActorUpdate = refreshIfMatch;
+      this._onItemChange = (item) => refreshIfMatch(item?.parent ?? item?.actor);
       Hooks.on("updateActor", this._onActorUpdate);
+      Hooks.on("createItem", this._onItemChange);
+      Hooks.on("updateItem", this._onItemChange);
+      Hooks.on("deleteItem", this._onItemChange);
       this._hookBound = true;
     }
     return super.render(force, options);
@@ -141,8 +204,14 @@ export class MerchantApp extends Application {
 
   /** @override */
   close(options = {}) {
+    if (MerchantApp._instances.get(this._instanceKey) === this) {
+      MerchantApp._instances.delete(this._instanceKey);
+    }
     if (this._hookBound) {
       Hooks.off("updateActor", this._onActorUpdate);
+      Hooks.off("createItem", this._onItemChange);
+      Hooks.off("updateItem", this._onItemChange);
+      Hooks.off("deleteItem", this._onItemChange);
       this._hookBound = false;
     }
     return super.close(options);
@@ -160,13 +229,19 @@ export class MerchantApp extends Application {
    */
   async _onBuy(html, ev) {
     ev.preventDefault();
+    if (this._busy) return;
     const itemId = ev.currentTarget?.dataset?.itemId;
     if (!itemId) return;
     const row = html.find(`input[data-buy-qty="${itemId}"]`);
     const qty = Math.max(1, Math.floor(Number(row.val()) || 1));
-    const result = await this._requestTrade("merchantBuy", itemId, qty);
-    this._notify(result);
-    if (result?.ok) this.render(false);
+    this._busy = true;
+    try {
+      const result = await this._requestTrade("merchantBuy", itemId, qty);
+      this._notify(result);
+      if (result?.ok && this.rendered) this.render(false);
+    } finally {
+      this._busy = false;
+    }
   }
 
   /**
@@ -174,13 +249,19 @@ export class MerchantApp extends Application {
    */
   async _onSell(html, ev) {
     ev.preventDefault();
+    if (this._busy) return;
     const itemId = ev.currentTarget?.dataset?.itemId;
     if (!itemId) return;
     const row = html.find(`input[data-sell-qty="${itemId}"]`);
     const qty = Math.max(1, Math.floor(Number(row.val()) || 1));
-    const result = await this._requestTrade("merchantSell", itemId, qty);
-    this._notify(result);
-    if (result?.ok) this.render(false);
+    this._busy = true;
+    try {
+      const result = await this._requestTrade("merchantSell", itemId, qty);
+      this._notify(result);
+      if (result?.ok && this.rendered) this.render(false);
+    } finally {
+      this._busy = false;
+    }
   }
 
   _notify(result) {
@@ -200,22 +281,33 @@ export class MerchantApp extends Application {
    */
   async _requestTrade(action, itemId, quantity) {
     const requestId = foundry.utils.randomID();
+    const merchantRef = this.merchantUuid || this.merchant?.uuid || this.merchant?.id;
+    const buyerRef = this.buyerUuid || this.buyer?.uuid || this.buyer?.id;
+
+    if (game.user.isGM) {
+      if (action === "merchantBuy") {
+        return executeMerchantBuy(merchantRef, buyerRef, itemId, quantity, game.user.id);
+      }
+      return executeMerchantSell(merchantRef, buyerRef, itemId, quantity, game.user.id);
+    }
+
+    const activeGm = game.users?.activeGM ?? game.users?.find((u) => u.active && u.isGM);
+    if (!activeGm) {
+      return { ok: false, error: "CTSDND35.MerchantErrorNoGm" };
+    }
+
     const payload = {
       action,
       requestId,
       userId: game.user.id,
-      merchantId: this.merchant.id,
-      buyerId: this.buyer.id,
+      gmUserId: activeGm.id,
+      merchantId: this.merchant?.id,
+      buyerId: this.buyer?.id,
+      merchantUuid: merchantRef,
+      buyerUuid: buyerRef,
       itemId,
       quantity,
     };
-
-    if (game.user.isGM) {
-      if (action === "merchantBuy") {
-        return executeMerchantBuy(payload.merchantId, payload.buyerId, payload.itemId, payload.quantity, payload.userId);
-      }
-      return executeMerchantSell(payload.merchantId, payload.buyerId, payload.itemId, payload.quantity, payload.userId);
-    }
 
     return new Promise((resolve) => {
       MerchantApp._pending.set(requestId, resolve);

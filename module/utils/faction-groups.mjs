@@ -43,7 +43,7 @@ export function actorFactionFilterTokens(actor) {
 
 /** Keeps `system.details.groups` aligned with embedded faction item names (comma-separated). */
 export async function syncActorGroupsFromFactionItems(actor) {
-  if (!actor?.id) return;
+  if (!actor?.id || (!actor.isOwner && !game.user?.isGM)) return;
   const names = actor.items.filter((i) => i.type === "faction").map((i) => String(i.name ?? "").trim()).filter(Boolean);
   const joined = names.join(", ");
   const cur = actor.system?.details?.groups ?? "";

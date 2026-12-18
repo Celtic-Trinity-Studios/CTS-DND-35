@@ -53,7 +53,9 @@ const ALIGNMENT_DESCRIPTIONS = {
   ce: "Chaotic Evil embraces destruction and cruelty, rejecting restraint and structure."
 };
 
-export class CharacterWizard extends Application {
+const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
+
+export class CharacterWizard extends BaseApplication {
   constructor(actor, options = {}) {
     super(options);
     this.actor = actor;
@@ -247,7 +249,6 @@ export class CharacterWizard extends Application {
       const sRanks = allowGestalt ? (this.state.skillRanks.secondary[key] || 0) : 0;
       const totalRanks = pRanks + sRanks;
       const abilityMod = Math.floor(((context.finalAbilities[skill.ability] || 10) - 10) / 2);
-      const classBonus = totalRanks >= 1 && this._isClassSkillForSelected(key) ? 3 : 0;
       const primaryIsClass = (this.classSkillMap[this.state.classes.primary] || []).includes(key);
       const secondaryIsClass = allowGestalt && (this.classSkillMap[this.state.classes.secondary] || []).includes(key);
       return {
@@ -257,7 +258,7 @@ export class CharacterWizard extends Application {
         primaryRanks: pRanks,
         secondaryRanks: sRanks,
         isClassSkill: primaryIsClass || secondaryIsClass,
-        total: totalRanks + abilityMod + classBonus
+        total: totalRanks + abilityMod
       };
     });
     const skillFilter = this.state.skillFilter || "all";
@@ -404,6 +405,7 @@ export class CharacterWizard extends Application {
     }, {});
     this.state.spellPickCapsByLevel = context.spellPickCapsByLevel;
     this.state.spellPickCap = context.spellPickCap;
+    this.state.isSpontaneousOnly = spontaneousDocs.length > 0 && preparedDocs.length === 0;
     context.spellPickCount = this.state.selectedSpellUuids.length;
     context.spellPickCountByLevel = this._selectedSpellCountsByLevel();
 
@@ -627,8 +629,14 @@ export class CharacterWizard extends Application {
       size: actorSystem.traits?.size || CTSDND35.races[raceKey]?.size || "med",
     };
 
+    const raceMods = CTSDND35.races[raceKey]?.abilities || {};
+    const hasSavedRace = Boolean(actorSystem.details?.race);
     for (const key of ["str", "dex", "con", "int", "wis", "cha"]) {
-      this.state.abilities[key] = Number(actorSystem.abilities?.[key]?.value) || this.state.abilities[key];
+      const rawVal = actorSystem.abilities?.[key]?.value;
+      if (rawVal === undefined || rawVal === null || rawVal === "") continue;
+      const num = Number(rawVal);
+      if (!Number.isFinite(num)) continue;
+      this.state.abilities[key] = hasSavedRace ? num - (Number(raceMods[key]) || 0) : num;
     }
 
     const classItems = this.actor.items
@@ -659,7 +667,7 @@ export class CharacterWizard extends Application {
     const selectedFeats = [];
     const selectedFlaws = [];
     const matchIn = (list, feat) => {
-      const sourceUuid = feat.flags?.core?.sourceId;
+      const sourceUuid = feat._stats?.compendiumSource ?? feat.flags?.core?.sourceId;
       return (
         list.find((f) => f.uuid === sourceUuid) ||
         list.find((f) => f.name.toLowerCase() === feat.name.toLowerCase()) ||
@@ -979,6 +987,12 @@ export class CharacterWizard extends Application {
       if (!uuid) return;
       const choice = this.classChoices.find((c) => c.uuid === uuid);
       if (!choice || !this._isClassAvailable(choice).ok) return;
+      if (this.state.classes.primary !== uuid) {
+        this.state.selectedSpellUuids = [];
+      }
+      if (this.state.classes.secondary === uuid) {
+        this.state.classes.secondary = "";
+      }
       this.state.classes.primary = uuid;
       this.state.classLevels.primary = 1;
       this.render();
@@ -988,9 +1002,12 @@ export class CharacterWizard extends Application {
       ev.preventDefault();
       if (!game.settings.get("cts-dnd-35", "enableGestalt")) return;
       const uuid = this.state.activeClassUuid;
-      if (!uuid) return;
+      if (!uuid || uuid === this.state.classes.primary) return;
       const choice = this.classChoices.find((c) => c.uuid === uuid);
       if (!choice || !this._isClassAvailable(choice).ok) return;
+      if (this.state.classes.secondary !== uuid) {
+        this.state.selectedSpellUuids = [];
+      }
       this.state.classes.secondary = uuid;
       this.state.classLevels.secondary = 1;
       this.render();
@@ -1109,7 +1126,14 @@ export class CharacterWizard extends Application {
         } 
         else if (prop.startsWith("abilities.")) {
           const key = prop.split(".")[1];
-          this.state.abilities[key] = parseInt(el.value) || 8;
+          let val = parseInt(el.value, 10);
+          if (!Number.isFinite(val)) val = 8;
+          if (this.state.abilityMethod === "pointbuy") {
+            val = Math.max(8, Math.min(18, val));
+          } else {
+            val = Math.max(1, val);
+          }
+          this.state.abilities[key] = val;
         } 
         else if (prop === "abilityMethod") {
           this.state.abilityMethod = el.value;
@@ -1117,10 +1141,14 @@ export class CharacterWizard extends Application {
           else if (el.value === "pointbuy") this.state.abilities = {str:8, dex:8, con:8, int:8, wis:8, cha:8};
           // leave "roll" alone until they click the button
         } else if (prop === "classes.primary") {
+          if (this.state.classes.primary !== el.value) this.state.selectedSpellUuids = [];
           this.state.classes.primary = el.value;
+          if (this.state.classes.secondary === el.value) this.state.classes.secondary = "";
           if (!this.state.classLevels.primary) this.state.classLevels.primary = 1;
         } else if (prop === "classes.secondary") {
-          this.state.classes.secondary = el.value;
+          const nextSec = el.value === this.state.classes.primary ? "" : el.value;
+          if (this.state.classes.secondary !== nextSec) this.state.selectedSpellUuids = [];
+          this.state.classes.secondary = nextSec;
         } else if (prop === "classLevels.primary") {
           this.state.classLevels.primary = Math.max(1, parseInt(el.value) || 1);
         } else if (prop === "classLevels.secondary") {
@@ -1254,12 +1282,42 @@ export class CharacterWizard extends Application {
   }
 
   async _applyToActor() {
+    if (this._saving) return;
+    this._saving = true;
+    try {
+      return await this._applyToActorInner();
+    } finally {
+      this._saving = false;
+    }
+  }
+
+  async _applyToActorInner() {
     const { basics, abilities } = this.state;
     const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
     const raceDef = CTSDND35.races[basics.race];
     if (!this.state.classes.primary) {
       ui.notifications.warn("Choose a primary class before finishing character creation.");
       return;
+    }
+    if (allowGestalt && this.state.classes.secondary && this.state.classes.secondary === this.state.classes.primary) {
+      ui.notifications.warn("Gestalt secondary class must be different from the primary class.");
+      return;
+    }
+    if (this.state.abilityMethod === "pointbuy") {
+      const pbCost = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 6, 15: 8, 16: 10, 17: 13, 18: 16 };
+      let pbSpent = 0;
+      for (const a of Object.keys(abilities)) {
+        const val = Number(abilities[a]);
+        if (!Object.hasOwn(pbCost, val)) {
+          ui.notifications.warn("Point-buy ability scores must be between 8 and 18.");
+          return;
+        }
+        pbSpent += pbCost[val];
+      }
+      if (pbSpent > 25) {
+        ui.notifications.warn(`Point-buy budget exceeded (${pbSpent}/25).`);
+        return;
+      }
     }
     if (this._remainingSkillPoints("primary") < 0 || (allowGestalt && this._remainingSkillPoints("secondary") < 0)) {
       ui.notifications.warn("Skill points are overspent. Adjust allocations before finishing.");
@@ -1274,9 +1332,16 @@ export class CharacterWizard extends Application {
       ui.notifications.warn(`Too many feats selected (${this.state.selectedFeatUuids.length}/${this.state.featSlots}). Remove a feat or take a flaw before finishing.`);
       return;
     }
-    if (this.state.spellPickCap > 0) {
-      if (this.state.selectedSpellUuids.length > this.state.spellPickCap) {
-        ui.notifications.warn(`You may pick at most ${this.state.spellPickCap} starting spells.`);
+    for (const uuid of this.state.selectedSpellUuids) {
+      if (this._availableSpellLevelsByUuid && !Object.hasOwn(this._availableSpellLevelsByUuid, uuid)) {
+        ui.notifications.warn("One or more selected spells are not eligible for the chosen class.");
+        return;
+      }
+    }
+    if (this.state.isSpontaneousOnly || this.state.spellPickCap > 0) {
+      const totalCap = Number(this.state.spellPickCap) || 0;
+      if (this.state.selectedSpellUuids.length > totalCap) {
+        ui.notifications.warn(`You may pick at most ${totalCap} starting spells.`);
         return;
       }
       const selectedByLevel = this._selectedSpellCountsByLevel();
@@ -1409,7 +1474,9 @@ export class CharacterWizard extends Application {
         });
         if (!check.ok) continue;
       }
-      if (existingFeatNames.has(featDoc.name.toLowerCase())) continue;
+      const featKey = featDoc.name.toLowerCase();
+      if (existingFeatNames.has(featKey)) continue;
+      existingFeatNames.add(featKey);
       featItems.push(featDoc.toObject());
     }
     if (featItems.length) {
@@ -1434,9 +1501,12 @@ export class CharacterWizard extends Application {
     }
     if (grantedFeatures.length) {
       const existingFeatureNames = new Set(this.actor.items.filter((i) => i.type === "feature").map((i) => i.name.toLowerCase()));
-      const featureItems = grantedFeatures
-        .filter((f) => !existingFeatureNames.has(f.name.toLowerCase()))
-        .map((f) => ({
+      const featureItems = [];
+      for (const f of grantedFeatures) {
+        const key = f.name.toLowerCase();
+        if (existingFeatureNames.has(key)) continue;
+        existingFeatureNames.add(key);
+        featureItems.push({
           name: f.name,
           type: "feature",
           img: "icons/svg/book.svg",
@@ -1446,7 +1516,8 @@ export class CharacterWizard extends Application {
             featureType: "class",
             classSource: f.className
           }
-        }));
+        });
+      }
       if (featureItems.length) await this.actor.createEmbeddedDocuments("Item", featureItems);
     }
 

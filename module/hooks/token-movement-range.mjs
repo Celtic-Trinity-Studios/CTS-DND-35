@@ -100,8 +100,24 @@ function reachableOffsets(token, budgetFt, feet) {
   return reached;
 }
 
-function paintCells(graphic, offsets, grid) {
-  const cells = [...offsets].map((key) => key.split(",").map(Number));
+function paintCells(graphic, offsets, grid, width = 1, height = 1) {
+  const w = Math.max(1, Math.round(Number(width) || 1));
+  const h = Math.max(1, Math.round(Number(height) || 1));
+  const startSet = new Set();
+  for (let dx = 0; dx < w; dx++) {
+    for (let dy = 0; dy < h; dy++) startSet.add(`${dx},${dy}`);
+  }
+  const expanded = new Set();
+  for (const key of offsets) {
+    const [x, y] = key.split(",").map(Number);
+    for (let dx = 0; dx < w; dx++) {
+      for (let dy = 0; dy < h; dy++) {
+        const ck = `${x + dx},${y + dy}`;
+        if (!startSet.has(ck)) expanded.add(ck);
+      }
+    }
+  }
+  const cells = [...expanded].map((key) => key.split(",").map(Number));
   if (typeof graphic.beginFill === "function") {
     // PIXI v7
     graphic.lineStyle(LINE_WIDTH, MOVE_COLOR, LINE_ALPHA);
@@ -143,7 +159,11 @@ export function drawMoveRange(token, active = Boolean(token?.hover)) {
   }
 
   const feet = gridFeet();
-  const originKey = `${token.document?.x},${token.document?.y},${speed},${feet}`;
+  const grid = canvas.grid?.size || 100;
+  const w = token.document?.width || 1;
+  const h = token.document?.height || 1;
+  const diag = settingEnabled("enforceD35Diagonals") ? 1 : 0;
+  const originKey = `${token.document?.x},${token.document?.y},${speed},${feet},${grid},${w},${h},${diag}`;
   const existing = token.children?.find?.((child) => child?.name === OVERLAY_NAME);
   if (existing && existing.ctsOriginKey === originKey) return;
   existing?.destroy?.();
@@ -154,7 +174,7 @@ export function drawMoveRange(token, active = Boolean(token?.hover)) {
   token.addChild(graphic);
 
   const offsets = reachableOffsets(token, speed, feet);
-  paintCells(graphic, offsets, canvas.grid?.size || 100);
+  paintCells(graphic, offsets, grid, w, h);
 }
 
 function safeDraw(token, active) {

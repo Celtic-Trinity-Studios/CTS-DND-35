@@ -39,5 +39,5 @@ export function adjustedGearPrice(basePriceNumber, buyer, seller) {
   const n = Number(basePriceNumber);
   if (!Number.isFinite(n)) return 0;
   const pct = computeGearPricePercentTotal(buyer, seller);
-  return Math.round(n * (1 + pct / 100) * 100) / 100;
+  return Math.max(0, Math.round(n * (1 + pct / 100) * 100) / 100);
 }

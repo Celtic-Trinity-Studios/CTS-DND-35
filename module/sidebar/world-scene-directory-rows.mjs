@@ -11,7 +11,7 @@ export function resolveWorldSceneFromDirectoryId(id) {
   }
   if (!doc && String(id).includes(".")) {
     try {
-      const resolved = foundry.utils.fromUuid(String(id));
+      const resolved = typeof fromUuidSync === "function" ? fromUuidSync(String(id)) : null;
       doc = resolved?.document ?? resolved ?? null;
     } catch {
       /* ignore */

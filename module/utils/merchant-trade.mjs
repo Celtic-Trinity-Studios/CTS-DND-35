@@ -14,12 +14,18 @@ export function isMerchantTradableItem(item) {
   return item && MERCHANT_ITEM_TYPES.has(item.type);
 }
 
+function _parseMultiplier(raw, fallback) {
+  if (raw === null || raw === undefined || raw === "") return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0, n) : fallback;
+}
+
 /**
  * Buyer purchases listed goods from NPC merchant (seller).
  */
 export function computeBuyPriceGp(item, buyerActor, merchantActor, merchantSettings) {
   const base = Number(item?.system?.price) || 0;
-  const mult = Math.max(0, Number(merchantSettings?.buyMultiplier) ?? 1);
+  const mult = _parseMultiplier(merchantSettings?.buyMultiplier, 1);
   const adjustedBase = base * mult;
   return adjustedGearPrice(adjustedBase, buyerActor, merchantActor);
 }
@@ -29,7 +35,7 @@ export function computeBuyPriceGp(item, buyerActor, merchantActor, merchantSetti
  */
 export function computeSellPriceGp(item, buyerActor, merchantActor, merchantSettings) {
   const base = Number(item?.system?.price) || 0;
-  const mult = Math.max(0, Number(merchantSettings?.sellMultiplier) ?? 0.5);
+  const mult = _parseMultiplier(merchantSettings?.sellMultiplier, 0.5);
   const adjustedBase = base * mult;
   return adjustedGearPrice(adjustedBase, merchantActor, buyerActor);
 }
@@ -50,7 +56,7 @@ export function getMerchantSettings(actor) {
   return {
     enabled: m.enabled === true || m.enabled === "true",
     purchaseOnly: m.purchaseOnly === true || m.purchaseOnly === "true",
-    buyMultiplier: Math.max(0, Number(m.buyMultiplier) || 1),
-    sellMultiplier: Math.max(0, Number(m.sellMultiplier) || 0.5),
+    buyMultiplier: _parseMultiplier(m.buyMultiplier, 1),
+    sellMultiplier: _parseMultiplier(m.sellMultiplier, 0.5),
   };
 }

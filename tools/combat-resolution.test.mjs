@@ -39,7 +39,7 @@ const targetSys = {
 assert.equal(getTargetDefense(targetSys, { isRanged: false, isTouch: false }).ac, 18);
 assert.equal(getTargetDefense(targetSys, { isRanged: false, isTouch: true }).ac, 12);
 assert.equal(getTargetDefense(targetSys, { acMode: "flatFooted" }).ac, 16);
-assert.equal(getTargetDefense(targetSys, { isTouch: true, acMode: "flatFooted" }).ac, 12);
+assert.equal(getTargetDefense(targetSys, { isTouch: true, acMode: "flatFooted" }).ac, 10);
 
 const proneSys = {
   ...targetSys,

@@ -115,7 +115,7 @@ export async function syncActorStatusEffects(actor, keys = STATUS_CONDITION_KEYS
  * @param {ActiveEffect} effect
  * @param {string} userId
  */
-async function _syncEffectToConditions(effect, userId) {
+async function _syncEffectToConditions(effect, userId, { syncAll = false } = {}) {
   if (userId && userId !== game.user?.id) return;
   const actor = effect?.parent;
   if (!actor || actor.documentName !== "Actor") return;
@@ -126,7 +126,9 @@ async function _syncEffectToConditions(effect, userId) {
     : Array.isArray(effect.statuses)
       ? effect.statuses
       : [];
-  const relevant = effectStatuses.filter((id) => STATUS_CONDITION_KEYS.has(id));
+  const relevant = syncAll
+    ? Array.from(STATUS_CONDITION_KEYS)
+    : effectStatuses.filter((id) => STATUS_CONDITION_KEYS.has(id));
   if (!relevant.length) return;
 
   const currentConditions = actor.system?.details?.status?.conditions ?? {};
@@ -306,8 +308,13 @@ export function registerStatusEffectHooks() {
     if (userId && userId !== game.user?.id) return;
 
     const conditionsChanged = foundry.utils.hasProperty(changed, "system.details.status.conditions");
-    const transition = _pendingTransitions.get(actor.uuid);
-    if (transition) _pendingTransitions.delete(actor.uuid);
+    const hpChanged =
+      foundry.utils.hasProperty(changed, "system.attributes.hp.value") ||
+      foundry.utils.hasProperty(changed, "system.attributes.hp.nonlethal") ||
+      foundry.utils.hasProperty(changed, "system.attributes.hp.max");
+    const rawTransition = _pendingTransitions.get(actor.uuid);
+    if (rawTransition) _pendingTransitions.delete(actor.uuid);
+    const transition = hpChanged ? rawTransition : null;
 
     if (conditionsChanged && !_syncingActors.has(actor.uuid)) {
       const changedObj = foundry.utils.getProperty(changed, "system.details.status.conditions");
@@ -338,6 +345,6 @@ export function registerStatusEffectHooks() {
 
   Hooks.on("updateActiveEffect", (effect, changed, _options, userId) => {
     if (changed.disabled === undefined && changed.statuses === undefined) return;
-    _syncEffectToConditions(effect, userId);
+    _syncEffectToConditions(effect, userId, { syncAll: changed.statuses !== undefined });
   });
 }

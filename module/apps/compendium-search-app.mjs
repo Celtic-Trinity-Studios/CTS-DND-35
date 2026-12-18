@@ -39,6 +39,8 @@ const TYPE_LABELS = {
 let _cachedIndex = null;
 /** @type {Promise<Array<object>> | null} */
 let _loadingPromise = null;
+let _loadGeneration = 0;
+let _loadError = false;
 
 function localize(key, fallback) {
   try {
@@ -123,8 +125,10 @@ export class CompendiumSearchApp extends BaseApplication {
   }
 
   static invalidateCache() {
+    _loadGeneration += 1;
     _cachedIndex = null;
     _loadingPromise = null;
+    _loadError = false;
   }
 
   static async loadIndex({ force = false } = {}) {
@@ -132,23 +136,27 @@ export class CompendiumSearchApp extends BaseApplication {
     if (_cachedIndex) return _cachedIndex;
     if (_loadingPromise) return _loadingPromise;
 
-    _loadingPromise = getCompendiumSearchIndex(game.packs, {
+    const gen = _loadGeneration;
+    _loadError = false;
+    const promise = getCompendiumSearchIndex(game.packs, {
       documentTypes: ["Item", "Actor"],
       includeWorld: true,
     })
       .then((entries) => {
-        _cachedIndex = entries;
+        if (gen === _loadGeneration) _cachedIndex = entries;
         return entries;
       })
       .catch((err) => {
         console.warn("CTS DND 3.5 | Failed to build compendium search index.", err);
+        if (gen === _loadGeneration) _loadError = true;
         return [];
       })
       .finally(() => {
-        _loadingPromise = null;
+        if (_loadingPromise === promise) _loadingPromise = null;
       });
+    _loadingPromise = promise;
 
-    return _loadingPromise;
+    return promise;
   }
 
   static open({ query, category } = {}) {
@@ -351,6 +359,11 @@ export class CompendiumSearchApp extends BaseApplication {
     if (!listEl) return;
 
     if (!_cachedIndex) {
+      if (_loadError) {
+        listEl.innerHTML = `<li class="cts-cs-empty">Failed to index compendiums. Click Refresh to try again.</li>`;
+        if (statusEl) statusEl.textContent = "Index error";
+        return;
+      }
       this._renderLoading();
       return;
     }

@@ -49,14 +49,16 @@ export function classifyAttackTargeting(itemSystem = {}) {
  * @returns {{ ac: number, acLabel: string, critImmune: boolean, fortification: number }}
  */
 export function resolveTargetDefenseForAttack(targetSystem = {}, itemSystem = {}) {
+  const finiteIntOr = (v, fb) => (v == null || v === "" || !Number.isFinite(Number(v)) ? fb : Math.floor(Number(v)));
   const attrs = targetSystem.attributes || {};
   const acData = attrs.ac || {};
-  const normal = Number.isFinite(Number(acData.normal)) ? Math.floor(Number(acData.normal)) : 10;
-  const touch = Number.isFinite(Number(acData.touch)) ? Math.floor(Number(acData.touch)) : normal;
-  const flatFooted = Number.isFinite(Number(acData.flatFooted)) ? Math.floor(Number(acData.flatFooted)) : normal;
+  const normal = finiteIntOr(acData.normal, 10);
+  const touch = finiteIntOr(acData.touch, normal);
+  const flatFooted = finiteIntOr(acData.flatFooted, normal);
+  const flatFootedTouch = finiteIntOr(acData.flatFootedTouch, touch - Math.max(0, normal - flatFooted));
   const prone = Boolean(acData.prone || targetSystem.details?.status?.conditions?.prone);
-  const vsMelee = Number.isFinite(Number(acData.vsMelee)) ? Math.floor(Number(acData.vsMelee)) : (prone ? normal - 4 : normal);
-  const vsRanged = Number.isFinite(Number(acData.vsRanged)) ? Math.floor(Number(acData.vsRanged)) : (prone ? normal + 4 : normal);
+  const vsMelee = finiteIntOr(acData.vsMelee, prone ? normal - 4 : normal);
+  const vsRanged = finiteIntOr(acData.vsRanged, prone ? normal + 4 : normal);
   const isFlat = truthy(attrs.combat?.flatFooted) || acData.dexMode === "loseBonus" || acData.dexMode === "helpless";
 
   const { isRanged, isTouch } = classifyAttackTargeting(itemSystem);
@@ -64,7 +66,7 @@ export function resolveTargetDefenseForAttack(targetSystem = {}, itemSystem = {}
   let ac = normal;
   let acLabel = "AC";
   if (isTouch && isFlat) {
-    ac = Math.min(touch, flatFooted);
+    ac = flatFootedTouch;
     acLabel = "Flat-Footed Touch AC";
   } else if (isTouch) {
     ac = touch;
@@ -75,6 +77,10 @@ export function resolveTargetDefenseForAttack(targetSystem = {}, itemSystem = {}
   } else if (prone) {
     ac = isRanged ? vsRanged : vsMelee;
     acLabel = isRanged ? "AC (prone vs ranged)" : "AC (prone vs melee)";
+  }
+  if (prone && (isTouch || isFlat)) {
+    ac += isRanged ? 4 : -4;
+    acLabel += isRanged ? " (prone vs ranged)" : " (prone vs melee)";
   }
 
   const creatureType = targetSystem.details?.creatureType || targetSystem.traits?.type || "";
@@ -342,7 +348,7 @@ export function extractBaseDamageFormula(itemSystem = {}, derived = {}) {
   // Last resort: strip trailing flat numeric modifiers from full derived damage formula
   const full = String(derived?.damageFormula || "").trim();
   if (!full || full === "0") return "1d3";
-  const stripped = full.replace(/\s*[+-]\s*-?\d+(?:\s*$)?/g, "").trim();
+  const stripped = full.replace(/\s*[+-]\s*-?\d+(?!\s*[d\d])/gi, "").trim();
   return stripped || "1d3";
 }
 

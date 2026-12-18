@@ -68,8 +68,11 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     context.derived = this.item.system.derived || null;
 
     // Enrich description HTML
+    const rawDesc = typeof context.system.description === "object"
+      ? (context.system.description?.value ?? "")
+      : (context.system.description || "");
     context.enrichedDescription = await foundry.applications.ux.TextEditor.implementation.enrichHTML(
-      context.system.description || "",
+      rawDesc,
       { async: true }
     );
 

@@ -36,11 +36,22 @@ export function registerLootSockets() {
       return;
     }
 
+    if (!Object.hasOwn(LOOT_ACTIONS, data.action)) return;
     const handler = LOOT_ACTIONS[data.action];
-    if (!handler) return;
 
     if (!game.user?.isGM) return;
-    if (data.gmUserId && data.gmUserId !== game.user.id) return;
+    const targetGm = data.gmUserId || game.users?.activeGM?.id;
+    if (!targetGm || game.user.id !== targetGm) return;
+
+    if (!data.userId || !game.users?.get?.(data.userId)) {
+      game.socket.emit("system.cts-dnd-35", {
+        type: "lootResponse",
+        requestId: data.requestId,
+        targetUserId: data.userId,
+        result: { ok: false, error: "CTSDND35.Loot.ErrorNoPermission" },
+      });
+      return;
+    }
 
     const result = await handler({
       sourceActorUuid: data.sourceActorUuid,

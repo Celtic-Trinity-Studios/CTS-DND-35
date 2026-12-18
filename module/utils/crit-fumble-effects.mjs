@@ -3,6 +3,8 @@
  * triple-nat-20 auto-kill, nat-1 turn skip, socket routing, and chat buttons.
  */
 
+import { CTSDND35 } from "../helpers/config.mjs";
+import { tokenDistanceFt } from "../helpers/combat-resolution.mjs";
 import {
   BUILTIN_CRIT_EFFECTS,
   BUILTIN_FUMBLE_EFFECTS,
@@ -370,7 +372,8 @@ async function executeAutoKillLocal({ targetActorUuid, targetTokenUuid = null })
     if (game.combat?.combatants) {
       const combatant = game.combat.combatants.find((c) => {
         if (tokenDoc && c.tokenId) return c.tokenId === tokenDoc.id;
-        return c.actorId === actor.id || c.actor === actor;
+        if (c.actor?.uuid && actor.uuid) return c.actor.uuid === actor.uuid;
+        return !actor.isToken && (c.actorId === actor.id || c.actor === actor);
       });
       if (combatant && !combatant.defeated) {
         await combatant.update({ defeated: true });
@@ -435,8 +438,9 @@ export async function endActorTurnIfActive(actor) {
   if (!combat?.started || !combat.combatant || !actor) return false;
   const current = combat.combatant;
   const matches =
-    current.actor === actor ||
-    (current.actorId && current.actorId === actor.id);
+    (actor.token?.id && current.tokenId === actor.token.id) ||
+    (current.actor?.uuid && actor.uuid && current.actor.uuid === actor.uuid) ||
+    (!actor.isToken && (current.actor === actor || (current.actorId && current.actorId === actor.id)));
   if (!matches) return false;
 
   const canAdvance = game.user?.isGM || current.isOwner || actor.isOwner;
@@ -501,23 +505,51 @@ async function executeActorMutationLocal({ actorUuid, tokenUuid = null, operatio
     const damageOps = [];
     const unequipIds = [];
 
+    const validCondKeys = new Set((CTSDND35.statusConditions || []).map((c) => c.key));
+    const clampNum = (v, min = -100, max = 100) => {
+      if (v == null || v === "") return undefined;
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.floor(n))) : undefined;
+    };
+
     for (const op of operations) {
       if (!op || typeof op !== "object") continue;
-      if (op.type === "condition" && op.key) {
+      if (op.type === "condition" && op.key && validCondKeys.has(String(op.key))) {
+        const key = String(op.key);
         const active = op.active !== false;
-        patch[`system.details.status.conditions.${op.key}`] = active;
+        patch[`system.details.status.conditions.${key}`] = active;
         if (active && op.rounds != null && Number.isFinite(Number(op.rounds))) {
-          patch[`system.details.status.durations.${op.key}`] = Math.max(1, Math.floor(Number(op.rounds)));
+          patch[`system.details.status.durations.${key}`] = Math.max(1, Math.min(1000, Math.floor(Number(op.rounds))));
         } else if (!active) {
-          patch[`system.details.status.durations.${op.key}`] = 0;
+          patch[`system.details.status.durations.${key}`] = 0;
         }
       } else if (op.type === "abilityDamage" && (op.ability === "str" || op.ability === "dex")) {
         const cur = Math.floor(Number(target.system?.abilities?.[op.ability]?.damage) || 0);
-        const add = Math.max(0, Math.floor(Number(op.amount) || 0));
+        const add = Math.max(0, Math.min(100, Math.floor(Number(op.amount) || 0)));
         if (add > 0) patch[`system.abilities.${op.ability}.damage`] = cur + add;
-      } else if (op.type === "addEffect" && op.effect) {
+      } else if (op.type === "addEffect" && op.effect && typeof op.effect === "object") {
         const list = ensureEffects();
-        const entry = { ...op.effect, id: op.effect.id || foundry.utils.randomID() };
+        const raw = op.effect;
+        const entry = {
+          id: typeof raw.id === "string" && raw.id.length <= 64 ? raw.id : foundry.utils.randomID(),
+          kind: raw.kind === "fumble" ? "fumble" : "crit",
+          title: String(raw.title || "Effect").slice(0, 120),
+          note: String(raw.note || "").slice(0, 300),
+          effectKey: typeof raw.effectKey === "string" ? raw.effectKey.slice(0, 160) : undefined,
+          roundsLeft: raw.roundsLeft == null ? null : clampNum(raw.roundsLeft, 0, 1000) ?? null,
+          tickMode: raw.tickMode === "attacker" ? "attacker" : "self",
+          sourceActorUuid: typeof raw.sourceActorUuid === "string" ? raw.sourceActorUuid.slice(0, 120) : undefined,
+          clearOnHeal: Boolean(raw.clearOnHeal),
+          clearOnRest: Boolean(raw.clearOnRest),
+          flatFooted: Boolean(raw.flatFooted),
+          acBonus: clampNum(raw.acBonus, -50, 50),
+          attackBonus: clampNum(raw.attackBonus, -50, 50),
+          damageBonus: clampNum(raw.damageBonus, -50, 50),
+          speedHalves: clampNum(raw.speedHalves, 0, 4),
+          bleedFormula: typeof raw.bleedFormula === "string" ? raw.bleedFormula.slice(0, 32) : undefined,
+          followUpCondition: typeof raw.followUpCondition === "string" && validCondKeys.has(raw.followUpCondition) ? raw.followUpCondition : undefined,
+          followUpRounds: clampNum(raw.followUpRounds, 1, 1000),
+        };
         const key = entry.effectKey || `${entry.kind}:${entry.title}`;
         entry.effectKey = key;
         const filtered = list.filter((e) => (e?.effectKey || `${e?.kind}:${e?.title}`) !== key);
@@ -630,26 +662,23 @@ function findEquippedDisarmableWeapon(actor) {
 
 function findAdjacentAllyToken(targetToken, attackerToken, attackerActor) {
   if (!targetToken || !canvas?.tokens?.placeables?.length) return null;
+  const targetDoc = targetToken.document ?? targetToken;
+  const attackerDoc = attackerToken?.document ?? attackerToken ?? null;
   const gridSize = Math.max(1, Number(canvas?.grid?.size) || Number(canvas?.dimensions?.size) || 100);
-  const tCenter = targetToken.center ?? {
-    x: (targetToken.x ?? 0) + gridSize / 2,
-    y: (targetToken.y ?? 0) + gridSize / 2,
-  };
-  const attackerDisp = attackerToken?.document?.disposition ?? attackerActor?.prototypeToken?.disposition ?? 1;
-  const maxDist = gridSize * 1.6;
+  const gridDist = Math.max(1, Number(canvas?.grid?.distance) || Number(canvas?.dimensions?.distance) || 5);
+  const attackerDisp = attackerDoc?.disposition ?? attackerActor?.prototypeToken?.disposition ?? 1;
 
   let closest = null;
   let closestDist = Infinity;
   for (const tok of canvas.tokens.placeables) {
-    if (!tok || tok === targetToken || tok === attackerToken) continue;
-    if (attackerActor && tok.actor === attackerActor && tok.id === attackerToken?.id) continue;
+    if (!tok || tok.id === targetDoc?.id || (attackerDoc && tok.id === attackerDoc.id)) continue;
+    if (!attackerDoc && attackerActor && tok.actor?.uuid === attackerActor.uuid) continue;
     if (tok.document?.disposition !== attackerDisp) continue;
     const a = tok.actor;
     if (!a) continue;
     if (a.statuses?.has?.("dead") || a.system?.details?.status?.conditions?.dead) continue;
-    const center = tok.center ?? { x: (tok.x ?? 0) + gridSize / 2, y: (tok.y ?? 0) + gridSize / 2 };
-    const dist = Math.hypot(center.x - tCenter.x, center.y - tCenter.y);
-    if (dist <= maxDist && dist < closestDist) {
+    const dist = tokenDistanceFt(tok, targetToken, gridSize, gridDist);
+    if (dist != null && dist <= gridDist && dist < closestDist) {
       closestDist = dist;
       closest = tok;
     }
@@ -1557,10 +1586,11 @@ export async function processCritFumbleTurnStart(combat, activeActor) {
       if (amt > 0) {
         const res = await executeApplyDamage({ targetActorUuid: target.uuid, amount: amt, nonlethal: false });
         const suffix = formatDamageSuffix(res);
-        await foundry.documents.BaseChatMessage.create({
-          speaker: foundry.documents.BaseChatMessage.getSpeaker({ actor: target }),
+        const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+        await ChatMessageDoc.create({
+          speaker: ChatMessageDoc.getSpeaker({ actor: target }),
           rolls: [roll],
-          flavor: `${bleed.title} — Bleed`,
+          flavor: `${escapeHtml(bleed.title)} — Bleed`,
           content: `<div class="cts-dnd-35 chat-card"><div class="cts-cf-card cts-cf-card--fumble"><div class="cts-cf-card-body"><p><strong>${escapeHtml(target.name)}</strong> takes <strong>${amt}</strong> bleed damage${escapeHtml(suffix)}.</p></div></div></div>`,
         });
       }
@@ -1621,7 +1651,18 @@ export function registerCritFumbleSockets() {
     }
 
     if (!game.user?.isGM) return;
-    if (data.gmUserId && data.gmUserId !== game.user.id) return;
+    if (data.action !== "critFumbleAutoKill" && data.action !== "critFumbleMutateActor") return;
+    const targetGm = data.gmUserId || game.users?.activeGM?.id;
+    if (!targetGm || game.user.id !== targetGm) return;
+    if (!data.userId || !game.users?.get?.(data.userId)) {
+      game.socket.emit(`system.${SYSTEM_ID}`, {
+        type: "critFumbleResponse",
+        requestId: data.requestId,
+        targetUserId: data.userId,
+        result: { ok: false, error: "Unauthorized crit/fumble request." },
+      });
+      return;
+    }
 
     if (data.action === "critFumbleAutoKill") {
       const result = await executeAutoKillLocal({
@@ -1723,7 +1764,8 @@ export function registerCritFumbleChatHooks() {
 
           const cardHtml = await renderEffectHtml(kind, effect, autoResult);
           const rolls = [...(effect.roll ? [effect.roll] : []), ...(autoResult.rolls || [])];
-          await foundry.documents.BaseChatMessage.create({
+          const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+          await ChatMessageDoc.create({
             speaker: message.speaker,
             rolls,
             flavor: kind === "fumble" ? "Critical Fumble Effect" : "Critical Hit Effect",

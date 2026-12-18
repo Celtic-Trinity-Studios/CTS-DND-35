@@ -160,7 +160,11 @@ export function injectActorFactionDirectoryToolbar(htmlRoot, options = {}) {
 function _scheduleFactionGroupSync(actor) {
   if (!actor) return;
   queueMicrotask(async () => {
-    await syncActorGroupsFromFactionItems(actor);
+    try {
+      await syncActorGroupsFromFactionItems(actor);
+    } catch (err) {
+      console.warn("CTS DND 3.5 | Could not sync faction groups:", err);
+    }
     _refreshAllDirectoryGroupFilters();
   });
 }
@@ -189,24 +193,30 @@ export function registerActorFactionGroupHooks() {
     queueMicrotask(() => _refreshAllDirectoryGroupFilters());
   });
 
-  Hooks.on("createItem", (first, second) => {
-    const { item, actor } = getItemAndActorFromHookArgs(first, second);
+  Hooks.on("createItem", (...args) => {
+    const userId = typeof args.at(-1) === "string" ? args.at(-1) : null;
+    if (userId && userId !== game.user?.id) return;
+    const { item, actor } = getItemAndActorFromHookArgs(args[0], args[1]);
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
-    if (item?.type === "faction" && owner) _scheduleFactionGroupSync(owner);
+    if (item?.type === "faction" && owner && (owner.isOwner || game.user?.isGM)) _scheduleFactionGroupSync(owner);
   });
 
-  Hooks.on("updateItem", (first, second, third) => {
+  Hooks.on("updateItem", (...args) => {
     if (isFactionBulkPushActive()) return;
-    const { item, actor, changed } = getUpdateItemHookContext(first, second, third);
+    const userId = typeof args.at(-1) === "string" ? args.at(-1) : null;
+    if (userId && userId !== game.user?.id) return;
+    const { item, actor, changed } = getUpdateItemHookContext(args[0], args[1], args[2]);
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
-    if (item?.type !== "faction" || !owner) return;
+    if (item?.type !== "faction" || !owner || (!owner.isOwner && !game.user?.isGM)) return;
     const c = changed ?? {};
     if ("name" in c || "system" in c) _scheduleFactionGroupSync(owner);
   });
 
-  Hooks.on("deleteItem", (first, second) => {
-    const { item, actor } = getItemAndActorFromHookArgs(first, second);
+  Hooks.on("deleteItem", (...args) => {
+    const userId = typeof args.at(-1) === "string" ? args.at(-1) : null;
+    if (userId && userId !== game.user?.id) return;
+    const { item, actor } = getItemAndActorFromHookArgs(args[0], args[1]);
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
-    if (item?.type === "faction" && owner) _scheduleFactionGroupSync(owner);
+    if (item?.type === "faction" && owner && (owner.isOwner || game.user?.isGM)) _scheduleFactionGroupSync(owner);
   });
 }

@@ -75,8 +75,9 @@ export function isCombatantDefeated(combatant) {
   if (!combatant) return false;
   if (combatant.isDefeated || combatant.defeated) return true;
   const hp = combatant.actor?.system?.attributes?.hp;
-  const max = Number(hp?.max);
-  const val = Number(hp?.value);
+  if (hp?.max == null || hp?.max === "" || hp?.value == null || hp?.value === "") return false;
+  const max = Number(hp.max);
+  const val = Number(hp.value);
   return Number.isFinite(max) && max > 0 && Number.isFinite(val) && val <= 0;
 }
 

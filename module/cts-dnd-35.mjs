@@ -457,10 +457,12 @@ Hooks.once("init", function () {
     }
   });
 
-  Hooks.on("preCreateItem", (_document, data) => {
+  Hooks.on("preCreateItem", (document, data) => {
     if (data.type !== "faction") return;
-    data.img = data.img || "icons/svg/star.svg";
-    data.system = foundry.utils.mergeObject({ description: "", gearPct: 0 }, data.system ?? {});
+    document.updateSource({
+      img: data.img || "icons/svg/star.svg",
+      system: foundry.utils.mergeObject({ description: "", gearPct: 0 }, data.system ?? {}),
+    });
   });
 
   registerActorFactionGroupHooks();
@@ -495,7 +497,10 @@ Hooks.once("ready", async function () {
 
   if (game.settings.get("cts-dnd-35", "enforceD35Diagonals")) {
     try {
-      await game.settings.set("core", "gridDiagonals", _getD35DiagonalRuleValue());
+      const desired = _getD35DiagonalRuleValue();
+      if (game.settings.get("core", "gridDiagonals") !== desired) {
+        await game.settings.set("core", "gridDiagonals", desired);
+      }
     } catch (err) {
       console.warn("CTS DND 3.5 | Unable to set core diagonal movement rule.", err);
     }
@@ -514,10 +519,10 @@ Hooks.once("ready", async function () {
   }
 });
 
-Hooks.on("preCreateScene", function (_scene, createData) {
+Hooks.on("preCreateScene", function (scene, createData) {
   if (!game.settings.get("cts-dnd-35", "enforceFiveFootSquares")) return;
   const patch = _buildFiveFootGridPatch(createData);
-  if (patch) foundry.utils.mergeObject(createData, patch);
+  if (patch) scene.updateSource(patch);
 });
 
 Hooks.on("preUpdateScene", function (scene, changedData) {

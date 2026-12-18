@@ -32,8 +32,8 @@ const SYNERGY = {
 
 const AGING = {
   middle: { str: -1, dex: -1, con: -1, int: 1, wis: 1, cha: 1 },
-  old: { str: -2, dex: -2, con: -2, int: 1, wis: 1, cha: 1 },
-  venerable: { str: -3, dex: -3, con: -3, int: 1, wis: 1, cha: 1 },
+  old: { str: -3, dex: -3, con: -3, int: 2, wis: 2, cha: 2 },
+  venerable: { str: -6, dex: -6, con: -6, int: 3, wis: 3, cha: 3 },
 };
 
 const SLOT_CAPS = {
@@ -61,19 +61,33 @@ export function xpToReachNextLevel(currentLevel) {
 export function multiclassXpPenalty(classes, favored = "") {
   const live = (classes || []).filter((row) => Math.floor(Number(row.level) || 0) > 0);
   if (live.length < 2) return { percent: 0, counted: [] };
-  const highest = Math.max(...live.map((row) => Math.floor(row.level)));
   const fav = String(favored || "").trim().toLowerCase();
-  let skipped = false;
-  const counted = [];
-  for (const row of live) {
-    const name = String(row.name || "");
-    const label = name.toLowerCase();
-    const isFavored = fav && (label === fav || label.includes(fav) || fav.includes(label));
-    if (isFavored && !skipped) {
-      skipped = true;
-      continue;
+  const remaining = [];
+  if (fav === "any" || fav === "highest") {
+    let skipIdx = 0;
+    for (let i = 1; i < live.length; i++) {
+      if (Math.floor(live[i].level) > Math.floor(live[skipIdx].level)) skipIdx = i;
     }
-    if (highest - Math.floor(row.level) > 1) counted.push(name);
+    for (let i = 0; i < live.length; i++) {
+      if (i !== skipIdx) remaining.push(live[i]);
+    }
+  } else {
+    let skipped = false;
+    for (const row of live) {
+      const label = String(row.name || "").toLowerCase();
+      const isFavored = fav && (label === fav || label.includes(fav) || fav.includes(label));
+      if (isFavored && !skipped) {
+        skipped = true;
+        continue;
+      }
+      remaining.push(row);
+    }
+  }
+  if (remaining.length < 2) return { percent: 0, counted: [] };
+  const highest = Math.max(...remaining.map((row) => Math.floor(row.level)));
+  const counted = [];
+  for (const row of remaining) {
+    if (highest - Math.floor(row.level) > 1) counted.push(String(row.name || ""));
   }
   return { percent: counted.length * 20, counted };
 }
@@ -128,16 +142,36 @@ export function applyDamageReduction(amount, attack = {}) {
   const rows = Array.isArray(attack.dr) ? attack.dr : [];
   const material = String(attack.material || "").toLowerCase();
   const alignment = String(attack.alignment || "").toLowerCase();
+  const damageType = String(attack.damageType || "").toLowerCase();
+  const matchesTerm = (term) => {
+    const t = term.trim();
+    if (!t) return false;
+    if (t.includes("magic") && attack.magic) return true;
+    if (material && t.includes(material)) return true;
+    if (alignment && t.includes(alignment)) return true;
+    if (damageType) {
+      for (const phys of ["bludgeoning", "piercing", "slashing"]) {
+        if (t.includes(phys) && damageType.includes(phys)) return true;
+      }
+    }
+    return false;
+  };
+  const isBypassed = (bypass) => {
+    if (!bypass || bypass === "-" || bypass === "—" || bypass === "none") return false;
+    // "A or B" -> any branch suffices; "A and B" -> all clauses must match
+    const orBranches = bypass.split(/\bor\b|,/i).map((s) => s.trim()).filter(Boolean);
+    return orBranches.some((branch) => {
+      const andTerms = branch.split(/\band\b|&/i).map((s) => s.trim()).filter(Boolean);
+      return andTerms.length > 0 && andTerms.every(matchesTerm);
+    });
+  };
   let best = 0;
   let bypassLabel = "";
   for (const row of rows) {
     const dr = Math.max(0, Math.floor(Number(row?.amount) || 0));
     if (!dr) continue;
     const bypass = String(row?.bypass || "").trim().toLowerCase();
-    const magicHit = !!attack.magic && bypass.includes("magic");
-    const materialHit = !!material && bypass.includes(material);
-    const alignmentHit = !!alignment && bypass.includes(alignment);
-    if (bypass && bypass !== "-" && bypass !== "—" && bypass !== "none" && (magicHit || materialHit || alignmentHit)) continue;
+    if (isBypassed(bypass)) continue;
     if (dr > best) {
       best = dr;
       bypassLabel = row.bypass || "—";

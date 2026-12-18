@@ -106,7 +106,9 @@ export function iterativeAttackBonuses(bab) {
 export function bonusSpellsForScore(score, spellLevel) {
   const level = Math.floor(Number(spellLevel) || 0);
   if (level <= 0) return 0;
-  const mod = Math.floor((Number(score) - 10) / 2);
+  const s = Number(score);
+  if (!Number.isFinite(s)) return 0;
+  const mod = Math.floor((s - 10) / 2);
   if (mod < level) return 0;
   return 1 + Math.floor((mod - level) / 4);
 }
@@ -155,6 +157,11 @@ export function summarizeConditions(conditions = {}) {
     speedHalves += 1;
     notes.push("Entangled: −2 attack, −4 Dex, speed halved");
   }
+  if (on(conditions, "restrained")) {
+    dexPen += 4;
+    attackExtra += 2;
+    notes.push("Restrained: −2 attack, −4 Dex");
+  }
 
   if (on(conditions, "panicked") || on(conditions, "frightened") || on(conditions, "shaken")) {
     checkPenalty += 2;
@@ -201,6 +208,14 @@ export function summarizeConditions(conditions = {}) {
   if (on(conditions, "stunned")) {
     cannotAttack = true;
     notes.push("Stunned: no actions");
+  }
+  if (on(conditions, "cowering")) {
+    cannotAttack = true;
+    notes.push("Cowering: frozen in fear, no actions");
+  }
+  if (on(conditions, "blinded")) {
+    speedHalves += 1;
+    notes.push("Blinded: moves at half speed");
   }
   if (on(conditions, "prone")) {
     prone = true;
@@ -265,11 +280,11 @@ function damageFormulaFromItem(system) {
  */
 export function buildWeaponDerived(system = {}, ctx = {}) {
   const subtype = String(system.weaponSubtype || system.attackType || system.actionType || "melee").toLowerCase();
-  const ranged = subtype.includes("ranged") || subtype === "rwak" || subtype === "rtouch";
+  const thrown = truthy(system.thrown) || subtype.includes("thrown");
+  const ranged = subtype.includes("ranged") || subtype === "rwak" || subtype === "rtouch" || thrown;
   const finesse = truthy(system.finesse) || (!!ctx.weaponFinesse && isFinesseWeapon(system, ctx.itemName));
   const twoHanded = truthy(system.twoHanded);
   const offHand = truthy(system.offHand);
-  const thrown = truthy(system.thrown) || subtype.includes("thrown");
   const natural = system.weaponType === "natural" || truthy(system.natural);
   const secondary = truthy(system.secondary);
   const proficient = system.proficient !== false && system.proficient !== "false";
@@ -346,8 +361,9 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   }
   const power = !ranged ? Math.max(0, Math.floor(Number(ctx.powerAttack) || 0)) : 0;
   if (power) {
+    situational -= power;
     damageAbility += twoHanded ? power * 2 : power;
-    notes.push(`Power Attack damage +${twoHanded ? power * 2 : power}`);
+    notes.push(`Power Attack −${power} attack, +${twoHanded ? power * 2 : power} damage`);
   }
 
   const doubleWeapon = system.double === true || system.double === "true";
@@ -379,8 +395,9 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   if (unarmed && ctx.flurry && ctx.monkLevel) {
     const pen = flurryPenalty(ctx.monkLevel);
     attackBonuses = attackBonuses.map((bonus) => bonus - pen);
-    attackBonuses.unshift(attackBonuses[0]);
-    notes.push(`Flurry −${pen}, extra attack`);
+    const extraAttacks = Number(ctx.monkLevel) >= 11 ? 2 : 1;
+    for (let k = 0; k < extraAttacks; k++) attackBonuses.unshift(attackBonuses[0]);
+    notes.push(`Flurry −${pen}, ${extraAttacks === 2 ? "two extra attacks" : "extra attack"}`);
   }
   if (ctx.rapidShot && ranged && !natural && !offHand) {
     attackBonuses = attackBonuses.map((bonus) => bonus - 2);
@@ -402,11 +419,12 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   const monkFormula = unarmed && ctx.monkLevel ? monkUnarmedDamage(ctx.monkLevel, ctx.sizeKey || "med") : "";
   if (monkFormula) notes.push(`Monk unarmed ${monkFormula}`);
   const baseFormula = monkFormula || damageFormulaFromItem(system);
-  let damageFormula = baseFormula;
-  if (damageAbility) damageFormula = baseFormula ? `${baseFormula} + ${damageAbility}` : String(damageAbility);
-  if (!damageFormula) damageFormula = "0";
+  let damageFormulaNoSneak = baseFormula;
+  if (damageAbility) damageFormulaNoSneak = baseFormula ? `${baseFormula} + ${damageAbility}` : String(damageAbility);
+  if (!damageFormulaNoSneak) damageFormulaNoSneak = "0";
   const sneakNow = ctx.sneakAttack && sneakDice && (!ranged || ctx.pointBlank);
-  if (sneakNow) damageFormula = `${damageFormula} + ${sneakDice}d6`;
+  const sneakDamageFormula = sneakNow ? `${sneakDice}d6` : "";
+  const damageFormula = sneakDamageFormula ? `${damageFormulaNoSneak} + ${sneakDamageFormula}` : damageFormulaNoSneak;
 
   const threatSource = system.critRange != null && system.critRange !== "" ? system.critRange : system.critical?.range;
   const multiplierSource = system.critMultiplier != null && system.critMultiplier !== "" ? system.critMultiplier : system.critical?.multiplier;
@@ -426,17 +444,20 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   const damageType = String(system.damageType || system.damage?.parts?.[0]?.[1] || "");
   const attackLabel = attackBonuses.map((n) => (n >= 0 ? `+${n}` : `${n}`)).join("/");
 
+  const propsStr = String(system.properties || "");
   return {
     attackBonuses,
     attackLabel,
     baseDamageFormula: baseFormula || "0",
+    damageFormulaNoSneak,
+    sneakDamageFormula,
     damageFormula,
     damageType,
     threat,
     multiplier,
-    magic: enhancement > 0 || truthy(system.magic) || /ghost|holy|unholy|axiomatic|anarchic/.test(String(system.properties || "")),
+    magic: enhancement > 0 || truthy(system.magic) || /\b(ghost|holy|unholy|axiomatic|anarchic)\b/i.test(propsStr),
     material: String(system.material || "").toLowerCase(),
-    alignment: String(system.alignment || system.weaponAlignment || (/holy/i.test(system.properties || "") ? "good" : /unholy/i.test(system.properties || "") ? "evil" : /axiomatic/i.test(system.properties || "") ? "lawful" : /anarchic/i.test(system.properties || "") ? "chaotic" : "")).toLowerCase(),
+    alignment: String(system.alignment || system.weaponAlignment || (/\bunholy\b/i.test(propsStr) ? "evil" : /\bholy\b/i.test(propsStr) ? "good" : /\baxiomatic\b/i.test(propsStr) ? "lawful" : /\banarchic\b/i.test(propsStr) ? "chaotic" : "")).toLowerCase(),
     nonlethal: truthy(system.nonlethal),
     critImmune: !!ctx.critImmune,
     cannotAttack: !!ctx.cannotAttack,
@@ -532,8 +553,8 @@ const ENERGY_KEYS = ["fire", "cold", "acid", "electricity", "sonic"];
 export function applyEnergyToDamage(amount, damageType, energy = {}) {
   const type = String(damageType || "").toLowerCase();
   const hit = ENERGY_KEYS.find((key) => type.includes(key));
-  if (!hit) return { amount, note: "" };
-  if (energy.immune?.[hit]) return { amount: 0, note: `Immune to ${hit}` };
+  if (!hit) return { amount, note: "", isEnergy: false };
+  if (energy.immune?.[hit]) return { amount: 0, note: `Immune to ${hit}`, isEnergy: true };
   let next = Math.floor(Number(amount) || 0);
   let note = "";
   if (energy.vulnerable?.[hit]) {
@@ -545,5 +566,5 @@ export function applyEnergyToDamage(amount, damageType, energy = {}) {
     next = Math.max(0, next - resist);
     note = note ? `${note}, resistance ${resist}` : `${hit} resistance ${resist}`;
   }
-  return { amount: next, note };
+  return { amount: next, note, isEnergy: true };
 }

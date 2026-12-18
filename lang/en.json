@@ -193,6 +193,7 @@
     "MerchantErrorPurchaseOnly": "This merchant does not purchase goods from characters.",
     "MerchantErrorGeneric": "Trade could not be completed.",
     "MerchantErrorTimeout": "Timed out waiting for the GM.",
+    "MerchantErrorNoGm": "No active GM is connected to complete this trade.",
 
     "Help.Title": "CTS DND 3.5 — Help",
     "Help.Open": "CTS DND 3.5 system help",

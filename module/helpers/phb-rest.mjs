@@ -61,10 +61,11 @@ export function weaponSizePenalty(wielderSize = "med", weaponSize = "med") {
   const wielder = SIZE_ORDER.indexOf(String(wielderSize || "med"));
   const weapon = SIZE_ORDER.indexOf(String(weaponSize || "med"));
   if (wielder < 0 || weapon < 0) return { penalty: 0, note: "" };
-  const steps = weapon - wielder;
-  if (steps <= 0) return { penalty: 0, note: "" };
-  if (steps === 1) return { penalty: 2, note: "Weapon is one size larger (−2, treat as two-handed)." };
-  return { penalty: 4, note: "Weapon is two or more sizes too big (−4, and it may be unusable)." };
+  const steps = Math.abs(weapon - wielder);
+  if (steps === 0) return { penalty: 0, note: "" };
+  const dir = weapon > wielder ? "larger" : "smaller";
+  const penalty = steps * 2;
+  return { penalty, note: `Weapon is ${steps} size step${steps === 1 ? "" : "s"} ${dir} (−${penalty}).` };
 }
 
 export function wealthByLevel(level) {
@@ -157,7 +158,7 @@ export function dispelDc(opposingCasterLevel) {
 
 export function turningDestructionMaxHd(clericLevel, checkTotal) {
   const level = n(clericLevel);
-  const margin = n(checkTotal) - 10;
+  const margin = Math.max(-4, Math.min(4, Math.floor((n(checkTotal) - 10) / 3)));
   return Math.max(0, level + margin);
 }
 
@@ -216,7 +217,11 @@ const RUNNERS = {
     const kept = Math.floor((amount || 0) * (100 - penalty) / 100);
     return linesOf(`Award ${amount || 0} XP. Multiclass penalty ${penalty}% leaves ${kept}. Add it to the XP field.`);
   },
-  "la-buyoff": (ctx, amount) => linesOf(`Level adjustment ${amount || 1} costs ${(amount || 1) * (n(ctx.level) + (amount || 1)) * 1000} XP to buy off one step (Unearthed Arcana: current ECL × 1,000).`),
+  "la-buyoff": (ctx, amount) => {
+    const la = Math.max(1, amount || 1);
+    const ecl = n(ctx.level) + la;
+    return linesOf(`Level adjustment ${la} costs ${Math.max(0, ecl - 1) * 1000} XP to buy off one step (Unearthed Arcana: (current ECL − 1) × 1,000).`);
+  },
   "hp-history": (ctx, amount) => linesOf(`Record ${amount || 0} hit points for this level. Max at this level is the hit die. Running max on the sheet is ${n(ctx.hpMax)}.`),
   "racial-hd": (ctx, amount) => linesOf(`Racial Hit Dice ${amount || 0} add their own BAB and saves. Put that class-like row on the sheet, or add the BAB in the racial HD field.`),
   "gestalt": (ctx) => linesOf(ctx.gestalt ? "Gestalt is on: BAB and each save use the better class at this level, not the sum." : "Turn on Gestalt on Identity to stop multiclass BAB and saves from stacking."),
@@ -243,7 +248,7 @@ const RUNNERS = {
     return linesOf(`Long jump ${feet} ft is DC ${dc} with a 20 ft running start. Standing doubles the DC to ${dc * 2}. High jump is DC ${feet * 4}. Your Jump total is ${have}.`);
   },
   "balance": (_ctx, amount) => linesOf(`Balance DC ${amount || 10}. Uneven 10, narrow 15, very narrow 20. Slippery +5. Failure by 5 or more is a fall.`),
-  "tumble": (_ctx, amount) => linesOf(`Tumble DC ${amount || 15} to move through an opponent’s square, or 25 to tumble through a threatened square without an attack of opportunity.`),
+  "tumble": (_ctx, amount) => linesOf(`Tumble DC ${amount || 15} to tumble through a threatened square without an attack of opportunity, or 25 to move through an opponent’s square.`),
   "swim-dc": (ctx) => linesOf(`Swim DC 10 calm, 15 rough, 20 stormy. Your Swim total is ${skillTotal(ctx, "swm")} and already includes double the armor check penalty.`),
   "rope": (_ctx, amount) => linesOf(`Use Rope DC ${amount || 10}. Secure a grappling hook 10, bind a captive 15, splice 15.`),
   "language": (ctx) => linesOf(`Speak Language: one rank is one language. Literate is ${ctx.literate ? "yes" : "not set"} on Identity.`),

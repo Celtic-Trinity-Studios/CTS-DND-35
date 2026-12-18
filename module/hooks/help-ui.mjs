@@ -39,12 +39,13 @@ function _injectGameSettingsCategoryHelp(html) {
   if (root.querySelector("#cts-open-help-gamesettings")) return;
 
   const nodes = [
-    ...root.querySelectorAll(".category, .settings-list > li, .settings-list > section, li, section, div"),
+    ...root.querySelectorAll(".category, .settings-list > li, .settings-list > section, [data-category='cts-dnd-35'], li, section"),
   ];
-  const target = nodes.find((n) => {
+  const matches = nodes.filter((n) => {
     const t = (n.textContent || "").trim().toLowerCase();
     return t.includes("cts dnd 3.5");
   });
+  const target = matches.find((n) => !matches.some((other) => other !== n && n.contains(other)));
   if (!target) return;
 
   const btn = document.createElement("button");
@@ -208,14 +209,19 @@ function _tryInjectCtsHelpSidebar() {
  */
 function _tryInjectNearCommunityWikiGlobal() {
   if (document.querySelector("#cts-dnd-35-help-sidebar")) return;
-  const candidates = [...document.querySelectorAll("button, a, .button")];
-  const wiki = candidates.find((el) => {
-    if (!el || el.id === "cts-dnd-35-help-sidebar") return false;
-    const t = (el.textContent || "").trim().toLowerCase();
-    return t.includes("community") && t.includes("wiki");
-  });
-  if (!wiki || !wiki.insertAdjacentElement) return;
-  _injectSidebarHelpAfterAnchor(wiki);
+  const scope = document.querySelectorAll("#settings, #sidebar #settings, .settings-sidebar, #settings-popout");
+  for (const container of scope) {
+    const candidates = [...container.querySelectorAll("button, a, .button")];
+    const wiki = candidates.find((el) => {
+      if (!el || el.id === "cts-dnd-35-help-sidebar") return false;
+      const t = (el.textContent || "").trim().toLowerCase();
+      return t.includes("community") && t.includes("wiki");
+    });
+    if (wiki && wiki.insertAdjacentElement) {
+      _injectSidebarHelpAfterAnchor(wiki);
+      return;
+    }
+  }
 }
 
 function _injectSidebarHelpButton(html) {
