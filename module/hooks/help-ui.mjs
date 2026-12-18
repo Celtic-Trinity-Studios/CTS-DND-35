@@ -31,7 +31,36 @@ function _createHouseRulesSidebarButton(refBtn) {
   return btn;
 }
 
+function _createHouseRulesWikiSidebarButton(refBtn) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "cts-dnd-35-house-rules-wiki-sidebar";
+  btn.setAttribute("data-cts-action", "house-rules-wiki");
+  btn.className = refBtn?.className || "button";
+
+  const icon = document.createElement("i");
+  icon.className = "fas fa-book-bookmark";
+  const span = document.createElement("span");
+  span.textContent = "House Rules Wiki";
+  btn.append(icon, span);
+
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    game.ctsdnd35?.openHouseRulesWiki?.();
+  });
+  return btn;
+}
+
+function _tryInjectHouseRulesWikiSidebar() {
+  if (document.querySelector("#cts-dnd-35-house-rules-wiki-sidebar")) return;
+  const helpBtn = document.querySelector("#cts-dnd-35-help-sidebar");
+  if (helpBtn?.insertAdjacentElement) {
+    helpBtn.insertAdjacentElement("afterend", _createHouseRulesWikiSidebarButton(helpBtn));
+  }
+}
+
 function _tryInjectHouseRulesSidebar() {
+  _tryInjectHouseRulesWikiSidebar();
   if (document.querySelector("#cts-dnd-35-house-rules-sidebar")) return;
   for (const root of _sidebarRoots()) {
     const gameSection =

@@ -66,7 +66,10 @@ CTS-DND-35/
 
 **In Foundry:** **sidebar gear → Settings → Help and Documentation → CTS DND 3.5 — Help**, or **ESC → Configure Settings → CTS DND 3.5 system help**. Same content covers merchants, coins, and trade rules. From code or macros: `game.ctsdnd35.openHelp()`.
 
-Written reference: **[docs/WORLD-FEATURES.md](docs/WORLD-FEATURES.md)** (also bundled under `systems/cts-dnd-35/docs/` in the release zip).
+Written references (also bundled under `systems/cts-dnd-35/docs/` in the release zip):
+
+- **[docs/HOUSE-RULES.md](docs/HOUSE-RULES.md)** — Complete House Rules Wiki (all 40 settings, presets, deep-dive guides, and XP/CR tables). Also searchable in-game via **House Rules → Wiki**, **Settings → Help and Documentation → House Rules Wiki**, or `game.ctsdnd35.openHouseRulesWiki()`.
+- **[docs/WORLD-FEATURES.md](docs/WORLD-FEATURES.md)** — World-facing features including merchants, coins, and trade rules.
 
 Mechanic gaps and audits stay under `docs/` as separate references.
 

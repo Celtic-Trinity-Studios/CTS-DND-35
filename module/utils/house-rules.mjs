@@ -90,6 +90,9 @@ export function refreshWorldAfterHouseRulesChange() {
         badge.hidden = n <= 0;
       });
     }
+    import("../apps/house-rules-wiki-app.mjs")
+      .then(({ HouseRulesWikiApp }) => HouseRulesWikiApp?.refreshIfOpen?.())
+      .catch(() => {});
   } catch (err) {
     console.warn("CTS DND 3.5 | Error refreshing actors after house rule update.", err);
   }

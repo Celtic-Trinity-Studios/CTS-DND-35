@@ -31,5 +31,6 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/apps/item-wizard.hbs",
     "systems/cts-dnd-35/templates/apps/compendium-search.hbs",
     "systems/cts-dnd-35/templates/apps/house-rules.hbs",
+    "systems/cts-dnd-35/templates/apps/house-rules-wiki.hbs",
   ]);
 };

@@ -1,0 +1,275 @@
+<div class="cts-hrw-shell">
+  <header class="cts-hr-header cts-hrw-header">
+    <div class="cts-hr-title-row">
+      <h2><i class="fas fa-book-open"></i> House Rules Wiki</h2>
+      <div class="cts-hrw-header-actions">
+        <span class="cts-hr-badge {{#if activeCount}}is-active{{/if}}" title="Current world preset: {{activePresetLabel}}">
+          {{#if activeCount}}{{activeCount}} active vs RAW{{else}}Strict 3.5e RAW{{/if}} · {{activePresetLabel}}
+        </span>
+        <button type="button" class="cts-hr-preset-btn cts-hrw-open-settings" title="Open the House Rules configuration window">
+          <i class="fas fa-scale-balanced"></i> {{#if isGM}}Edit Rules{{else}}View Settings{{/if}}
+        </button>
+      </div>
+    </div>
+
+    <div class="cts-hrw-toolbar">
+      <div class="cts-hrw-search-wrap">
+        <i class="fas fa-magnifying-glass cts-hrw-search-icon"></i>
+        <input type="text" class="cts-hrw-search" value="{{searchQuery}}" placeholder="Search rules, keys, formulas, tags (e.g. perkins, xp, flanking, gestalt)…" />
+        <button type="button" class="cts-hrw-search-clear" title="Clear search" {{#unless searchQuery}}hidden{{/unless}}>
+          <i class="fas fa-xmark"></i>
+        </button>
+      </div>
+      <button type="button" class="cts-hr-preset-btn cts-hrw-active-toggle {{#if activeOnly}}is-active{{/if}}" title="Show only rules that differ from strict 3.5e RAW in this world">
+        <i class="fas fa-filter"></i> Active vs RAW ({{activeCount}})
+      </button>
+      <span class="cts-hrw-result-count">{{totalCount}} total rules</span>
+    </div>
+  </header>
+
+  <div class="cts-hrw-layout">
+    <nav class="cts-hrw-sidebar" aria-label="House Rules Wiki sections">
+      <button type="button" class="cts-hrw-nav-item" data-nav="overview">
+        <i class="fas fa-house"></i>
+        <span>Overview &amp; Presets</span>
+      </button>
+      <button type="button" class="cts-hrw-nav-item" data-nav="all">
+        <i class="fas fa-list"></i>
+        <span>All Rules</span>
+        <span class="cts-hrw-nav-pill">{{totalCount}}</span>
+      </button>
+
+      <div class="cts-hrw-nav-divider">Categories</div>
+      {{#each categories}}
+      <button type="button" class="cts-hrw-nav-item" data-nav="{{this.id}}">
+        <i class="{{this.icon}}"></i>
+        <span>{{this.label}}</span>
+        {{#if this.activeCount}}
+        <span class="cts-hrw-nav-pill is-active" title="{{this.activeCount}} of {{this.totalCount}} differ from RAW">{{this.activeCount}}</span>
+        {{else}}
+        <span class="cts-hrw-nav-pill">{{this.totalCount}}</span>
+        {{/if}}
+      </button>
+      {{/each}}
+
+      <div class="cts-hrw-nav-divider">Reference</div>
+      <button type="button" class="cts-hrw-nav-item" data-nav="guides">
+        <i class="fas fa-compass"></i>
+        <span>Deep-Dive Guides</span>
+      </button>
+      <button type="button" class="cts-hrw-nav-item" data-nav="tables">
+        <i class="fas fa-table"></i>
+        <span>XP &amp; CR Tables</span>
+      </button>
+    </nav>
+
+    <main class="cts-hrw-main">
+      <!-- OVERVIEW & PRESETS -->
+      <section class="cts-hrw-panel" data-panel="overview">
+        <h3 class="cts-hr-section">Current World Summary</h3>
+        <p class="cts-hrw-lead">
+          This guide documents all <strong>{{totalCount}}</strong> configurable house rules in <strong>CTS DND 3.5</strong>{{#if version}} (v{{version}}){{/if}}.
+          Rules highlighted in <span class="cts-hrw-gold">gold</span> currently differ from strict D&amp;D 3.5e RAW in this world.
+          Use the search bar above or click <strong>Active vs RAW</strong> to inspect only your table's changes.
+        </p>
+
+        <h3 class="cts-hr-section">Presets</h3>
+        <div class="cts-hrw-preset-grid">
+          {{#each presets}}
+          <article class="cts-hrw-preset-card {{#if this.isActive}}is-active{{/if}}">
+            <div class="cts-hrw-preset-head">
+              <strong>{{this.label}}</strong>
+              <span class="cts-hrw-pill {{#if this.isActive}}is-active{{/if}}">
+                {{#if this.isActive}}Active · {{/if}}{{this.diffCount}} vs RAW
+              </span>
+            </div>
+            <p>{{this.description}}</p>
+            {{#if this.diffs.length}}
+            <ul class="cts-hrw-preset-diffs">
+              {{#each this.diffs}}
+              <li>
+                <a href="#" class="cts-hrw-jump-rule" data-rule-key="{{this.key}}">{{this.title}}</a>:
+                <span>{{this.valueLabel}}</span>
+              </li>
+              {{/each}}
+            </ul>
+            {{/if}}
+          </article>
+          {{/each}}
+        </div>
+
+        <h3 class="cts-hr-section">Additional Controls &amp; GM Tools</h3>
+        <ul class="cts-hrw-extra-list">
+          {{#each extraControls}}
+          <li>
+            <strong>{{this.title}}</strong> — {{this.description}}
+          </li>
+          {{/each}}
+        </ul>
+      </section>
+
+      <!-- RULE CATEGORIES -->
+      {{#each categories}}
+      <section class="cts-hrw-category" data-category="{{this.id}}">
+        <h3 class="cts-hrw-cat-title">
+          <i class="{{this.icon}}"></i> {{this.label}}
+          {{#if this.activeCount}}
+          <span class="cts-hrw-pill is-active">{{this.activeCount}} active vs RAW</span>
+          {{/if}}
+        </h3>
+
+        {{#each this.sections}}
+        <div class="cts-hrw-section">
+          <h4 class="cts-hr-section">{{this.title}}</h4>
+          {{#each this.entries}}
+          <article class="cts-hrw-card {{#if this.isModified}}is-modified{{/if}}" data-rule-key="{{this.key}}">
+            <header class="cts-hrw-card-head">
+              <div class="cts-hrw-card-title-wrap">
+                <h5>{{this.title}}</h5>
+                <code class="cts-hrw-key">{{this.key}}</code>
+              </div>
+              <span class="cts-hrw-pill {{#if this.isModified}}is-active{{/if}}" title="Current value in this world">
+                {{this.currentLabel}}
+              </span>
+            </header>
+
+            <p class="cts-hrw-summary">{{this.summary}}</p>
+            <p class="cts-hrw-details">{{{this.detailsHtml}}}</p>
+
+            <div class="cts-hrw-meta">
+              <span><strong>RAW 3.5e:</strong> {{{this.rawHtml}}}</span>
+              <span><strong>CTS Default:</strong> {{this.defaultLabel}}</span>
+            </div>
+
+            {{#if this.hasOptions}}
+            <table class="cts-hrw-table">
+              <thead>
+                <tr>
+                  <th>Option</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {{#each this.options}}
+                <tr class="{{#if this.isCurrent}}is-current{{/if}}">
+                  <td>
+                    <strong>{{this.label}}</strong>
+                    {{#if this.isCurrent}}<span class="cts-hrw-tag is-active">Active</span>{{/if}}
+                    {{#if this.isRaw}}<span class="cts-hrw-tag">RAW</span>{{/if}}
+                  </td>
+                  <td>{{{this.descriptionHtml}}}</td>
+                </tr>
+                {{/each}}
+              </tbody>
+            </table>
+            {{/if}}
+
+            {{#if this.examplesHtml.length}}
+            <div class="cts-hrw-examples">
+              <strong>Examples:</strong>
+              <ul>
+                {{#each this.examplesHtml}}
+                <li>{{{this}}}</li>
+                {{/each}}
+              </ul>
+            </div>
+            {{/if}}
+
+            {{#if this.hasRelated}}
+            <div class="cts-hrw-related">
+              <span>Related:</span>
+              {{#each this.relatedEntries}}
+              <button type="button" class="cts-hrw-chip cts-hrw-jump-rule" data-rule-key="{{this.key}}">{{this.title}}</button>
+              {{/each}}
+            </div>
+            {{/if}}
+          </article>
+          {{/each}}
+        </div>
+        {{/each}}
+      </section>
+      {{/each}}
+
+      <!-- EMPTY SEARCH STATE -->
+      <div class="cts-hrw-empty" hidden>
+        <i class="fas fa-magnifying-glass"></i>
+        <p>No house rules matched your current search/filter.</p>
+        <button type="button" class="cts-hr-preset-btn cts-hrw-reset-filters">Show All Rules</button>
+      </div>
+
+      <!-- DEEP-DIVE GUIDES -->
+      <section class="cts-hrw-panel" data-panel="guides" hidden>
+        {{#each guides}}
+        <article class="cts-hrw-guide">
+          <h3 class="cts-hr-section"><i class="{{this.icon}}"></i> {{this.title}}</h3>
+          <p class="cts-hrw-lead">{{this.intro}}</p>
+          <ol class="cts-hrw-steps">
+            {{#each this.stepsHtml}}
+            <li>{{{this}}}</li>
+            {{/each}}
+          </ol>
+        </article>
+        {{/each}}
+      </section>
+
+      <!-- XP & CR TABLES -->
+      <section class="cts-hrw-panel" data-panel="tables" hidden>
+        <h3 class="cts-hr-section">Level Advancement Curves (1× Base)</h3>
+        <p class="cts-hrw-lead">
+          Active world curve: <strong>{{activeXpCurveLabel}}</strong>.
+          {{#if classXpCountMultiplier}}
+          Per-class XP multiplier is <strong>enabled</strong>:
+          {{#each multiplierPreview}}
+          <code>{{this.count}} class{{#unless (cts-eq this.count 1)}}es{{/unless}} = {{this.label}}</code>{{#unless @last}}, {{/unless}}
+          {{/each}}.
+          {{else}}
+          When <em>Per-Class XP Multiplier</em> is enabled, multiply these values by <code>1×</code> (1 class), <code>1.5×</code> (2), <code>2×</code> (3), <code>2.5×</code> (4), etc.
+          {{/if}}
+        </p>
+
+        <table class="cts-hrw-table cts-hrw-table--num">
+          <thead>
+            <tr>
+              <th>Level</th>
+              <th class="{{#if (cts-eq activeXpCurve 'd35')}}is-current{{/if}}">D&amp;D 3.5e (PHB)</th>
+              <th class="{{#if (cts-eq activeXpCurve 'pf1Fast')}}is-current{{/if}}">PF1e — Fast</th>
+              <th class="{{#if (cts-eq activeXpCurve 'pf1Medium')}}is-current{{/if}}">PF1e — Medium</th>
+              <th class="{{#if (cts-eq activeXpCurve 'pf1Slow')}}is-current{{/if}}">PF1e — Slow</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#each xpTableRows}}
+            <tr>
+              <td><strong>{{this.level}}</strong></td>
+              <td class="{{#if (cts-eq ../activeXpCurve 'd35')}}is-current{{/if}}">{{this.d35}}</td>
+              <td class="{{#if (cts-eq ../activeXpCurve 'pf1Fast')}}is-current{{/if}}">{{this.pf1Fast}}</td>
+              <td class="{{#if (cts-eq ../activeXpCurve 'pf1Medium')}}is-current{{/if}}">{{this.pf1Medium}}</td>
+              <td class="{{#if (cts-eq ../activeXpCurve 'pf1Slow')}}is-current{{/if}}">{{this.pf1Slow}}</td>
+            </tr>
+            {{/each}}
+          </tbody>
+        </table>
+
+        <h3 class="cts-hr-section">Monster Flat XP by CR (Auto-Fill Defaults)</h3>
+        <table class="cts-hrw-table cts-hrw-table--num">
+          <thead>
+            <tr>
+              <th>CR</th>
+              <th class="{{#if (cts-eq activeXpCurve 'd35')}}is-current{{/if}}">D&amp;D 3.5e (DMG)</th>
+              <th class="{{#unless (cts-eq activeXpCurve 'd35')}}is-current{{/unless}}">Pathfinder 1e (Table 12-2)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#each crXpRows}}
+            <tr>
+              <td><strong>{{this.cr}}</strong></td>
+              <td class="{{#if (cts-eq ../activeXpCurve 'd35')}}is-current{{/if}}">{{this.d35Formatted}}</td>
+              <td class="{{#unless (cts-eq ../activeXpCurve 'd35')}}is-current{{/unless}}">{{this.pf1Formatted}}</td>
+            </tr>
+            {{/each}}
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+</div>

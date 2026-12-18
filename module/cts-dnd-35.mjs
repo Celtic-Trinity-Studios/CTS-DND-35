@@ -52,6 +52,7 @@ import { CTSDND35HelpApp } from "./apps/help-app.mjs";
 import { CTSDND35HelpMenuApp } from "./apps/help-menu-app.mjs";
 import { CritFumbleSettingsApp } from "./apps/crit-fumble-settings-app.mjs";
 import { HouseRulesApp } from "./apps/house-rules-app.mjs";
+import { HouseRulesWikiApp } from "./apps/house-rules-wiki-app.mjs";
 import { registerHouseRulesSetting } from "./utils/house-rules.mjs";
 import { ItemWizard } from "./apps/item-wizard.mjs";
 import { registerItemWizardHooks } from "./hooks/item-wizard-ui.mjs";
@@ -162,6 +163,7 @@ Hooks.once("init", function () {
     openCombatXpDialog: (combat, options) => CombatXpDialog.open(combat, options),
     openHelp: () => CTSDND35HelpApp.open(),
     openHouseRules: () => HouseRulesApp.open(),
+    openHouseRulesWiki: (options) => HouseRulesWikiApp.open(options),
     openItemWizard: (options) => ItemWizard.open(options),
     createCharacter: (user) => createCharacterForUser(user),
     openCompendiumSearch: (options) => CompendiumSearchApp.open(options),

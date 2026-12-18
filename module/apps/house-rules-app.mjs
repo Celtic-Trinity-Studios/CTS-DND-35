@@ -150,6 +150,11 @@ export class HouseRulesApp extends foundry.appv1.api.FormApplication {
       }
     });
 
+    html.find(".cts-hr-wiki-btn").on("click", (ev) => {
+      ev.preventDefault();
+      game.ctsdnd35?.openHouseRulesWiki?.();
+    });
+
     html.find(".cts-hr-close-btn").on("click", (ev) => {
       ev.preventDefault();
       this.close();

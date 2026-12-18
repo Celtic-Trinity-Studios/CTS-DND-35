@@ -2,9 +2,14 @@
   <header class="cts-hr-header">
     <div class="cts-hr-title-row">
       <h2><i class="fas fa-scale-balanced"></i> House Rules</h2>
-      <span class="cts-hr-badge {{#if activeCount}}is-active{{/if}}">
-        {{#if activeCount}}{{activeCount}} active vs RAW{{else}}Strict 3.5e RAW{{/if}}
-      </span>
+      <div class="cts-hrw-header-actions">
+        <span class="cts-hr-badge {{#if activeCount}}is-active{{/if}}">
+          {{#if activeCount}}{{activeCount}} active vs RAW{{else}}Strict 3.5e RAW{{/if}}
+        </span>
+        <button type="button" class="cts-hr-preset-btn cts-hr-wiki-btn" title="Open the searchable House Rules Wiki">
+          <i class="fas fa-book-open"></i> Wiki
+        </button>
+      </div>
     </div>
     {{#if readOnly}}
     <p class="cts-hr-readonly">Viewing active world house rules (only the GM can edit).</p>
