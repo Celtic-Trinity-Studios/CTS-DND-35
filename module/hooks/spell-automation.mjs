@@ -17,6 +17,7 @@ import { isCombatantForAttacker } from "../helpers/combat-resolution.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel } from "../helpers/size-rules.mjs";
 import { formatRemainingDuration } from "../helpers/spell-area.mjs";
 import {
+  buildSpellBuffPayload,
   computeHealingApplication,
   formatModifierSummary,
   gridSizeForSizeKey,
@@ -255,6 +256,7 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
       if (modSummary.length) descParts.push(`<p><strong>Modifiers:</strong> ${_esc(modSummary.join(", "))}</p>`);
       if (durationLabel) descParts.push(`<p><strong>Duration:</strong> ${_esc(durationLabel)}</p>`);
       for (const n of payload.notes || []) descParts.push(`<p>${_esc(n)}</p>`);
+      if (payload.rawDescription) descParts.push(`<hr />${payload.rawDescription}`);
 
       const existing = actor.items?.find(
         (i) => i.type === "buff" && String(i.name || "").trim().toLowerCase() === buffName.toLowerCase(),
@@ -445,6 +447,68 @@ async function _rollFormula(formula, { empowered = false } = {}) {
     total = Math.floor(total * 1.5);
   }
   return { roll, total };
+}
+
+/**
+ * Apply a spell item (e.g. dragged from Compendium Search onto an actor sheet's
+ * Buffs & effects section) directly as an active buff item on `targetActor`.
+ * Uses `resolveSpellAutomation` when available and otherwise creates an active
+ * tracking buff item with the spell's description so the user can edit modifiers.
+ *
+ * @param {object} opts
+ * @param {Actor} opts.targetActor
+ * @param {Item} opts.spell
+ * @param {Token | TokenDocument | null} [opts.targetToken]
+ * @param {number | null} [opts.casterLevel]
+ */
+export async function applySpellAsBuff({ targetActor, spell, targetToken = null, casterLevel = null } = {}) {
+  if (!targetActor || targetActor.documentName !== "Actor" || !spell) {
+    return { ok: false, error: "Invalid actor or spell." };
+  }
+  const spellLevel = Math.max(0, Math.floor(Number(spell.system?.spellLevel) || 0));
+  const actorLevel = Math.max(0, Math.floor(Number(targetActor.system?.details?.level?.value) || 0));
+  const derivedCl = Math.max(0, Math.floor(Number(spell.system?.derived?.casterLevel) || 0));
+  const cl = Math.max(
+    1,
+    Math.floor(Number(casterLevel) || 0) || derivedCl || actorLevel || (spellLevel > 0 ? spellLevel * 2 - 1 : 1),
+  );
+  const combat = globalThis.game?.combat ?? null;
+  const createdRound = combat?.started && Number.isFinite(Number(combat.round)) ? Number(combat.round) : null;
+  const payload = buildSpellBuffPayload(spell, cl, { createdRound });
+  if (!payload) return { ok: false, error: "Could not build buff from spell." };
+
+  if (payload.buff?.dynamicModifiers) {
+    for (const [modKey, cfg] of Object.entries(payload.buff.dynamicModifiers)) {
+      if (!cfg?.formula) continue;
+      try {
+        const { total } = await _rollFormula(cfg.formula);
+        const sign = Number(cfg.sign) < 0 ? -1 : 1;
+        payload.buff.modifiers[modKey] = (Number(payload.buff.modifiers[modKey]) || 0) + sign * total;
+      } catch (err) {
+        console.warn(`CTS DND 3.5 | Could not roll dynamic modifier "${modKey}":`, err);
+      }
+    }
+    delete payload.buff.dynamicModifiers;
+  }
+
+  let res = await _dispatchApply(targetActor, targetToken, payload);
+  const needsSizeSync = Math.trunc(Number(payload.buff?.modifiers?.sizeSteps) || 0) !== 0;
+  if (!res?.ok && needsSizeSync && targetActor.isOwner) {
+    res = await executeApplySpellEffect({
+      targetActorUuid: targetActor.uuid,
+      targetTokenUuid: targetToken?.document?.uuid ?? targetToken?.uuid ?? null,
+      payload,
+    });
+  }
+  const modSummary = formatModifierSummary(payload.buff?.modifiers || {});
+  const durText = formatRemainingDuration(payload.buff?.durationRounds, payload.buff?.durationLabel);
+  return {
+    ...res,
+    buffName: payload.buff?.name || payload.spellName,
+    modSummary,
+    durationText: durText && durText !== "Active" ? durText : "",
+    hasAutoModifiers: modSummary.length > 0,
+  };
 }
 
 /**

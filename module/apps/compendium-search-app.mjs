@@ -287,6 +287,11 @@ export class CompendiumSearchApp extends BaseApplication {
         const uuid = row.getAttribute("data-uuid");
         const docName = row.getAttribute("data-document-name") || "Item";
         if (!uuid) return;
+        try {
+          ev.dataTransfer.effectAllowed = "copy";
+        } catch {
+          /* ignore */
+        }
         ev.dataTransfer.setData("text/plain", JSON.stringify({ type: docName, uuid }));
       });
     }
@@ -402,8 +407,8 @@ export class CompendiumSearchApp extends BaseApplication {
           const uuid = escapeHtml(item.uuid);
           const docName = escapeHtml(item.documentName);
           return (
-            `<li class="cts-cs-row" draggable="true" data-uuid="${uuid}" data-document-name="${docName}">` +
-            `<img class="cts-cs-img" src="${img}" alt="" loading="lazy" />` +
+            `<li class="cts-cs-row" draggable="true" data-uuid="${uuid}" data-document-name="${docName}" data-item-type="${escapeHtml(item.type)}">` +
+            `<img class="cts-cs-img" src="${img}" alt="" loading="lazy" draggable="false" />` +
             `<span class="cts-cs-name">${name}</span>` +
             `<span class="cts-cs-meta"><span class="cts-cs-type">${badge}</span>${source}</span>` +
             `</li>`

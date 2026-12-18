@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  buildSpellBuffPayload,
   computeHealingApplication,
   formatModifierSummary,
   gridSizeForSizeKey,
@@ -200,5 +201,74 @@ assert.deepEqual(gridSizeForSizeKey("col"), { width: 6, height: 6 });
 
 // --- Modifier summary ---
 assert.deepEqual(formatModifierSummary({ sizeSteps: 1, str: 2, dex: -2 }), ["+1 size step", "+2 Str", "−2 Dex"]);
+
+// --- Strength of Stone (curated registry) ---
+{
+  const plan = resolveSpellAutomation(
+    { name: "Strength of Stone", system: { duration: "1 round/level" } },
+    5,
+  );
+  assert.ok(plan);
+  assert.equal(plan.kind, "buff");
+  assert.deepEqual(plan.buff.modifiers, { str: 8 });
+  assert.equal(plan.durationRounds, 5);
+}
+
+// --- Generic buff description parser (non-SRD spells) ---
+{
+  const plan = resolveSpellAutomation(
+    {
+      name: "Bite of the Wererat",
+      system: {
+        description: "<p>You gain a +6 enhancement bonus to Dexterity, a +2 enhancement bonus to Constitution, and a +3 enhancement bonus to natural armor.</p>",
+      },
+    },
+    5,
+  );
+  // First clause matches; subsequent comma clauses with "and a +N" are conservative
+  assert.ok(plan);
+  assert.equal(plan.buff.modifiers.dex, 6);
+}
+{
+  const conditional = resolveSpellAutomation(
+    {
+      name: "Remove Fear Test",
+      system: {
+        description: "<p>The subject gains a +4 morale bonus on saving throws against fear effects.</p>",
+      },
+    },
+    3,
+  );
+  assert.equal(conditional, null);
+}
+
+// --- buildSpellBuffPayload for dragged spells ---
+{
+  const payload = buildSpellBuffPayload(
+    { name: "Strength of Stone", img: "icons/magic/earth/stone.webp", system: { duration: "1 round/level" } },
+    6,
+  );
+  assert.ok(payload);
+  assert.equal(payload.buff.name, "Strength of Stone");
+  assert.deepEqual(payload.buff.modifiers, { str: 8 });
+  assert.equal(payload.buff.durationRounds, 6);
+  assert.equal(payload.hasAutoModifiers, true);
+  assert.equal(payload.rawDescription, "");
+}
+{
+  const payload = buildSpellBuffPayload(
+    {
+      name: "Custom Utility Ward",
+      system: { duration: "10 min./level", description: "<p>Prevents nonmagical rain from hitting you.</p>" },
+    },
+    4,
+  );
+  assert.ok(payload);
+  assert.equal(payload.buff.name, "Custom Utility Ward");
+  assert.deepEqual(payload.buff.modifiers, {});
+  assert.equal(payload.buff.durationRounds, 400);
+  assert.equal(payload.hasAutoModifiers, false);
+  assert.ok(payload.rawDescription.includes("nonmagical rain"));
+}
 
 console.log("spell-automation tests passed");

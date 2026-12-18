@@ -181,6 +181,14 @@ const SPELL_REGISTRY = {
     modifiers: { str: 4 },
     notes: ["+4 enhancement bonus to Strength."],
   }),
+  "strength of stone": () => ({
+    harmless: true,
+    modifiers: { str: 8 },
+    notes: [
+      "+8 enhancement bonus to Strength.",
+      "Ends immediately if you lose contact with the ground.",
+    ],
+  }),
   "cat's grace": () => ({
     harmless: true,
     modifiers: { dex: 4 },
@@ -813,6 +821,103 @@ function parseGenericDamageOrHeal(bodyText, cl) {
   return null;
 }
 
+const ABILITY_NAME_TO_KEY = Object.freeze({
+  strength: "str",
+  dexterity: "dex",
+  constitution: "con",
+  intelligence: "int",
+  wisdom: "wis",
+  charisma: "cha",
+});
+
+const AC_BONUS_TYPE_TO_KEY = Object.freeze({
+  armor: "armor",
+  shield: "shield",
+  natural: "naturalArmor",
+  "natural armor": "naturalArmor",
+  deflection: "deflection",
+  dodge: "dodge",
+  insight: "insight",
+  luck: "luck",
+  sacred: "sacred",
+  profane: "profane",
+  circumstance: "circumstance",
+  morale: "morale",
+});
+
+/**
+ * Conservative fallback parser for unconditional numeric buff bonuses in non-SRD
+ * spell descriptions (e.g. "You gain a +8 enhancement bonus to Strength.").
+ * Skips conditional bonuses ("against fear", "to resist") and scaling text ("per level").
+ * @param {string} bodyText
+ */
+function parseGenericBuffModifiers(bodyText) {
+  const text = String(bodyText ?? "");
+  if (!text) return null;
+
+  const re =
+    /\b(?:gains?|grants?|receives?)\s+(?:(?:a|an)\s+)?\+(\d+)\s+(?:(enhancement|morale|sacred|profane|luck|insight|circumstance|alchemical|competence|resistance|deflection|dodge|armor|shield|natural\s+armor|natural|size|inherent)\s+)?bonus\s+(?:to|on)\s+(?:(?:your|his|her|its|their|the\s+(?:subject's|target's|recipient's|creature's))\s+)?(strength|dexterity|constitution|intelligence|wisdom|charisma|armor\s+class|ac|natural\s+armor|all\s+saving\s+throws|saving\s+throws|fortitude\s+saves?|reflex\s+saves?|will\s+saves?|melee\s+attack\s+rolls?|ranged\s+attack\s+rolls?|attack\s+rolls?|damage\s+rolls?|initiative(?:\s+checks?)?|grapple\s+checks?)\b(?!\s+(?:against|vs\.?|versus|to\s+resist|on\s+checks|for\s+every|per\b))/gi;
+
+  const modifiers = {};
+  const notes = [];
+  let match;
+  while ((match = re.exec(text)) !== null) {
+    const val = parseInt(match[1], 10);
+    if (!Number.isFinite(val) || val <= 0 || val > 30) continue;
+    const bonusType = String(match[2] || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const target = String(match[3] || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const typeLabel = bonusType ? `${bonusType} ` : "";
+
+    if (Object.prototype.hasOwnProperty.call(ABILITY_NAME_TO_KEY, target)) {
+      const key = ABILITY_NAME_TO_KEY[target];
+      modifiers[key] = Math.max(Number(modifiers[key]) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus to ${target[0].toUpperCase()}${target.slice(1)}.`);
+    } else if (target === "natural armor") {
+      modifiers.naturalArmor = Math.max(Number(modifiers.naturalArmor) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus to natural armor.`);
+    } else if (target === "ac" || target === "armor class") {
+      const key = AC_BONUS_TYPE_TO_KEY[bonusType] || "ac";
+      modifiers[key] = Math.max(Number(modifiers[key]) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus to AC.`);
+    } else if (target === "saving throws" || target === "all saving throws") {
+      modifiers.fort = Math.max(Number(modifiers.fort) || 0, val);
+      modifiers.ref = Math.max(Number(modifiers.ref) || 0, val);
+      modifiers.will = Math.max(Number(modifiers.will) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus on saving throws.`);
+    } else if (target.startsWith("fortitude")) {
+      modifiers.fort = Math.max(Number(modifiers.fort) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus on Fortitude saves.`);
+    } else if (target.startsWith("reflex")) {
+      modifiers.ref = Math.max(Number(modifiers.ref) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus on Reflex saves.`);
+    } else if (target.startsWith("will")) {
+      modifiers.will = Math.max(Number(modifiers.will) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus on Will saves.`);
+    } else if (target.startsWith("melee attack")) {
+      modifiers.meleeAttack = Math.max(Number(modifiers.meleeAttack) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus on melee attack rolls.`);
+    } else if (target.startsWith("ranged attack")) {
+      modifiers.rangedAttack = Math.max(Number(modifiers.rangedAttack) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus on ranged attack rolls.`);
+    } else if (target.startsWith("attack")) {
+      modifiers.attack = Math.max(Number(modifiers.attack) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus on attack rolls.`);
+    } else if (target.startsWith("damage")) {
+      modifiers.damage = Math.max(Number(modifiers.damage) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus on damage rolls.`);
+    } else if (target.startsWith("initiative")) {
+      modifiers.init = Math.max(Number(modifiers.init) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus on initiative.`);
+    } else if (target.startsWith("grapple")) {
+      modifiers.grapple = Math.max(Number(modifiers.grapple) || 0, val);
+      notes.push(`+${val} ${typeLabel}bonus on grapple checks.`);
+    }
+  }
+
+  if (!Object.keys(modifiers).length) return null;
+  return { harmless: true, modifiers, notes };
+}
+
 /**
  * Resolve a spell's automated effect plan.
  * Returns `null` if the spell has no recognized automated effect.
@@ -874,7 +979,8 @@ export function resolveSpellAutomation(spell, casterLevel = 1, { extended = fals
 
   // 4. Generic description fallback parser
   if (!spec && descRaw) {
-    spec = parseGenericDamageOrHeal(stripStatBlockHeader(descRaw), cl);
+    const plain = stripStatBlockHeader(descRaw);
+    spec = parseGenericDamageOrHeal(plain, cl) || parseGenericBuffModifiers(plain);
   }
 
   if (!spec) return null;
@@ -950,6 +1056,83 @@ export function resolveSpellAutomation(spell, casterLevel = 1, { extended = fals
     durationRounds,
     durationLabel,
     notes: Array.isArray(spec.notes) ? [...spec.notes] : [],
+  };
+}
+
+/**
+ * Build an `executeApplySpellEffect`-compatible buff payload for a spell dropped
+ * manually onto an actor's Buffs & effects section. Always produces a buff even
+ * when the spell has no recognized automatic modifiers (so non-SRD or prose-only
+ * buffs can still be dragged on and edited).
+ *
+ * @param {object} spell
+ * @param {number} [casterLevel=1]
+ * @param {{ casterName?: string, createdRound?: number | null, extended?: boolean }} [opts]
+ * @returns {object | null}
+ */
+export function buildSpellBuffPayload(
+  spell,
+  casterLevel = 1,
+  { casterName = "", createdRound = null, extended = false } = {},
+) {
+  if (!spell) return null;
+  const sys = spell.system || {};
+  const derived = sys.derived || {};
+  const cl = Math.max(1, Math.floor(Number(casterLevel) || Number(derived.casterLevel) || 1));
+  const spellName = String(spell.name || "Spell").trim() || "Spell";
+  const img = String(spell.img || "icons/svg/aura.svg");
+  const descRaw = typeof sys.description === "object" ? String(sys.description?.value ?? "") : String(sys.description ?? "");
+  const headers = extractSpellHeaderFields(descRaw);
+  const mm = sys.metamagic || {};
+  const isExtended = extended || mm.extend === true || mm.extend === "true";
+  const durationRaw = String(sys.duration?.value ?? sys.duration ?? headers.duration ?? "").trim();
+  const duration = parseSpellDuration(durationRaw, cl, { extended: isExtended });
+  const durationRounds = duration.rounds != null && duration.rounds > 0 ? duration.rounds : null;
+  const durationLabel = duration.label || durationRaw || "";
+
+  const plan = resolveSpellAutomation(spell, cl, { extended: isExtended });
+  const hasAutoBuff = Boolean(plan?.buff);
+  const buff = hasAutoBuff
+    ? {
+        ...structuredClone(plan.buff),
+        name: plan.buff.name || spellName,
+        img: plan.buff.img || img,
+        durationRounds: plan.buff.durationRounds ?? durationRounds,
+        durationLabel: plan.buff.durationLabel || durationLabel,
+      }
+    : {
+        name: spellName,
+        img,
+        modifiers: {},
+        durationRounds,
+        durationLabel,
+        isDebuff: false,
+        sizeSteps: 0,
+      };
+
+  const hasAutoModifiers = Boolean(
+    (buff.modifiers && Object.keys(buff.modifiers).length > 0) ||
+      (buff.dynamicModifiers && Object.keys(buff.dynamicModifiers).length > 0),
+  );
+  const notes = hasAutoBuff
+    ? [...(plan.notes || [])]
+    : ["Added from spell. Edit this buff to set custom numeric modifiers."];
+
+  return {
+    spellName,
+    casterName: String(casterName || ""),
+    casterActorUuid: null,
+    casterActorId: null,
+    casterTokenId: null,
+    createdRound,
+    buff,
+    conditions: Array.isArray(plan?.conditions) ? [...plan.conditions] : [],
+    damage: null,
+    heal: null,
+    tempHp: null,
+    notes,
+    rawDescription: !hasAutoModifiers && descRaw ? descRaw : "",
+    hasAutoModifiers,
   };
 }
 

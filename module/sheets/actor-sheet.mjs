@@ -4,6 +4,7 @@
  */
 
 import { applySensesToTokens } from "../hooks/token-combat.mjs";
+import { applySpellAsBuff } from "../hooks/spell-automation.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
 import { CharacterWizard } from "../apps/character-wizard.mjs";
 import { LevelUpWizard } from "../apps/level-up-wizard.mjs";
@@ -373,6 +374,27 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         },
         { passive: false },
       );
+    }
+
+    const buffDropZone = form?.querySelector(".cts-status-buffs");
+    if (buffDropZone && !buffDropZone.dataset.ctsBuffDropBound) {
+      buffDropZone.dataset.ctsBuffDropBound = "1";
+      let dragDepth = 0;
+      const clearHighlight = () => {
+        dragDepth = 0;
+        buffDropZone.classList.remove("is-drag-over");
+      };
+      buffDropZone.addEventListener("dragenter", () => {
+        if (!this.isEditable) return;
+        dragDepth += 1;
+        buffDropZone.classList.add("is-drag-over");
+      });
+      buffDropZone.addEventListener("dragleave", () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) buffDropZone.classList.remove("is-drag-over");
+      });
+      buffDropZone.addEventListener("drop", clearHighlight);
+      buffDropZone.addEventListener("dragend", clearHighlight);
     }
 
     // Rollable ability checks
@@ -890,6 +912,48 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       flavor: kind,
       content: `<div class="cts-dnd-35 chat-card"><h3>${kind}</h3>${lines.map((line) => `<p>${line}</p>`).join("")}</div>`,
     });
+  }
+
+  /** @override */
+  async _onDropItem(event, data) {
+    if (!this.actor.isOwner || !this.isEditable) return false;
+    const dropZone = event?.target instanceof Element ? event.target.closest(".cts-status-buffs") : null;
+    if (dropZone) {
+      dropZone.classList.remove("is-drag-over");
+      let item = null;
+      try {
+        item = await Item.implementation.fromDropData(data);
+      } catch {
+        item = null;
+      }
+      if (!item && data?.uuid) {
+        try {
+          item = await fromUuid(data.uuid);
+        } catch {
+          item = null;
+        }
+      }
+      if (item?.type === "spell") {
+        const res = await applySpellAsBuff({
+          targetActor: this.actor,
+          spell: item,
+          targetToken: this.token ?? null,
+        });
+        if (!res?.ok) {
+          ui.notifications?.warn(res?.error || `Could not apply ${item.name} as a buff.`);
+          return false;
+        }
+        const detailParts = [...(res.modSummary || [])];
+        if (res.durationText) detailParts.push(res.durationText);
+        if (detailParts.length) {
+          ui.notifications?.info(`Applied buff ${res.buffName} (${detailParts.join(", ")}).`);
+        } else {
+          ui.notifications?.info(`Added buff ${res.buffName} (no automatic modifiers — edit to add bonuses).`);
+        }
+        return true;
+      }
+    }
+    return super._onDropItem(event, data);
   }
 
   /**

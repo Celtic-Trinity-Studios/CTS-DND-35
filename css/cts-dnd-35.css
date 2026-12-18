@@ -3036,6 +3036,16 @@ select.cts-actor-group-filter {
   margin-top: 4px;
 }
 
+.cts-status-buffs {
+  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.cts-status-buffs.is-drag-over {
+  border-color: #c9a84c;
+  box-shadow: 0 0 0 2px rgba(201, 168, 76, 0.35) inset;
+  background-color: rgba(201, 168, 76, 0.08);
+}
+
 .cts-status-buffs .cts-line {
   gap: 8px;
 }
