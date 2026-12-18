@@ -50,12 +50,15 @@ export class LevelUpWizard extends BaseApplication {
       hpManual: 1,
       skillRanks: this._initSkillRanks(),
       featSearch: "",
+      featTypeFilter: "all",
+      activeFeatUuid: "",
       selectedFeatUuid: "",
       spellSearch: "",
       spellSort: "level",
       spellLevelFilter: "all",
       spellClassFilter: "all",
       spellGroupCollapsed: {},
+      activeSpellUuid: "",
       selectedSpellUuids: [],
       spellPickCapsByLevel: {}
     };
@@ -84,6 +87,16 @@ export class LevelUpWizard extends BaseApplication {
     if (typeof value === "string") return value;
     if (!value || typeof value !== "object") return "";
     return String(value.value ?? value.content ?? value.html ?? value.text ?? "");
+  }
+
+  async _enrichHtml(value) {
+    const text = String(value || "");
+    if (!text) return "";
+    const TextEditorImpl = foundry?.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+    if (TextEditorImpl?.enrichHTML) {
+      return TextEditorImpl.enrichHTML(text, { async: true });
+    }
+    return text;
   }
 
   async _loadClassChoices() {
@@ -121,6 +134,7 @@ export class LevelUpWizard extends BaseApplication {
       name: doc.name,
       source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
       type: doc.system?.featType || "General",
+      description: this._descriptionText(doc.system?.description),
       prerequisites: doc.system?.prerequisites || ""
     })).sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -356,14 +370,23 @@ export class LevelUpWizard extends BaseApplication {
     const featSearch = this.state.featSearch.toLowerCase().trim();
     const nextLevel = this._nextLevel();
 
+    const existingClassLevels = new Map();
+    for (const item of this.actor.items.filter((i) => i.type === "class")) {
+      const key = String(item.name || "").trim().toLowerCase();
+      if (!key) continue;
+      existingClassLevels.set(key, (existingClassLevels.get(key) || 0) + (Number(item.system?.level) || 0));
+    }
+
     const allClassChoices = this.classChoices.map((c) => {
       const check = this._isClassAvailable(c);
-      return { ...c, available: check.ok, unavailableReason: check.reasons.join("; ") };
+      const currentLevel = existingClassLevels.get(String(c.name || "").trim().toLowerCase()) || 0;
+      return { ...c, available: check.ok, unavailableReason: check.reasons.join("; "), currentLevel, isCurrentClass: currentLevel > 0 };
     });
     // Validate selected class against unfiltered availability so searching never clears it.
     if (this.state.selectedClassUuid && !allClassChoices.some((c) => c.uuid === this.state.selectedClassUuid && c.available)) {
       this.state.selectedClassUuid = "";
       this.state.selectedSpellUuids = [];
+      this.state.activeSpellUuid = "";
     }
     const selectedClassSkills = this.classSkillMap[this.state.selectedClassUuid] || [];
     const budget = this._skillPointBudget();
@@ -374,23 +397,23 @@ export class LevelUpWizard extends BaseApplication {
     context.isStep1 = this.state.step === 1;
     context.isStep2 = this.state.step === 2;
     context.isStep3 = this.state.step === 3;
-    context.classChoicesForSelect = showUnavailable ? allClassChoices : allClassChoices.filter((c) => c.available);
+    context.isStep4 = this.state.step === 4;
     const classSearch = this.state.classSearch.toLowerCase().trim();
-    context.classChoicesForSelect = context.classChoicesForSelect
+    context.classChoicesForSelect = (showUnavailable ? allClassChoices : allClassChoices.filter((c) => c.available))
       .filter((c) => !classSearch || c.name.toLowerCase().includes(classSearch))
       .map((c) => ({
         ...c,
         isSelected: c.uuid === this.state.selectedClassUuid,
         isActive: c.uuid === (this.state.activeClassUuid || this.state.selectedClassUuid)
       }));
+    context.currentClassChoices = context.classChoicesForSelect
+      .filter((c) => c.isCurrentClass)
+      .sort((a, b) => (b.currentLevel - a.currentLevel) || a.name.localeCompare(b.name));
+    context.otherClassChoices = context.classChoicesForSelect.filter((c) => !c.isCurrentClass);
     const previewUuid = this.state.activeClassUuid || this.state.selectedClassUuid;
     const activeClassRaw = allClassChoices.find((c) => c.uuid === previewUuid) || null;
     if (activeClassRaw) {
-      const TextEditorImpl = foundry?.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
-      const enriched = TextEditorImpl?.enrichHTML
-        ? await TextEditorImpl.enrichHTML(String(activeClassRaw.description || ""), { async: true })
-        : String(activeClassRaw.description || "");
-      context.activeClass = { ...activeClassRaw, description: enriched };
+      context.activeClass = { ...activeClassRaw, description: await this._enrichHtml(activeClassRaw.description) };
       context.activeClassIsAvailable = activeClassRaw.available;
       context.activeClassRequirementText = activeClassRaw.unavailableReason || "";
       context.activeClassIsSelected = activeClassRaw.uuid === this.state.selectedClassUuid;
@@ -419,16 +442,44 @@ export class LevelUpWizard extends BaseApplication {
     context.isFeatLevel = this._isFeatLevel();
     context.requiresFeatChoice = this._requiresFeatSelection(context.pendingFeatures);
 
-    const allFeatChoices = context.requiresFeatChoice
+    const onFeatStep = context.isStep3;
+    if (this.state.selectedFeatUuid) {
+      const existingSelectedFeat = this.featChoices.find((f) => f.uuid === this.state.selectedFeatUuid);
+      if (!existingSelectedFeat || !this._evaluateFeatPrerequisites(existingSelectedFeat).ok) {
+        this.state.selectedFeatUuid = "";
+      }
+    }
+    const allFeatChoices = onFeatStep
       ? this.featChoices.map((f) => {
           const check = this._evaluateFeatPrerequisites(f);
           return { ...f, prereqOk: check.ok, prereqReason: check.reasons.join("; ") };
         })
       : [];
-    if (this.state.selectedFeatUuid && !allFeatChoices.some((f) => f.uuid === this.state.selectedFeatUuid && f.prereqOk)) {
-      this.state.selectedFeatUuid = "";
+    const availabilityFilteredFeats = onFeatStep
+      ? allFeatChoices.filter((f) => showUnavailable || f.prereqOk)
+      : [];
+    context.featTypes = onFeatStep
+      ? Array.from(new Set(availabilityFilteredFeats.map((f) => f.type).filter(Boolean))).sort()
+      : [];
+    const featTypeFilter = this.state.featTypeFilter || "all";
+    context.featChoices = availabilityFilteredFeats.filter((f) => {
+      const searchOk = !featSearch || f.name.toLowerCase().includes(featSearch);
+      const typeOk = featTypeFilter === "all" || f.type === featTypeFilter;
+      return searchOk && typeOk;
+    });
+    if (onFeatStep && this.state.activeFeatUuid && !context.featChoices.some((f) => f.uuid === this.state.activeFeatUuid)) {
+      this.state.activeFeatUuid = "";
     }
-    context.featChoices = allFeatChoices.filter((f) => (!featSearch || f.name.toLowerCase().includes(featSearch)) && (showUnavailable || f.prereqOk));
+    const activeFeatRaw = onFeatStep
+      ? context.featChoices.find((f) => f.uuid === this.state.activeFeatUuid) || null
+      : null;
+    context.activeFeat = activeFeatRaw
+      ? { ...activeFeatRaw, description: await this._enrichHtml(activeFeatRaw.description) }
+      : null;
+    context.selectedFeats = this.state.selectedFeatUuid
+      ? [this.featChoices.find((f) => f.uuid === this.state.selectedFeatUuid)].filter(Boolean)
+      : [];
+    context.featsRemaining = context.requiresFeatChoice ? (this.state.selectedFeatUuid ? 0 : 1) : 0;
     context.showUnavailableOptions = showUnavailable;
     context.selectedClassSkills = new Set(selectedClassSkills);
     context.skillRows = Object.entries(CTSDND35.skills).map(([key, def]) => {
@@ -481,7 +532,14 @@ export class LevelUpWizard extends BaseApplication {
       if (context.spellPickCountByLevel[lvl] === undefined) context.spellPickCountByLevel[lvl] = 0;
     }
 
-    const onSpellStep = context.isStep3 && Boolean(context.spellcastingPreview);
+    context.spellSummaryValue =
+      context.spellPickCap > 0
+        ? `${context.spellPickCount}/${context.spellPickCap}`
+        : context.spellPickCount
+          ? `${context.spellPickCount}`
+          : "—";
+
+    const onSpellStep = context.isStep4;
     const actorCastingDocs = [];
     const seenCasting = new Set();
     const pushCastingDoc = (doc) => {
@@ -565,6 +623,17 @@ export class LevelUpWizard extends BaseApplication {
     context.showSpellLevelFilter = organized.levelOptions.length > 1;
     context.showSpellClassFilter = organized.classOptions.length > 1;
     context.showSpellClassBadges = actorCastingDocs.length > 1 || organized.sortBy === "class";
+    if (onSpellStep && this.state.activeSpellUuid && !context.availableSpells.some((s) => s.uuid === this.state.activeSpellUuid)) {
+      this.state.activeSpellUuid = "";
+    }
+    const activeSpellRaw = onSpellStep && this.state.activeSpellUuid
+      ? context.availableSpells.find((s) => s.uuid === this.state.activeSpellUuid) ||
+        this.spellChoices.find((s) => s.uuid === this.state.activeSpellUuid) ||
+        null
+      : null;
+    context.activeSpell = activeSpellRaw
+      ? { ...activeSpellRaw, description: await this._enrichHtml(activeSpellRaw.description) }
+      : null;
     context.selectedSpells = this.state.selectedSpellUuids
       .map((uuid) => annotatedByUuid.get(uuid) || this.spellChoices.find((s) => s.uuid === uuid))
       .filter(Boolean);
@@ -577,7 +646,7 @@ export class LevelUpWizard extends BaseApplication {
     html.find(".step-indicator").click((ev) => {
       ev.preventDefault();
       const step = Number(ev.currentTarget.dataset.step) || 1;
-      this.state.step = Math.min(3, Math.max(1, step));
+      this.state.step = Math.min(4, Math.max(1, step));
       this.render();
     });
 
@@ -590,6 +659,7 @@ export class LevelUpWizard extends BaseApplication {
       else if (prop === "hpMethod") this.state.hpMethod = el.value;
       else if (prop === "hpManual") this.state.hpManual = Math.max(1, Number(el.value) || 1);
       else if (prop === "featSearch") this.state.featSearch = el.value;
+      else if (prop === "featTypeFilter") this.state.featTypeFilter = el.value;
       else if (prop === "selectedFeatUuid") this.state.selectedFeatUuid = el.value;
       else if (prop === "spellSearch") this.state.spellSearch = el.value;
       else if (prop === "spellSort") this.state.spellSort = el.value;
@@ -649,7 +719,7 @@ export class LevelUpWizard extends BaseApplication {
       ev.preventDefault();
       const step = Number(ev.currentTarget.dataset.step);
       if (!Number.isFinite(step)) return;
-      this.state.step = Math.min(3, Math.max(1, step));
+      this.state.step = Math.min(4, Math.max(1, step));
       this.render();
     });
 
@@ -667,6 +737,7 @@ export class LevelUpWizard extends BaseApplication {
       if (!choice || !this._isClassAvailable(choice).ok) return;
       if (this.state.selectedClassUuid !== uuid) {
         this.state.selectedSpellUuids = [];
+        this.state.activeSpellUuid = "";
         this.state.spellLevelFilter = "all";
         this.state.spellClassFilter = "all";
         this.state.spellGroupCollapsed = {};
@@ -693,6 +764,34 @@ export class LevelUpWizard extends BaseApplication {
       this.render();
     });
 
+    html.find(".feat-choice").click((ev) => {
+      ev.preventDefault();
+      this.state.activeFeatUuid = ev.currentTarget.dataset.uuid || "";
+      this.render();
+    });
+
+    html.find(".add-feat").click((ev) => {
+      ev.preventDefault();
+      const uuid = this.state.activeFeatUuid;
+      if (!uuid || this.state.selectedFeatUuid === uuid) return;
+      const feat = this.featChoices.find((f) => f.uuid === uuid);
+      if (!feat) return;
+      const check = this._evaluateFeatPrerequisites(feat);
+      if (!check.ok) return;
+      if (this.state.selectedFeatUuid) return;
+      this.state.selectedFeatUuid = uuid;
+      this.render();
+    });
+
+    html.find(".remove-feat").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid;
+      if (!uuid || this.state.selectedFeatUuid === uuid) {
+        this.state.selectedFeatUuid = "";
+      }
+      this.render();
+    });
+
     html.find(".spell-group-toggle").click((ev) => {
       ev.preventDefault();
       const groupKey = String(ev.currentTarget.dataset.group ?? "");
@@ -702,9 +801,15 @@ export class LevelUpWizard extends BaseApplication {
       this.render();
     });
 
-    html.find(".spell-choice").click(async (ev) => {
+    html.find(".spell-choice").click((ev) => {
       ev.preventDefault();
-      const uuid = ev.currentTarget.dataset.uuid;
+      this.state.activeSpellUuid = ev.currentTarget.dataset.uuid || "";
+      this.render();
+    });
+
+    html.find(".add-spell").click(async (ev) => {
+      ev.preventDefault();
+      const uuid = this.state.activeSpellUuid;
       if (!uuid || !this.state.selectedClassUuid) return;
       if (this.state.selectedSpellUuids.includes(uuid)) return;
       const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
