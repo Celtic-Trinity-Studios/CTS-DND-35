@@ -29,9 +29,11 @@ import {
 } from "../helpers/spell-list.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 import {
+  advanceNpcCrForLevelUp,
   applyLevelUpHpRollFloor,
   isGeneralFeatLevel,
   levelUpHpRollFormula,
+  monsterXpForCr,
 } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
@@ -1330,6 +1332,7 @@ export class LevelUpWizard extends BaseApplication {
     const sheetActor = this.actor;
     this.actor = savedActor;
     this._saving = true;
+    let npcCrXpNote = "";
 
     try {
     if (isFreeLevel1) {
@@ -1403,6 +1406,14 @@ export class LevelUpWizard extends BaseApplication {
     if (spellcastingGain) {
       updates["system.spellcasting.classes"][spellcastingGain.key] = spellcastingGain.data;
     }
+    if (this.actor.type === "npc") {
+      const currentCr = this.actor.system?.details?.cr ?? this.actor.system?.details?.challengeRating;
+      const nextCr = advanceNpcCrForLevelUp(currentCr, newTotalLevel, { isFreeLevel1 });
+      const nextXp = monsterXpForCr(nextCr, hrApply.xpCurve);
+      updates["system.details.cr"] = nextCr;
+      if (nextXp > 0) updates["system.details.xpValue"] = nextXp;
+      npcCrXpNote = nextXp > 0 ? ` (CR ${nextCr}, ${nextXp} XP)` : ` (CR ${nextCr})`;
+    }
     await this.actor.update(updates);
 
     const pendingFeatures = getClassFeatureGrants(classDoc.system, oldClassLevel, newClassLevel);
@@ -1452,9 +1463,9 @@ export class LevelUpWizard extends BaseApplication {
       this.actor = sheetActor;
     }
     const savedName = savedActor.name;
-    const advancedText = getHouseRules().classLevelXp
+    const advancedText = (getHouseRules().classLevelXp
       ? `${savedName}'s ${cls.name} advanced to level ${newClassLevelPreview}`
-      : `${savedName} advanced to level ${newTotalLevel}`;
+      : `${savedName} advanced to level ${newTotalLevel}`) + npcCrXpNote;
     if (savedActor !== sheetActor) {
       ui.notifications.info(`${advancedText} on the world actor because its token was deleted.`);
     } else {

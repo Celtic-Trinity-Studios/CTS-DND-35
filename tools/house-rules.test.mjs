@@ -6,6 +6,7 @@ import {
   DEFAULT_HOUSE_RULES,
   HOUSE_RULE_PRESETS,
   RAW_D35_RULES,
+  advanceNpcCrForLevelUp,
   applyLevelUpHpRollFloor,
   buildClassXpTable,
   buildCriticalDamageFormula,
@@ -30,6 +31,7 @@ import {
   monsterXpForCr,
   normalizeClassXpSplits,
   normalizeHouseRules,
+  parseCrNumber,
   splitXpByClassPercentage,
   xpRequiredForCurve,
   xpToReachNextLevelForCurve,
@@ -417,6 +419,23 @@ assert.deepEqual(equalPercentages(3), [34, 33, 33]);
   assert.equal(hasExplicitNpcXp(NaN), false);
   assert.equal(hasExplicitNpcXp(100), true);
   assert.equal(hasExplicitNpcXp("250"), true);
+
+  assert.equal(parseCrNumber("1/4"), 0.25);
+  assert.equal(parseCrNumber("1/2"), 0.5);
+  assert.equal(parseCrNumber("3"), 3);
+  assert.equal(parseCrNumber(0), 0);
+  assert.equal(parseCrNumber(""), null);
+  assert.equal(parseCrNumber("1/0"), null);
+
+  assert.equal(advanceNpcCrForLevelUp("1/4", 1), "1");
+  assert.equal(advanceNpcCrForLevelUp("1/2", 1), "1");
+  assert.equal(advanceNpcCrForLevelUp("0", 1), "1");
+  assert.equal(advanceNpcCrForLevelUp("", 3), "3");
+  assert.equal(advanceNpcCrForLevelUp("1", 2), "2");
+  assert.equal(advanceNpcCrForLevelUp("5", 1), "6");
+  assert.equal(advanceNpcCrForLevelUp("20", 1), "21");
+  assert.equal(advanceNpcCrForLevelUp("1", 1, { isFreeLevel1: true }), "1");
+  assert.equal(advanceNpcCrForLevelUp("1/4", 1, { isFreeLevel1: true }), "1");
 
   assert.equal(computeClassCountXpMultiplier(1, true), 1);
   assert.equal(computeClassCountXpMultiplier(2, true), 1.5);

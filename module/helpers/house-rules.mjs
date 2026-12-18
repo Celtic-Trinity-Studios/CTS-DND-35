@@ -553,6 +553,43 @@ export function hasExplicitNpcXp(raw) {
 }
 
 /**
+ * Parse a CR string or number (including fractions like "1/4") into a numeric value.
+ * Returns `null` if blank or invalid.
+ * @param {unknown} cr
+ * @returns {number | null}
+ */
+export function parseCrNumber(cr) {
+  const key = String(cr ?? "").trim();
+  if (!key) return null;
+  if (key.includes("/")) {
+    const [numStr, denStr] = key.split("/");
+    const num = Number(numStr);
+    const den = Number(denStr);
+    if (Number.isFinite(num) && Number.isFinite(den) && den > 0) return num / den;
+    return null;
+  }
+  const n = Number(key);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/**
+ * Compute an NPC's next CR string after gaining a class level (+1 CR per level;
+ * fractional or zero CRs advance to CR 1).
+ * @param {unknown} currentCr
+ * @param {number} [newTotalLevel=1]
+ * @param {{ isFreeLevel1?: boolean }} [opts]
+ * @returns {string}
+ */
+export function advanceNpcCrForLevelUp(currentCr, newTotalLevel = 1, { isFreeLevel1 = false } = {}) {
+  const lvl = Math.max(1, Math.floor(Number(newTotalLevel) || 1));
+  const parsed = parseCrNumber(currentCr);
+  if (parsed === null || parsed <= 0) return String(lvl);
+  if (isFreeLevel1 && parsed >= 1) return String(Math.floor(parsed));
+  if (parsed < 1) return "1";
+  return String(Math.floor(parsed) + 1);
+}
+
+/**
  * Resolve a monster's flat XP value from CR using the selected XP curve.
  * Uses Pathfinder 1e Table 12-2 for PF1e curves, and DMG 3.5e CR XP for `d35`.
  * @param {string|number} cr

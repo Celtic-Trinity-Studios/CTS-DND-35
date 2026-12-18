@@ -5,6 +5,8 @@
 import { visionFromSenses } from "../helpers/table-combat.mjs";
 import { lightingPreset } from "../helpers/lighting.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
+import { hasExplicitNpcXp, monsterXpForCr } from "../helpers/house-rules.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 import { parseSrdHitDiceFormula } from "../helpers/progression-rules.mjs";
 import { processCritFumbleTurnStart } from "../utils/crit-fumble-effects.mjs";
 import { registerMoveRangeHooks } from "./token-movement-range.mjs";
@@ -207,38 +209,52 @@ export function registerTokenCombatHooks() {
 
   Hooks.on("createToken", async (tokenDoc, _options, userId) => {
     if (userId !== game.user?.id) return;
-    if (tokenDoc.actorLink) return;
-    let enabled = true;
-    try {
-      enabled = game.settings.get("cts-dnd-35", "rollNpcHpOnDrop") !== false;
-    } catch {
-      enabled = true;
-    }
-    if (!enabled) return;
-
     const actor = tokenDoc.actor;
     if (!actor || actor.type !== "npc") return;
 
+    const updates = {};
     const deltaSrc = tokenDoc.delta?.toObject?.() ?? {};
-    if (
-      foundry.utils.getProperty(deltaSrc, "system.attributes.hp.value") !== undefined ||
-      foundry.utils.getProperty(deltaSrc, "system.attributes.hp.max") !== undefined
-    ) {
-      return;
+
+    // Populate flat XP from CR when a GM drops an NPC token without a custom XP override.
+    if (game.user?.isGM && !hasExplicitNpcXp(actor.system?.details?.xpValue)) {
+      const cr = actor.system?.details?.cr ?? actor.system?.details?.challengeRating;
+      const xp = cr !== undefined && cr !== null && cr !== "" ? monsterXpForCr(cr, getHouseRules().xpCurve) : 0;
+      if (xp > 0) updates["system.details.xpValue"] = xp;
     }
 
-    const formula = parseSrdHitDiceFormula(actor.system?.attributes?.hp?.formula);
-    if (!formula) return;
+    // Roll NPC HP from HD formula for unlinked tokens when enabled.
+    let rollHp = !tokenDoc.actorLink;
+    if (rollHp) {
+      try {
+        rollHp = game.settings.get("cts-dnd-35", "rollNpcHpOnDrop") !== false;
+      } catch {
+        rollHp = true;
+      }
+    }
+    if (
+      rollHp &&
+      foundry.utils.getProperty(deltaSrc, "system.attributes.hp.value") === undefined &&
+      foundry.utils.getProperty(deltaSrc, "system.attributes.hp.max") === undefined
+    ) {
+      const formula = parseSrdHitDiceFormula(actor.system?.attributes?.hp?.formula);
+      if (formula) {
+        try {
+          const roll = await new Roll(formula).evaluate();
+          const rolled = Math.max(1, Math.floor(Number(roll.total) || 1));
+          updates["system.attributes.hp.value"] = rolled;
+          updates["system.attributes.hp.max"] = rolled;
+        } catch (err) {
+          console.warn(`CTS DND 3.5 | Could not roll HP formula "${formula}" for ${tokenDoc.name}:`, err);
+        }
+      }
+    }
 
-    try {
-      const roll = await new Roll(formula).evaluate();
-      const rolled = Math.max(1, Math.floor(Number(roll.total) || 1));
-      await actor.update({
-        "system.attributes.hp.value": rolled,
-        "system.attributes.hp.max": rolled,
-      });
-    } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not roll HP formula "${formula}" for ${tokenDoc.name}:`, err);
+    if (Object.keys(updates).length > 0) {
+      try {
+        await actor.update(updates);
+      } catch (err) {
+        console.warn(`CTS DND 3.5 | Could not initialize token "${tokenDoc.name}":`, err);
+      }
     }
   });
 
