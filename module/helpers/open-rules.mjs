@@ -3,7 +3,7 @@
  * Pure functions so they can be checked without Foundry.
  */
 
-/** XP required to reach this character level (PHB Table 3–2). Level 1 is 0. */
+/** XP required to reach this character level (3.5e SRD Table 3–2). Level 1 is 0. */
 const XP_FOR_LEVEL = [
   0, 1000, 3000, 6000, 10000, 15000, 21000, 28000, 36000, 45000,
   55000, 66000, 78000, 91000, 105000, 120000, 136000, 153000, 171000, 190000,
@@ -53,7 +53,7 @@ export function xpToReachNextLevel(currentLevel) {
 }
 
 /**
- * PHB Table 3–6. −20% for each class more than one level behind the highest,
+ * 3.5e SRD Table 3–6. −20% for each class more than one level behind the highest,
  * after setting aside one favored class.
  * @param {{name: string, level: number}[]} classes
  * @param {string} favored
@@ -213,7 +213,7 @@ export function sellAtHalf(priceGp) {
   return Math.floor(Math.max(0, Number(priceGp) || 0) * 2) / 4;
 }
 
-/** DMG experience for one creature of this CR. Fractional CR uses the matching row. */
+/** 3.5e SRD experience for one creature of this CR. Fractional CR uses the matching row. */
 const CR_XP = {
   "1/10": 25, "1/8": 25, "1/6": 50, "1/4": 75, "1/3": 100, "1/2": 150,
   1: 300, 2: 600, 3: 900, 4: 1200, 5: 1500, 6: 1800, 7: 2100, 8: 2400, 9: 2700, 10: 3000,

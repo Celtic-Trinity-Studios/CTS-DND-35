@@ -1,5 +1,5 @@
 /**
- * D&D 3.5 combat, save, condition, and spellcasting helpers.
+ * 3.5e SRD combat, save, condition, and spellcasting helpers.
  * Pure functions so actor/item preparation and rolls share one path.
  */
 
@@ -101,7 +101,7 @@ export function iterativeAttackBonuses(bab) {
 }
 
 /**
- * Bonus spells of a given level from a high ability score (PHB Table 1–1).
+ * Bonus spells of a given level from a high ability score (3.5e SRD Table 1–1).
  * @param {number} score
  * @param {number} spellLevel 1–9
  */

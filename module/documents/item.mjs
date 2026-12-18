@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Item Document
+ * CTS 3.5e SRD — Item Document
  * Extends the base Item class to implement system-specific logic.
  */
 
@@ -509,7 +509,7 @@ export class CTSDND35Item extends Item {
         }
       } catch (err) {
         lines.push(`Damage formula could not be rolled (${esc(derived.damageFormula)}).`);
-        console.warn("CTS DND 3.5 | Damage roll failed", err);
+        console.warn("CTS 3.5e SRD | Damage roll failed", err);
       }
     }
 

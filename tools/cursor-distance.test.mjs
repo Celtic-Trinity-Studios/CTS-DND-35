@@ -19,7 +19,7 @@ test("computeCursorDistance returns 0 inside the selected token's square(s)", ()
   assert.equal(computeCursorDistance(largeToken, { x: 350, y: 350 }), 0);
 });
 
-test("computeCursorDistance measures cardinal and D&D 3.5 5-10-5 diagonals", () => {
+test("computeCursorDistance measures cardinal and 3.5e SRD 5-10-5 diagonals", () => {
   // Cardinal
   assert.equal(computeCursorDistance(mediumToken, { x: 350, y: 250 }), 5);
   assert.equal(computeCursorDistance(mediumToken, { x: 150, y: 250 }), 5);

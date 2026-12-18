@@ -1,6 +1,6 @@
 /**
  * Actor & item automatic mechanics hooks:
- * 1. Con permanent increase → retroactive HP (PHB): +ΔCon modifier × character level.
+ * 1. Con permanent increase → retroactive HP (3.5e SRD): +ΔCon modifier × character level.
  * 2. Actor size change → preserve each weapon/attack's base `damageSize` and shift
  *    explicit `weaponSize` so carried gear and natural attacks scale with size
  *    (without double-scaling pre-sized monster weapons).
@@ -73,7 +73,7 @@ export function registerActorCharacterMechanicsHooks() {
           try {
             await actor.updateEmbeddedDocuments("Item", updates);
           } catch (err) {
-            console.warn("CTS DND 3.5 | Could not sync weapon sizes after actor size change:", err);
+            console.warn("CTS 3.5e SRD | Could not sync weapon sizes after actor size change:", err);
           }
         }
       }
@@ -103,7 +103,7 @@ export function registerActorCharacterMechanicsHooks() {
     try {
       await actor.update({ "system.attributes.hp.max": max, "system.attributes.hp.value": value });
     } catch (err) {
-      console.warn("CTS DND 3.5 | Could not apply Con-based HP adjustment:", err);
+      console.warn("CTS 3.5e SRD | Could not apply Con-based HP adjustment:", err);
     }
   });
 

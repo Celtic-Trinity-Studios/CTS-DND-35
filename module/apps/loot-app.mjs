@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Loot Container UI
+ * CTS 3.5e SRD — Loot Container UI
  * Displays a dead NPC or Character's physical equipment and coins so any player
  * or GM can transfer items into an owned actor's inventory.
  */

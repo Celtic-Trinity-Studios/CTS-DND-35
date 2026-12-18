@@ -1,17 +1,17 @@
-# Using CTS DND 3.5 features in your world
+# Using CTS 3.5e SRD features in your world
 
 ## Inside Foundry (fastest)
 
 While playing, open the **in-game help window**:
 
-1. Open the **sidebar (gear) → Settings** tab. Under **Help and Documentation**, click **CTS DND 3.5 — Help** (same area as Support & Issues / Documentation / Community Wiki).
-2. Or press **ESC → Configure Settings** and use **CTS DND 3.5 system help** in the dialog footer.
+1. Open the **sidebar (gear) → Settings** tab. Under **Help and Documentation**, click **CTS 3.5e SRD — Help** (same area as Support & Issues / Documentation / Community Wiki).
+2. Or press **ESC → Configure Settings** and use **CTS 3.5e SRD system help** in the dialog footer.
 
 From a script macro or the console: `game.ctsdnd35.openHelp()`.
 
 ---
 
-This guide is for **GMs and players** setting up and playing with world-facing mechanics that ship in the system (merchant shops, coin, and trade modifiers). It assumes your game is already using the **CTS DND 3.5** system.
+This guide is for **GMs and players** setting up and playing with world-facing mechanics that ship in the system (merchant shops, coin, and trade modifiers). It assumes your game is already using the **CTS 3.5e SRD** system.
 
 > **Note:** Detailed mechanics audits live in other docs (for example `MECHANICS-GAP-ANALYSIS.md`). This file focuses on **what to click** and **what to configure** at the table.
 

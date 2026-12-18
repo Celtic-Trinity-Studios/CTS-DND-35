@@ -50,7 +50,7 @@ async function enrichText(text) {
       return await enricher(raw, { async: true });
     }
   } catch (err) {
-    console.warn("CTS DND 3.5 | Text enrichment failed for crit/fumble effect.", err);
+    console.warn("CTS 3.5e SRD | Text enrichment failed for crit/fumble effect.", err);
   }
   return escapeHtml(raw);
 }
@@ -159,7 +159,7 @@ export async function drawCritFumbleEffect(kind) {
 
   const doc = await resolveSourceDocument(sourceRef);
   if (!doc) {
-    console.warn(`CTS DND 3.5 | Configured ${kind} effect source not found: ${sourceRef}`);
+    console.warn(`CTS 3.5e SRD | Configured ${kind} effect source not found: ${sourceRef}`);
     return {
       sourceType: "missing",
       sourceName: sourceRef,
@@ -203,7 +203,7 @@ export async function drawCritFumbleEffect(kind) {
         roll: drawRes?.roll ?? null,
       };
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Failed rolling table ${doc.name}`, err);
+      console.warn(`CTS 3.5e SRD | Failed rolling table ${doc.name}`, err);
       return {
         sourceType: "missing",
         sourceName: doc.name,
@@ -284,7 +284,7 @@ export async function drawCritFumbleEffect(kind) {
         note,
       };
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Failed drawing card from ${doc.name}`, err);
+      console.warn(`CTS 3.5e SRD | Failed drawing card from ${doc.name}`, err);
       return {
         sourceType: "missing",
         sourceName: doc.name,
@@ -396,7 +396,7 @@ async function executeAutoKillLocal({ targetActorUuid, targetTokenUuid = null })
 
     return { ok: true, targetName: tokenDoc?.name || actor.name };
   } catch (err) {
-    console.warn("CTS DND 3.5 | Auto-kill update failed.", err);
+    console.warn("CTS 3.5e SRD | Auto-kill update failed.", err);
     return { ok: false, error: err?.message || "Auto-kill failed." };
   }
 }
@@ -464,7 +464,7 @@ export async function endActorTurnIfActive(actor) {
     await combat.nextTurn();
     return true;
   } catch (err) {
-    console.warn("CTS DND 3.5 | Could not end actor turn on fumble.", err);
+    console.warn("CTS 3.5e SRD | Could not end actor turn on fumble.", err);
     return false;
   }
 }
@@ -608,7 +608,7 @@ async function executeActorMutationLocal({ actorUuid, tokenUuid = null, operatio
 
     return { ok: true, targetName: target.name, damageResults };
   } catch (err) {
-    console.warn("CTS DND 3.5 | Failed to apply crit/fumble mutation.", err);
+    console.warn("CTS 3.5e SRD | Failed to apply crit/fumble mutation.", err);
     return { ok: false, error: err?.message || "Failed to apply effect." };
   }
 }
@@ -1575,7 +1575,7 @@ export async function applyBuiltinCritFumbleEffect(kind, effect, ctx = {}) {
       }
     }
   } catch (err) {
-    console.warn(`CTS DND 3.5 | Error automating ${kind} effect "${id}".`, err);
+    console.warn(`CTS 3.5e SRD | Error automating ${kind} effect "${id}".`, err);
     result.summaryLines.push("Could not auto-apply effect; apply manually.");
   }
 
@@ -1609,7 +1609,7 @@ export async function processCritFumbleTurnStart(combat, activeActor) {
         });
       }
     } catch (err) {
-      console.warn("CTS DND 3.5 | Bleed tick failed.", err);
+      console.warn("CTS 3.5e SRD | Bleed tick failed.", err);
     }
   }
 
@@ -1623,7 +1623,7 @@ export async function processCritFumbleTurnStart(combat, activeActor) {
     try {
       await target.update(patch);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Could not update crit/fumble effects on turn start.", err);
+      console.warn("CTS 3.5e SRD | Could not update crit/fumble effects on turn start.", err);
     }
   }
 
@@ -1641,7 +1641,7 @@ export async function processCritFumbleTurnStart(combat, activeActor) {
         try {
           await otherTarget.update({ [`flags.${SYSTEM_ID}.critFumbleEffects`]: otherTick.nextEffects });
         } catch (err) {
-          console.warn("CTS DND 3.5 | Could not expire source-linked crit/fumble effect.", err);
+          console.warn("CTS 3.5e SRD | Could not expire source-linked crit/fumble effect.", err);
         }
       }
     }
@@ -1787,7 +1787,7 @@ export function registerCritFumbleChatHooks() {
           });
           btn.textContent = kind === "fumble" ? "Fumble effect drawn" : "Critical effect drawn";
         } catch (err) {
-          console.warn("CTS DND 3.5 | Failed drawing crit/fumble effect from chat button.", err);
+          console.warn("CTS 3.5e SRD | Failed drawing crit/fumble effect from chat button.", err);
           btn.disabled = false;
         }
       });

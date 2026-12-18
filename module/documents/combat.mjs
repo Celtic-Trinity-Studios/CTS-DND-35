@@ -1,7 +1,7 @@
 /**
- * CTS DND 3.5 — Combat & Combatant Documents
- * Ensures initiative always resolves with a valid D&D 3.5 formula, applies
- * D&D 3.5 tie-breaking, and offers XP distribution when ending an encounter.
+ * CTS 3.5e SRD — Combat & Combatant Documents
+ * Ensures initiative always resolves with a valid 3.5e SRD formula, applies
+ * 3.5e SRD tie-breaking, and offers XP distribution when ending an encounter.
  */
 
 import {

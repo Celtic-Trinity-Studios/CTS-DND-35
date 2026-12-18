@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Actor Sheet
+ * CTS 3.5e SRD — Actor Sheet
  * Extends ActorSheet to display character / NPC data.
  */
 

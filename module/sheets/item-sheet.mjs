@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Item Sheet
+ * CTS 3.5e SRD — Item Sheet
  * Extends ItemSheet to display item data.
  */
 

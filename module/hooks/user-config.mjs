@@ -186,7 +186,7 @@ export async function ensurePlayerActorCreatePermission() {
     await game.settings.set("core", "permissions", permissions);
     return true;
   } catch (err) {
-    console.warn("CTS DND 3.5 | Unable to update core ACTOR_CREATE permissions.", err);
+    console.warn("CTS 3.5e SRD | Unable to update core ACTOR_CREATE permissions.", err);
     return false;
   }
 }
@@ -294,7 +294,7 @@ export async function createCharacterForUser(targetUser = game.user, { playerNam
     try {
       await user.update({ character: actor.id });
     } catch (err) {
-      console.warn("CTS DND 3.5 | Created character but could not assign it to user.", err);
+      console.warn("CTS 3.5e SRD | Created character but could not assign it to user.", err);
     }
   }
 
@@ -377,7 +377,7 @@ function injectCreateCharacterButton(app, root) {
         new CharacterWizard(actor).render(true);
       }
     } catch (err) {
-      console.error("CTS DND 3.5 | Failed to create player character:", err);
+      console.error("CTS 3.5e SRD | Failed to create player character:", err);
       ui.notifications?.error(localize("CTSDND35.UserConfig.ErrorGeneric", "Could not create character."));
     } finally {
       if (btn.isConnected) {
@@ -534,7 +534,7 @@ export async function syncUserNameToCharacter(user, characterName) {
     await user.update({ name: validation.name });
     return true;
   } catch (err) {
-    console.warn(`CTS DND 3.5 | Could not sync user ${user.id} login name to "${validation.name}":`, err);
+    console.warn(`CTS 3.5e SRD | Could not sync user ${user.id} login name to "${validation.name}":`, err);
     return false;
   }
 }
@@ -589,7 +589,7 @@ export async function applyPendingPlayerName(targetUser, rawName) {
     try {
       await targetUser.update({ name: validation.name });
     } catch (err) {
-      console.error("CTS DND 3.5 | Failed to update player name:", err);
+      console.error("CTS 3.5e SRD | Failed to update player name:", err);
       return {
         ok: false,
         changed: false,
@@ -857,7 +857,7 @@ export function registerUserConfigSockets() {
         await requestingUser.update({ name: validation.name });
         sendRenameResponse({ ok: true, name: validation.name });
       } catch (err) {
-        console.error("CTS DND 3.5 | GM socket failed to rename player user:", err);
+        console.error("CTS 3.5e SRD | GM socket failed to rename player user:", err);
         sendRenameResponse({
           ok: false,
           error: "CTSDND35.UserConfig.ErrorNameGeneric",
@@ -912,7 +912,7 @@ export function registerUserConfigSockets() {
       await requestingUser.update({ character: actor.id });
       sendResponse({ ok: true, actorId: actor.id, actorUuid: actor.uuid });
     } catch (err) {
-      console.error("CTS DND 3.5 | GM socket failed to create player character:", err);
+      console.error("CTS 3.5e SRD | GM socket failed to create player character:", err);
       sendResponse({ ok: false, error: "CTSDND35.UserConfig.ErrorGeneric" });
     }
   });

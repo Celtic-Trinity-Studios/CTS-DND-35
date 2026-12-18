@@ -1,6 +1,6 @@
 /**
  * Pure parser that extracts manufactured weapons, armor/shields, ammunition,
- * and gear/magic items from D&D 3.5 SRD monster entries.
+ * and gear/magic items from 3.5e SRD monster entries.
  * Zero Foundry globals — safe to use from packLocal.js and Node unit tests.
  */
 

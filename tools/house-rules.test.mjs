@@ -328,7 +328,7 @@ assert.deepEqual(equalPercentages(3), [34, 33, 33]);
 }
 
 {
-  // Per-class XP advancement table matches PHB Table 3-2
+  // Per-class XP advancement table matches 3.5e SRD Table 3-2
   const table = buildClassXpTable(20);
   assert.equal(table.length, 20);
   assert.equal(table[0].level, 1);

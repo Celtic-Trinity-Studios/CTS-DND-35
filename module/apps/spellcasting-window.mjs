@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Spellcasting Window
+ * CTS 3.5e SRD — Spellcasting Window
  * Mirrors CombatWindow for spellcasters: displays caster vs. optional target,
  * spell slots/power points, searchable/filterable spells grouped by level,
  * quick preparation +/- controls, range check, touch attack rolls, defensive
@@ -1276,7 +1276,7 @@ export class SpellcastingWindow extends BaseApplication {
     try {
       await combat.nextTurn();
     } catch (err) {
-      console.warn("CTS DND 3.5 | Could not end turn from Spellcasting Window.", err);
+      console.warn("CTS 3.5e SRD | Could not end turn from Spellcasting Window.", err);
       ui.notifications?.warn("Could not advance the combat turn.");
     }
   }

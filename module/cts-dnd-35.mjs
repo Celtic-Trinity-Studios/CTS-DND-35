@@ -1,6 +1,6 @@
 /**
- * CTS DND 3.5 — Main System Entry Point
- * A custom D&D 3.5 Edition system for Foundry VTT
+ * CTS 3.5e SRD — Main System Entry Point
+ * A custom 3.5e SRD system for Foundry VTT
  * by Celtic Trinity Studios
  */
 
@@ -168,7 +168,7 @@ function _buildFiveFootGridPatch(source) {
 /* -------------------------------------------- */
 
 Hooks.once("init", function () {
-  console.log("CTS DND 3.5 | Initializing CTS DND 3.5 System");
+  console.log("CTS 3.5e SRD | Initializing CTS 3.5e SRD System");
 
   // Expose the system API on the game object
   game.ctsdnd35 = {
@@ -230,13 +230,13 @@ Hooks.once("init", function () {
   try {
     registerInGameHelpHooks();
   } catch (err) {
-    console.warn("CTS DND 3.5 | In-game help hooks failed to register; continuing.", err);
+    console.warn("CTS 3.5e SRD | In-game help hooks failed to register; continuing.", err);
   }
 
   // Store config on the global CONFIG object
   CONFIG.CTSDND35 = CTSDND35;
 
-  // Register D&D 3.5 status effects for the Token HUD & ActiveEffects
+  // Register 3.5e SRD status effects for the Token HUD & ActiveEffects
   registerStatusEffectsConfig();
 
   // Define custom Document classes
@@ -245,7 +245,7 @@ Hooks.once("init", function () {
   CONFIG.Combat.documentClass = CTSDND35Combat;
   CONFIG.Combatant.documentClass = CTSDND35Combatant;
 
-  // D&D 3.5 initiative roll (tie-breaking is handled by CTSDND35Combat._sortCombatants)
+  // 3.5e SRD initiative roll (tie-breaking is handled by CTSDND35Combat._sortCombatants)
   CONFIG.Combat.initiative = {
     formula: "1d20 + @attributes.init.total",
     decimals: 0,
@@ -307,7 +307,7 @@ Hooks.once("init", function () {
 
   game.settings.register("cts-dnd-35", "allowNonStandardRaces", {
     name: "Allow Non-Standard Races",
-    hint: "Include common non-standard D&D 3.5 races (such as Aasimar, Tiefling, Drow, Warforged, and others) in the Character Wizard.",
+    hint: "Include common non-standard 3.5e SRD races (such as Aasimar, Tiefling, Drow, Warforged, and others) in the Character Wizard.",
     scope: "world",
     config: true,
     type: Boolean,
@@ -355,7 +355,7 @@ Hooks.once("init", function () {
 
   game.settings.register("cts-dnd-35", "enforceFiveFootSquares", {
     name: "Enforce 5-foot square grid",
-    hint: "Automatically keeps scene grid distance at 5 and units at ft for D&D 3.5 movement scale.",
+    hint: "Automatically keeps scene grid distance at 5 and units at ft for 3.5e SRD movement scale.",
     scope: "world",
     config: true,
     type: Boolean,
@@ -411,7 +411,7 @@ Hooks.once("init", function () {
   });
 
   game.settings.register("cts-dnd-35", "enforceD35Diagonals", {
-    name: "Use D&D 3.5 diagonal movement (5-10-5)",
+    name: "Use 3.5e SRD diagonal movement (5-10-5)",
     hint: "Sets Foundry's diagonal movement rule to alternating 5/10 feet (3.5 standard).",
     scope: "world",
     config: true,
@@ -439,7 +439,7 @@ Hooks.once("init", function () {
 
   game.settings.register("cts-dnd-35", "autoApplyHealthConditions", {
     name: "Auto-apply HP & nonlethal status effects",
-    hint: "Automatically applies and clears Staggered, Unconscious, Disabled, Dying, and Dead based on current HP and nonlethal damage (D&D 3.5 rules).",
+    hint: "Automatically applies and clears Staggered, Unconscious, Disabled, Dying, and Dead based on current HP and nonlethal damage (3.5e SRD rules).",
     scope: "world",
     config: true,
     type: Boolean,
@@ -563,7 +563,7 @@ Hooks.once("init", function () {
   game.settings.registerMenu("cts-dnd-35", "houseRules", {
     name: "House Rules",
     label: "Configure House Rules",
-    hint: "Configure optional D&D 3.5 house rules: confirmed crit/fumble table draws, crit damage, combat, skills, feats, HP, dying, and dice rolls.",
+    hint: "Configure optional 3.5e SRD house rules: confirmed crit/fumble table draws, crit damage, combat, skills, feats, HP, dying, and dice rolls.",
     icon: "fas fa-scale-balanced",
     type: HouseRulesApp,
     restricted: false,
@@ -684,7 +684,7 @@ Hooks.once("init", function () {
       restricted: false,
     });
   } catch (err) {
-    console.warn("CTS DND 3.5 | Help settings menu failed to register; continuing.", err);
+    console.warn("CTS 3.5e SRD | Help settings menu failed to register; continuing.", err);
   }
 
   // Register Actor sheet application classes
@@ -762,7 +762,7 @@ Hooks.once("init", function () {
 /* -------------------------------------------- */
 
 Hooks.once("ready", async function () {
-  console.log("CTS DND 3.5 | System Ready");
+  console.log("CTS 3.5e SRD | System Ready");
 
   CONFIG.Item.typeLabels = foundry.utils.mergeObject(CONFIG.Item.typeLabels ?? {}, {
     faction: game.i18n.localize("CTSDND35.ItemTypeFaction"),
@@ -778,7 +778,7 @@ Hooks.once("ready", async function () {
       await syncAllTokenSizesForExistingWorld();
       await game.settings.set("cts-dnd-35", "tokenSizesMigrated", true);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Unable to migrate existing token sizes.", err);
+      console.warn("CTS 3.5e SRD | Unable to migrate existing token sizes.", err);
     }
   }
 
@@ -787,7 +787,7 @@ Hooks.once("ready", async function () {
       await syncAllCharacterTokenDefaultsForExistingWorld();
       await game.settings.set("cts-dnd-35", "characterTokenDefaultsMigrated", true);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Unable to migrate existing character token defaults.", err);
+      console.warn("CTS 3.5e SRD | Unable to migrate existing character token defaults.", err);
     }
   }
 
@@ -796,7 +796,7 @@ Hooks.once("ready", async function () {
       await syncAllTokenDisplayNamesForExistingWorld();
       await game.settings.set("cts-dnd-35", "tokenDisplayNamesMigrated", true);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Unable to migrate existing token display names.", err);
+      console.warn("CTS 3.5e SRD | Unable to migrate existing token display names.", err);
     }
   }
 
@@ -807,7 +807,7 @@ Hooks.once("ready", async function () {
         await game.settings.set("core", "gridDiagonals", desired);
       }
     } catch (err) {
-      console.warn("CTS DND 3.5 | Unable to set core diagonal movement rule.", err);
+      console.warn("CTS 3.5e SRD | Unable to set core diagonal movement rule.", err);
     }
   }
 
@@ -818,7 +818,7 @@ Hooks.once("ready", async function () {
       try {
         await scene.update(patch);
       } catch (err) {
-        console.warn(`CTS DND 3.5 | Unable to update grid scale for scene ${scene.name}.`, err);
+        console.warn(`CTS 3.5e SRD | Unable to update grid scale for scene ${scene.name}.`, err);
       }
     }
   }

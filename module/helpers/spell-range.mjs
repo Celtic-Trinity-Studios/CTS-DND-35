@@ -1,10 +1,10 @@
 /**
- * Pure D&D 3.5 spell range and touch-attack detection helpers.
+ * Pure 3.5e SRD spell range and touch-attack detection helpers.
  * No Foundry globals so everything can be unit-tested directly with Node.
  */
 
 /**
- * Parse a D&D 3.5 spell range string into feet for a given caster level.
+ * Parse a 3.5e SRD spell range string into feet for a given caster level.
  * Standard bands:
  *   - Personal: self only (0 ft)
  *   - Touch: melee reach (null feet; handled separately)

@@ -20,7 +20,7 @@ assert.equal(buildInitiativeFormula(3.9), "1d20 + 3");
 assert.equal(buildInitiativeFormula(4, DEFAULT_INITIATIVE_FORMULA), "1d20 + 4");
 assert.equal(buildInitiativeFormula(4, "2d10 + @attributes.init.total"), "2d10 + @attributes.init.total");
 
-// D&D 3.5 initiative tie-breaking
+// 3.5e SRD initiative tie-breaking
 const c = (id, init, total = 0, dexMod = 0, dexVal = 10) => ({
   id,
   initiative: init,

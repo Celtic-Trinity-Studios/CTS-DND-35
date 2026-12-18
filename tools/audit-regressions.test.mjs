@@ -109,7 +109,7 @@ test("getCarryingLimitsForStrength returns zeros for str <= 0", () => {
   assert.deepEqual(getCarryingLimitsForStrength(-2), { lightMax: 0, mediumMax: 0, heavyMax: 0 });
 });
 
-test("PHB rules: aging, multiclassXpPenalty, weaponSizePenalty, turningDestructionMaxHd, reach & speed", () => {
+test("3.5e SRD rules: aging, multiclassXpPenalty, weaponSizePenalty, turningDestructionMaxHd, reach & speed", () => {
   assert.deepEqual(agingAdjustments("old"), { str: -3, dex: -3, con: -3, int: 2, wis: 2, cha: 2 });
   assert.deepEqual(agingAdjustments("venerable"), { str: -6, dex: -6, con: -6, int: 3, wis: 3, cha: 3 });
 

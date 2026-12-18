@@ -55,7 +55,7 @@ export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = 
       undoState,
     };
   } catch (err) {
-    console.warn("CTS DND 3.5 | Failed to apply combat damage.", err);
+    console.warn("CTS 3.5e SRD | Failed to apply combat damage.", err);
     return { ok: false, error: err?.message || "Failed to apply damage." };
   }
 }
@@ -90,7 +90,7 @@ export async function executeUndoDamage({ targetActorUuid, undoState }) {
     await target.update(patch);
     return { ok: true, targetName: target.name, nextHp: Math.floor(hpValue) };
   } catch (err) {
-    console.warn("CTS DND 3.5 | Failed to undo combat damage.", err);
+    console.warn("CTS 3.5e SRD | Failed to undo combat damage.", err);
     return { ok: false, error: err?.message || "Failed to undo damage." };
   }
 }

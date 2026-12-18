@@ -1,5 +1,5 @@
 /**
- * Pure data definitions and transformation helpers for the CTS DND 3.5 Item Wizard.
+ * Pure data definitions and transformation helpers for the CTS 3.5e SRD Item Wizard.
  * Kept free of Foundry globals so it can be unit-tested directly with Node.
  */
 

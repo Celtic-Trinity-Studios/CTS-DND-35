@@ -1,7 +1,7 @@
 import { getSizeIndex } from "./size-rules.mjs";
 
 /**
- * D&D 3.5 carrying capacity (Medium biped), per SRD Table: Carrying Capacity.
+ * 3.5e SRD carrying capacity (Medium biped), per SRD Table: Carrying Capacity.
  * Str 30+ uses Tremendous Strength rule (same ones digit row × 4 per +10).
  */
 

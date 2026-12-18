@@ -1,5 +1,5 @@
 /**
- * D&D 3.5 coin wallet helpers (cp/sp/gp/pp). Internal math uses copper pieces.
+ * 3.5e SRD coin wallet helpers (cp/sp/gp/pp). Internal math uses copper pieces.
  */
 
 /** @param {{cp?:number,sp?:number,gp?:number,pp?:number}} w */

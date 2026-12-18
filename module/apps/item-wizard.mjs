@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Object & Item Wizard
+ * CTS 3.5e SRD — Object & Item Wizard
  * Guided multi-step wizard for creating (from blank or template) or editing
  * any Foundry Item document type in the system, styled like CharacterWizard.
  */
@@ -701,7 +701,7 @@ export class ItemWizard extends BaseApplication {
         resultDoc.sheet.render(true);
       }
     } catch (err) {
-      console.error("CTS DND 3.5 | ItemWizard submit failed", err);
+      console.error("CTS 3.5e SRD | ItemWizard submit failed", err);
       ui.notifications?.error(`Could not save item: ${err?.message || err}`);
       this.state.saving = false;
       this.render(false);

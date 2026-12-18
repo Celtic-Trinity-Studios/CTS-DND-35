@@ -1,6 +1,6 @@
 /**
  * Movement range overlay: highlights every square a token can reach with its
- * land speed while the token is hovered. Uses the D&D 3.5 5-10-5 diagonal rule
+ * land speed while the token is hovered. Uses the 3.5e SRD 5-10-5 diagonal rule
  * when that setting is on, and respects walls when Foundry exposes the test.
  */
 
@@ -195,7 +195,7 @@ function safeDraw(token, active) {
   try {
     drawMoveRange(token, active);
   } catch (err) {
-    console.warn("CTS DND 3.5 | Movement range overlay failed.", err);
+    console.warn("CTS 3.5e SRD | Movement range overlay failed.", err);
   }
 }
 

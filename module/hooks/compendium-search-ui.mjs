@@ -1,5 +1,5 @@
 /**
- * Compendium sidebar integration for CTS DND 3.5:
+ * Compendium sidebar integration for CTS 3.5e SRD:
  *  - Adds a "Search Compendiums" button to the Compendium directory header.
  *  - Optionally hides system + companion-module compendium packs (and their
  *    now-empty folders) from the Compendium sidebar while keeping them fully

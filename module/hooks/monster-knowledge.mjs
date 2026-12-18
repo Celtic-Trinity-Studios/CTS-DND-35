@@ -188,7 +188,7 @@ export function refreshAllTokenNameplates() {
     try {
       syncTokenNameplate(token);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Failed to refresh token nameplate.", err);
+      console.warn("CTS 3.5e SRD | Failed to refresh token nameplate.", err);
     }
   }
 }
@@ -313,7 +313,7 @@ export async function setMonsterKnown(userOrId, target, shouldKnow) {
   const user = _resolveUser(userOrId);
   if (!user?.id || user.isGM) return false;
   if (!game.user?.isGM && user.id !== game.user?.id) {
-    console.warn("CTS DND 3.5 | Only the GM can update another player's monster knowledge.");
+    console.warn("CTS 3.5e SRD | Only the GM can update another player's monster knowledge.");
     return false;
   }
   const { actor, token, baseActor } = _resolveTarget(target);
@@ -500,7 +500,7 @@ export function registerMonsterKnowledgeHooks() {
     try {
       syncTokenNameplate(token);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Token nameplate sync failed.", err);
+      console.warn("CTS 3.5e SRD | Token nameplate sync failed.", err);
     }
   };
 
@@ -513,7 +513,7 @@ export function registerMonsterKnowledgeHooks() {
     try {
       maskCombatTracker(app, html);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Combat tracker name masking failed.", err);
+      console.warn("CTS 3.5e SRD | Combat tracker name masking failed.", err);
     }
   });
 
@@ -521,7 +521,7 @@ export function registerMonsterKnowledgeHooks() {
     try {
       maskChatMessage(message, html);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Chat message name masking failed.", err);
+      console.warn("CTS 3.5e SRD | Chat message name masking failed.", err);
     }
   });
 

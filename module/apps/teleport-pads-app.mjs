@@ -1,5 +1,5 @@
 /**
- * GM Manager window and Edit dialog for CTS DND 3.5 Teleport Pads.
+ * GM Manager window and Edit dialog for CTS 3.5e SRD Teleport Pads.
  */
 
 import {
@@ -213,7 +213,7 @@ export class TeleportPadsApp extends BaseApplication {
   static get defaultOptions() {
     return foundry.utils.mergeObject(super.defaultOptions, {
       id: "cts-dnd-35-teleport-pads",
-      title: "CTS DND 3.5 — Teleport Pads",
+      title: "CTS 3.5e SRD — Teleport Pads",
       classes: ["cts-dnd-35", "cts-tp-app"],
       template: "systems/cts-dnd-35/templates/apps/teleport-pads-app.hbs",
       width: 640,

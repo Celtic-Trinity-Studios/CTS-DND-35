@@ -117,20 +117,21 @@ function _injectConfigureSettingsButton(html) {
 }
 
 /**
- * Inject a help launcher directly in Game Settings under the CTS DND 3.5 category.
- * This targets the exact panel the user opened (Core / CTS DND 3.5 list).
+ * Inject a help launcher directly in Game Settings under the CTS 3.5e SRD category.
+ * This targets the exact panel the user opened (Core / CTS 3.5e SRD list).
  */
 function _injectGameSettingsCategoryHelp(html) {
   const root = html instanceof HTMLElement ? html : html?.get?.(0) ?? html?.[0];
   if (!root?.querySelectorAll) return;
   if (root.querySelector("#cts-open-help-gamesettings")) return;
 
+  const systemTitle = (game.system?.title || "CTS 3.5e SRD").toLowerCase();
   const nodes = [
     ...root.querySelectorAll(".category, .settings-list > li, .settings-list > section, [data-category='cts-dnd-35'], li, section"),
   ];
   const matches = nodes.filter((n) => {
     const t = (n.textContent || "").trim().toLowerCase();
-    return t.includes("cts dnd 3.5");
+    return t.includes(systemTitle);
   });
   const target = matches.find((n) => !matches.some((other) => other !== n && n.contains(other)));
   if (!target) return;

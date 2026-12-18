@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Handlebars Template Preloading
+ * CTS 3.5e SRD — Handlebars Template Preloading
  * Define a set of template paths to pre-load.
  * Pre-loaded templates are compiled and cached for fast access when rendering.
  */

@@ -1,5 +1,5 @@
 /**
- * Pure D&D 3.5 spell automation resolver & mechanical helpers.
+ * Pure 3.5e SRD spell automation resolver & mechanical helpers.
  * Maps spells to structured buffs, size changes, status conditions, damage,
  * healing, and temporary HP using a curated SRD registry plus a conservative
  * fallback parser for SRD descriptions and explicit `system.damage.parts`.
@@ -122,7 +122,7 @@ function parseIntWord(tok) {
 }
 
 /**
- * Curated D&D 3.5 SRD spell definitions.
+ * Curated 3.5e SRD spell definitions.
  * Each factory receives clamped caster level `cl >= 1` and returns a partial effect spec:
  * - `harmless?: boolean`
  * - `hostile?: boolean`
@@ -1259,7 +1259,7 @@ export function buildSpellBuffPayload(
 }
 
 /**
- * Compute HP patch for magical healing (D&D 3.5 PHB p. 146:
+ * Compute HP patch for magical healing (3.5e SRD p. 146:
  * healing restores HP up to max AND removes an equal amount of nonlethal damage).
  * @param {{ hp: object, amount: number }} params
  */

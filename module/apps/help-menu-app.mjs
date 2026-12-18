@@ -1,5 +1,5 @@
 /**
- * Settings menu wrapper so help appears under Configure Settings -> CTS DND 3.5.
+ * Settings menu wrapper so help appears under Configure Settings -> CTS 3.5e SRD.
  */
 export class CTSDND35HelpMenuApp extends foundry.appv1.api.FormApplication {
   static get defaultOptions() {

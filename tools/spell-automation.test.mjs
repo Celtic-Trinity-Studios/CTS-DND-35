@@ -183,7 +183,7 @@ assert.equal(resolveSpellAutomation({ name: "Heal", system: {} }, 20).heal.formu
   assert.equal(utility, null);
 }
 
-// --- Healing application (PHB p. 146: removes equal nonlethal) ---
+// --- Healing application (3.5e SRD p. 146: removes equal nonlethal) ---
 {
   const res = computeHealingApplication({ hp: { value: 12, max: 20, nonlethal: 7 }, amount: 10 });
   assert.equal(res.nextHp, 20);

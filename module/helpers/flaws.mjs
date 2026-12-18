@@ -191,7 +191,7 @@ export function computeFeatSlotBudget({ isHuman = false, bonusFeatSlots = 0, fla
 }
 
 /**
- * Sum the six standard D&D 3.5 ability modifiers.
+ * Sum the six standard 3.5e SRD ability modifiers.
  * @param {Record<string, number>} abilities
  * @returns {number}
  */

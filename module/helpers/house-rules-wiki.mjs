@@ -1,6 +1,6 @@
 /**
  * Single-source-of-truth House Rules Wiki catalog, view-model builder,
- * search/filter helpers, and Markdown generator for CTS DND 3.5.
+ * search/filter helpers, and Markdown generator for CTS 3.5e SRD.
  *
  * Zero Foundry globals so this module can be imported by both Foundry
  * (`HouseRulesWikiApp`) and Node scripts/tests (`tools/generate-house-rules-wiki.mjs`).
@@ -75,7 +75,7 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     summary: "When a critical confirmation roll hits the target's AC, draw an extra effect from your Critical Hit table or card deck.",
     details:
       "Controls whether confirmed critical hits draw a bonus rider effect from the configured Critical Hit source (the built-in Pathfinder-style table, a custom RollTable, or a Foundry Card Deck). By default this applies to confirmed natural 20s; turn on Expanded Threat Ranges Also Draw to include 19–20, 18–20, etc.",
-    raw: "D&D 3.5e has no critical hit effect table; confirmed crits only multiply damage.",
+    raw: "3.5e SRD has no critical hit effect table; confirmed crits only multiply damage.",
     related: ["expandedCritDrawsTable", "autoApplyCritFumbleEffects", "nat20AutoCrit"],
     tags: ["crit table", "deck", "cards", "pathfinder", "rider", "critical hit deck"],
   },
@@ -100,13 +100,13 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     type: "boolean",
     summary: "Three consecutive natural 20s (attack → confirm → 3rd d20) instantly slay the target (HP set to −10).",
     details:
-      "Classic DMG variant rule. If your attack roll is a natural 20 and your confirmation roll is also a natural 20, the system rolls a 3rd d20. A 3rd natural 20 (1-in-8,000 odds) immediately slays the target by setting its HP to −10.",
-    raw: "Optional variant in DMG p. 28 (instant kill on confirm hitting after two nat 20s); off in strict PHB rules.",
+      "Classic optional variant rule. If your attack roll is a natural 20 and your confirmation roll is also a natural 20, the system rolls a 3rd d20. A 3rd natural 20 (1-in-8,000 odds) immediately slays the target by setting its HP to −10.",
+    raw: "Optional variant rule (instant kill on confirm hitting after two nat 20s); off in strict 3.5e SRD rules.",
     examples: [
       "Roll 1: nat 20 → Roll 2: nat 20 → Roll 3: nat 20 → target drops immediately to −10 HP.",
     ],
     related: ["nat20AutoCrit", "deathThreshold"],
-    tags: ["instant kill", "triple 20", "vorpal", "dmg variant", "one shot"],
+    tags: ["instant kill", "triple 20", "vorpal", "variant", "one shot"],
   },
   {
     key: "critDamageMode",
@@ -151,7 +151,7 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     type: "boolean",
     summary: "Allows Keen and Improved Critical to stack their threat-range doublings.",
     details:
-      "Follows the classic D&D 3.0e stacking behavior using D&D's multiplier addition rule (two doublings = ×3 total threat width). For example, an 18–20 weapon (3-number range) becomes 15–20 (6 numbers) with one effect, or 12–20 (9 numbers) with both when enabled.",
+      "Follows the classic 3.0e stacking behavior using the multiplier addition rule (two doublings = ×3 total threat width). For example, an 18–20 weapon (3-number range) becomes 15–20 (6 numbers) with one effect, or 12–20 (9 numbers) with both when enabled.",
     raw: "Multiple effects that increase a weapon's threat range do not stack (only one doubling applies).",
     examples: [
       "Longsword (19–20, width 2): 1 doubling → 17–20; 2 stacked doublings → 15–20.",
@@ -240,7 +240,7 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
       "Adjusts the flat melee attack bonus applied whenever an attack is flagged as flanking (or detected as flanking in combat). Does not affect ranged attacks unless another feature specifically allows them to flank.",
     raw: "+2 bonus on melee attack rolls when flanking a target.",
     options: [
-      { value: 2, label: "+2 (RAW 3.5e)", description: "Standard D&D 3.5e flanking bonus." },
+      { value: 2, label: "+2 (RAW 3.5e)", description: "Standard 3.5e SRD flanking bonus." },
       { value: 4, label: "+4 (Strong flanking)", description: "Rewards tactical positioning more heavily." },
       { value: 0, label: "Disabled (+0)", description: "Removes the flanking attack bonus entirely." },
     ],
@@ -287,7 +287,7 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     summary: "Single-hit damage threshold that triggers a DC 15 Fortitude save or die.",
     details:
       "Configures the world's massive damage threshold reference when a creature takes heavy damage from a single attack or effect. Note: this setting records the chosen threshold for your table (DC 15 Fortitude save by default).",
-    raw: "50 or more points of damage from a single attack requires a DC 15 Fortitude save or die immediately (PHB p. 145).",
+    raw: "50 or more points of damage from a single attack requires a DC 15 Fortitude save or die immediately (3.5e SRD).",
     options: [
       { value: "50", label: "50+ damage (RAW 3.5e)", description: "Fixed 50-point threshold regardless of level or size." },
       { value: "halfMaxHp", label: "≥ Half Max HP (min 15)", description: "Pathfinder-style scaling threshold: half the target's max HP, minimum 15." },
@@ -331,13 +331,13 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     type: "boolean",
     summary: "Tracks XP and level-ups independently for each class via player-assigned XP split percentages.",
     details:
-      "Replaces the single shared character XP pool with an independent XP bar on every class a character holds (similar to classic AD&D multiclassing). Players configure a percentage split across their classes (defaulting to an even split summing to 100%; if custom percentages don't total 100%, incoming awards are normalized proportionally using the largest-remainder method so no XP is lost). Each class levels up independently when its own XP reaches the next threshold on the selected XP curve. Enabling this disables PHB multiclass XP penalties.",
+      "Replaces the single shared character XP pool with an independent XP bar on every class a character holds (similar to classic old-school multiclassing). Players configure a percentage split across their classes (defaulting to an even split summing to 100%; if custom percentages don't total 100%, incoming awards are normalized proportionally using the largest-remainder method so no XP is lost). Each class levels up independently when its own XP reaches the next threshold on the selected XP curve. Enabling this disables core 3.5e multiclass XP penalties.",
     raw: "Characters have a single total XP pool and advance one class level whenever total XP reaches the next ECL threshold.",
     examples: [
       "A Fighter 2 / Rogue 1 sets a 60% / 40% split and receives 500 XP → Fighter gains +300 XP, Rogue gains +200 XP.",
     ],
     related: ["xpCurve", "classXpCountMultiplier", "classUnlockXpBase", "requireTrainerForNewClass", "noMulticlassXpPenalty"],
-    tags: ["class xp", "split xp", "percentage", "multiclass", "independent leveling", "ad&d"],
+    tags: ["class xp", "split xp", "percentage", "multiclass", "independent leveling", "old-school"],
   },
   {
     key: "xpCurve",
@@ -347,10 +347,10 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     type: "enum",
     summary: "Selects the level XP advancement table and the default flat XP auto-filled on NPCs from CR.",
     details:
-      "Controls both the cumulative XP required per level (for characters or individual classes) and the default flat monster XP lookup from CR. Selecting any Pathfinder 1e curve uses PF1e CRB Table 12-2 for monster XP; selecting D&D 3.5e uses DMG CR XP. Any custom XP typed directly on an NPC sheet (`system.details.xpValue`) always overrides the auto-filled value. Above level 20, PF1e curves continue doubling every 2 levels (rounded to the nearest 50,000).",
-    raw: "D&D 3.5e PHB table (level 2 at 1,000 XP, level 3 at 3,000 XP, …, level 20 at 190,000 XP) and DMG CR XP.",
+      "Controls both the cumulative XP required per level (for characters or individual classes) and the default flat monster XP lookup from CR. Selecting any Pathfinder 1e curve uses PF1e CRB Table 12-2 for monster XP; selecting 3.5e SRD uses the core 3.5e CR XP table. Any custom XP typed directly on an NPC sheet (`system.details.xpValue`) always overrides the auto-filled value. Above level 20, PF1e curves continue doubling every 2 levels (rounded to the nearest 50,000).",
+    raw: "Core 3.5e progression table (level 2 at 1,000 XP, level 3 at 3,000 XP, …, level 20 at 190,000 XP) and core 3.5e CR XP.",
     options: [
-      { value: "d35", label: "D&D 3.5e — PHB (DMG CR XP)", description: "Classic 3.5e progression: 0 / 1,000 / 3,000 / 6,000 / 10,000… (190,000 at level 20)." },
+      { value: "d35", label: "3.5e SRD (Core CR XP)", description: "Classic 3.5e progression: 0 / 1,000 / 3,000 / 6,000 / 10,000… (190,000 at level 20)." },
       { value: "pf1Fast", label: "Pathfinder 1e — Fast (PF1e flat XP)", description: "Fast progression: 0 / 1,300 / 3,300 / 6,000 / 10,000… (2,400,000 at level 20)." },
       { value: "pf1Medium", label: "Pathfinder 1e — Medium (PF1e flat XP)", description: "Standard PF1e progression: 0 / 2,000 / 5,000 / 9,000 / 15,000… (3,600,000 at level 20)." },
       { value: "pf1Slow", label: "Pathfinder 1e — Slow (PF1e flat XP)", description: "Slow progression: 0 / 3,000 / 7,500 / 14,000 / 23,000… (5,350,000 at level 20)." },
@@ -402,7 +402,7 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     summary: "Prevents players from picking a brand-new additional class themselves; the GM adds it at Level 0 once they find a trainer.",
     details:
       "Applies when *Separate XP & Leveling Per Class* is enabled. A player's 1st class is still freely selectable. To pick up a 2nd or subsequent class, the player cannot select it directly in the Level Up Wizard — once they find an in-world trainer, the GM adds the class to their sheet as a Level 0 apprentice (and marks it trained / lets them earn any configured unlock XP).",
-    raw: "Characters may freely take a level in any qualifying base or prestige class upon leveling up (PHB p. 59).",
+    raw: "Characters may freely take a level in any qualifying base or prestige class upon leveling up (3.5e SRD).",
     related: ["classLevelXp", "classUnlockXpBase"],
     tags: ["trainer", "mentor", "gm approval", "level 0", "apprentice", "roleplay"],
   },
@@ -415,7 +415,7 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     summary: "Disables the −20% XP penalty for uneven multiclassing outside a character's favored class.",
     details:
       "Sets the multiclass XP penalty calculation to 0% regardless of level gaps between base classes or favored class selection. (Also automatically bypassed when *Separate XP & Leveling Per Class* is enabled.)",
-    raw: "Each non-favored base class more than 1 level below your highest non-favored base class imposes a cumulative −20% XP penalty (PHB p. 60).",
+    raw: "Each non-favored base class more than 1 level below your highest non-favored base class imposes a cumulative −20% XP penalty (3.5e SRD).",
     related: ["classLevelXp", "fractionalBabSaves"],
     tags: ["multiclass", "favored class", "xp penalty", "20%"],
   },
@@ -478,7 +478,7 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
       "Follows Unearthed Arcana (p. 91): each flaw taken at 1st level grants one bonus feat. Set to `0` to disable flaws completely, `2` for the standard UA cap (also the CTS Table Default), or up to `4`.",
     raw: "0 flaws (optional variant in Unearthed Arcana).",
     options: [
-      { value: 0, label: "0 (Disabled)", description: "No flaws allowed (strict PHB)." },
+      { value: 0, label: "0 (Disabled)", description: "No flaws allowed (strict 3.5e SRD)." },
       { value: 1, label: "1 Flaw", description: "Up to 1 flaw for 1 bonus feat." },
       { value: 2, label: "2 Flaws (UA Default)", description: "Up to 2 flaws for 2 bonus feats." },
       { value: 3, label: "3 Flaws", description: "Up to 3 flaws for 3 bonus feats." },
@@ -633,7 +633,7 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     options: [
       { value: "none", label: "None (RAW 3.5e)", description: "Treat 1 and 20 like any other die result." },
       { value: "auto", label: "Automatic success / failure", description: "Tags Nat 20 as Automatic Success and Nat 1 as Automatic Failure (no bonus added)." },
-      { value: "plusMinus10", label: "+10 on Nat 20 / −10 on Nat 1", description: "Adds +10 to the total on a Nat 20 and −10 on a Nat 1 (DMG epic/variant flavor without making impossible tasks auto-succeed)." },
+      { value: "plusMinus10", label: "+10 on Nat 20 / −10 on Nat 1", description: "Adds +10 to the total on a Nat 20 and −10 on a Nat 1 (optional epic/variant flavor without making impossible tasks auto-succeed)." },
     ],
     related: ["nat20Nat1SavesBadge"],
     tags: ["skills", "ability checks", "nat 20", "nat 1", "crit skill", "plus 10"],
@@ -646,7 +646,7 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     type: "boolean",
     summary: "Tags saving throw chat cards with Automatic Success on Nat 20 and Automatic Failure on Nat 1.",
     details:
-      "Visual chat-card reminder of the standard D&D 3.5e saving throw rule (enabled by default in both RAW and CTS presets).",
+      "Visual chat-card reminder of the standard 3.5e SRD saving throw rule (enabled by default in both RAW and CTS presets).",
     raw: "A natural 20 on a saving throw is always a success; a natural 1 is always a failure (and may expose an item to damage).",
     related: ["nat20Nat1Skills"],
     tags: ["saves", "saving throws", "badge", "chat card", "nat 20", "nat 1"],
@@ -677,7 +677,7 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     summary: "Stacks bonuses of the same type instead of keeping only the highest.",
     details:
       "Turns off 3.5e's typed-bonus overlap rule. Typed buff bonuses (abilities, AC, attacks, damage, saves, initiative, grapple, speed, and skills), same-named active buffs, multiple armor/shield bonuses (including the *Shield* spell), masterwork + enhancement bonuses on weapons, and masterwork + circumstance bonuses on skills all stack additively. Penalties always stack as normal.",
-    raw: "In D&D 3.5e, positive bonuses of the same type (e.g. two enhancement or two deflection bonuses) do not stack — only the highest applies (except dodge, untyped, and most circumstance bonuses). Penalties always stack.",
+    raw: "In the 3.5e SRD, positive bonuses of the same type (e.g. two enhancement or two deflection bonuses) do not stack — only the highest applies (except dodge, untyped, and most circumstance bonuses). Penalties always stack.",
     examples: [
       "A +1 shield (+3 AC total) plus the *Shield* spell (+4 shield AC): RAW gives +4 (highest); Stack All gives +7.",
       "*Bull's Strength* (+4 enhancement Str), *Strength of Stone* (+8 enhancement Str), and *Enlarge Person* (+2 size Str): RAW gives +10 (8 enhancement + 2 size); Stack All gives +14.",
@@ -722,7 +722,7 @@ export const HOUSE_RULE_WIKI_GUIDES = Object.freeze([
     title: "Separate Class XP & Training (How the 5 Rules Fit Together)",
     icon: "fas fa-layer-group",
     intro:
-      "CTS DND 3.5 supports an AD&D-style per-class leveling system built from five optional settings on the Character & Skills tab:",
+      "CTS 3.5e SRD supports an old-school per-class leveling system built from five optional settings on the Character & Skills tab:",
     steps: [
       "Turn on **Separate XP & Leveling Per Class** (`classLevelXp`). Each class on a character sheet gets its own XP bar, next-level target, and percentage split (defaults to an even split totaling 100%).",
       "Pick an **XP Advancement Curve** (`xpCurve`): `d35`, `pf1Fast`, `pf1Medium`, or `pf1Slow`. This also sets the default flat CR XP lookup for NPCs (use **Autofill NPC XP** to populate blank world NPCs).",
@@ -822,7 +822,7 @@ export function buildCombinedXpTable(multiplier = 1) {
 }
 
 /**
- * Build the CR -> flat XP comparison table (DMG 3.5e vs PF1e).
+ * Build the CR -> flat XP comparison table (3.5e SRD vs PF1e).
  */
 export function buildCrXpComparisonTable() {
   return CR_XP_REFERENCE_LIST.map((cr) => {
@@ -1036,9 +1036,9 @@ export function renderHouseRulesWikiMarkdown() {
 
   lines.push("<!-- AUTO-GENERATED by tools/generate-house-rules-wiki.mjs from module/helpers/house-rules-wiki.mjs. Do not edit by hand. -->");
   lines.push("");
-  lines.push("# CTS DND 3.5 — House Rules Wiki");
+  lines.push("# CTS 3.5e SRD — House Rules Wiki");
   lines.push("");
-  lines.push(`Complete reference for all **${data.totalCount} configurable house rules**, **${data.presets.length} presets**, table/deck sources, deep-dive guides, and XP advancement tables in **CTS DND 3.5**.`);
+  lines.push(`Complete reference for all **${data.totalCount} configurable house rules**, **${data.presets.length} presets**, table/deck sources, deep-dive guides, and XP advancement tables in **CTS 3.5e SRD**.`);
   lines.push("");
   lines.push("## Opening in Foundry VTT");
   lines.push("");
@@ -1160,7 +1160,7 @@ export function renderHouseRulesWikiMarkdown() {
   lines.push("");
   lines.push("Cumulative XP required to reach each level. When **Per-Class XP Multiplier** (`classXpCountMultiplier`) is enabled, multiply these values by `1×` (1 class), `1.5×` (2 classes), `2×` (3 classes), `2.5×` (4 classes), etc.");
   lines.push("");
-  lines.push("| Level | D&D 3.5e (PHB) | PF1e — Fast | PF1e — Medium | PF1e — Slow |");
+  lines.push("| Level | 3.5e SRD | PF1e — Fast | PF1e — Medium | PF1e — Slow |");
   lines.push("|------:|---------------:|------------:|--------------:|------------:|");
   for (const row of data.xpTableRows) {
     lines.push(`| ${row.level} | ${row.d35} | ${row.pf1Fast} | ${row.pf1Medium} | ${row.pf1Slow} |`);
@@ -1169,7 +1169,7 @@ export function renderHouseRulesWikiMarkdown() {
 
   lines.push("### Monster Flat XP by CR (Auto-Fill Defaults)");
   lines.push("");
-  lines.push("| CR | D&D 3.5e (DMG) | Pathfinder 1e (CRB Table 12-2) |");
+  lines.push("| CR | 3.5e SRD (CR) | Pathfinder 1e (CRB Table 12-2) |");
   lines.push("|---:|---------------:|-------------------------------:|");
   for (const row of data.crXpRows) {
     lines.push(`| ${row.cr} | ${row.d35Formatted} | ${row.pf1Formatted} |`);

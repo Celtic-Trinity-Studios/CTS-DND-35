@@ -1,5 +1,5 @@
 /**
- * Pure D&D 3.5 Critical Hit & Fumble house-rule helpers.
+ * Pure 3.5e SRD Critical Hit & Fumble house-rule helpers.
  * No Foundry globals so everything can be unit-tested directly with Node.
  *
  * Rules:

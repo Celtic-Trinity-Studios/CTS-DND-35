@@ -1,5 +1,5 @@
 /**
- * Pure D&D 3.5 spell duration, area/effect parsing, and grid-square coverage helpers.
+ * Pure 3.5e SRD spell duration, area/effect parsing, and grid-square coverage helpers.
  * No Foundry globals so everything can be unit-tested directly with Node.
  */
 
@@ -56,7 +56,7 @@ const WORD_NUMBERS = Object.freeze({
 });
 
 /**
- * Return a PIXI numeric hex color for a D&D 3.5 spell school.
+ * Return a PIXI numeric hex color for a 3.5e SRD spell school.
  * @param {string} school
  * @returns {number}
  */
@@ -165,7 +165,7 @@ function unitToRounds(unitRaw) {
 }
 
 /**
- * Parse a D&D 3.5 spell duration string to determine whether the spell persists
+ * Parse a 3.5e SRD spell duration string to determine whether the spell persists
  * on the battlefield and (when finite and deterministic) how many rounds it lasts.
  *
  * @param {string} durationText
@@ -765,7 +765,7 @@ function gridDistanceFt(dx, dy, gridDistFt, fiveTenFive) {
 
 /**
  * Compute all discrete 5-ft grid squares `{ gx, gy }` covered by `area` placed at `origin`.
- * Uses D&D 3.5 5-10-5 diagonal distance by default.
+ * Uses 3.5e SRD 5-10-5 diagonal distance by default.
  *
  * @param {{ gx: number, gy: number }} origin
  * @param {object} area - Output of `parseSpellArea`

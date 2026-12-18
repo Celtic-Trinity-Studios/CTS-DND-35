@@ -1,5 +1,5 @@
 /**
- * Foundry runtime bridge for CTS DND 3.5 House Rules.
+ * Foundry runtime bridge for CTS 3.5e SRD House Rules.
  * Stores all house rules in a single world setting and keeps legacy standalone
  * settings (crit/fumble toggles, flaws, diagonals) in sync.
  */
@@ -94,7 +94,7 @@ export function refreshWorldAfterHouseRulesChange() {
       .then(({ HouseRulesWikiApp }) => HouseRulesWikiApp?.refreshIfOpen?.())
       .catch(() => {});
   } catch (err) {
-    console.warn("CTS DND 3.5 | Error refreshing actors after house rule update.", err);
+    console.warn("CTS 3.5e SRD | Error refreshing actors after house rule update.", err);
   }
 }
 
@@ -118,7 +118,7 @@ export async function saveHouseRules(nextPartial, critFumbleSources = null) {
         if (cur !== value) await game.settings.set(SYSTEM_ID, key, value);
       }
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not sync setting "${key}".`, err);
+      console.warn(`CTS 3.5e SRD | Could not sync setting "${key}".`, err);
     }
   };
 

@@ -1,5 +1,5 @@
 /**
- * Remaining Player's Handbook, DMG, and Expanded Psionics procedures.
+ * Remaining core 3.5e SRD and psionics procedures.
  * Pure functions. The Combat tab Rules panel calls runProcedure.
  */
 
@@ -111,7 +111,7 @@ export function leadership(score) {
   return {
     cohortLevel: Math.max(1, leadershipScore - 2),
     followerBands: followers,
-    note: `Leadership ${leadershipScore}: cohort level ${Math.max(1, leadershipScore - 2)}. Followers use DMG Table 4–25 (the score is character level + Cha + modifiers).`,
+    note: `Leadership ${leadershipScore}: cohort level ${Math.max(1, leadershipScore - 2)}. Followers use the core 3.5e SRD Leadership table (the score is character level + Cha + modifiers).`,
   };
 }
 
@@ -218,7 +218,7 @@ function levelOf(ctx, pattern) {
 
 const RUNNERS = {
   "skill-points": (ctx, amount) => linesOf(skillPointsAtLevel({ classSkill: amount !== 2, firstLevel: amount === 4, human: amount === 4 }).note + ` Enter 2 in the box for a cross-class rank. Level ${n(ctx.level)} max class ranks ${n(ctx.level) + 3}.`),
-  "wealth-level": (ctx) => linesOf(`Wealth by level for level ${Math.max(1, n(ctx.level))}: ${wealthByLevel(ctx.level)} gp (DMG Table 5–1). Level 1 uses class starting gold instead.`),
+  "wealth-level": (ctx) => linesOf(`Wealth by level for level ${Math.max(1, n(ctx.level))}: ${wealthByLevel(ctx.level)} gp (core 3.5e SRD table). Level 1 uses class starting gold instead.`),
   "starting-gold": (_ctx, amount) => linesOf(`Starting gold roll average is about ${amount || 100} gp. Fighters and paladins roll 6d4×10, wizards 3d4×10, rogues 5d4×10.`),
   "xp-award": (ctx, amount) => {
     const penalty = n(ctx.xpPenalty);
@@ -334,10 +334,10 @@ const RUNNERS = {
     return { formula: "1d%", lines: [`Wild surge +${surge} manifester level. Psychic enervation on a 1–${Math.min(15, surge * 5)} (d100) exhausts you for the surge’s extra points.`] };
   },
   "psi-item": (_ctx, amount) => linesOf(`A dorje holds 50 charges of a power (cost like a wand). A power stone is one use. A cognizance crystal stores ${amount || 1} power points.`),
-  "encounter-el": (_ctx, amount) => linesOf(`${amount || 1} creatures of the same CR raise the encounter level by the DMG pair table. Two is +2, three +3, four +4. Put the CR in the box and read same-CR EL ${sameCrEncounter(amount || 1, 2)} for a pair, ${sameCrEncounter(amount || 1, 4)} for four.`),
+  "encounter-el": (_ctx, amount) => linesOf(`${amount || 1} creatures of the same CR raise the encounter level by the core 3.5e SRD pair table. Two is +2, three +3, four +4. Put the CR in the box and read same-CR EL ${sameCrEncounter(amount || 1, 2)} for a pair, ${sameCrEncounter(amount || 1, 4)} for four.`),
   "breath-fill": (ctx) => linesOf(`Breath weapon DC ${10 + Math.floor(n(ctx.hd) / 2) + n(ctx.con)} (10 + half HD + Con). HD ${n(ctx.hd)}.`),
   "sla-uses": (_ctx, amount) => linesOf(`Spell-like ability usable ${amount || 1} time(s) per day. At-will is unlimited. Caster level is in the monster stat block, and there is no somatic failure.`),
-  treasure: (_ctx, amount) => linesOf(`Treasure for CR ${amount || 1}: coins, goods, and items each have a DMG percent. A quick parcel is wealth-by-level for a party of four at that CR divided by 4, about ${Math.floor(wealthByLevel(Math.max(2, (amount || 1) + 1)) / 4)} gp of gear.`),
+  treasure: (_ctx, amount) => linesOf(`Treasure for CR ${amount || 1}: coins, goods, and items each have a core 3.5e SRD percent. A quick parcel is wealth-by-level for a party of four at that CR divided by 4, about ${Math.floor(wealthByLevel(Math.max(2, (amount || 1) + 1)) / 4)} gp of gear.`),
   template: (ctx, amount) => linesOf(halfTemplate(amount === 2 ? "fiend" : amount === 3 ? "lich" : "celestial", ctx).note + " Enter 2 for half-fiend or 3 for lich."),
   swarm: () => linesOf("A swarm is immune to critical hits, flanking, and trip, and takes half damage from slashing and piercing. It deals automatic damage to creatures inside its space."),
   "falling-object": (_ctx, amount) => linesOf(`Falling object: ${fallingObjectDice(amount || 200, 10)}d6 for ${amount || 200} lb falling 10 feet (1d6 per 200 lb, plus 1d6 per 10 feet).`),
@@ -358,7 +358,7 @@ const RUNNERS = {
   research: (_ctx, amount) => linesOf(`Library research: one day and ${amount || 50} gp per Knowledge check. The DC is the knowledge DC for how obscure the fact is.`),
   training: (_ctx, amount) => linesOf(`Training a new language or a rank takes a teacher and about ${amount || 1} week. You still spend the skill point.`),
   "spell-research": (_ctx, amount) => linesOf(`Researching a new spell costs ${amount || 1000} gp and 1 day per 1,000 gp, and a Spellcraft check DC 10 + the spell level the GM sets.`),
-  gems: () => linesOf("Trade goods, gems, and art sell for the listed full value in a town that wants them, or half if the buyer is a general merchant. Gems are 4d4×10 gp for a minor stone and up the DMG tables."),
+  gems: () => linesOf("Trade goods, gems, and art sell for the listed full value in a town that wants them, or half if the buyer is a general merchant. Gems are 4d4×10 gp for a minor stone and up the core 3.5e SRD treasure tables."),
   loan: (_ctx, amount) => linesOf(`A letter of credit or banked ${amount || 0} gp is tracked as treasure you do not carry. Weight is zero. A bank may charge 10% to convert it in another city.`),
   "settlement-price": (_ctx, amount) => linesOf(`Settlement availability, not a price multiplier: thorp 40% of the list, hamlet less, village and up can buy most gear. Enter a gp price (${amount || 0}) and charge the listed price when the item is in stock.`),
   "party-loot": () => linesOf("Split coins evenly. Magic items are not sold by default. The merchant actor on an NPC buys at the trade percent already on that sheet."),

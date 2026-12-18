@@ -27,7 +27,7 @@ const SPELL_CLASS_ALIASES = {
   adp: "adept",
 };
 
-/** Common D&D 3.5 class-list labels offered as suggestions alongside world/compendium classes. */
+/** Common 3.5e SRD class-list labels offered as suggestions alongside world/compendium classes. */
 export const DEFAULT_SPELL_CLASS_SUGGESTIONS = [
   "Sorcerer/Wizard",
   "Bard",

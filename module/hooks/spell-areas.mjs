@@ -1,5 +1,5 @@
 /**
- * Persistent spell area overlays for CTS DND 3.5.
+ * Persistent spell area overlays for CTS 3.5e SRD.
  *
  * - Stores active persistent spell areas on the Scene (`flags["cts-dnd-35"].spellAreas`)
  *   so they persist across reloads and sync to all connected clients.
@@ -127,7 +127,7 @@ async function writeSpellAreasAsGm(scene, areas) {
     await scene.setFlag(FLAG_SCOPE, FLAG_KEY, areas);
     return { ok: true };
   } catch (err) {
-    console.warn("CTS DND 3.5 | Failed to save spell areas on scene.", err);
+    console.warn("CTS 3.5e SRD | Failed to save spell areas on scene.", err);
     return { ok: false, error: err?.message || "Could not save spell areas." };
   }
 }
@@ -1074,7 +1074,7 @@ export function registerSpellAreaHooks() {
     try {
       renderSpellAreas(scene);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Persistent spell area render failed.", err);
+      console.warn("CTS 3.5e SRD | Persistent spell area render failed.", err);
     }
   };
 
@@ -1107,7 +1107,7 @@ export function registerSpellAreaHooks() {
     try {
       await advanceSpellAreaDurations(combat);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Spell area duration tick failed.", err);
+      console.warn("CTS 3.5e SRD | Spell area duration tick failed.", err);
     }
   });
 }

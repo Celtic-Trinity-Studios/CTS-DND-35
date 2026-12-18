@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Unified Compendium Search
+ * CTS 3.5e SRD — Unified Compendium Search
  *
  * Searches across all visible system, companion-module, and world compendiums
  * using lightweight pack indexes loaded in parallel. Entries are deduplicated
@@ -147,7 +147,7 @@ export class CompendiumSearchApp extends BaseApplication {
         return entries;
       })
       .catch((err) => {
-        console.warn("CTS DND 3.5 | Failed to build compendium search index.", err);
+        console.warn("CTS 3.5e SRD | Failed to build compendium search index.", err);
         if (gen === _loadGeneration) _loadError = true;
         return [];
       })
@@ -277,7 +277,7 @@ export class CompendiumSearchApp extends BaseApplication {
           const doc = await fromUuid(uuid);
           doc?.sheet?.render(true);
         } catch (err) {
-          console.warn(`CTS DND 3.5 | Unable to open compendium document ${uuid}.`, err);
+          console.warn(`CTS 3.5e SRD | Unable to open compendium document ${uuid}.`, err);
         }
       });
 

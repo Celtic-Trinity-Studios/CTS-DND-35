@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — In-game help (system mechanics for GMs and players).
+ * CTS 3.5e SRD — In-game help (system mechanics for GMs and players).
  */
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;

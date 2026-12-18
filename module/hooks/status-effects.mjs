@@ -232,7 +232,7 @@ export async function syncActorStatusEffects(actor, keys = STATUS_CONDITION_KEYS
       try {
         await actor.toggleStatusEffect(key, { active: want, overlay });
       } catch (err) {
-        console.warn(`CTS DND 3.5 | Failed to toggle status effect "${key}" on ${actor.name}:`, err);
+        console.warn(`CTS 3.5e SRD | Failed to toggle status effect "${key}" on ${actor.name}:`, err);
       }
     }
   });
@@ -276,7 +276,7 @@ async function _syncEffectToConditions(effect, userId, { syncAll = false } = {})
     try {
       await actor.update(patch);
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Failed to sync Token status to conditions for ${actor.name}:`, err);
+      console.warn(`CTS 3.5e SRD | Failed to sync Token status to conditions for ${actor.name}:`, err);
     }
   });
 }
@@ -294,7 +294,7 @@ async function _syncCombatantDefeated(actor, isDead) {
   try {
     await combatant.update({ defeated: Boolean(isDead) });
   } catch (err) {
-    console.warn(`CTS DND 3.5 | Could not update combatant defeated state for ${actor.name}:`, err);
+    console.warn(`CTS 3.5e SRD | Could not update combatant defeated state for ${actor.name}:`, err);
   }
 }
 
@@ -332,7 +332,7 @@ async function _postVitalityMessage(actor, transition) {
   try {
     await ChatMessage.create(chatData);
   } catch (err) {
-    console.warn("CTS DND 3.5 | Could not post vitality transition chat message:", err);
+    console.warn("CTS 3.5e SRD | Could not post vitality transition chat message:", err);
   }
 }
 
@@ -375,7 +375,7 @@ export async function syncCharacterLevelUpStatus(actor) {
       await syncActorStatusEffects(actor, [LEVEL_UP_STATUS_KEY]);
     }
   } catch (err) {
-    console.warn(`CTS DND 3.5 | Failed to sync level-up status on ${actor.name}:`, err);
+    console.warn(`CTS 3.5e SRD | Failed to sync level-up status on ${actor.name}:`, err);
   }
 }
 
@@ -628,7 +628,7 @@ export function registerStatusEffectHooks() {
     try {
       enhanceTokenStatusEffects(token);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Failed to enhance token status effects.", err);
+      console.warn("CTS 3.5e SRD | Failed to enhance token status effects.", err);
     }
   });
 
@@ -637,7 +637,7 @@ export function registerStatusEffectHooks() {
       try {
         enhanceTokenStatusEffects(token);
       } catch (err) {
-        console.warn("CTS DND 3.5 | Failed to enhance token status effects.", err);
+        console.warn("CTS 3.5e SRD | Failed to enhance token status effects.", err);
       }
     }
   });

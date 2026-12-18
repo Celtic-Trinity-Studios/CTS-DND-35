@@ -156,7 +156,7 @@ export function executeLootTakeItem({
         await target.createEmbeddedDocuments("Item", [itemData]);
       }
     } catch (err) {
-      console.error("CTS DND 3.5 | Loot take item failed:", err);
+      console.error("CTS 3.5e SRD | Loot take item failed:", err);
       return { ok: false, error: "CTSDND35.Loot.ErrorGeneric" };
     }
 
@@ -198,7 +198,7 @@ export function executeLootTakeCurrency({
       await source.update({ "system.currency": nextSource });
       await target.update({ "system.currency": nextTarget });
     } catch (err) {
-      console.error("CTS DND 3.5 | Loot take currency failed:", err);
+      console.error("CTS 3.5e SRD | Loot take currency failed:", err);
       return { ok: false, error: "CTSDND35.Loot.ErrorGeneric" };
     }
 
@@ -284,7 +284,7 @@ export function executeLootTakeAll({
         await target.update({ "system.currency": nextTarget });
       }
     } catch (err) {
-      console.error("CTS DND 3.5 | Loot take all failed:", err);
+      console.error("CTS 3.5e SRD | Loot take all failed:", err);
       return { ok: false, error: "CTSDND35.Loot.ErrorGeneric" };
     }
 

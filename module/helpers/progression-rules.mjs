@@ -95,7 +95,7 @@ export function parseHitDieSides(hitDie) {
 }
 
 /**
- * Compute starting HP for D&D 3.5e character creation:
+ * Compute starting HP for 3.5e SRD character creation:
  * level 1 grants max Hit Die + Con modifier (min 1);
  * each additional level grants fixed average (floor(hd / 2) + 1) + Con modifier (min 1).
  * In gestalt mode, each level uses the larger Hit Die of the chosen classes.

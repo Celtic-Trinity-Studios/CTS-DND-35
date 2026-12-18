@@ -68,8 +68,8 @@
       <section class="cts-hrw-panel" data-panel="overview">
         <h3 class="cts-hr-section">Current World Summary</h3>
         <p class="cts-hrw-lead">
-          This guide documents all <strong>{{totalCount}}</strong> configurable house rules in <strong>CTS DND 3.5</strong>{{#if version}} (v{{version}}){{/if}}.
-          Rules highlighted in <span class="cts-hrw-gold">gold</span> currently differ from strict D&amp;D 3.5e RAW in this world.
+          This guide documents all <strong>{{totalCount}}</strong> configurable house rules in <strong>CTS 3.5e SRD</strong>{{#if version}} (v{{version}}){{/if}}.
+          Rules highlighted in <span class="cts-hrw-gold">gold</span> currently differ from strict 3.5e SRD RAW in this world.
           Use the search bar above or click <strong>Active vs RAW</strong> to inspect only your table's changes.
         </p>
 
@@ -231,7 +231,7 @@
           <thead>
             <tr>
               <th>Level</th>
-              <th class="{{#if (cts-eq activeXpCurve 'd35')}}is-current{{/if}}">D&amp;D 3.5e (PHB)</th>
+              <th class="{{#if (cts-eq activeXpCurve 'd35')}}is-current{{/if}}">3.5e SRD</th>
               <th class="{{#if (cts-eq activeXpCurve 'pf1Fast')}}is-current{{/if}}">PF1e — Fast</th>
               <th class="{{#if (cts-eq activeXpCurve 'pf1Medium')}}is-current{{/if}}">PF1e — Medium</th>
               <th class="{{#if (cts-eq activeXpCurve 'pf1Slow')}}is-current{{/if}}">PF1e — Slow</th>
@@ -255,7 +255,7 @@
           <thead>
             <tr>
               <th>CR</th>
-              <th class="{{#if (cts-eq activeXpCurve 'd35')}}is-current{{/if}}">D&amp;D 3.5e (DMG)</th>
+              <th class="{{#if (cts-eq activeXpCurve 'd35')}}is-current{{/if}}">3.5e SRD (CR)</th>
               <th class="{{#unless (cts-eq activeXpCurve 'd35')}}is-current{{/unless}}">Pathfinder 1e (Table 12-2)</th>
             </tr>
           </thead>

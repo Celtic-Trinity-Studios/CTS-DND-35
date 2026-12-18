@@ -1,4 +1,4 @@
-# CTS DND 3.5 — implementation testing checklist
+# CTS 3.5e SRD — implementation testing checklist
 
 Use this to regression-test **what the system already implements** after updates or before a release.
 
@@ -17,14 +17,14 @@ Use this to regression-test **what the system already implements** after updates
 
 ---
 
-## B. System settings (Configure Settings → CTS DND 3.5)
+## B. System settings (Configure Settings → CTS 3.5e SRD)
 
 | ✓ | Step | Expected |
 |---|------|----------|
 | ☐ | Toggle **Gestalt** (world). | Setting persists; Character Wizard behavior matches on/off if you use the wizard. |
 | ☐ | **Character sheet visual theme** (client). | Sheet redraws; layout switches between classic / angled. |
 | ☐ | **Enforce 5-foot squares** (world). | New/edited scenes keep grid 5 ft (spot-check one scene). |
-| ☐ | **D&D 3.5 diagonals** (world). | Core diagonal rule updates when enabled (GM client). |
+| ☐ | **3.5e SRD diagonals** (world). | Core diagonal rule updates when enabled (GM client). |
 | ☐ | **Encumbrance automation**: **Merge** / **Weight + armor only** / **Manual only**. | Changing mode changes Combat strip encumbrance summary and speed/ACP behavior per mode (see section F). |
 
 ---
@@ -143,7 +143,7 @@ Use this to regression-test **what the system already implements** after updates
 
 | ✓ | Step | Expected |
 |---|------|----------|
-| ☐ | Settings → **CTS DND 3.5 — Help** (or footer entry). | Help app opens. |
+| ☐ | Settings → **CTS 3.5e SRD — Help** (or footer entry). | Help app opens. |
 | ☐ | Console: `game.ctsdnd35.openHelp()` | Same. |
 | ☐ | Console: `game.ctsdnd35.computeGearPricePercentTotal` / `adjustedGearPrice` | Callable without error on sample actors (signature per code). |
 

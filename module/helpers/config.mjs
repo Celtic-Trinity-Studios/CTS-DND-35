@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — System Configuration Constants
+ * CTS 3.5e SRD — System Configuration Constants
  */
 
 export const CTSDND35 = {};
@@ -78,7 +78,7 @@ CTSDND35.sizeMods = {
   "col+4": { attack: -8, grapple: 16, hide: -16},
 };
 
-/** Default melee reach (feet) when not overridden — PHB combat grid assumptions. */
+/** Default melee reach (feet) when not overridden — 3.5e SRD combat grid assumptions. */
 CTSDND35.sizeReachFt = {
   fine: 0,
   dim: 0,
@@ -205,7 +205,7 @@ CTSDND35.alignments = {
 };
 
 /**
- * Actor Status tab & Foundry Token HUD — D&D 3.5 conditions.
+ * Actor Status tab & Foundry Token HUD — 3.5e SRD conditions.
  * Persisted as `system.details.status.conditions.<key>` (boolean) and synced
  * two-way with Foundry ActiveEffect statuses on the actor.
  */
@@ -250,14 +250,14 @@ CTSDND35.statusConditions = [
  * Standard & Common Non-Standard 3.5e Playable Races
  */
 CTSDND35.races = {
-  // Core PHB races
-  human:       { label: "Human",       size: "med", speed: 30, la: 0, category: "standard",    source: "PHB", abilities: {} },
-  dwarf:       { label: "Dwarf",       size: "med", speed: 20, la: 0, category: "standard",    source: "PHB", abilities: { con: 2, cha: -2 } },
-  elf:         { label: "Elf",         size: "med", speed: 30, la: 0, category: "standard",    source: "PHB", abilities: { dex: 2, con: -2 } },
-  gnome:       { label: "Gnome",       size: "sm",  speed: 20, la: 0, category: "standard",    source: "PHB", abilities: { con: 2, str: -2 } },
-  halfElf:     { label: "Half-Elf",    size: "med", speed: 30, la: 0, category: "standard",    source: "PHB", abilities: {} },
-  halfOrc:     { label: "Half-Orc",    size: "med", speed: 30, la: 0, category: "standard",    source: "PHB", abilities: { str: 2, int: -2, cha: -2 } },
-  halfling:    { label: "Halfling",    size: "sm",  speed: 20, la: 0, category: "standard",    source: "PHB", abilities: { dex: 2, str: -2 } },
+  // Core 3.5e SRD races
+  human:       { label: "Human",       size: "med", speed: 30, la: 0, category: "standard",    source: "SRD", abilities: {} },
+  dwarf:       { label: "Dwarf",       size: "med", speed: 20, la: 0, category: "standard",    source: "SRD", abilities: { con: 2, cha: -2 } },
+  elf:         { label: "Elf",         size: "med", speed: 30, la: 0, category: "standard",    source: "SRD", abilities: { dex: 2, con: -2 } },
+  gnome:       { label: "Gnome",       size: "sm",  speed: 20, la: 0, category: "standard",    source: "SRD", abilities: { con: 2, str: -2 } },
+  halfElf:     { label: "Half-Elf",    size: "med", speed: 30, la: 0, category: "standard",    source: "SRD", abilities: {} },
+  halfOrc:     { label: "Half-Orc",    size: "med", speed: 30, la: 0, category: "standard",    source: "SRD", abilities: { str: 2, int: -2, cha: -2 } },
+  halfling:    { label: "Halfling",    size: "sm",  speed: 20, la: 0, category: "standard",    source: "SRD", abilities: { dex: 2, str: -2 } },
 
   // Common non-standard 3.5e races (SRD / MM / XPH / classic supplements)
   aasimar:     { label: "Aasimar",     size: "med", speed: 30, la: 1, category: "nonstandard", source: "MM",  abilities: { wis: 2, cha: 2 } },
@@ -289,7 +289,7 @@ CTSDND35.races = {
 };
 
 /**
- * D&D 3.5 Skill definitions
+ * 3.5e SRD Skill definitions
  * key: { label, ability, untrained }
  */
 CTSDND35.skills = {

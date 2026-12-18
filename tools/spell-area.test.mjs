@@ -79,7 +79,7 @@ test("parseSpellDuration classifies instantaneous vs persistent durations accura
   assert.equal(day.rounds, 57600);
 });
 
-test("computeCoveredSquares returns accurate D&D 3.5 grid squares", () => {
+test("computeCoveredSquares returns accurate 3.5e SRD grid squares", () => {
   // 5-ft diameter (Flaming Sphere) -> single square
   const single = computeCoveredSquares({ gx: 4, gy: 5 }, { shape: "circle", radiusFt: 2.5 });
   assert.deepEqual(single, [{ gx: 4, gy: 5 }]);

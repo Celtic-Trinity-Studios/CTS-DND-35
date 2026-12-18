@@ -1,6 +1,6 @@
-# D&D 3.5 Mechanics — Gap Analysis (CTS-DND-35)
+# 3.5e SRD Mechanics — Gap Analysis
 
-This document maps **D&D 3.5 / SRD-level mechanics** against **CTS-DND-35** in one consolidated pass. Use it for roadmap and prioritization—**not** as a claim of parity with any third-party product.
+This document maps **3.5e SRD mechanics** against **CTS 3.5e SRD** in one consolidated pass. Use it for roadmap and prioritization—**not** as a claim of parity with any third-party product.
 
 **Reference only (do not copy code or non-OGL content):** [Dragonshorn D35E — Release 3.0.0](https://gitlab.com/dragonshorn/D35E/-/releases/3.0.0). Those notes illustrate how deep Foundry automation *can* go (threat overlays, slot enforcement, formula helpers, ammo/treasure tooling, senses on tokens, etc.). CTS should implement **SRD/OGL** (and your house rules), not proprietary implementations.
 
@@ -22,7 +22,7 @@ CTS-DND-35 is a **strong structural base**: full **skill catalog**, **ability mo
 
 **§1 update:** Character fundamentals now include **effective abilities** (damage/drain/aging, fractional bonus, polymorph replacements), **Con→HP adjustment** on edit, **negative levels** on saves/skills/init/grapple, **land speed** (armor penalty, encumbrance, difficult terrain), **default reach by size** + override, **identity & senses** fields, **temp HP source rows**, **multiclass XP reminder** + favored-class fields. Manual checklist: [`CHARACTER-FUNDAMENTALS-TEST-CHECKLIST.md`](./CHARACTER-FUNDAMENTALS-TEST-CHECKLIST.md).
 
-The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remaining PHB and DMG procedures: skill DCs, maneuvers, healing, poison, hazards, diplomacy, crafting, psionics, and encounter math. Sheet math also applies ability burn, gestalt BAB and saves, racial Hit Dice, typed skill bonuses, monk unarmed damage, flurry, underwater attacks, flat-footed Dex loss, fortification, energy vulnerability, forbidden schools, and the power-point pool. Square-by-square threatened area, and the books in §20, are still not automated.
+The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remaining core 3.5e SRD procedures: skill DCs, maneuvers, healing, poison, hazards, diplomacy, crafting, psionics, and encounter math. Sheet math also applies ability burn, gestalt BAB and saves, racial Hit Dice, typed skill bonuses, monk unarmed damage, flurry, underwater attacks, flat-footed Dex loss, fortification, energy vulnerability, forbidden schools, and the power-point pool. Square-by-square threatened area, and the books in §20, are still not automated.
 
 ---
 
@@ -33,7 +33,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Ability scores & modifiers | **Present** | Effective score → `mod = floor((effective−10)/2)`; **`effective`** accounts for polymorph base, damage/drain/aging, optional fractional **bonus** (`actor.mjs`, ability-adjustments partial) |
 | Ability damage / drain / burn | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Hit points (current / max / temp / nonlethal) | **Present** | Sheet inputs; **`tempSources`** array + derived **`tempSourcesSum`**; **dying**, stabilization, death threshold, massive damage — not automated |
-| Constitution changes & HP | **Present** | On **character** actors, client that edits **Constitution `value`** adjusts **`hp.max`** and **`hp.value`** by **ΔCon modifier × total level** (PHB-style); see `actor-character-mechanics.mjs` |
+| Constitution changes & HP | **Present** | On **character** actors, client that edits **Constitution `value`** adjusts **`hp.max`** and **`hp.value`** by **ΔCon modifier × total level** (3.5e SRD); see `actor-character-mechanics.mjs` |
 | Level (total) | **Present** | Sum of **class** item levels (`actor.mjs`) |
 | Experience points & next level | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Favored class / multiclass XP penalty | **Present** | Favored class is excluded once. Each other class more than one level behind the highest is −20%. The Identity hint shows the percent |
@@ -84,7 +84,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Spellcasting progression metadata | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Multiclass spellcaster “combined slots” (UM rules) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Familiar / animal companion / mount as linked actors | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
-| Rebuilding / PHB replacement levels | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
+| Rebuilding / alternative class replacement levels | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 
 ---
 
@@ -98,7 +98,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Ranks, ability mod, misc, **total** | **Present** | `actor.mjs` `_prepareSkills` |
 | Circumstance / competence / insight bonuses (typed) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Class skill vs cross-class **cost** | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
-| Skill synergies | **Present** | Five ranks in the source skill add +2 on the PHB pairs (Bluff to Diplomacy / Intimidate / Sleight of Hand, Tumble to Balance and Jump, and the other core pairs). The bonus is inside the skill total; hover the total for the amount |
+| Skill synergies | **Present** | Five ranks in the source skill add +2 on the core 3.5e SRD pairs (Bluff to Diplomacy / Intimidate / Sleight of Hand, Tumble to Balance and Jump, and the other core pairs). The bonus is inside the skill total; hover the total for the amount |
 | Armor check penalty on skills | **Present** | Equipped armor ACP is subtracted in `_prepareSkills`. |
 | Double armor penalty (e.g. Swim) | **Present** | Swim uses twice the armor check penalty. |
 | Fatigue / encumbrance to skills | **Present** | Fatigue and exhaustion change Str and Dex. Encumbrance is inside the armor check penalty. |
@@ -314,7 +314,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Spellbook / known spells list per class | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Spontaneous casting (known spells / slots) | **Present** | Casting a spontaneous spell spends the metamagic-adjusted slot. |
 | Spell slots per level | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
-| Bonus spells from high ability | **Present** | PHB Table 1–1 added only for spell levels the class can already cast (`bonusSpellsForScore`) |
+| Bonus spells from high ability | **Present** | Core 3.5e SRD bonus spells table added only for spell levels the class can already cast (`bonusSpellsForScore`) |
 | Domain spell slots | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Specialist wizard forbidden schools | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Caster level (global per class) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |

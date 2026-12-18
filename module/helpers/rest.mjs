@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Rest & Recovery Rules (Pure)
+ * CTS 3.5e SRD — Rest & Recovery Rules (Pure)
  * Computes HP, nonlethal, ability damage/burn, spell slots, power points,
  * turn undead uses, limited-use items, fatigue/exhaustion, and round trackers
  * for Short (1 hr), Night's (8 hr), and Complete Bed (24 hr) rests.
@@ -196,7 +196,7 @@ export function computeRestPlan(actorData, options = {}) {
       }
     }
 
-    // D&D 3.5 PHB p. 146: nonlethal damage heals at 1 HP per hour per character level.
+    // 3.5e SRD p. 146: nonlethal damage heals at 1 HP per hour per character level.
     const nonlethalHeal = level * hours;
     if (curNonlethal > 0 && nonlethalHeal > 0) {
       const nextNl = Math.max(0, curNonlethal - nonlethalHeal);
@@ -343,7 +343,7 @@ export function computeRestPlan(actorData, options = {}) {
     }
   }
 
-  // 4. Fatigue & exhaustion (PHB p. 308–309)
+  // 4. Fatigue & exhaustion (3.5e SRD p. 308–309)
   if (clearFatigueOpt) {
     const isExhausted = Boolean(asBool(conditions.exhausted) || statuses?.has?.("exhausted"));
     const isFatigued = Boolean(asBool(conditions.fatigued) || statuses?.has?.("fatigued"));

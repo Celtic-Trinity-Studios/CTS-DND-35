@@ -1,5 +1,5 @@
 /**
- * Teleport Pads for CTS DND 3.5 (Foundry VTT v14).
+ * Teleport Pads for CTS 3.5e SRD (Foundry VTT v14).
  *
  * Inspired by Stairways (Teleporter), Multilevel Tokens, and Foundry's native
  * Teleport Token behavior, without requiring players to hold TOKEN_CREATE or
@@ -385,7 +385,7 @@ async function syncCombatantsAfterTransfer(sourceSceneId, oldTokenId, destSceneI
       try {
         await combat.updateEmbeddedDocuments("Combatant", updates);
       } catch (err) {
-        console.warn("CTS DND 3.5 | Failed to update combatant after teleport.", err);
+        console.warn("CTS 3.5e SRD | Failed to update combatant after teleport.", err);
       }
     }
   }
@@ -529,7 +529,7 @@ async function executeTeleportAsGm({
         const newToken = created?.[0];
         const verified = newToken?.id ? (destScene.tokens?.get?.(newToken.id) ?? newToken) : null;
         if (!verified?.id) {
-          console.warn("CTS DND 3.5 | Teleport aborted: destination token could not be created.", {
+          console.warn("CTS 3.5e SRD | Teleport aborted: destination token could not be created.", {
             sourceScene: sourceScene.name,
             destScene: destScene.name,
             token: tokenDoc.name,
@@ -544,7 +544,7 @@ async function executeTeleportAsGm({
         movedTokens.push({ tokenDoc, newTokenId: verified.id, destPos });
       }
     } catch (err) {
-      console.warn("CTS DND 3.5 | Failed to teleport token.", err);
+      console.warn("CTS 3.5e SRD | Failed to teleport token.", err);
     }
   }
 
@@ -1435,7 +1435,7 @@ export function registerTeleportPadHooks() {
     try {
       renderTeleportPads(scene);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Teleport pad render failed.", err);
+      console.warn("CTS 3.5e SRD | Teleport pad render failed.", err);
     }
   };
 
@@ -1555,7 +1555,7 @@ export function registerTeleportPadHooks() {
 
   Hooks.on("updateToken", (tokenDoc, changes, options, userId) => {
     handleTokenUpdate(tokenDoc, changes, options, userId).catch((err) => {
-      console.warn("CTS DND 3.5 | Auto-teleport handler failed.", err);
+      console.warn("CTS 3.5e SRD | Auto-teleport handler failed.", err);
     });
   });
 }

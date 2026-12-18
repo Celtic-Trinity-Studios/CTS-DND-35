@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Actor Document
+ * CTS 3.5e SRD — Actor Document
  * Extends the base Actor class to implement system-specific logic.
  */
 
@@ -724,7 +724,7 @@ export class CTSDND35Actor extends Actor {
   }
 
   /**
-   * PHB multiclass XP penalty is table-heavy; surface a short reminder when multiclassed.
+   * 3.5e SRD multiclass XP penalty is table-heavy; surface a short reminder when multiclassed.
    */
   _multiclassXpHint(actorData, systemData) {
     if (getHouseRules().classLevelXp) return "";

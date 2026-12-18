@@ -1,5 +1,5 @@
 /**
- * Searchable in-game House Rules Wiki window for CTS DND 3.5.
+ * Searchable in-game House Rules Wiki window for CTS 3.5e SRD.
  * Accessible to both GMs and players; highlights rules that differ from RAW
  * in the current world and live-refreshes when the GM updates House Rules.
  */
@@ -57,7 +57,7 @@ export class HouseRulesWikiApp extends BaseApplication {
   static get defaultOptions() {
     return foundry.utils.mergeObject(super.defaultOptions, {
       id: "cts-dnd-35-house-rules-wiki",
-      title: "CTS DND 3.5 — House Rules Wiki",
+      title: "CTS 3.5e SRD — House Rules Wiki",
       classes: ["cts-dnd-35", "cts-hr-app", "cts-hrw-app"],
       template: "systems/cts-dnd-35/templates/apps/house-rules-wiki.hbs",
       width: 900,

@@ -1,7 +1,7 @@
 {
   "name": "cts-dnd-35",
   "version": "1.0.0",
-  "description": "A clean, extensible Foundry VTT system for D&D 3.5 Edition, built from scratch by **Celtic Trinity Studios**.",
+  "description": "A clean, extensible Foundry VTT system for the 3.5e SRD, built from scratch by **Celtic Trinity Studios**.",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",

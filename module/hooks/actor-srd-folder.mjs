@@ -58,7 +58,7 @@ async function _ensureSceneActorFolder(sceneName) {
         sorting: "a",
       });
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not create Actor folder for scene "${clean}":`, err);
+      console.warn(`CTS 3.5e SRD | Could not create Actor folder for scene "${clean}":`, err);
       return null;
     } finally {
       _pendingSceneFolders.delete(key);
@@ -98,7 +98,7 @@ export function registerActorSrdFolderHooks() {
     try {
       await actor.update({ folder: folder.id });
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not move "${actor.name}" into folder "${sceneName}":`, err);
+      console.warn(`CTS 3.5e SRD | Could not move "${actor.name}" into folder "${sceneName}":`, err);
     }
   });
 }

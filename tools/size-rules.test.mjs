@@ -219,7 +219,7 @@ test("buildWeaponDerived scales weapons accurately without double-scaling monste
   assert.equal(unarmedColPlus.baseDamageFormula, "3d6");
 });
 
-test("gridSizeForSizeKey maps Fine..Colossal+ to standard D&D 3.5 token footprints", () => {
+test("gridSizeForSizeKey maps Fine..Colossal+ to standard 3.5e SRD token footprints", () => {
   assert.deepEqual(gridSizeForSizeKey("fine"), { width: 0.5, height: 0.5 });
   assert.deepEqual(gridSizeForSizeKey("dim"), { width: 0.5, height: 0.5 });
   assert.deepEqual(gridSizeForSizeKey("tiny"), { width: 0.5, height: 0.5 });

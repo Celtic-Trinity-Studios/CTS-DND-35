@@ -1,5 +1,5 @@
 /* ============================================
-   CTS DND 3.5 — System Stylesheet
+   CTS 3.5e SRD — System Stylesheet
    ============================================ */
 
 /* --- CSS Custom Properties (Design Tokens) --- */
@@ -3141,9 +3141,14 @@ select.cts-actor-group-filter {
 }
 
 .cts-class-spellbook-actions .cts-btn {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
   padding: 2px 8px;
   font-size: 11px;
   height: 24px;
+  min-height: 24px;
+  margin: 0;
 }
 
 .cts-class-spellbook-hint {
@@ -3293,13 +3298,33 @@ select.cts-actor-group-filter {
   color: #f3e4b4;
 }
 
-.cts-class-prep-ctl button {
-  width: 20px;
-  height: 20px;
+.cts-class-prep-ctl button,
+.cts-dnd-35 .cts-class-prep-ctl button {
+  flex: 0 0 22px;
+  width: 22px;
+  min-width: 22px;
+  max-width: 22px;
+  height: 22px;
+  min-height: 22px;
   padding: 0;
-  line-height: 18px;
-  font-size: 12px;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(45, 58, 96, 0.85);
+  border: 1px solid rgba(188, 161, 88, 0.7);
+  border-radius: 3px;
+  color: #f5ebd0;
+  line-height: 1;
+  font-size: 13px;
   font-weight: 700;
+  cursor: pointer;
+}
+
+.cts-dnd-35 .cts-class-prep-ctl button:hover:not(:disabled) {
+  background: rgba(70, 88, 138, 0.95);
+  border-color: #f3e4b4;
+  color: #ffffff;
 }
 
 .cts-class-prep-ctl button:disabled {
@@ -4335,6 +4360,7 @@ button.cts-open-system-help {
   gap: 10px;
   max-height: 440px;
   overflow-y: auto;
+  overflow-x: hidden;
   padding-right: 2px;
 }
 
@@ -4559,6 +4585,14 @@ button.cts-open-system-help {
   gap: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--cts-border);
+}
+
+.cts-dnd-35 .cts-cw-footer .cts-btn {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 4px 12px;
+  margin: 0;
 }
 
 .cts-cw-turn-status {
@@ -5991,7 +6025,7 @@ button.cts-open-system-help {
 }
 
 .cts-sw-slot-pill.is-empty {
-  opacity: 0.5;
+  opacity: 0.78;
 }
 
 .cts-sw-slot-pill.is-over {
@@ -6055,8 +6089,13 @@ button.cts-open-system-help {
   border-radius: var(--cts-radius);
 }
 
-.cts-sw-spell-card.is-depleted .cts-cw-attack-row {
-  opacity: 0.62;
+.cts-sw-spell-card.is-depleted .cts-cw-attack-row .cts-cw-atk-img,
+.cts-sw-spell-card.is-depleted .cts-cw-attack-row .cts-cw-atk-meta {
+  opacity: 0.72;
+}
+
+.cts-sw-spell-card.is-depleted .cts-cw-attack-row .cts-sw-cast {
+  opacity: 0.6;
 }
 
 .cts-sw-spell-name {
@@ -6068,13 +6107,15 @@ button.cts-open-system-help {
 }
 
 .cts-sw-prep-ctl {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 0 4px;
+  gap: 4px;
+  padding: 2px 5px;
   border: 1px solid var(--cts-border-dark);
   border-radius: var(--cts-radius);
   background: #fbf8f1;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .cts-sw-prep-ctl.has-prep {
@@ -6084,17 +6125,53 @@ button.cts-open-system-help {
 
 .cts-sw-prep-label {
   font-size: 10px;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   color: var(--cts-text-light);
-  margin-right: 2px;
+  margin-right: 1px;
+}
+
+.cts-dnd-35 .cts-sw-root button.cts-sw-prep-adj {
+  flex: 0 0 22px;
+  width: 22px;
+  min-width: 22px;
+  max-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #efe6d2;
+  border: 1px solid var(--cts-border-dark);
+  border-radius: 3px;
+  color: var(--cts-text, #2b2118);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cts-dnd-35 .cts-sw-root button.cts-sw-prep-adj:hover:not(:disabled) {
+  background: #e2d2b0;
+  border-color: var(--cts-primary);
+  color: var(--cts-primary);
+}
+
+.cts-dnd-35 .cts-sw-root button.cts-sw-prep-adj:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .cts-sw-prep-num {
   min-width: 18px;
   text-align: center;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 13px;
+  color: var(--cts-text, #2b2118);
+  flex: 0 0 auto;
 }
 
 .cts-sw-spont-count {

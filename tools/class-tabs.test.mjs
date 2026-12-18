@@ -47,7 +47,7 @@ test("buildClassTabEntries resolves core SRD stub progression and explicit custo
           bab: "med",
           saves: { fort: "low", ref: "low", will: "low" },
           skillRanksPerLevel: 2,
-          source: "PHB",
+          source: "3.5e SRD",
         },
       },
       {

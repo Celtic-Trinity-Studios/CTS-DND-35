@@ -260,7 +260,7 @@
         <input type="checkbox" name="classLevelXp" {{checked rules.classLevelXp}} {{#if readOnly}}disabled{{/if}} />
         <div class="cts-hr-row-text">
           <strong>Separate XP &amp; leveling per class</strong>
-          <span>Levels are tracked per class instead of as a single character level. Players assign a percentage of gained XP to each class they hold, and each class levels up independently on its own XP track (disables PHB multiclass XP penalties).</span>
+          <span>Levels are tracked per class instead of as a single character level. Players assign a percentage of gained XP to each class they hold, and each class levels up independently on its own XP track (disables core 3.5e multiclass XP penalties).</span>
         </div>
       </label>
 
@@ -270,7 +270,7 @@
           <span>Selects the level XP table for characters/classes and the default flat XP auto-filled on NPCs from their CR. Custom XP typed on an NPC sheet always overrides auto-fill.</span>
         </div>
         <select name="xpCurve" {{#if readOnly}}disabled{{/if}}>
-          <option value="d35" {{#if (cts-eq rules.xpCurve "d35")}}selected{{/if}}>D&amp;D 3.5e — PHB (DMG CR XP)</option>
+          <option value="d35" {{#if (cts-eq rules.xpCurve "d35")}}selected{{/if}}>3.5e SRD (Core CR XP)</option>
           <option value="pf1Fast" {{#if (cts-eq rules.xpCurve "pf1Fast")}}selected{{/if}}>Pathfinder 1e — Fast (PF1e flat XP)</option>
           <option value="pf1Medium" {{#if (cts-eq rules.xpCurve "pf1Medium")}}selected{{/if}}>Pathfinder 1e — Medium (PF1e flat XP)</option>
           <option value="pf1Slow" {{#if (cts-eq rules.xpCurve "pf1Slow")}}selected{{/if}}>Pathfinder 1e — Slow (PF1e flat XP)</option>

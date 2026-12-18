@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — 6x6 Ability Score Grid Window
+ * CTS 3.5e SRD — 6x6 Ability Score Grid Window
  * Rolls 4d6 (drop lowest; keep all 4 if three or more 6s appear in the roll)
  * into a 6x6 grid in order, lets the player select any row, column, or diagonal,
  * and assigns those 6 scores to STR/DEX/CON/INT/WIS/CHA.
@@ -245,7 +245,7 @@ export class AbilityGridApp extends BaseApplication {
           `</div>`;
         await ChatMessageDoc.create({ speaker, flavor: "6×6 Ability Score Grid", content });
       } catch (err) {
-        console.warn("CTS DND 3.5 | Could not post 6x6 ability grid to chat.", err);
+        console.warn("CTS 3.5e SRD | Could not post 6x6 ability grid to chat.", err);
       }
     }
 

@@ -447,7 +447,7 @@ const byCat = items.reduce((bag, item) => {
 const data = {
   builtAt: new Date().toISOString(),
   source: "docs/MECHANICS-GAP-ANALYSIS.md",
-  intro: "This is the test list for a workable D&D 3.5 game. Every in-scope feature starts unchecked. Tick a row only after you have tried it in Foundry and it worked. If it fails, mark it not working and write what you saw. Out-of-scope books stay under Books and do not count until you include them. Results and notes stay in this browser.",
+  intro: "This is the test list for a workable 3.5e SRD game. Every in-scope feature starts unchecked. Tick a row only after you have tried it in Foundry and it worked. If it fails, mark it not working and write what you saw. Out-of-scope books stay under Books and do not count until you include them. Results and notes stay in this browser.",
   regroup: [
     { title: "One bonus path", text: "pulls typed bonuses, stacking, and active effects out of skills, feats, attacks, and defense." },
     { title: "Armor and load", text: "pulls check penalty, weight, and speed loss out of skills, the character, and gear." },

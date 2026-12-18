@@ -1,7 +1,7 @@
 /**
- * CTS DND 3.5 — Combat XP Distribution Dialog
+ * CTS 3.5e SRD — Combat XP Distribution Dialog
  * Snapshots defeated enemies and party recipients from an encounter, computes
- * per-character XP (with optional D&D 3.5 multiclass XP penalty), updates actor
+ * per-character XP (with optional 3.5e SRD multiclass XP penalty), updates actor
  * sheets, posts a chat summary, and optionally ends the encounter.
  */
 
@@ -456,7 +456,7 @@ export class CombatXpDialog extends BaseApplication {
       }
       await this.close();
     } catch (err) {
-      console.error("CTS DND 3.5 | Failed to distribute XP.", err);
+      console.error("CTS 3.5e SRD | Failed to distribute XP.", err);
       ui.notifications?.error("Failed to distribute XP. See console for details.");
       this._submitting = false;
       if (btn) btn.disabled = false;

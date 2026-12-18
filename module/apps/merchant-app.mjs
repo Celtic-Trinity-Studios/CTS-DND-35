@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Merchant shop UI (buy/sell vs NPC inventory + gp pricing).
+ * CTS 3.5e SRD — Merchant shop UI (buy/sell vs NPC inventory + gp pricing).
  */
 
 import { walletToCp } from "../utils/currency.mjs";

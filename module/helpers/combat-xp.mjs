@@ -1,5 +1,5 @@
 /**
- * Pure helpers for D&D 3.5 initiative formulas, tie-breaking, and encounter XP distribution.
+ * Pure helpers for 3.5e SRD initiative formulas, tie-breaking, and encounter XP distribution.
  * Kept free of Foundry globals so they can be verified directly in Node.
  */
 
@@ -24,7 +24,7 @@ export function buildInitiativeFormula(initTotal, configuredFormula = DEFAULT_IN
 }
 
 /**
- * D&D 3.5 combatant sort order:
+ * 3.5e SRD combatant sort order:
  * 1. Rolled initiative (descending; unrolled last)
  * 2. Total initiative modifier (descending)
  * 3. Dexterity modifier (descending)

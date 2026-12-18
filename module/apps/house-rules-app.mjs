@@ -1,5 +1,5 @@
 /**
- * Tabbed House Rules configuration dialog for CTS DND 3.5.
+ * Tabbed House Rules configuration dialog for CTS 3.5e SRD.
  * GMs can edit, save, and apply presets; players can view active rules read-only.
  */
 
@@ -72,7 +72,7 @@ export class HouseRulesApp extends foundry.appv1.api.FormApplication {
   static get defaultOptions() {
     return foundry.utils.mergeObject(super.defaultOptions, {
       id: "cts-dnd-35-house-rules",
-      title: "CTS DND 3.5 — House Rules",
+      title: "CTS 3.5e SRD — House Rules",
       classes: ["cts-dnd-35", "cts-hr-app"],
       template: "systems/cts-dnd-35/templates/apps/house-rules.hbs",
       width: 680,

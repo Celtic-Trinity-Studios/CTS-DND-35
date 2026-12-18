@@ -126,7 +126,7 @@ export function detectFlanking(actor, attackerToken = null, targetToken = null) 
       if ((vx * ox + vy * oy) / (vLen * oLen) <= -0.5) return true;
     }
   } catch (err) {
-    console.warn("CTS DND 3.5 | Flanking check failed.", err);
+    console.warn("CTS 3.5e SRD | Flanking check failed.", err);
   }
   return false;
 }
@@ -161,7 +161,7 @@ export async function applySensesToTokens(actor, scene = null) {
       try {
         await sightActor.update(prototype);
       } catch (err) {
-        console.warn("CTS DND 3.5 | Could not update prototype token sight.", err);
+        console.warn("CTS 3.5e SRD | Could not update prototype token sight.", err);
       }
     }
     for (const token of home?.tokens || []) {
@@ -182,7 +182,7 @@ export async function applySensesToTokens(actor, scene = null) {
     try {
       await token.update(patch);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Could not update token sight.", err);
+      console.warn("CTS 3.5e SRD | Could not update token sight.", err);
     }
   }
 }
@@ -247,7 +247,7 @@ export async function syncActorTokensToSize(actor) {
     try {
       await tok.update(patch);
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not sync token size for "${tok.name || actor.name}":`, err);
+      console.warn(`CTS 3.5e SRD | Could not sync token size for "${tok.name || actor.name}":`, err);
     }
   }
 }
@@ -271,7 +271,7 @@ export async function syncAllTokenSizesForExistingWorld() {
         "prototypeToken.height": patch.height,
       });
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not migrate prototype token size for "${actor.name}":`, err);
+      console.warn(`CTS 3.5e SRD | Could not migrate prototype token size for "${actor.name}":`, err);
     }
   }
 
@@ -289,7 +289,7 @@ export async function syncAllTokenSizesForExistingWorld() {
       try {
         await tok.update(patch);
       } catch (err) {
-        console.warn(`CTS DND 3.5 | Could not migrate token size for "${tok.name || actor.name}":`, err);
+        console.warn(`CTS 3.5e SRD | Could not migrate token size for "${tok.name || actor.name}":`, err);
       }
     }
   }
@@ -376,7 +376,7 @@ export async function syncAllCharacterTokenDefaultsForExistingWorld() {
     try {
       await actor.update(patch);
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not migrate prototype token defaults for "${actor.name}":`, err);
+      console.warn(`CTS 3.5e SRD | Could not migrate prototype token defaults for "${actor.name}":`, err);
     }
   }
 
@@ -406,7 +406,7 @@ export async function syncAllCharacterTokenDefaultsForExistingWorld() {
       try {
         await tok.update(patch);
       } catch (err) {
-        console.warn(`CTS DND 3.5 | Could not migrate token defaults for "${tok.name || actor.name}":`, err);
+        console.warn(`CTS 3.5e SRD | Could not migrate token defaults for "${tok.name || actor.name}":`, err);
       }
     }
   }
@@ -430,7 +430,7 @@ export async function syncAllTokenDisplayNamesForExistingWorld() {
     try {
       await actor.update({ "prototypeToken.displayName": alwaysMode });
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not migrate prototype token displayName for "${actor.name}":`, err);
+      console.warn(`CTS 3.5e SRD | Could not migrate prototype token displayName for "${actor.name}":`, err);
     }
   }
 
@@ -442,7 +442,7 @@ export async function syncAllTokenDisplayNamesForExistingWorld() {
       try {
         await tok.update({ displayName: alwaysMode });
       } catch (err) {
-        console.warn(`CTS DND 3.5 | Could not migrate token displayName for "${tok.name || actor.name}":`, err);
+        console.warn(`CTS 3.5e SRD | Could not migrate token displayName for "${tok.name || actor.name}":`, err);
       }
     }
   }
@@ -453,7 +453,7 @@ export function registerTokenCombatHooks() {
     try {
       drawThreat(token);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Threat ring failed.", err);
+      console.warn("CTS 3.5e SRD | Threat ring failed.", err);
     }
   };
 
@@ -507,7 +507,7 @@ export function registerTokenCombatHooks() {
           updates["system.attributes.hp.value"] = rolled;
           updates["system.attributes.hp.max"] = rolled;
         } catch (err) {
-          console.warn(`CTS DND 3.5 | Could not roll HP formula "${formula}" for ${tokenDoc.name}:`, err);
+          console.warn(`CTS 3.5e SRD | Could not roll HP formula "${formula}" for ${tokenDoc.name}:`, err);
         }
       }
     }
@@ -516,7 +516,7 @@ export function registerTokenCombatHooks() {
       try {
         await actor.update(updates);
       } catch (err) {
-        console.warn(`CTS DND 3.5 | Could not initialize token "${tokenDoc.name}":`, err);
+        console.warn(`CTS 3.5e SRD | Could not initialize token "${tokenDoc.name}":`, err);
       }
     }
   });
@@ -580,7 +580,7 @@ export function registerTokenCombatHooks() {
       });
       await processCritFumbleTurnStart(combat, actor);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Could not refresh the turn.", err);
+      console.warn("CTS 3.5e SRD | Could not refresh the turn.", err);
     }
   });
 }

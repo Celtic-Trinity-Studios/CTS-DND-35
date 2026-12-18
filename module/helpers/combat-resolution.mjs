@@ -1,5 +1,5 @@
 /**
- * Pure D&D 3.5 combat attack & damage resolution helpers.
+ * Pure 3.5e SRD combat attack & damage resolution helpers.
  * No Foundry globals so everything can be unit-tested directly with Node.
  */
 
@@ -90,7 +90,7 @@ export function getTargetDefense(targetSystem = {}, opts = {}) {
     ac = normal;
     acLabel = "AC";
   } else {
-    // Auto mode follows D&D 3.5 attack subtype and target conditions
+    // Auto mode follows 3.5e SRD attack subtype and target conditions
     if (opts.isTouch && isFlatFlag) {
       ac = flatFootedTouch;
       acLabel = "Flat-Footed Touch AC";
@@ -191,7 +191,7 @@ export function evaluateAttackRoll({
 
 /**
  * Build an effective damage formula, optionally appending a flat bonus or multiplying for a crit.
- * In D&D 3.5, precision dice (sneak attack) are not multiplied on a critical hit, while base
+ * In 3.5e SRD, precision dice (sneak attack) are not multiplied on a critical hit, while base
  * weapon dice and flat bonuses are; here we multiply the base formula terms cleanly by repeating
  * the whole roll when critical, matching standard tabletop rolling.
  * @param {string} baseFormula
@@ -500,7 +500,7 @@ export function collectAvailableAttacks(actor) {
 }
 
 /**
- * Edge-to-edge distance in feet between two tokens using D&D 3.5 5-10-5 diagonals.
+ * Edge-to-edge distance in feet between two tokens using 3.5e SRD 5-10-5 diagonals.
  * @param {object} a  { x, y, document: { width, height } }
  * @param {object} b  { x, y, document: { width, height } }
  * @param {number} gridSize

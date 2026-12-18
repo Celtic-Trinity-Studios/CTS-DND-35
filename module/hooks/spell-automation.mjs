@@ -1,5 +1,5 @@
 /**
- * Runtime spell automation engine for CTS DND 3.5.
+ * Runtime spell automation engine for CTS 3.5e SRD.
  *
  * - Evaluates spell effects (buffs, size changes, status conditions, damage,
  *   healing, temporary HP) when a spell is cast and `autoApplySpellEffects` is on.
@@ -175,7 +175,7 @@ export async function syncActorTokenSizes(actor, specificTokenDoc = null) {
         await tok.update(patch);
       }
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not sync token size for ${tok.name || actor.name}:`, err);
+      console.warn(`CTS 3.5e SRD | Could not sync token size for ${tok.name || actor.name}:`, err);
     }
   }
 }
@@ -393,7 +393,7 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
       applied,
     };
   } catch (err) {
-    console.warn("CTS DND 3.5 | Failed to apply spell effect.", err);
+    console.warn("CTS 3.5e SRD | Failed to apply spell effect.", err);
     return { ok: false, error: err?.message || "Failed to apply spell effect." };
   }
 }
@@ -410,7 +410,7 @@ export async function executeRemoveSpellBuff({ targetActorUuid, buffId }) {
     if (hadSize) await syncActorTokenSizes(actor);
     return { ok: true, name, targetName: actor.name };
   } catch (err) {
-    console.warn("CTS DND 3.5 | Failed to remove spell buff.", err);
+    console.warn("CTS 3.5e SRD | Failed to remove spell buff.", err);
     return { ok: false, error: err?.message || "Failed to remove buff." };
   }
 }
@@ -490,7 +490,7 @@ export async function applySpellAsBuff({ targetActor, spell, targetToken = null,
         const sign = Number(cfg.sign) < 0 ? -1 : 1;
         payload.buff.modifiers[modKey] = (Number(payload.buff.modifiers[modKey]) || 0) + sign * total;
       } catch (err) {
-        console.warn(`CTS DND 3.5 | Could not roll dynamic modifier "${modKey}":`, err);
+        console.warn(`CTS 3.5e SRD | Could not roll dynamic modifier "${modKey}":`, err);
       }
     }
     delete payload.buff.dynamicModifiers;
@@ -551,7 +551,7 @@ export async function applySpellAutomation({
   const lines = [];
   const notes = [];
 
-  // Roll numeric effects once per casting (D&D 3.5 RAW)
+  // Roll numeric effects once per casting (3.5e SRD RAW)
   let baseDamage = null;
   if (plan.damage?.formula) {
     try {
@@ -569,7 +569,7 @@ export async function applySpellAutomation({
       lines.push(`Spell damage: <strong>${total}</strong>${typeLabel} <small>(${_esc(baseDamage.formula)}${empLabel})</small>`);
       notes.push(`Dmg ${total}${baseDamage.damageType ? ` ${baseDamage.damageType}` : ""}`);
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not roll spell damage formula "${plan.damage.formula}":`, err);
+      console.warn(`CTS 3.5e SRD | Could not roll spell damage formula "${plan.damage.formula}":`, err);
     }
   }
 
@@ -583,7 +583,7 @@ export async function applySpellAutomation({
       lines.push(`Healing: <strong>${total}</strong> HP <small>(${_esc(baseHeal.formula)}${empLabel})</small>`);
       notes.push(`Heal ${total}`);
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not roll spell heal formula "${plan.heal.formula}":`, err);
+      console.warn(`CTS 3.5e SRD | Could not roll spell heal formula "${plan.heal.formula}":`, err);
     }
   }
 
@@ -596,7 +596,7 @@ export async function applySpellAutomation({
       lines.push(`Temporary HP: <strong>+${total}</strong> <small>(${_esc(baseTempHp.formula)})</small>`);
       notes.push(`+${total} temp HP`);
     } catch (err) {
-      console.warn(`CTS DND 3.5 | Could not roll temp HP formula "${plan.tempHp.formula}":`, err);
+      console.warn(`CTS 3.5e SRD | Could not roll temp HP formula "${plan.tempHp.formula}":`, err);
     }
   }
 
@@ -610,7 +610,7 @@ export async function applySpellAutomation({
         const sign = Number(cfg.sign) < 0 ? -1 : 1;
         resolvedBuff.modifiers[modKey] = (Number(resolvedBuff.modifiers[modKey]) || 0) + sign * total;
       } catch (err) {
-        console.warn(`CTS DND 3.5 | Could not roll dynamic modifier "${modKey}":`, err);
+        console.warn(`CTS 3.5e SRD | Could not roll dynamic modifier "${modKey}":`, err);
       }
     }
     delete resolvedBuff.dynamicModifiers;
@@ -767,7 +767,7 @@ async function _advanceSpellBuffDurations(combat) {
       try {
         await actor.updateEmbeddedDocuments("Item", toUpdate);
       } catch (err) {
-        console.warn("CTS DND 3.5 | Failed to tick spell buff duration.", err);
+        console.warn("CTS 3.5e SRD | Failed to tick spell buff duration.", err);
       }
     }
     if (toDelete.length) {
@@ -778,7 +778,7 @@ async function _advanceSpellBuffDurations(combat) {
           ui.notifications?.info(`${name} on ${actor.name} has expired.`);
         }
       } catch (err) {
-        console.warn("CTS DND 3.5 | Failed to expire spell buff.", err);
+        console.warn("CTS 3.5e SRD | Failed to expire spell buff.", err);
       }
     }
   }
@@ -894,7 +894,7 @@ export function registerSpellAutomationHooks() {
     try {
       await _advanceSpellBuffDurations(combat);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Spell buff duration tick failed.", err);
+      console.warn("CTS 3.5e SRD | Spell buff duration tick failed.", err);
     }
   });
 

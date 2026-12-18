@@ -1,5 +1,5 @@
 /**
- * Dynamic compendium pack discovery helpers for CTS DND 3.5.
+ * Dynamic compendium pack discovery helpers for CTS 3.5e SRD.
  *
  * Allows wizards and sheets to discover Item compendiums provided by the system
  * itself, enabled companion/local modules (matching `systemId`), and world packs,

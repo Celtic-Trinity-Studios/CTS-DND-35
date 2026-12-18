@@ -163,7 +163,7 @@ function _scheduleFactionGroupSync(actor) {
     try {
       await syncActorGroupsFromFactionItems(actor);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Could not sync faction groups:", err);
+      console.warn("CTS 3.5e SRD | Could not sync faction groups:", err);
     }
     _refreshAllDirectoryGroupFilters();
   });

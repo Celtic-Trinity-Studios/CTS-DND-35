@@ -52,7 +52,7 @@ function _wrapTokenDoubleClick() {
         return;
       }
     } catch (err) {
-      console.warn("CTS DND 3.5 | Loot token double-click check failed:", err);
+      console.warn("CTS 3.5e SRD | Loot token double-click check failed:", err);
     }
     return original.call(this, event);
   };

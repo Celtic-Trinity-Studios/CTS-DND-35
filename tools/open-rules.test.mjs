@@ -24,7 +24,7 @@ assert.equal(xpRequiredForLevel(5), 10000);
 assert.equal(xpToReachNextLevel(1), 1000);
 assert.equal(xpToReachNextLevel(20), 210000);
 
-// PHB Table 3-6: favored class is excluded before comparing remaining classes
+// 3.5e SRD Table 3-6: favored class is excluded before comparing remaining classes
 assert.deepEqual(multiclassXpPenalty([{ name: "Fighter", level: 5 }, { name: "Wizard", level: 2 }], "fighter"), {
   percent: 0,
   counted: [],

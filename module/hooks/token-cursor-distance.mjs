@@ -1,7 +1,7 @@
 /**
  * Cursor distance badge: when a single token is selected, displays the distance
  * from that token directly beneath the mouse cursor as the pointer moves across
- * the canvas. Uses D&D 3.5 5-10-5 diagonals when `enforceD35Diagonals` is on.
+ * the canvas. Uses 3.5e SRD 5-10-5 diagonals when `enforceD35Diagonals` is on.
  */
 
 const BADGE_ID = "cts-cursor-distance";
@@ -35,7 +35,7 @@ function settingEnabled(key, fallback = true) {
  * @param {number} [opts.gridSize=100] - Pixels per grid square
  * @param {number} [opts.gridDistance=5] - Distance units per grid square
  * @param {number} [opts.gridType=1] - Foundry grid type (0 = gridless, 1 = square)
- * @param {boolean} [opts.fiveTenFive=true] - Use D&D 3.5 5-10-5 alternating diagonals
+ * @param {boolean} [opts.fiveTenFive=true] - Use 3.5e SRD 5-10-5 alternating diagonals
  * @returns {number|null} Distance in grid units, or null if inputs are invalid
  */
 export function computeCursorDistance(token, point, opts = {}) {
@@ -247,7 +247,7 @@ function safeRefresh() {
   try {
     refreshCursorDistance();
   } catch (err) {
-    console.warn("CTS DND 3.5 | Cursor distance badge failed.", err);
+    console.warn("CTS 3.5e SRD | Cursor distance badge failed.", err);
   }
 }
 

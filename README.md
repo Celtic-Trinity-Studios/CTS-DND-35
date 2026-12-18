@@ -1,6 +1,6 @@
-# CTS DND 3.5 — Custom D&D 3.5 Edition System
+# CTS 3.5e SRD — Custom 3.5e SRD System
 
-A clean, extensible Foundry VTT system for D&D 3.5 Edition, built from scratch by **Celtic Trinity Studios**.
+A clean, extensible Foundry VTT system for the 3.5e SRD, built from scratch by **Celtic Trinity Studios**.
 
 ## Status
 
@@ -64,7 +64,7 @@ CTS-DND-35/
 
 ## Using features in your game
 
-**In Foundry:** **sidebar gear → Settings → Help and Documentation → CTS DND 3.5 — Help**, or **ESC → Configure Settings → CTS DND 3.5 system help**. Same content covers merchants, coins, and trade rules. From code or macros: `game.ctsdnd35.openHelp()`.
+**In Foundry:** **sidebar gear → Settings → Help and Documentation → CTS 3.5e SRD — Help**, or **ESC → Configure Settings → CTS 3.5e SRD system help**. Same content covers merchants, coins, and trade rules. From code or macros: `game.ctsdnd35.openHelp()`.
 
 Written references (also bundled under `systems/cts-dnd-35/docs/` in the release zip):
 
@@ -85,8 +85,8 @@ Mechanic gaps and audits stay under `docs/` as separate references.
 
 ## AI Usage Disclosure
 
-- **Code & System Architecture (`module/`, `templates/`, `css/`, `tools/`):** AI coding assistants were used to assist with scaffolding, implementing, refactoring, and debugging JavaScript, Handlebars templates, CSS, and unit tests for Foundry VTT v14 compatibility. All architecture decisions, D&D 3.5e rules interpretations, feature requirements, in-Foundry testing, and releases are directed and reviewed by Celtic Trinity Studios.
-- **Rules Content & Compendium Data (`packs/`):** Compendium content (`srd-spells`, `srd-feats`, `srd-monsters`, `srd-classes`, `srd-equipment`, `srd-items`, `srd-domains`, `srd-powers`) is derived from the D&D 3.5e System Reference Document (SRD) under the Open Game License (OGL), not AI-generated. AI may have assisted with data import and packaging scripts.
+- **Code & System Architecture (`module/`, `templates/`, `css/`, `tools/`):** AI coding assistants were used to assist with scaffolding, implementing, refactoring, and debugging JavaScript, Handlebars templates, CSS, and unit tests for Foundry VTT v14 compatibility. All architecture decisions, 3.5e SRD rules interpretations, feature requirements, in-Foundry testing, and releases are directed and reviewed by Celtic Trinity Studios.
+- **Rules Content & Compendium Data (`packs/`):** Compendium content (`srd-spells`, `srd-feats`, `srd-monsters`, `srd-classes`, `srd-equipment`, `srd-items`, `srd-domains`, `srd-powers`) is derived from the 3.5e System Reference Document (SRD) under the Open Game License (OGL), not AI-generated. AI may have assisted with data import and packaging scripts.
 - **Documentation & Localization (`lang/`, `docs/`, `README.md`):** AI assisted with drafting and organizing UI localization strings, help documentation, and testing checklists, all reviewed and edited by the maintainer.
 - **Monster Icons (`assets/monsters/`):** 100% human-made vector SVG icons from [Game-icons.net](https://game-icons.net) (no AI-generated monster tokens are bundled).
 - **Runtime AI:** None. This system does not connect to or call any external AI APIs or services at runtime.
@@ -99,4 +99,4 @@ See `LICENSE.txt` for full license terms and author links.
 
 ## License
 
-Content derived from the d20 SRD is released under the Open Game License (OGL).
+Content derived from the 3.5e SRD is released under the Open Game License (OGL).

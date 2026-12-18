@@ -131,7 +131,7 @@ export function executeMerchantBuy(merchantId, buyerId, itemId, quantity, reques
       await merchant.update({ "system.currency": newMerchantWallet });
       await buyer.createEmbeddedDocuments("Item", [itemData]);
     } catch (err) {
-      console.error("CTS DND 3.5 | Merchant buy failed", err);
+      console.error("CTS 3.5e SRD | Merchant buy failed", err);
       return { ok: false, error: "CTSDND35.MerchantErrorGeneric" };
     }
 
@@ -212,7 +212,7 @@ export function executeMerchantSell(merchantId, buyerId, itemId, quantity, reque
         await merchant.createEmbeddedDocuments("Item", [itemData]);
       }
     } catch (err) {
-      console.error("CTS DND 3.5 | Merchant sell failed", err);
+      console.error("CTS 3.5e SRD | Merchant sell failed", err);
       return { ok: false, error: "CTSDND35.MerchantErrorGeneric" };
     }
 

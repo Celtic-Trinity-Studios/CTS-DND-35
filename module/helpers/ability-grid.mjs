@@ -1,5 +1,5 @@
 /**
- * Pure D&D 3.5 6x6 ability-grid generation helpers.
+ * Pure 3.5e SRD 6x6 ability-grid generation helpers.
  * Rule: roll 4d6; drop the lowest die, EXCEPT if at least three dice in the
  * original roll are 6s, keep all four dice (totals 19–24).
  * Fill a 6x6 grid (36 cells) in row-major order, then pick any of the 14
@@ -101,7 +101,7 @@ export function getLineSum(cells, lineId) {
 }
 
 /**
- * Sum of D&D 3.5 ability modifiers (floor((score - 10) / 2)) along a line, or null if incomplete.
+ * Sum of 3.5e SRD ability modifiers (floor((score - 10) / 2)) along a line, or null if incomplete.
  * @param {Array<object|null>} cells
  * @param {string} lineId
  */

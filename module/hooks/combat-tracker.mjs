@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Combat Tracker Toolbar & Initiative Prompt Hooks
+ * CTS 3.5e SRD — Combat Tracker Toolbar & Initiative Prompt Hooks
  * Adds quick GM controls to Foundry's Combat Tracker:
  *   - Add Selected tokens (creates & activates a combat if none exists)
  *   - Prompt players with unrolled combatants to roll initiative via chat button
@@ -180,7 +180,7 @@ export function registerCombatTrackerHooks() {
         try {
           await combat.rollInitiative(ids);
         } catch (err) {
-          console.error("CTS DND 3.5 | Initiative roll failed.", err);
+          console.error("CTS 3.5e SRD | Initiative roll failed.", err);
           ui.notifications?.error("Could not roll initiative. See console for details.");
           btn.disabled = false;
         }

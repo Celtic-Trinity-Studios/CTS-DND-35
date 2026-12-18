@@ -95,7 +95,7 @@ async function refreshSensesOnScene(scene) {
     try {
       await applySensesToTokens(actor, scene);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Could not refresh senses after the light changed.", err);
+      console.warn("CTS 3.5e SRD | Could not refresh senses after the light changed.", err);
     }
   }
 }
@@ -136,7 +136,7 @@ export function registerSceneLighting() {
     try {
       injectLightingPicker(app, element);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Could not add lighting choices to the scene.", err);
+      console.warn("CTS 3.5e SRD | Could not add lighting choices to the scene.", err);
     }
   });
 

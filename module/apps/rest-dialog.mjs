@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Rest Dialog & Execution Helper
+ * CTS 3.5e SRD — Rest Dialog & Execution Helper
  * Lets players and GMs take a Short (1 hr), Night's (8 hr), or Complete Bed
  * (24 hr) rest, previewing HP/nonlethal healing, ability damage/burn recovery,
  * spell slots, power points, turn undead, and fatigue/exhaustion changes.
@@ -279,7 +279,7 @@ export class RestDialog extends BaseApplication {
         await applyActorRest(actor, { ...this.state, postChat: true });
         await this.close();
       } catch (err) {
-        console.error("CTS DND 3.5 | Failed to complete rest.", err);
+        console.error("CTS 3.5e SRD | Failed to complete rest.", err);
         ui.notifications?.error("Failed to complete rest. See console for details.");
         this._submitting = false;
         btn.disabled = false;

@@ -1,5 +1,5 @@
 /**
- * Pure D&D 3.5 status effect & HP/nonlethal vitality rules.
+ * Pure 3.5e SRD status effect & HP/nonlethal vitality rules.
  * Zero Foundry globals — safe to unit-test directly under Node.
  */
 
@@ -150,7 +150,7 @@ const VITALITY_LABELS = Object.freeze({
 
 /**
  * Check whether a creature type is immune to nonlethal damage and destroyed at 0 HP
- * (D&D 3.5 undead and construct traits).
+ * (3.5e SRD undead and construct traits).
  * @param {string} creatureType
  * @returns {boolean}
  */
@@ -161,9 +161,9 @@ export function isImmuneToNonlethal(creatureType = "") {
 }
 
 /**
- * Compute D&D 3.5 vitality state and auto-managed HP/nonlethal conditions.
+ * Compute 3.5e SRD vitality state and auto-managed HP/nonlethal conditions.
  *
- * Rules (PHB pp. 145–146):
+ * Rules (3.5e SRD pp. 145–146):
  * - Fresh 0/0 actors with 0 nonlethal are left normal so new characters aren't flagged.
  * - Undead & constructs ignore nonlethal damage and are destroyed (dead) at 0 HP or below.
  * - Living creatures:

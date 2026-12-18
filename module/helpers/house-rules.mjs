@@ -1,5 +1,5 @@
 /**
- * Pure D&D 3.5 House Rules catalog, normalization, presets, and mechanical helpers.
+ * Pure 3.5e SRD House Rules catalog, normalization, presets, and mechanical helpers.
  * Zero Foundry globals so everything can be unit-tested directly with Node.
  */
 
@@ -60,7 +60,7 @@ export const DEFAULT_HOUSE_RULES = Object.freeze({
 });
 
 /**
- * Pure D&D 3.5 RAW baseline (used for "RAW" preset and counting active house rules).
+ * Pure 3.5e SRD RAW baseline (used for "RAW" preset and counting active house rules).
  */
 export const RAW_D35_RULES = Object.freeze({
   ...DEFAULT_HOUSE_RULES,
@@ -78,8 +78,8 @@ export const RAW_D35_RULES = Object.freeze({
 export const HOUSE_RULE_PRESETS = Object.freeze({
   raw: {
     id: "raw",
-    label: "D&D 3.5 RAW",
-    description: "Strict 3.5e PHB rules — no crit/fumble tables, no flaws, standard multiclassing and skills.",
+    label: "3.5e SRD RAW",
+    description: "Strict 3.5e SRD rules — no crit/fumble tables, no flaws, standard multiclassing and skills.",
     values: RAW_D35_RULES,
   },
   cts: {
@@ -200,7 +200,7 @@ export function normalizeHouseRules(raw = {}) {
 }
 
 /**
- * Count how many house rules differ from strict D&D 3.5 RAW.
+ * Count how many house rules differ from strict 3.5e SRD RAW.
  * @param {object} [rules]
  * @returns {number}
  */
@@ -402,10 +402,10 @@ export function combineTypedBonus(current, incoming, { stackAll = false } = {}) 
   return cur > 0 ? Math.max(cur, val) : cur + val;
 }
 
-/** Bonus types that always stack with themselves in RAW D&D 3.5e. */
+/** Bonus types that always stack with themselves in RAW 3.5e SRD. */
 export const ALWAYS_STACKING_BONUS_TYPES = new Set(["", "untyped", "dodge", "circumstance"]);
 
-/** Standard D&D 3.5e bonus types for buff editing UIs. */
+/** Standard 3.5e SRD bonus types for buff editing UIs. */
 export const BONUS_TYPE_LABELS = Object.freeze({
   "": "Untyped (stacks)",
   enhancement: "Enhancement",
@@ -441,7 +441,7 @@ export function normalizeBonusType(raw) {
 }
 
 /**
- * Create a lightweight accumulator for D&D 3.5e typed bonuses keyed by target stat.
+ * Create a lightweight accumulator for 3.5e SRD typed bonuses keyed by target stat.
  * - Penalties (value < 0) always stack.
  * - Untyped, dodge, and circumstance bonuses stack (when from different sources).
  * - Other named positive bonus types keep only the highest value per type per target.
@@ -513,7 +513,7 @@ const PF1_XP_TABLES = Object.freeze({
 });
 
 export const XP_CURVE_LABELS = Object.freeze({
-  d35: "D&D 3.5e (PHB)",
+  d35: "3.5e SRD",
   pf1Fast: "Pathfinder 1e — Fast",
   pf1Medium: "Pathfinder 1e — Medium",
   pf1Slow: "Pathfinder 1e — Slow",
@@ -591,7 +591,7 @@ export function advanceNpcCrForLevelUp(currentCr, newTotalLevel = 1, { isFreeLev
 
 /**
  * Resolve a monster's flat XP value from CR using the selected XP curve.
- * Uses Pathfinder 1e Table 12-2 for PF1e curves, and DMG 3.5e CR XP for `d35`.
+ * Uses Pathfinder 1e Table 12-2 for PF1e curves, and core 3.5e SRD CR XP for `d35`.
  * @param {string|number} cr
  * @param {"d35"|"pf1Fast"|"pf1Medium"|"pf1Slow"} [curve="d35"]
  * @returns {number}

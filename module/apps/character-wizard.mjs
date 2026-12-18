@@ -49,8 +49,8 @@ import {
   level0NextFeatCost
 } from "../helpers/level-zero.mjs";
 const GENDER_DESCRIPTIONS = {
-  male: "Gender is primarily aesthetic in D&D 3.5 and does not change class abilities or mechanical options.",
-  female: "Gender is primarily aesthetic in D&D 3.5 and does not change class abilities or mechanical options."
+  male: "Gender is primarily aesthetic in 3.5e SRD and does not change class abilities or mechanical options.",
+  female: "Gender is primarily aesthetic in 3.5e SRD and does not change class abilities or mechanical options."
 };
 
 const RACE_DESCRIPTIONS = {

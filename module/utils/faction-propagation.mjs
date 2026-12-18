@@ -55,7 +55,7 @@ export async function propagateFactionSnapshotToAllActors(masterDoc, snapshot) {
     try {
       await masterDoc.update({ name, img, system: mergedSystem });
     } catch (err) {
-      console.warn("CTS DND 3.5 | Faction refresh could not update this faction item document:", err);
+      console.warn("CTS 3.5e SRD | Faction refresh could not update this faction item document:", err);
     }
 
     let embeddedUpdated = 0;
@@ -80,7 +80,7 @@ export async function propagateFactionSnapshotToAllActors(masterDoc, snapshot) {
           embeddedUpdated += batch.length;
           touchedActors.push(actor);
         } catch (err) {
-          console.warn(`CTS DND 3.5 | Faction propagation failed for actor ${actor.name}:`, err);
+          console.warn(`CTS 3.5e SRD | Faction propagation failed for actor ${actor.name}:`, err);
         }
       }
     }
@@ -89,7 +89,7 @@ export async function propagateFactionSnapshotToAllActors(masterDoc, snapshot) {
       try {
         await syncActorGroupsFromFactionItems(actor);
       } catch (err) {
-        console.warn(`CTS DND 3.5 | Faction group sync failed for actor ${actor.name}:`, err);
+        console.warn(`CTS 3.5e SRD | Faction group sync failed for actor ${actor.name}:`, err);
       }
     }
 

@@ -19,7 +19,7 @@ export const MONSTER_KNOWLEDGE_MODES = Object.freeze({
 });
 
 /**
- * Normalized base names of common D&D 3.5e creatures that every adventurer is
+ * Normalized base names of common 3.5e SRD creatures that every adventurer is
  * assumed to recognize on sight (unless overridden with `requireLearn`).
  */
 export const DEFAULT_BASIC_MONSTERS = Object.freeze(

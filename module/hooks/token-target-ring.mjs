@@ -113,7 +113,7 @@ export function refreshAllTargetRings() {
     try {
       drawTargetRing(token);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Target ring refresh failed.", err);
+      console.warn("CTS 3.5e SRD | Target ring refresh failed.", err);
     }
   }
 }
@@ -123,7 +123,7 @@ export function registerTargetRingHooks() {
     try {
       drawTargetRing(token);
     } catch (err) {
-      console.warn("CTS DND 3.5 | Target ring failed.", err);
+      console.warn("CTS 3.5e SRD | Target ring failed.", err);
     }
   };
 

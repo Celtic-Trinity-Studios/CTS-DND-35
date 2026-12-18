@@ -1,5 +1,5 @@
 /**
- * D&D 3.5 / Pathfinder 1e creature & weapon size helpers, including unbounded
+ * 3.5e SRD / Pathfinder 1e creature & weapon size helpers, including unbounded
  * damage dice progression beyond Colossal (Paizo FAQ, Mar 6, 2015).
  *
  * Pure functions — no Foundry runtime globals required.
@@ -133,7 +133,7 @@ export function getSizeLabel(sizeKey) {
 
 /**
  * Attack/AC, grapple, and Hide modifiers for a size key.
- * Per D&D 3.5 Epic Level Handbook / Draconomicon, Colossal+ and beyond keep
+ * For extended colossal scaling, Colossal+ and beyond keep
  * the Colossal modifiers (-8 attack/AC, +16 grapple, -16 Hide) while damage scales.
  * @param {string|number} sizeKey
  * @returns {{ attack: number; grapple: number; hide: number }}
@@ -158,7 +158,7 @@ export function getSizeReachFt(sizeKey) {
 }
 
 /**
- * Return standard D&D 3.5 token grid footprint `{ width, height }` for a size key.
+ * Return standard 3.5e SRD token grid footprint `{ width, height }` for a size key.
  * Fine through Tiny occupy 0.5×0.5, Small and Medium 1×1, Large 2×2, Huge 3×3,
  * Gargantuan 4×4, and Colossal+ 6×6 (5-foot squares).
  * @param {string|number} sizeKey

@@ -25,7 +25,7 @@ for (let d = 1; d <= 8; d++) {
     `cost at ${10 - d} should mirror ${10 + d}`
   );
 }
-// Matches exact 3.5e PHB step deltas for 8..18 (shifted by -2 so 10 = 0)
+// Matches exact 3.5e SRD step deltas for 8..18 (shifted by -2 so 10 = 0)
 const phb35 = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 6, 15: 8, 16: 10, 17: 13, 18: 16 };
 for (const [score, cost] of Object.entries(phb35)) {
   assert.equal(level0AbilityCost(Number(score)), cost - 2);
@@ -83,7 +83,7 @@ assert.equal(level0BoughtFeatsCost(4), 14);
   assert.deepEqual(bad.outOfRange, ["str"]);
 }
 
-// --- Standard classes (11 PHB classes) ---
+// --- Standard classes (11 3.5e SRD classes) ---
 assert.equal(STANDARD_CLASS_NAMES.size, 11);
 for (const name of ["Barbarian", "Bard", "Cleric", "Druid", "Fighter", "Monk", "Paladin", "Ranger", "Rogue", "Sorcerer", "Wizard"]) {
   assert.equal(isStandardClassName(name), true, `${name} should be standard`);

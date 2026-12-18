@@ -1,5 +1,5 @@
 /**
- * Merchant shop rules for CTS DND 3.5 — mirrors Item Piles-style merchants using actor inventory + gp pricing.
+ * Merchant shop rules for CTS 3.5e SRD — mirrors Item Piles-style merchants using actor inventory + gp pricing.
  */
 
 import { adjustedGearPrice } from "./trade-modifiers.mjs";

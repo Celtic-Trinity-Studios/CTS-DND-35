@@ -1,5 +1,5 @@
 /**
- * CTS DND 3.5 — Combat Window
+ * CTS 3.5e SRD — Combat Window
  * Shows the attacker vs. selected target, lists every available attack, rolls attacks/damage
  * (with hit check, crit confirmation, DR, energy resistance, concealment), and deals damage on hit.
  */
@@ -643,7 +643,7 @@ export class CombatWindow extends BaseApplication {
     try {
       await combat.nextTurn();
     } catch (err) {
-      console.warn("CTS DND 3.5 | Could not end turn from Combat Window.", err);
+      console.warn("CTS 3.5e SRD | Could not end turn from Combat Window.", err);
       ui.notifications?.warn("Could not advance the combat turn.");
     }
   }
@@ -1217,7 +1217,7 @@ export class CombatWindow extends BaseApplication {
               const nlStr = attack.nonlethal ? " nonlethal" : "";
               damageSummary = `${finalDamage}${typeStr}${nlStr}`;
             } catch (err) {
-              console.warn("CTS DND 3.5 | Combat damage roll failed", err);
+              console.warn("CTS 3.5e SRD | Combat damage roll failed", err);
               notes.push(`Damage formula error (${dmgFormula})`);
             }
           }
@@ -1361,7 +1361,7 @@ export class CombatWindow extends BaseApplication {
       try {
         await ChatMessageDoc.create(messageData, messageMode ? { messageMode } : undefined);
       } catch (err) {
-        console.error("CTS DND 3.5 | Could not post attack combat log to chat.", err);
+        console.error("CTS 3.5e SRD | Could not post attack combat log to chat.", err);
         ui.notifications?.warn("Could not post the combat log entry to chat.");
       }
 

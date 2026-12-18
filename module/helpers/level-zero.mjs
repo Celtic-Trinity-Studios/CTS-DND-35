@@ -1,5 +1,5 @@
 /**
- * Pure D&D 3.5 "Level 0 Beginnings" character-creation & advancement rules.
+ * Pure 3.5e SRD "Level 0 Beginnings" character-creation & advancement rules.
  * Zero Foundry globals so everything can be unit-tested directly with Node.
  */
 
@@ -29,12 +29,12 @@ export const LEVEL0_COMMONER_CLASS_SKILLS = Object.freeze([
   "uro",
 ]);
 
-/** The 11 standard D&D 3.5 PHB base classes eligible for the free Level 1 upgrade. */
+/** The 11 standard 3.5e SRD base classes eligible for the free Level 1 upgrade. */
 export const STANDARD_CLASS_NAMES = Object.freeze(new Set(Object.keys(CORE_CLASS_PROGRESSION)));
 
 /**
- * Symmetric D&D 3.5 point-buy cost table centered at 10 (cost 0).
- * Upper bounds preserve exact 3.5e PHB step deltas (+1 for 11–14, +2 for 15–16, +3 for 17–18).
+ * Symmetric 3.5e SRD point-buy cost table centered at 10 (cost 0).
+ * Upper bounds preserve exact 3.5e SRD step deltas (+1 for 11–14, +2 for 15–16, +3 for 17–18).
  * Lower bounds mirror those exact deltas down to the minimum score of 2.
  * Lowering a stat yields positive points (negative cost) to spend on other stats or feats.
  */
@@ -137,7 +137,7 @@ export function computeLevel0PointBuy(abilities = {}, boughtFeats = 0) {
 }
 
 /**
- * Check whether a class name is one of the 11 standard 3.5e PHB classes.
+ * Check whether a class name is one of the 11 standard 3.5e SRD classes.
  * @param {string} name
  * @returns {boolean}
  */

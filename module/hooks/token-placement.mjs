@@ -1,5 +1,5 @@
 /**
- * Player character token placement for CTS DND 3.5 (Foundry VTT v14).
+ * Player character token placement for CTS 3.5e SRD (Foundry VTT v14).
  *
  * By default in Foundry VTT, Players do not hold `TOKEN_CREATE` permission,
  * so even with full scene visibility enabled they cannot drop a newly created
@@ -449,7 +449,7 @@ export async function placeActorTokenOnScene(
         result = { ok: true, tokenId };
       }
     } catch (err) {
-      console.error("CTS DND 3.5 | Failed to place character token:", err);
+      console.error("CTS 3.5e SRD | Failed to place character token:", err);
       result = { ok: false, error: "CTSDND35.TokenPlacement.ErrorGeneric" };
     }
   } else {
@@ -773,7 +773,7 @@ export function registerTokenPlacementSockets() {
       }
       sendResponse({ ok: true, tokenId });
     } catch (err) {
-      console.error("CTS DND 3.5 | GM socket failed to place player token:", err);
+      console.error("CTS 3.5e SRD | GM socket failed to place player token:", err);
       sendResponse({ ok: false, error: "CTSDND35.TokenPlacement.ErrorGeneric" });
     }
   });

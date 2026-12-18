@@ -51,7 +51,7 @@ For each row: run the steps, then check **Expected**. Note failures with Foundry
 |---|------|----------|
 | ☐ | Set land **base** speed 30, no heavy armor, encumbrance **none**, terrain **normal**. | **Land total** 30; header **SPD** matches. |
 | ☐ | Equip armor with **speed penalty** (or medium/heavy type if inferred). | **Land total** reduces; **`armorPenaltyFt`** (if shown) matches item logic. |
-| ☐ | Set encumbrance to **medium**, then **heavy**. | Speed applies PHB-style multipliers (×⅔, ×½) after armor, minimum **5** ft. |
+| ☐ | Set encumbrance to **medium**, then **heavy**. | Speed applies core 3.5e SRD multipliers (×⅔, ×½) after armor, minimum **5** ft. |
 | ☐ | Set **difficult terrain** to **on** (select). | Land speed halves again (min **5**). |
 | ☐ | Toggle difficult terrain off. | Restores prior total. |
 
