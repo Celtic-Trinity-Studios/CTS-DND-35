@@ -138,6 +138,8 @@ export function buildNewCharacterData(
       actorLink: true,
       disposition: friendlyDisposition,
       bar1: { attribute: "attributes.hp" },
+      displayBars: globalThis.CONST?.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50,
+      sight: { enabled: true },
     },
   };
   if (actingUserIsGM && targetUser?.id) {

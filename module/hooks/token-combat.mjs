@@ -295,6 +295,120 @@ export async function syncAllTokenSizesForExistingWorld() {
   }
 }
 
+export function computeTokenCreationDefaultsPatch(tokenDoc, actor, scene = null) {
+  const patch = {};
+  if (!actor || (actor.type !== "character" && actor.type !== "npc")) return patch;
+
+  const baseSize = getActorBaseSize(actor);
+  const sizeSteps = Math.trunc(Number(actor.system?.traits?.sizeSteps) || 0);
+  const res = computeTokenSizeSyncPatch(tokenDoc?.width, tokenDoc?.height, baseSize, sizeSteps);
+  if (res) {
+    patch.width = res.width;
+    patch.height = res.height;
+    if (res.baseTokenSize) patch["flags.cts-dnd-35.baseTokenSize"] = res.baseTokenSize;
+  }
+
+  // Enable vision by default when a player character token hits the map.
+  if (actor.type === "character" && !tokenDoc?.sight?.enabled) {
+    const vision = visionFromSenses(actor.system?.traits?.senses || {});
+    const mode = visionModeForScene(vision, scene || tokenDoc?.parent || globalThis.canvas?.scene);
+    patch["sight.enabled"] = true;
+    const curRange = Number(tokenDoc?.sight?.range) || 0;
+    if (curRange === 0 && (vision.range || 0) > 0) {
+      patch["sight.range"] = vision.range;
+    }
+    const curMode = tokenDoc?.sight?.visionMode;
+    if ((!curMode || curMode === "basic") && mode !== "basic") {
+      patch["sight.visionMode"] = mode;
+    }
+  }
+
+  // Default the HP bar to bound and visible when not explicitly configured.
+  const noneMode = globalThis.CONST?.TOKEN_DISPLAY_MODES?.NONE ?? 0;
+  const alwaysMode = globalThis.CONST?.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
+  const bar1Attr = tokenDoc?.bar1?.attribute;
+  if (bar1Attr === undefined || bar1Attr === null || bar1Attr === "") {
+    patch["bar1.attribute"] = "attributes.hp";
+  }
+  if (tokenDoc?.displayBars === undefined || tokenDoc?.displayBars === null || Number(tokenDoc.displayBars) === noneMode) {
+    patch.displayBars = alwaysMode;
+  }
+
+  return patch;
+}
+
+/**
+ * One-time GM migration for existing worlds: enables vision and the HP bar on
+ * existing player character prototype tokens and already-placed character tokens
+ * that still have Foundry's off-by-default values.
+ */
+export async function syncAllCharacterTokenDefaultsForExistingWorld() {
+  if (!game.user?.isGM) return;
+
+  const noneMode = globalThis.CONST?.TOKEN_DISPLAY_MODES?.NONE ?? 0;
+  const alwaysMode = globalThis.CONST?.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
+
+  for (const actor of game.actors ?? []) {
+    if (actor.type !== "character") continue;
+    const proto = actor.prototypeToken ?? {};
+    const patch = {};
+    if (!proto.sight?.enabled) {
+      const vision = visionFromSenses(actor.system?.traits?.senses || {});
+      const mode = visionModeForScene(vision, globalThis.canvas?.scene);
+      patch["prototypeToken.sight.enabled"] = true;
+      if ((Number(proto.sight?.range) || 0) === 0 && (vision.range || 0) > 0) {
+        patch["prototypeToken.sight.range"] = vision.range;
+      }
+      if ((!proto.sight?.visionMode || proto.sight.visionMode === "basic") && mode !== "basic") {
+        patch["prototypeToken.sight.visionMode"] = mode;
+      }
+    }
+    if (!proto.bar1?.attribute) {
+      patch["prototypeToken.bar1.attribute"] = "attributes.hp";
+    }
+    if (proto.displayBars === undefined || proto.displayBars === null || Number(proto.displayBars) === noneMode) {
+      patch["prototypeToken.displayBars"] = alwaysMode;
+    }
+    if (!Object.keys(patch).length) continue;
+    try {
+      await actor.update(patch);
+    } catch (err) {
+      console.warn(`CTS DND 3.5 | Could not migrate prototype token defaults for "${actor.name}":`, err);
+    }
+  }
+
+  for (const scene of game.scenes ?? []) {
+    for (const tok of scene.tokens ?? []) {
+      const actor = tok.actor;
+      if (!actor || actor.type !== "character") continue;
+      const patch = {};
+      if (!tok.sight?.enabled) {
+        const vision = visionFromSenses(actor.system?.traits?.senses || {});
+        const mode = visionModeForScene(vision, scene);
+        patch["sight.enabled"] = true;
+        if ((Number(tok.sight?.range) || 0) === 0 && (vision.range || 0) > 0) {
+          patch["sight.range"] = vision.range;
+        }
+        if ((!tok.sight?.visionMode || tok.sight.visionMode === "basic") && mode !== "basic") {
+          patch["sight.visionMode"] = mode;
+        }
+      }
+      if (!tok.bar1?.attribute) {
+        patch["bar1.attribute"] = "attributes.hp";
+      }
+      if (tok.displayBars === undefined || tok.displayBars === null || Number(tok.displayBars) === noneMode) {
+        patch.displayBars = alwaysMode;
+      }
+      if (!Object.keys(patch).length) continue;
+      try {
+        await tok.update(patch);
+      } catch (err) {
+        console.warn(`CTS DND 3.5 | Could not migrate token defaults for "${tok.name || actor.name}":`, err);
+      }
+    }
+  }
+}
+
 export function registerTokenCombatHooks() {
   const safeDrawThreat = (token) => {
     try {
@@ -313,14 +427,8 @@ export function registerTokenCombatHooks() {
 
   Hooks.on("preCreateToken", (tokenDoc) => {
     const actor = tokenDoc.actor;
-    if (!actor || (actor.type !== "character" && actor.type !== "npc")) return;
-    const baseSize = getActorBaseSize(actor);
-    const sizeSteps = Math.trunc(Number(actor.system?.traits?.sizeSteps) || 0);
-    const res = computeTokenSizeSyncPatch(tokenDoc.width, tokenDoc.height, baseSize, sizeSteps);
-    if (!res) return;
-    const patch = { width: res.width, height: res.height };
-    if (res.baseTokenSize) patch["flags.cts-dnd-35.baseTokenSize"] = res.baseTokenSize;
-    tokenDoc.updateSource(patch);
+    const patch = computeTokenCreationDefaultsPatch(tokenDoc, actor, tokenDoc.parent);
+    if (Object.keys(patch).length) tokenDoc.updateSource(patch);
   });
 
   Hooks.on("createToken", async (tokenDoc, _options, userId) => {

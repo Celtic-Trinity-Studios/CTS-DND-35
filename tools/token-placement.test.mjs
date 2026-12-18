@@ -177,6 +177,9 @@ const inactiveHiddenScene = { id: "s3", active: false, grid: { size: 100 }, toke
   assert.equal(fallback.y, 400);
   assert.equal(fallback.level, "lvl2");
   assert.equal(fallback.elevation, 10);
+  assert.equal(fallback.sight.enabled, true);
+  assert.equal(fallback.displayBars, 50);
+  assert.equal(fallback.bar1.attribute, "attributes.hp");
 
   let receivedOverrides = null;
   const actorWithMethod = {
@@ -187,7 +190,15 @@ const inactiveHiddenScene = { id: "s3", active: false, grid: { size: 100 }, toke
     },
   };
   const built = await buildTokenPlacementData(actorWithMethod, sceneWithLevels, { x: 100, y: 200 });
-  assert.deepEqual(receivedOverrides, { x: 100, y: 200, level: "lvl1", elevation: 0 });
+  assert.deepEqual(receivedOverrides, {
+    x: 100,
+    y: 200,
+    level: "lvl1",
+    elevation: 0,
+    sight: { enabled: true },
+    bar1: { attribute: "attributes.hp" },
+    displayBars: 50,
+  });
   assert.equal(built.level, "lvl1");
 }
 

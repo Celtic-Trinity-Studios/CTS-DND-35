@@ -80,6 +80,7 @@ import {
 import { registerInGameHelpHooks } from "./hooks/help-ui.mjs";
 import {
   registerTokenCombatHooks,
+  syncAllCharacterTokenDefaultsForExistingWorld,
   syncAllTokenSizesForExistingWorld,
 } from "./hooks/token-combat.mjs";
 import {
@@ -353,6 +354,14 @@ Hooks.once("init", function () {
 
   game.settings.register("cts-dnd-35", "tokenSizesMigrated", {
     name: "Token sizes migrated",
+    scope: "world",
+    config: false,
+    type: Boolean,
+    default: false,
+  });
+
+  game.settings.register("cts-dnd-35", "characterTokenDefaultsMigrated", {
+    name: "Character token defaults migrated",
     scope: "world",
     config: false,
     type: Boolean,
@@ -671,6 +680,15 @@ Hooks.once("init", function () {
     if (foundry.utils.getProperty(data, "prototypeToken.bar1.attribute") === undefined) {
       patch["prototypeToken.bar1.attribute"] = "attributes.hp";
     }
+    if (foundry.utils.getProperty(data, "prototypeToken.displayBars") === undefined) {
+      patch["prototypeToken.displayBars"] = globalThis.CONST?.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
+    }
+    if (
+      data.type === "character" &&
+      foundry.utils.getProperty(data, "prototypeToken.sight.enabled") === undefined
+    ) {
+      patch["prototypeToken.sight.enabled"] = true;
+    }
     const hasWidth = foundry.utils.getProperty(data, "prototypeToken.width") !== undefined;
     const hasHeight = foundry.utils.getProperty(data, "prototypeToken.height") !== undefined;
     if (!hasWidth && !hasHeight) {
@@ -729,6 +747,15 @@ Hooks.once("ready", async function () {
       await game.settings.set("cts-dnd-35", "tokenSizesMigrated", true);
     } catch (err) {
       console.warn("CTS DND 3.5 | Unable to migrate existing token sizes.", err);
+    }
+  }
+
+  if (!game.settings.get("cts-dnd-35", "characterTokenDefaultsMigrated")) {
+    try {
+      await syncAllCharacterTokenDefaultsForExistingWorld();
+      await game.settings.set("cts-dnd-35", "characterTokenDefaultsMigrated", true);
+    } catch (err) {
+      console.warn("CTS DND 3.5 | Unable to migrate existing character token defaults.", err);
     }
   }
 

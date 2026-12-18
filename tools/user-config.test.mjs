@@ -70,6 +70,8 @@ import {
   assert.equal(selfData.prototypeToken.actorLink, true);
   assert.equal(selfData.prototypeToken.disposition, 1);
   assert.equal(selfData.prototypeToken.bar1.attribute, "attributes.hp");
+  assert.equal(selfData.prototypeToken.displayBars, 50);
+  assert.equal(selfData.prototypeToken.sight.enabled, true);
   assert.equal(selfData.ownership, undefined);
 
   const gmData = buildNewCharacterData({ id: "u1", name: "Zaito" }, { actingUserIsGM: true });

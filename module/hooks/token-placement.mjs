@@ -319,11 +319,24 @@ export async function buildTokenPlacementData(actor, scene, { x, y, levelId = ""
     overrides.level = resolvedLevel.id;
     overrides.elevation = resolveDestinationElevation(actor.prototypeToken?.elevation ?? 0, resolvedLevel.level);
   }
+  const proto = actor.prototypeToken ?? {};
+  const protoSight = typeof proto.sight?.toObject === "function" ? proto.sight.toObject() : proto.sight;
+  if (actor.type === "character" && !protoSight?.enabled) {
+    overrides.sight = { ...(protoSight ?? {}), enabled: true };
+  }
+  const protoBar1 = typeof proto.bar1?.toObject === "function" ? proto.bar1.toObject() : proto.bar1;
+  if (!protoBar1?.attribute) {
+    overrides.bar1 = { ...(protoBar1 ?? {}), attribute: "attributes.hp" };
+  }
+  const noneMode = globalThis.CONST?.TOKEN_DISPLAY_MODES?.NONE ?? 0;
+  const alwaysMode = globalThis.CONST?.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
+  if (proto.displayBars === undefined || proto.displayBars === null || Number(proto.displayBars) === noneMode) {
+    overrides.displayBars = alwaysMode;
+  }
   if (typeof actor.getTokenDocument === "function") {
     const tokenDoc = await actor.getTokenDocument(overrides);
     return typeof tokenDoc?.toObject === "function" ? tokenDoc.toObject() : tokenDoc;
   }
-  const proto = actor.prototypeToken ?? {};
   return {
     name: proto.name || actor.name || "Character",
     actorId: actor.id,
