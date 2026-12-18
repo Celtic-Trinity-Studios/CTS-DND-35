@@ -77,6 +77,9 @@
         </button>
         {{/if}}
         <button type="button" class="cts-btn cts-open-combat-window" title="Open Combat Window"><i class="fas fa-swords"></i> Combat</button>
+        {{#if editable}}
+        <button type="button" class="cts-btn secondary cts-open-rest-dialog" title="{{localize "CTSDND35.Rest.ButtonHint"}}"><i class="fas fa-bed"></i> {{localize "CTSDND35.Rest.Button"}}</button>
+        {{/if}}
         {{#if isLootable}}
         <button type="button" class="cts-btn cts-open-loot" title="{{localize "CTSDND35.Loot.OpenHud"}}"><i class="fas fa-box-open"></i> {{localize "CTSDND35.Loot.Button"}}</button>
         {{/if}}

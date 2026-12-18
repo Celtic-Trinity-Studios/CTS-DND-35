@@ -47,6 +47,7 @@ import {
 import { refreshAllTargetRings } from "./hooks/token-target-ring.mjs";
 import { refreshCursorDistance } from "./hooks/token-cursor-distance.mjs";
 import { CombatXpDialog } from "./apps/combat-xp-dialog.mjs";
+import { RestDialog, applyActorRest } from "./apps/rest-dialog.mjs";
 import { LootApp } from "./apps/loot-app.mjs";
 import { MerchantApp } from "./apps/merchant-app.mjs";
 import { CTSDND35HelpApp } from "./apps/help-app.mjs";
@@ -185,6 +186,8 @@ Hooks.once("init", function () {
     removeSpellArea: (areaId, scene) => removeSpellArea(areaId, scene),
     clearSpellAreas: (scene) => clearSpellAreas(scene),
     openCombatXpDialog: (combat, options) => CombatXpDialog.open(combat, options),
+    openRestDialog: (actor, options) => RestDialog.open(actor, options),
+    restActor: (actor, options) => applyActorRest(actor, options),
     openHelp: () => CTSDND35HelpApp.open(),
     openHouseRules: () => HouseRulesApp.open(),
     openHouseRulesWiki: (options) => HouseRulesWikiApp.open(options),

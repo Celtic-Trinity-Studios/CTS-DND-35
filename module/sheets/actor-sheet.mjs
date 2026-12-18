@@ -10,6 +10,7 @@ import { CharacterWizard } from "../apps/character-wizard.mjs";
 import { LevelUpWizard } from "../apps/level-up-wizard.mjs";
 import { CombatWindow } from "../apps/combat-window.mjs";
 import { SpellcastingWindow } from "../apps/spellcasting-window.mjs";
+import { RestDialog } from "../apps/rest-dialog.mjs";
 import { LootApp } from "../apps/loot-app.mjs";
 import { MerchantApp } from "../apps/merchant-app.mjs";
 import { buildClassTabEntries, formatClassLevelSummary } from "../helpers/class-tabs.mjs";
@@ -621,6 +622,11 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ev.preventDefault();
       const token = this.token?.object ?? this.actor.getActiveTokens?.()?.[0] ?? null;
       CombatWindow.open({ attacker: this.actor, attackerToken: token });
+    });
+
+    html.on("click", ".cts-open-rest-dialog", (ev) => {
+      ev.preventDefault();
+      RestDialog.open(this.actor);
     });
 
     html.find(".cts-place-on-map").click((ev) => {

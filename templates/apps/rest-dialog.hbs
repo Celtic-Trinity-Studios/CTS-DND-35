@@ -1,0 +1,93 @@
+<form class="cts-rest-form" autocomplete="off">
+  <header class="cts-rest-header">
+    <img class="cts-rest-avatar" src="{{actorImg}}" alt="" width="36" height="36" />
+    <div class="cts-rest-header-info">
+      <div class="cts-rest-actor-name">{{actorName}}</div>
+      {{#if plan}}
+      <div class="cts-rest-rule-note">
+        {{localize "CTSDND35.Rest.HouseRuleLabel"}}: <strong>{{plan.hp.ruleLabel}}</strong>
+      </div>
+      {{/if}}
+    </div>
+  </header>
+
+  {{#if plan.isDead}}
+  <p class="cts-rest-banner-warn">
+    <i class="fas fa-skull"></i>
+    {{localize "CTSDND35.Rest.DeadBanner"}}
+  </p>
+  {{/if}}
+
+  <fieldset class="cts-rest-types">
+    <legend>{{localize "CTSDND35.Rest.TypeLegend"}}</legend>
+    <div class="cts-rest-type-grid">
+      <label class="cts-rest-type-card {{#if isShort}}is-selected{{/if}}">
+        <input type="radio" name="restType" value="short" {{#if isShort}}checked{{/if}} />
+        <span class="cts-rest-type-title">{{localize "CTSDND35.Rest.ShortTitle"}}</span>
+        <span class="cts-rest-type-sub">{{localize "CTSDND35.Rest.ShortSub"}}</span>
+      </label>
+      <label class="cts-rest-type-card {{#if isNight}}is-selected{{/if}}">
+        <input type="radio" name="restType" value="night" {{#if isNight}}checked{{/if}} />
+        <span class="cts-rest-type-title">{{localize "CTSDND35.Rest.NightTitle"}}</span>
+        <span class="cts-rest-type-sub">{{localize "CTSDND35.Rest.NightSub"}}</span>
+      </label>
+      <label class="cts-rest-type-card {{#if isBed}}is-selected{{/if}}">
+        <input type="radio" name="restType" value="bed" {{#if isBed}}checked{{/if}} />
+        <span class="cts-rest-type-title">{{localize "CTSDND35.Rest.BedTitle"}}</span>
+        <span class="cts-rest-type-sub">{{localize "CTSDND35.Rest.BedSub"}}</span>
+      </label>
+    </div>
+  </fieldset>
+
+  <section class="cts-rest-options">
+    <label class="cts-rest-check {{#unless plan.isLong}}is-disabled{{/unless}}">
+      <input type="checkbox" id="cts-rest-care" {{#if state.longTermCare}}checked{{/if}} {{#unless plan.isLong}}disabled{{/unless}} />
+      <span>{{localize "CTSDND35.Rest.LongTermCare"}}</span>
+    </label>
+    <label class="cts-rest-check">
+      <input type="checkbox" id="cts-rest-hp" {{#if state.healHp}}checked{{/if}} />
+      <span>{{localize "CTSDND35.Rest.OptHealHp"}}</span>
+    </label>
+    <label class="cts-rest-check {{#unless plan.isLong}}is-disabled{{/unless}}">
+      <input type="checkbox" id="cts-rest-abilities" {{#if state.healAbilities}}checked{{/if}} {{#unless plan.isLong}}disabled{{/unless}} />
+      <span>{{localize "CTSDND35.Rest.OptHealAbilities"}}</span>
+    </label>
+    <label class="cts-rest-check">
+      <input type="checkbox" id="cts-rest-resources" {{#if state.resetResources}}checked{{/if}} />
+      <span>{{#if plan.isLong}}{{localize "CTSDND35.Rest.OptResetResourcesLong"}}{{else}}{{localize "CTSDND35.Rest.OptResetResourcesShort"}}{{/if}}</span>
+    </label>
+    <label class="cts-rest-check">
+      <input type="checkbox" id="cts-rest-fatigue" {{#if state.clearFatigue}}checked{{/if}} />
+      <span>{{localize "CTSDND35.Rest.OptClearFatigue"}}</span>
+    </label>
+  </section>
+
+  {{#if plan}}
+  {{#unless plan.isDead}}
+  <section class="cts-rest-preview">
+    <h4>{{localize "CTSDND35.Rest.PreviewHeading"}}</h4>
+    {{#if plan.summaryLines.length}}
+    <ul class="cts-rest-preview-list">
+      {{#each plan.summaryLines}}
+      <li>{{this}}</li>
+      {{/each}}
+    </ul>
+    {{else}}
+    <p class="cts-rest-preview-empty">{{localize "CTSDND35.Rest.AlreadyRested"}}</p>
+    {{/if}}
+    {{#if plan.isLong}}
+      {{#if plan.hasPreparedCaster}}
+      <p class="cts-rest-preview-note"><i class="fas fa-info-circle"></i> {{localize "CTSDND35.Rest.PreparedReminder"}}</p>
+      {{/if}}
+    {{/if}}
+  </section>
+  {{/unless}}
+  {{/if}}
+
+  <footer class="cts-rest-footer">
+    <button type="button" class="cts-btn secondary cts-rest-cancel">{{localize "CTSDND35.Rest.Cancel"}}</button>
+    <button type="button" class="cts-btn cts-rest-confirm" {{#unless canConfirm}}disabled{{/unless}}>
+      <i class="fas fa-bed"></i> {{localize "CTSDND35.Rest.Confirm"}}
+    </button>
+  </footer>
+</form>
