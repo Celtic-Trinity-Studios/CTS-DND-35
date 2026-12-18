@@ -52,19 +52,32 @@
       {{#if isStep2}}
       <div class="wizard-step-head">
         <h3>Select a Race for your Character</h3>
-        {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
+        <div class="wizard-race-head-controls">
+          {{#if allowNonStandardRaces}}
+          <div class="wizard-availability-toggle" role="group" aria-label="Filter races">
+            <button type="button" class="set-race-filter{{#if (cts-eq raceFilter "all")}} active{{/if}}" data-race-filter="all">All</button>
+            <button type="button" class="set-race-filter{{#if (cts-eq raceFilter "standard")}} active{{/if}}" data-race-filter="standard">Standard</button>
+            <button type="button" class="set-race-filter{{#if (cts-eq raceFilter "nonstandard")}} active{{/if}}" data-race-filter="nonstandard">Non-Standard</button>
+          </div>
+          {{/if}}
+          {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
+        </div>
       </div>
       <div class="wizard-split">
         <div class="wizard-scroll-list wizard-choice-list">
           {{#each raceChoices as |race|}}
-          <button type="button" class="wizard-choice-button race-choice {{#if race.selected}}active{{/if}}{{#unless race.available}} is-unavailable{{/unless}}" data-race="{{race.key}}">
+          <button type="button" class="wizard-choice-button race-choice {{#if race.selected}}active{{/if}}{{#unless race.available}} is-unavailable{{/unless}}{{#if race.isCustom}} is-custom-race{{/if}}" data-race="{{race.key}}">
             <span>{{race.label}}</span>
-            {{#unless race.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
+            <span class="class-choice-tags">
+              {{#if race.tag}}<span class="wizard-source-tag">{{race.tag}}</span>{{/if}}
+              {{#unless race.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
+            </span>
           </button>
           {{/each}}
         </div>
         <div class="wizard-detail-column">
           <h4>{{activeRaceLabel}}</h4>
+          {{#if activeRaceSource}}<div class="wizard-detail-source">Source: {{activeRaceSource}}</div>{{/if}}
           {{#unless activeRaceAvailable}}
           <div class="wizard-class-requirements wizard-class-requirements--unmet">
             <strong>Requirements not met</strong>
@@ -73,8 +86,44 @@
           {{/unless}}
           <div class="wizard-detail-body">
             <p>{{activeRaceDescription}}</p>
-            <p><strong>Size:</strong> {{currentRace.size}} | <strong>Speed:</strong> {{currentRace.speed}}</p>
+            {{#if isCustomRace}}
+            <div class="wizard-custom-race-form">
+              <div class="form-group">
+                <label>Race Name</label>
+                <input type="text" data-prop="customRace.label" value="{{state.customRace.label}}" placeholder="e.g. Dragonborn, Kenku, Fey'ri" />
+              </div>
+              <div class="wizard-custom-race-row">
+                <div class="form-group">
+                  <label>Size</label>
+                  <select data-prop="customRace.size">
+                    {{#each config.sizes as |label key|}}
+                    <option value="{{key}}" {{#if (cts-eq key ../state.customRace.size)}}selected{{/if}}>{{label}}</option>
+                    {{/each}}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Speed (ft)</label>
+                  <input type="number" data-prop="customRace.speed" value="{{state.customRace.speed}}" min="5" step="5" />
+                </div>
+                <div class="form-group">
+                  <label>LA</label>
+                  <input type="number" data-prop="customRace.la" value="{{state.customRace.la}}" min="0" step="1" />
+                </div>
+              </div>
+              <div class="wizard-custom-race-abilities-label"><strong>Ability Modifiers</strong></div>
+              <div class="wizard-custom-race-abilities">
+                {{#each customRaceAbilityEntries as |ab|}}
+                <label class="wizard-custom-race-ab">
+                  <span>{{ab.abbr}}</span>
+                  <input type="number" data-prop="customRace.abilities.{{ab.key}}" value="{{ab.value}}" step="1" />
+                </label>
+                {{/each}}
+              </div>
+            </div>
+            {{else}}
+            <p><strong>Size:</strong> {{activeRaceSizeLabel}} | <strong>Speed:</strong> {{currentRace.speed}} ft{{#if activeRaceRhd}} | <strong>RHD:</strong> {{activeRaceRhd}}{{/if}}{{#if activeRaceLa}} | <strong>LA:</strong> +{{activeRaceLa}}{{/if}}</p>
             <p><strong>Ability Modifiers:</strong> {{activeRaceAbilityMods}}</p>
+            {{/if}}
           </div>
         </div>
       </div>

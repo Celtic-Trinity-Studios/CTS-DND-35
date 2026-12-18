@@ -234,16 +234,45 @@ CTSDND35.statusConditions = [
 ];
 
 /**
- * Standard 3.5e Races
+ * Standard & Common Non-Standard 3.5e Playable Races
  */
 CTSDND35.races = {
-  human: { label: "Human", size: "med", speed: 30, abilities: {} },
-  dwarf: { label: "Dwarf", size: "med", speed: 20, abilities: { con: 2, cha: -2 } },
-  elf: { label: "Elf", size: "med", speed: 30, abilities: { dex: 2, con: -2 } },
-  gnome: { label: "Gnome", size: "sm", speed: 20, abilities: { con: 2, str: -2 } },
-  halfElf: { label: "Half-Elf", size: "med", speed: 30, abilities: {} },
-  halfOrc: { label: "Half-Orc", size: "med", speed: 30, abilities: { str: 2, int: -2, cha: -2 } },
-  halfling: { label: "Halfling", size: "sm", speed: 20, abilities: { dex: 2, str: -2 } }
+  // Core PHB races
+  human:       { label: "Human",       size: "med", speed: 30, la: 0, category: "standard",    source: "PHB", abilities: {} },
+  dwarf:       { label: "Dwarf",       size: "med", speed: 20, la: 0, category: "standard",    source: "PHB", abilities: { con: 2, cha: -2 } },
+  elf:         { label: "Elf",         size: "med", speed: 30, la: 0, category: "standard",    source: "PHB", abilities: { dex: 2, con: -2 } },
+  gnome:       { label: "Gnome",       size: "sm",  speed: 20, la: 0, category: "standard",    source: "PHB", abilities: { con: 2, str: -2 } },
+  halfElf:     { label: "Half-Elf",    size: "med", speed: 30, la: 0, category: "standard",    source: "PHB", abilities: {} },
+  halfOrc:     { label: "Half-Orc",    size: "med", speed: 30, la: 0, category: "standard",    source: "PHB", abilities: { str: 2, int: -2, cha: -2 } },
+  halfling:    { label: "Halfling",    size: "sm",  speed: 20, la: 0, category: "standard",    source: "PHB", abilities: { dex: 2, str: -2 } },
+
+  // Common non-standard 3.5e races (SRD / MM / XPH / classic supplements)
+  aasimar:     { label: "Aasimar",     size: "med", speed: 30, la: 1, category: "nonstandard", source: "MM",  abilities: { wis: 2, cha: 2 } },
+  tiefling:    { label: "Tiefling",    size: "med", speed: 30, la: 1, category: "nonstandard", source: "MM",  abilities: { dex: 2, int: 2, cha: -2 } },
+  drow:        { label: "Drow",        size: "med", speed: 30, la: 2, category: "nonstandard", source: "MM",  abilities: { dex: 2, con: -2, int: 2, cha: 2 } },
+  duergar:     { label: "Duergar",     size: "med", speed: 20, la: 1, category: "nonstandard", source: "MM",  abilities: { con: 2, cha: -4 } },
+  svirfneblin: { label: "Svirfneblin", size: "sm",  speed: 20, la: 3, category: "nonstandard", source: "MM",  abilities: { str: -2, dex: 2, wis: 2, cha: -4 } },
+  goblin:      { label: "Goblin",      size: "sm",  speed: 30, la: 0, category: "nonstandard", source: "MM",  abilities: { str: -2, dex: 2, cha: -2 } },
+  hobgoblin:   { label: "Hobgoblin",   size: "med", speed: 30, la: 1, category: "nonstandard", source: "MM",  abilities: { dex: 2, con: 2 } },
+  kobold:      { label: "Kobold",      size: "sm",  speed: 30, la: 0, category: "nonstandard", source: "MM",  abilities: { str: -4, dex: 2, con: -2 } },
+  orc:         { label: "Orc",         size: "med", speed: 30, la: 0, category: "nonstandard", source: "MM",  abilities: { str: 4, int: -2, wis: -2, cha: -2 } },
+  lizardfolk:  { label: "Lizardfolk",  size: "med", speed: 30, la: 1, rhd: 2, category: "nonstandard", source: "MM",  abilities: { str: 2, con: 2, int: -2 } },
+  gnoll:       { label: "Gnoll",       size: "med", speed: 30, la: 1, rhd: 2, category: "nonstandard", source: "MM",  abilities: { str: 4, con: 2, int: -2, cha: -2 } },
+  minotaur:    { label: "Minotaur",    size: "lg",  speed: 30, la: 2, rhd: 6, category: "nonstandard", source: "MM",  abilities: { str: 8, con: 4, int: -4, cha: -2 } },
+  centaur:     { label: "Centaur",     size: "lg",  speed: 50, la: 2, rhd: 4, category: "nonstandard", source: "MM",  abilities: { str: 8, dex: 4, con: 4, int: -2, wis: 2 } },
+  githyanki:   { label: "Githyanki",   size: "med", speed: 30, la: 2, category: "nonstandard", source: "MM",  abilities: { dex: 2, con: 2, wis: -2 } },
+  githzerai:   { label: "Githzerai",   size: "med", speed: 30, la: 2, category: "nonstandard", source: "MM",  abilities: { dex: 6, int: -2, wis: 2 } },
+  elan:        { label: "Elan",        size: "med", speed: 30, la: 0, category: "nonstandard", source: "XPH", abilities: { cha: -2 } },
+  halfGiant:   { label: "Half-Giant",  size: "med", speed: 30, la: 1, category: "nonstandard", source: "XPH", abilities: { str: 2, dex: -2, con: 2 } },
+  warforged:   { label: "Warforged",   size: "med", speed: 30, la: 0, category: "nonstandard", source: "ECS", abilities: { con: 2, wis: -2, cha: -2 } },
+  changeling:  { label: "Changeling",  size: "med", speed: 30, la: 0, category: "nonstandard", source: "ECS", abilities: {} },
+  shifter:     { label: "Shifter",     size: "med", speed: 30, la: 0, category: "nonstandard", source: "ECS", abilities: { dex: 2, int: -2, cha: -2 } },
+  goliath:     { label: "Goliath",     size: "med", speed: 30, la: 1, category: "nonstandard", source: "RoS", abilities: { str: 4, dex: -2, con: 2 } },
+  catfolk:     { label: "Catfolk",     size: "med", speed: 40, la: 1, category: "nonstandard", source: "RotW", abilities: { dex: 4, cha: 2 } },
+  genasiAir:   { label: "Air Genasi",   size: "med", speed: 30, la: 1, category: "nonstandard", source: "FRCS", abilities: { dex: 2, int: 2, wis: -2, cha: -2 } },
+  genasiEarth: { label: "Earth Genasi", size: "med", speed: 30, la: 1, category: "nonstandard", source: "FRCS", abilities: { str: 2, con: 2, wis: -2, cha: -2 } },
+  genasiFire:  { label: "Fire Genasi",  size: "med", speed: 30, la: 1, category: "nonstandard", source: "FRCS", abilities: { int: 2, cha: -2 } },
+  genasiWater: { label: "Water Genasi", size: "med", speed: 30, la: 1, category: "nonstandard", source: "FRCS", abilities: { con: 2, cha: -2 } },
 };
 
 /**

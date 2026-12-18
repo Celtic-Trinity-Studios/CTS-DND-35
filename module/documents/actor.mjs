@@ -703,7 +703,8 @@ export class CTSDND35Actor extends Actor {
     const label = String(systemData.details?.race || "").trim().toLowerCase();
     if (!label) return 0;
     const match = Object.values(CTSDND35.races).find((race) => race.label.toLowerCase() === label);
-    return Math.floor(Number(match?.abilities?.[key]) || 0);
+    if (match) return Math.floor(Number(match?.abilities?.[key]) || 0);
+    return Math.floor(Number(systemData.details?.customRaceAbilities?.[key]) || 0);
   }
 
   /**

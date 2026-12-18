@@ -38,7 +38,34 @@ const RACE_DESCRIPTIONS = {
   gnome: "Gnomes are curious tricksters with sharp minds and a knack for illusion and invention.",
   halfElf: "Half-elves blend human drive with elven grace, often serving as versatile diplomats and wanderers.",
   halfOrc: "Half-orcs are physically powerful and intimidating, often excelling in direct martial roles.",
-  halfling: "Halflings are quick and stealthy, relying on agility, luck, and careful movement."
+  halfling: "Halflings are quick and stealthy, relying on agility, luck, and careful movement.",
+  aasimar: "Planetouched descendants of celestial beings, blessed with insight, presence, and resistance to energy.",
+  tiefling: "Planetouched heirs to fiendish bloodlines, clever and nimble with an affinity for shadow and guile.",
+  drow: "Dark elves of the Underdark, known for spell resistance, darkvision, and deadly elegance (LA +2).",
+  duergar: "Gray dwarves hardened by subterranean realms, grim and resilient with innate invisibility and enlargement (LA +1).",
+  svirfneblin: "Deep gnomes of the Underdark, remarkably stealthy and magic-resistant artisans (LA +3).",
+  goblin: "Small, quick, and cunning humanoids with darkvision and a knack for stealth and riding.",
+  hobgoblin: "Disciplined, militaristic goblinoids prized for toughness, agility, and darkvision (LA +1).",
+  kobold: "Small, clever reptilian humanoids gifted at trapmaking, mining, and ambushes.",
+  orc: "Fierce, muscular warriors with immense raw strength, darkvision, and light sensitivity.",
+  lizardfolk: "Semi-aquatic reptilian hunters with natural armor, claws, and strong swimming ability (2 RHD, LA +1).",
+  gnoll: "Hyena-headed nomadic raiders boasting impressive strength, tough hides, and darkvision (2 RHD, LA +1).",
+  minotaur: "Towering horned warriors with unmatched physical power and an unerring sense of direction (6 RHD, LA +2).",
+  centaur: "Swift, proud equine-bodied guardians combining immense strength with high overland speed (4 RHD, LA +2).",
+  githyanki: "Astral-dwelling warriors steeped in martial discipline and psionic power (LA +2).",
+  githzerai: "Limbo-forged ascetics possessing extraordinary agility, focus, and psionic mastery (LA +2).",
+  elan: "Mortals transformed through psionic ritual into ageless, resilient aberrations.",
+  halfGiant: "Massive desert-born folk with powerful build, heat endurance, and innate psionic talent (LA +1).",
+  warforged: "Living constructs forged for war, immune to poison, sleep, disease, and exhaustion.",
+  changeling: "Subtle shapeshifters able to alter their appearance at will, excelling at disguise and intrigue.",
+  shifter: "Lycanthrope-descended folk who can tap into brief, bestial bursts of speed and ferocity.",
+  goliath: "Mountain-dwelling nomads with powerful build and formidable strength and endurance (LA +1).",
+  catfolk: "Agile, fleet-footed feline humanoids driven by curiosity and keen reflexes (LA +1).",
+  genasiAir: "Planetouched touched by the Elemental Plane of Air—swift, sharp-minded, and aloof (LA +1).",
+  genasiEarth: "Planetouched touched by the Elemental Plane of Earth—strong, resolute, and stoic (LA +1).",
+  genasiFire: "Planetouched touched by the Elemental Plane of Fire—quick-witted, passionate, and fiery (LA +1).",
+  genasiWater: "Planetouched touched by the Elemental Plane of Water—enduring, calm, and patient (LA +1).",
+  custom: "Define a GM-approved custom race by entering its name, size, land speed, optional level adjustment, and ability score modifiers below."
 };
 
 const ALIGNMENT_DESCRIPTIONS = {
@@ -75,6 +102,14 @@ export class CharacterWizard extends BaseApplication {
         alignment: "tn",
         deity: "",
         size: "med"
+      },
+      raceFilter: "all",
+      customRace: {
+        label: "",
+        size: "med",
+        speed: 30,
+        la: 0,
+        abilities: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }
       },
       abilityMethod: "array",
       abilities: {
@@ -155,17 +190,28 @@ export class CharacterWizard extends BaseApplication {
     ];
     context.activeGenderLabel = this.state.basics.gender === "female" ? "Female Gender Selection" : "Male Gender Selection";
     context.activeGenderDescription = GENDER_DESCRIPTIONS[this.state.basics.gender] || GENDER_DESCRIPTIONS.male;
-    context.raceChoices = Object.entries(CTSDND35.races).map(([key, race]) => ({
-      key,
-      label: race.label,
-      selected: key === this.state.basics.race
-    }));
-    context.activeRaceLabel = CTSDND35.races[this.state.basics.race]?.label || "Race";
+    const allowNonStandard = this._allowNonStandardRaces();
+    const allowCustom = this._allowCustomRace();
+    context.allowNonStandardRaces = allowNonStandard;
+    context.allowCustomRace = allowCustom;
+    context.raceFilter = allowNonStandard ? (this.state.raceFilter || "all") : "standard";
+    const currentRace = this._getActiveRaceDef();
+    context.isCustomRace = this.state.basics.race === "custom";
+    context.activeRaceLabel = currentRace.label || "Race";
     context.activeRaceDescription = RACE_DESCRIPTIONS[this.state.basics.race] || "Choose a race to see its overview.";
-    const raceMods = CTSDND35.races[this.state.basics.race]?.abilities || {};
-    context.activeRaceAbilityMods = Object.keys(raceMods).length
-      ? Object.entries(raceMods).map(([k, v]) => `${k.toUpperCase()} ${v >= 0 ? `+${v}` : v}`).join(", ")
+    const raceMods = currentRace.abilities || {};
+    context.activeRaceAbilityMods = Object.entries(raceMods).filter(([, v]) => Number(v) !== 0).length
+      ? Object.entries(raceMods).filter(([, v]) => Number(v) !== 0).map(([k, v]) => `${k.toUpperCase()} ${v >= 0 ? `+${v}` : v}`).join(", ")
       : "None";
+    context.activeRaceSizeLabel = CTSDND35.sizes[currentRace.size] || currentRace.size || "Medium";
+    context.activeRaceLa = Number(currentRace.la) || 0;
+    context.activeRaceRhd = Number(currentRace.rhd) || 0;
+    context.activeRaceSource = currentRace.source || "";
+    context.customRaceAbilityEntries = ["str", "dex", "con", "int", "wis", "cha"].map((k) => ({
+      key: k,
+      abbr: CTSDND35.abilityAbbreviations[k],
+      value: Number(this.state.customRace?.abilities?.[k]) || 0
+    }));
     context.alignmentChoices = Object.entries(CTSDND35.alignments).map(([key, label]) => ({
       key,
       label,
@@ -185,7 +231,6 @@ export class CharacterWizard extends BaseApplication {
     context.pointBuyRemaining = 25 - spent;
 
     // Racial mods
-    const currentRace = CTSDND35.races[this.state.basics.race] || { abilities: {} };
     context.currentRace = currentRace;
 
     // Final abilities
@@ -200,7 +245,7 @@ export class CharacterWizard extends BaseApplication {
     await this._loadClassChoices();
     context.raceChoices = this._filteredRaceChoices(showUnavailable);
     context.alignmentChoices = this._filteredAlignmentChoices(showUnavailable);
-    const activeRaceCheck = this._raceAvailability(CTSDND35.races[this.state.basics.race]?.label || "");
+    const activeRaceCheck = this._raceAvailability(currentRace.label || "");
     context.activeRaceAvailable = activeRaceCheck.ok;
     context.activeRaceRequirementText = activeRaceCheck.reasons.join("; ");
     const activeAlignmentCheck = this._alignmentAvailability(this.state.basics.alignment);
@@ -417,7 +462,7 @@ export class CharacterWizard extends BaseApplication {
   _buildWizardSummaryChips(context, allowGestalt) {
     const name = (this.state.basics.name || "").trim() || "—";
     const gender = context.genderChoices?.find((g) => g.selected)?.label || "—";
-    const race = CTSDND35.races[this.state.basics.race]?.label || "—";
+    const race = this._getActiveRaceDef().label || "—";
     const align = CTSDND35.alignments[this.state.basics.alignment] || "—";
     const primary =
       this.state.classes.primary && context.primaryClassLabel && context.primaryClassLabel !== "Class"
@@ -603,13 +648,51 @@ export class CharacterWizard extends BaseApplication {
     return counts;
   }
 
+  _allowNonStandardRaces() {
+    try {
+      return game.settings.get("cts-dnd-35", "allowNonStandardRaces") !== false;
+    } catch {
+      return true;
+    }
+  }
+
+  _allowCustomRace() {
+    try {
+      return game.settings.get("cts-dnd-35", "allowCustomRace") === true;
+    } catch {
+      return false;
+    }
+  }
+
+  _getActiveRaceDef() {
+    if (this.state.basics.race === "custom") {
+      const c = this.state.customRace || {};
+      const abilities = {};
+      for (const a of ["str", "dex", "con", "int", "wis", "cha"]) {
+        abilities[a] = Math.trunc(Number(c.abilities?.[a]) || 0);
+      }
+      return {
+        label: String(c.label || "").trim() || "Custom Race",
+        size: CTSDND35.sizes[c.size] ? c.size : "med",
+        speed: Math.max(5, Math.floor(Number(c.speed) || 30)),
+        la: Math.max(0, Math.floor(Number(c.la) || 0)),
+        rhd: 0,
+        category: "custom",
+        source: "Custom",
+        isCustom: true,
+        abilities
+      };
+    }
+    return CTSDND35.races[this.state.basics.race] || { label: "Race", size: "med", speed: 30, la: 0, abilities: {} };
+  }
+
   _getRaceKeyFromActor() {
     const actorRace = (this.actor.system?.details?.race || "").toLowerCase().trim();
     if (!actorRace) return this.state.basics.race;
     for (const [key, def] of Object.entries(CTSDND35.races)) {
       if (def.label.toLowerCase() === actorRace) return key;
     }
-    return this.state.basics.race;
+    return "custom";
   }
 
   async _hydrateFromActor() {
@@ -620,16 +703,34 @@ export class CharacterWizard extends BaseApplication {
 
     const actorSystem = this.actor.system || {};
     const raceKey = this._getRaceKeyFromActor();
+    if (raceKey === "custom") {
+      const savedMods = actorSystem.details?.customRaceAbilities || {};
+      this.state.customRace = {
+        label: String(actorSystem.details?.race || "").trim(),
+        size: CTSDND35.sizes[actorSystem.traits?.size] ? actorSystem.traits.size : "med",
+        speed: Math.max(5, Math.floor(Number(actorSystem.attributes?.speed?.land?.base) || 30)),
+        la: 0,
+        abilities: {
+          str: Math.trunc(Number(savedMods.str) || 0),
+          dex: Math.trunc(Number(savedMods.dex) || 0),
+          con: Math.trunc(Number(savedMods.con) || 0),
+          int: Math.trunc(Number(savedMods.int) || 0),
+          wis: Math.trunc(Number(savedMods.wis) || 0),
+          cha: Math.trunc(Number(savedMods.cha) || 0),
+        }
+      };
+    }
+    const hydratedDef = raceKey === "custom" ? this.state.customRace : CTSDND35.races[raceKey];
     this.state.basics = {
       name: this.actor.name || "New Character",
       gender: actorSystem.details?.gender || "male",
       race: raceKey,
       alignment: actorSystem.details?.alignment || "tn",
       deity: actorSystem.details?.deity || "",
-      size: actorSystem.traits?.size || CTSDND35.races[raceKey]?.size || "med",
+      size: actorSystem.traits?.size || hydratedDef?.size || "med",
     };
 
-    const raceMods = CTSDND35.races[raceKey]?.abilities || {};
+    const raceMods = hydratedDef?.abilities || {};
     const hasSavedRace = Boolean(actorSystem.details?.race);
     for (const key of ["str", "dex", "con", "int", "wis", "cha"]) {
       const rawVal = actorSystem.abilities?.[key]?.value;
@@ -710,7 +811,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _remainingSkillPoints(which) {
-    const intBonus = CTSDND35.races[this.state.basics.race]?.abilities?.int || 0;
+    const intBonus = this._getActiveRaceDef().abilities?.int || 0;
     const intMod = Math.floor((((this.state.abilities.int || 10) + intBonus) - 10) / 2);
     const cls = which === "primary" ? this.state.classes.primary : this.state.classes.secondary;
     const budget = this._computeClassSkillBudget(cls, intMod);
@@ -735,7 +836,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _isClassAvailable(classChoice) {
-    const raceLabel = CTSDND35.races[this.state.basics.race]?.label || this.actor.system?.details?.race || "";
+    const raceLabel = this._getActiveRaceDef().label || this.actor.system?.details?.race || "";
     const alignment = this.state.basics.alignment || this.actor.system?.details?.alignment || "";
     const knownFeatNames = getKnownFeatNames(this.actor);
     for (const uuid of this.state.selectedFeatUuids || []) {
@@ -797,16 +898,46 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _filteredRaceChoices(showUnavailable) {
-    const list = Object.entries(CTSDND35.races).map(([key, race]) => {
-      const check = this._raceAvailability(race.label);
-      return {
-        key,
-        label: race.label,
-        selected: key === this.state.basics.race,
-        available: check.ok,
-        unavailableReason: check.reasons.join("; ")
-      };
-    });
+    const allowNonStandard = this._allowNonStandardRaces();
+    const allowCustom = this._allowCustomRace();
+    const filter = allowNonStandard ? (this.state.raceFilter || "all") : "standard";
+    const list = Object.entries(CTSDND35.races)
+      .filter(([key, race]) => {
+        if (key === this.state.basics.race) return true;
+        const cat = race.category || "standard";
+        if (cat === "nonstandard" && !allowNonStandard) return false;
+        if (filter !== "all" && cat !== filter) return false;
+        return true;
+      })
+      .map(([key, race]) => {
+        const check = this._raceAvailability(race.label);
+        const la = Number(race.la) || 0;
+        const rhd = Number(race.rhd) || 0;
+        const tag = rhd > 0 ? `${rhd} HD, LA +${la}` : la > 0 ? `LA +${la}` : (race.category === "nonstandard" ? (race.source || "") : "");
+        return {
+          key,
+          label: race.label,
+          tag,
+          isNonStandard: race.category === "nonstandard",
+          isCustom: false,
+          selected: key === this.state.basics.race,
+          available: check.ok,
+          unavailableReason: check.reasons.join("; ")
+        };
+      });
+    if (allowCustom || this.state.basics.race === "custom") {
+      const customLabel = String(this.state.customRace?.label || "").trim();
+      list.push({
+        key: "custom",
+        label: customLabel ? `Custom: ${customLabel}` : "Custom…",
+        tag: "Custom",
+        isNonStandard: false,
+        isCustom: true,
+        selected: this.state.basics.race === "custom",
+        available: true,
+        unavailableReason: ""
+      });
+    }
     if (showUnavailable) return list;
     return list.filter((race) => race.available || race.selected);
   }
@@ -923,7 +1054,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _finalAbilitiesPlain() {
-    const currentRace = CTSDND35.races[this.state.basics.race] || { abilities: {} };
+    const currentRace = this._getActiveRaceDef();
     const out = {};
     for (const a of ["str", "dex", "con", "int", "wis", "cha"]) {
       out[a] = (this.state.abilities[a] || 10) + (currentRace.abilities[a] || 0);
@@ -958,10 +1089,27 @@ export class CharacterWizard extends BaseApplication {
       this.render();
     });
 
+    html.find(".set-race-filter").click((ev) => {
+      ev.preventDefault();
+      const filter = ev.currentTarget.dataset.raceFilter;
+      if (!filter || !["all", "standard", "nonstandard"].includes(filter)) return;
+      this.state.raceFilter = filter;
+      this.render();
+    });
+
     html.find(".race-choice").click((ev) => {
       ev.preventDefault();
       const race = ev.currentTarget.dataset.race;
-      if (!race || !CTSDND35.races[race]) return;
+      if (!race) return;
+      if (race === "custom") {
+        if (!this._allowCustomRace() && this.state.basics.race !== "custom") return;
+        this.state.basics.race = "custom";
+        this.state.basics.size = this.state.customRace?.size || "med";
+        this.render();
+        return;
+      }
+      if (!CTSDND35.races[race]) return;
+      if (CTSDND35.races[race].category === "nonstandard" && !this._allowNonStandardRaces() && this.state.basics.race !== race) return;
       this.state.basics.race = race;
       this.state.basics.size = CTSDND35.races[race].size;
       this.render();
@@ -1043,7 +1191,7 @@ export class CharacterWizard extends BaseApplication {
       const flaw = this.flawChoices.find((f) => f.uuid === uuid);
       if (!flaw) return;
       const finalAbilities = this._finalAbilitiesPlain();
-      const baseSpeed = Number(CTSDND35.races[this.state.basics.race]?.speed) || 30;
+      const baseSpeed = Number(this._getActiveRaceDef().speed) || 30;
       const check = this._checkFlawEligibility(flaw, finalAbilities, baseSpeed, getKnownFeatNames(this.actor));
       if (!check.ok) return;
       this.state.selectedFlawUuids.push(uuid);
@@ -1122,6 +1270,25 @@ export class CharacterWizard extends BaseApplication {
           // Auto apply race size
           if (key === "race" && CTSDND35.races[el.value]) {
             this.state.basics.size = CTSDND35.races[el.value].size;
+          }
+        }
+        else if (prop.startsWith("customRace.abilities.")) {
+          const abil = prop.split(".")[2];
+          if (abil) {
+            this.state.customRace.abilities[abil] = Math.trunc(Number(el.value) || 0);
+          }
+        }
+        else if (prop.startsWith("customRace.")) {
+          const key = prop.split(".")[1];
+          if (key === "label") {
+            this.state.customRace.label = String(el.value ?? "");
+          } else if (key === "size" && CTSDND35.sizes[el.value]) {
+            this.state.customRace.size = el.value;
+            if (this.state.basics.race === "custom") this.state.basics.size = el.value;
+          } else if (key === "speed") {
+            this.state.customRace.speed = Math.max(5, Math.floor(Number(el.value) || 30));
+          } else if (key === "la") {
+            this.state.customRace.la = Math.max(0, Math.floor(Number(el.value) || 0));
           }
         } 
         else if (prop.startsWith("abilities.")) {
@@ -1294,7 +1461,12 @@ export class CharacterWizard extends BaseApplication {
   async _applyToActorInner() {
     const { basics, abilities } = this.state;
     const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
-    const raceDef = CTSDND35.races[basics.race];
+    const isCustomRace = basics.race === "custom";
+    const raceDef = this._getActiveRaceDef();
+    if (isCustomRace && !String(this.state.customRace?.label || "").trim()) {
+      ui.notifications.warn("Enter a name for your custom race before finishing character creation.");
+      return;
+    }
     if (!this.state.classes.primary) {
       ui.notifications.warn("Choose a primary class before finishing character creation.");
       return;
@@ -1371,13 +1543,16 @@ export class CharacterWizard extends BaseApplication {
       }
     }
 
+    const raceSpeedToSave = Math.max(5, Math.floor(Number(raceDef?.speed) || 30));
     const updates = {
       name: basics.name,
       "system.details.race": raceDef ? raceDef.label : basics.race,
+      "system.details.customRaceAbilities": isCustomRace ? foundry.utils.deepClone(raceDef.abilities) : null,
       "system.details.gender": basics.gender || "male",
       "system.details.alignment": basics.alignment,
       "system.details.deity": basics.deity,
-      "system.traits.size": basics.size,
+      "system.traits.size": isCustomRace ? raceDef.size : basics.size,
+      "system.attributes.speed.land.base": raceSpeedToSave,
       "system.spellcasting.classes": foundry.utils.deepClone(this.actor.system?.spellcasting?.classes || {})
     };
 

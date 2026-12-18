@@ -25,7 +25,14 @@ import { registerCombatSockets } from "./hooks/combat-socket.mjs";
 import { registerLootSockets } from "./hooks/loot-socket.mjs";
 import { registerLootHooks } from "./hooks/loot.mjs";
 import { registerCombatTrackerHooks } from "./hooks/combat-tracker.mjs";
-import { CombatWindow, registerCombatWindowHooks } from "./apps/combat-window.mjs";
+import {
+  CombatWindow,
+  registerCombatWindowHooks,
+  resolveDefaultAttacker,
+  resolveHotkeyTarget,
+} from "./apps/combat-window.mjs";
+import { SpellcastingWindow, registerSpellcastingWindowHooks } from "./apps/spellcasting-window.mjs";
+import { refreshAllTargetRings } from "./hooks/token-target-ring.mjs";
 import { CombatXpDialog } from "./apps/combat-xp-dialog.mjs";
 import { LootApp } from "./apps/loot-app.mjs";
 import { MerchantApp } from "./apps/merchant-app.mjs";
@@ -127,6 +134,7 @@ Hooks.once("init", function () {
     openMerchantShop: (merchant, buyer) => MerchantApp.open(merchant, buyer),
     openLoot: (source, looter) => LootApp.open(source, looter),
     openCombatWindow: (options) => CombatWindow.open(options),
+    openSpellcastingWindow: (options) => SpellcastingWindow.open(options),
     openCombatXpDialog: (combat, options) => CombatXpDialog.open(combat, options),
     openHelp: () => CTSDND35HelpApp.open(),
     openItemWizard: (options) => ItemWizard.open(options),
@@ -198,6 +206,24 @@ Hooks.once("init", function () {
   game.settings.register("cts-dnd-35", "enableGestalt", {
     name: "Enable Gestalt Character Creation",
     hint: "Allow selecting and allocating a secondary class in the Character Wizard.",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: false,
+  });
+
+  game.settings.register("cts-dnd-35", "allowNonStandardRaces", {
+    name: "Allow Non-Standard Races",
+    hint: "Include common non-standard D&D 3.5 races (such as Aasimar, Tiefling, Drow, Warforged, and others) in the Character Wizard.",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+  });
+
+  game.settings.register("cts-dnd-35", "allowCustomRace", {
+    name: "Allow Custom Races",
+    hint: "Allow selecting 'Custom' in the Character Wizard to enter a custom race name, size, speed, and ability modifiers.",
     scope: "world",
     config: true,
     type: Boolean,
@@ -311,13 +337,23 @@ Hooks.once("init", function () {
     default: true,
   });
 
-  game.settings.register("cts-dnd-35", "openCombatWindowOnTarget", {
-    name: "Open combat window when targeting a token",
-    hint: "Automatically opens the Combat window showing your available attacks whenever you target another token (press T).",
+  game.settings.register("cts-dnd-35", "showTargetRing", {
+    name: "Show target ring on targeted tokens",
+    hint: "Draws a red target ring around tokens you target (press T while hovering over a token).",
     scope: "client",
     config: true,
     type: Boolean,
     default: true,
+    onChange: () => refreshAllTargetRings(),
+  });
+
+  game.settings.register("cts-dnd-35", "openCombatWindowOnTarget", {
+    name: "Auto-open combat window when targeting a token",
+    hint: "Automatically opens the Combat window whenever you target another token with T. Leave off to target first and press A to open the attack window.",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: false,
   });
 
   game.settings.register("cts-dnd-35", "enableCritFumbleRules", {
@@ -416,6 +452,59 @@ Hooks.once("init", function () {
   registerStatusEffectHooks();
   registerCombatTrackerHooks();
   registerCombatWindowHooks();
+  registerSpellcastingWindowHooks();
+
+  if (game.keybindings?.register) {
+    const priority =
+      foundry?.CONST?.KEYBINDING_PRECEDENCE?.PRIORITY ??
+      CONST?.KEYBINDING_PRECEDENCE?.PRIORITY ??
+      0;
+    const isTyping = () => {
+      const el = document.activeElement;
+      if (!el) return false;
+      if (el.isContentEditable) return true;
+      return /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+    };
+
+    game.keybindings.register("cts-dnd-35", "openCombatWindow", {
+      name: "CTSDND35.Keybinding.OpenAttackName",
+      hint: "CTSDND35.Keybinding.OpenAttackHint",
+      editable: [{ key: "KeyA" }],
+      precedence: priority,
+      repeat: false,
+      onDown: (context) => {
+        if (context?.repeat || !canvas?.ready || isTyping()) return false;
+        const { actor, token } = resolveDefaultAttacker();
+        const target = resolveHotkeyTarget(token?.id ?? null, { allowSelf: false });
+        if (!target) return false;
+        if (!actor) {
+          ui.notifications?.warn(game.i18n.localize("CTSDND35.CombatWindow.NoAttacker"));
+          return true;
+        }
+        CombatWindow.open({ attacker: actor, attackerToken: token, targetToken: target, focus: true });
+        return true;
+      },
+    });
+
+    game.keybindings.register("cts-dnd-35", "openSpellcastingWindow", {
+      name: "CTSDND35.Keybinding.OpenSpellName",
+      hint: "CTSDND35.Keybinding.OpenSpellHint",
+      editable: [{ key: "KeyS" }],
+      precedence: priority,
+      repeat: false,
+      onDown: (context) => {
+        if (context?.repeat || !canvas?.ready || isTyping()) return false;
+        const { actor, token } = resolveDefaultAttacker();
+        if (!actor) {
+          ui.notifications?.warn(game.i18n.localize("CTSDND35.SpellWindow.NoCaster"));
+          return true;
+        }
+        const target = resolveHotkeyTarget(token?.id ?? null, { allowSelf: true });
+        SpellcastingWindow.open({ caster: actor, casterToken: token, targetToken: target ?? undefined, focus: true });
+        return true;
+      },
+    });
+  }
   registerLootHooks();
   registerSceneLighting();
   registerItemWizardHooks();

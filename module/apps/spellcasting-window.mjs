@@ -1,0 +1,1010 @@
+/**
+ * CTS DND 3.5 — Spellcasting Window
+ * Mirrors CombatWindow for spellcasters: displays caster vs. optional target,
+ * spell slots/power points, searchable/filterable spells grouped by level,
+ * quick preparation +/- controls, range check, touch attack rolls, defensive
+ * casting, arcane spell failure, spell resistance checks, and chat logging.
+ */
+
+import {
+  describeHealthState,
+  formatSigned,
+  getTargetDefense,
+  isCombatantForAttacker,
+  tokenDistanceFt,
+} from "../helpers/combat-resolution.mjs";
+import { CTSDND35 } from "../helpers/config.mjs";
+import {
+  detectSpellTouchAttack,
+  parseSpellRangeFt,
+  spellSummarySnippet,
+} from "../helpers/spell-range.mjs";
+import {
+  resolveDefaultAttacker,
+  resolveDefaultTarget,
+} from "./combat-window.mjs";
+
+const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
+
+function _canSeeExactStats(actor) {
+  if (!actor) return false;
+  if (game.user?.isGM) return true;
+  if (actor.isOwner) return true;
+  const observer = globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OBSERVER ?? 2;
+  return Boolean(actor.testUserPermission?.(game.user, observer));
+}
+
+function _escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function _rawDescription(item) {
+  const desc = item?.system?.description;
+  return typeof desc === "object" ? String(desc?.value ?? "") : String(desc ?? "");
+}
+
+function _activeMetamagicTags(spellSystem = {}) {
+  const mm = spellSystem.metamagic || {};
+  const tags = [];
+  const heighten = Math.max(0, Math.floor(Number(mm.heighten) || 0));
+  if (heighten > 0) tags.push(`Heighten +${heighten}`);
+  const flag = (v) => v === true || v === "true";
+  if (flag(mm.empower)) tags.push("Empower");
+  if (flag(mm.extend)) tags.push("Extend");
+  if (flag(mm.still)) tags.push("Still");
+  if (flag(mm.silent)) tags.push("Silent");
+  if (flag(mm.quicken)) tags.push("Quicken");
+  return tags;
+}
+
+export class SpellcastingWindow extends BaseApplication {
+  /** @type {SpellcastingWindow | null} */
+  static _instance = null;
+
+  constructor(options = {}) {
+    super(options);
+    this.casterActorUuid = null;
+    this.casterTokenId = null;
+    this.targetTokenId = null;
+    this.state = {
+      search: "",
+      levelFilter: "all",
+      onlyCastable: false,
+      castDefensively: null, // null = follow actor flag
+      spendSlot: true,
+      tempCl: 0,
+      tempDc: 0,
+      expandedSpellId: null,
+    };
+    /** @type {Array<object>} */
+    this.history = [];
+    this._hooksBound = false;
+    this._boundHooks = [];
+    this._casting = false;
+  }
+
+  /** @override */
+  static get defaultOptions() {
+    return foundry.utils.mergeObject(super.defaultOptions, {
+      id: "cts-spellcasting-window",
+      classes: ["cts-dnd-35", "cts-combat-window", "cts-spell-window"],
+      template: "systems/cts-dnd-35/templates/apps/spellcasting-window.hbs",
+      title: "Spellcasting",
+      width: 680,
+      height: "auto",
+      resizable: true,
+      scrollY: [".cts-cw-body"],
+    });
+  }
+
+  /** @override */
+  get title() {
+    const caster = this._getCasterActorSync();
+    const target = this._getTargetToken();
+    const base = game.i18n.localize("CTSDND35.SpellWindow.Title");
+    if (caster && target) return `${base}: ${caster.name} → ${target.name}`;
+    if (caster) return `${base}: ${caster.name}`;
+    return base;
+  }
+
+  /**
+   * Open or update the Spellcasting Window.
+   * @param {{ caster?: Actor, casterToken?: Token, targetToken?: Token | null, focus?: boolean }} [opts]
+   * @returns {SpellcastingWindow | null}
+   */
+  static open({ caster = null, casterToken = null, targetToken = undefined, focus = true } = {}) {
+    let resolvedActor = caster;
+    let resolvedToken = casterToken;
+
+    if (!resolvedActor && resolvedToken?.actor) {
+      resolvedActor = resolvedToken.actor;
+    }
+    if (!resolvedActor) {
+      const def = resolveDefaultAttacker();
+      resolvedActor = def.actor;
+      resolvedToken = resolvedToken ?? def.token;
+    } else if (!resolvedToken) {
+      resolvedToken = resolvedActor.getActiveTokens?.()?.[0] ?? null;
+    }
+
+    if (!resolvedActor) {
+      ui.notifications.warn(game.i18n.localize("CTSDND35.SpellWindow.NoCaster"));
+      return null;
+    }
+
+    const app = this._instance ?? new SpellcastingWindow();
+    this._instance = app;
+
+    const prevCaster = app.casterActorUuid;
+    app.casterActorUuid = resolvedActor.uuid;
+    app.casterTokenId = resolvedToken?.id ?? null;
+
+    if (targetToken !== undefined) {
+      app.targetTokenId = targetToken?.id ?? null;
+    } else if (!app.targetTokenId || !canvas?.tokens?.get?.(app.targetTokenId)) {
+      app.targetTokenId = resolveDefaultTarget(app.casterTokenId, { allowSelf: true })?.id ?? null;
+    }
+
+    if (prevCaster !== app.casterActorUuid) {
+      app.state.castDefensively = null;
+      app.state.expandedSpellId = null;
+      app.state.levelFilter = "all";
+    }
+
+    app.render(true, { focus });
+    return app;
+  }
+
+  _getCasterToken() {
+    if (this.casterTokenId && canvas?.tokens?.get) {
+      const tok = canvas.tokens.get(this.casterTokenId);
+      if (tok) return tok;
+    }
+    const actor = this._getCasterActorSync();
+    return actor?.getActiveTokens?.()?.[0] ?? null;
+  }
+
+  _getCasterActorSync() {
+    if (!this.casterActorUuid) return null;
+    if (typeof fromUuidSync === "function") {
+      try {
+        const doc = fromUuidSync(this.casterActorUuid);
+        return doc?.documentName === "Token" ? doc.actor : doc;
+      } catch {
+        /* ignore */
+      }
+    }
+    return game.actors?.get(this.casterActorUuid) ?? null;
+  }
+
+  async _getCasterActor() {
+    const sync = this._getCasterActorSync();
+    if (sync) return sync;
+    if (!this.casterActorUuid) return null;
+    try {
+      const doc = await fromUuid(this.casterActorUuid);
+      return doc?.documentName === "Token" ? doc.actor : doc;
+    } catch {
+      return null;
+    }
+  }
+
+  _getTargetToken() {
+    if (!this.targetTokenId || !canvas?.tokens?.get) return null;
+    return canvas.tokens.get(this.targetTokenId) ?? null;
+  }
+
+  _getTargetChoices(casterTokenId) {
+    const targetedIds = new Set([...(game.user?.targets ?? [])].map((t) => t.id));
+    const placeables = [...(canvas?.tokens?.placeables ?? [])].filter(
+      (t) => t?.actor && (t.visible || game.user?.isGM || t.id === casterTokenId),
+    );
+    placeables.sort((a, b) => {
+      const aT = targetedIds.has(a.id) ? 0 : a.id === casterTokenId ? 1 : 2;
+      const bT = targetedIds.has(b.id) ? 0 : b.id === casterTokenId ? 1 : 2;
+      if (aT !== bT) return aT - bT;
+      return String(a.name).localeCompare(String(b.name));
+    });
+    return placeables.map((t) => {
+      let name = t.name;
+      if (t.id === casterTokenId) name = `${name} (Self)`;
+      if (targetedIds.has(t.id)) name = `◎ ${name} (Targeted)`;
+      return {
+        id: t.id,
+        name,
+        selected: t.id === this.targetTokenId,
+      };
+    });
+  }
+
+  _isCastDefensively(caster) {
+    if (this.state.castDefensively !== null) return Boolean(this.state.castDefensively);
+    const raw = caster?.system?.attributes?.combat?.castDefensively;
+    return raw === true || raw === "true";
+  }
+
+  _getTurnState(caster, casterToken) {
+    const combat = game.combat;
+    const hasActiveCombat = Boolean(combat?.started && combat.combatant);
+    const defaultLabel = game.i18n.localize("CTSDND35.CombatWindow.EndTurn");
+    if (!hasActiveCombat) {
+      const noCombat = game.i18n.localize("CTSDND35.CombatWindow.NoActiveCombat");
+      return {
+        hasActiveCombat: false,
+        isCastersTurn: false,
+        canEndTurn: false,
+        statusLabel: noCombat,
+        buttonLabel: defaultLabel,
+        buttonTitle: noCombat,
+      };
+    }
+    const current = combat.combatant;
+    const currentName = current.name || current.actor?.name || "Combatant";
+    const isCastersTurn = isCombatantForAttacker(current, {
+      actorId: caster?.id ?? null,
+      actorUuid: caster?.uuid ?? null,
+      tokenId: casterToken?.id ?? null,
+    });
+    const isGM = Boolean(game.user?.isGM);
+    const canEndTurn = Boolean(isGM || (isCastersTurn && (current.isOwner || caster?.isOwner)));
+    const statusLabel = game.i18n.format("CTSDND35.CombatWindow.ActiveTurn", {
+      round: combat.round || 1,
+      name: currentName,
+    });
+    const buttonLabel =
+      isGM && !isCastersTurn
+        ? game.i18n.format("CTSDND35.CombatWindow.EndTurnOf", { name: currentName })
+        : defaultLabel;
+    const buttonTitle = canEndTurn
+      ? buttonLabel
+      : game.i18n.localize("CTSDND35.CombatWindow.NotYourTurn");
+    return { hasActiveCombat: true, isCastersTurn, canEndTurn, statusLabel, buttonLabel, buttonTitle };
+  }
+
+  /** @override */
+  async getData(options = {}) {
+    const context = await super.getData(options);
+    const caster = await this._getCasterActor();
+    const casterToken = this._getCasterToken();
+    const targetToken = this._getTargetToken();
+    const target = targetToken?.actor ?? null;
+
+    if (!caster) {
+      return foundry.utils.mergeObject(context, {
+        hasCaster: false,
+        history: this.history,
+      });
+    }
+
+    const cHp = caster.system?.attributes?.hp || {};
+    const cNonlethal = Math.max(0, Math.floor(Number(cHp.nonlethal) || 0));
+    const cHealth = describeHealthState(cHp.value, cHp.max, cNonlethal);
+    const cTemp =
+      Math.max(0, Math.floor(Number(cHp.temp) || 0)) +
+      Math.max(0, Math.floor(Number(cHp.tempSourcesSum) || 0));
+    const reachFt = Math.max(5, Math.floor(Number(caster.system?.traits?.reachFt) || 5));
+    const concentration = Math.floor(Number(caster.system?.skills?.con?.total) || 0);
+    const asf = Math.max(0, Math.floor(Number(caster.system?.spellcasting?.arcaneSpellFailureTotal) || 0));
+
+    const sizeKey = caster.system?.traits?.size || "med";
+    const sizeAttack = CTSDND35.sizeMods[sizeKey]?.attack || 0;
+    const bab = Math.floor(Number(caster.system?.attributes?.bab?.total) || 0);
+    const strMod = Math.floor(Number(caster.system?.abilities?.str?.mod) || 0);
+    const dexMod = Math.floor(Number(caster.system?.abilities?.dex?.mod) || 0);
+    const meleeTouchBonus = bab + strMod + sizeAttack;
+    const rangedTouchBonus = bab + dexMod + sizeAttack;
+
+    const readActiveConditions = (act) => {
+      const map = act?.system?.details?.status?.conditions ?? {};
+      return CTSDND35.statusConditions
+        .filter((c) => map[c.key] === true)
+        .map(({ key, label, img, summary }) => ({ key, label, img, summary }));
+    };
+
+    const summary = Array.isArray(caster.system?.spellcasting?.summary)
+      ? caster.system.spellcasting.summary
+      : [];
+    const primaryCl = summary.length ? Math.max(...summary.map((r) => Number(r.casterLevel) || 0)) : 0;
+    const slotClasses = summary.map((row) => ({
+      key: row.key,
+      className: row.className,
+      casterLevel: row.casterLevel,
+      preparation: row.preparation,
+      slots: (row.perDay || [])
+        .filter((s) => Number(s.total) > 0)
+        .map((s) => ({
+          level: s.level,
+          remaining: s.remaining,
+          total: s.total,
+          dc: s.dc,
+          empty: s.remaining <= 0,
+        })),
+    })).filter((r) => r.slots.length > 0);
+
+    const powerPointsMax = Math.max(0, Math.floor(Number(caster.system?.spellcasting?.powerPoints) || 0));
+    const powerPointsCur = Math.max(0, Math.floor(Number(caster.system?.spellcasting?.powerPointsCurrent) || 0));
+
+    const gridSize = canvas?.grid?.size || 100;
+    const gridDist = Number(canvas?.scene?.grid?.distance) || 5;
+    const isSelfTarget = Boolean(casterToken && targetToken && casterToken.id === targetToken.id);
+    const distanceFt = casterToken && targetToken
+      ? (isSelfTarget ? 0 : tokenDistanceFt(casterToken, targetToken, gridSize, gridDist))
+      : null;
+
+    let targetView = null;
+    if (target && targetToken) {
+      const tHp = target.system?.attributes?.hp || {};
+      const tNonlethal = Math.max(0, Math.floor(Number(tHp.nonlethal) || 0));
+      const tHealth = describeHealthState(tHp.value, tHp.max, tNonlethal);
+      const tTemp =
+        Math.max(0, Math.floor(Number(tHp.temp) || 0)) +
+        Math.max(0, Math.floor(Number(tHp.tempSourcesSum) || 0));
+      const exact = _canSeeExactStats(target);
+      const def = getTargetDefense(target.system, { acMode: "touch" });
+      const sr = Math.max(0, Math.floor(Number(target.system?.attributes?.sr?.value) || 0));
+      targetView = {
+        tokenId: targetToken.id,
+        name: isSelfTarget ? `${targetToken.name} (Self)` : (targetToken.name || target.name),
+        img: targetToken.document?.texture?.src || target.img || "icons/svg/mystery-man.svg",
+        hpValue: Math.floor(Number(tHp.value) || 0),
+        hpMax: Math.floor(Number(tHp.max) || 0),
+        hpTemp: tTemp,
+        hpNonlethal: tNonlethal,
+        healthPct: tHealth.pct,
+        healthLabel: tHealth.label,
+        healthClass: tHealth.cssClass,
+        showExact: exact,
+        acTouch: def.touch,
+        acNormal: def.normal,
+        sr,
+        conditions: readActiveConditions(target),
+      };
+    }
+
+    const tempCl = Math.floor(Number(this.state.tempCl) || 0);
+    const tempDc = Math.floor(Number(this.state.tempDc) || 0);
+    const searchQ = String(this.state.search || "").trim().toLowerCase();
+    const levelFilter = String(this.state.levelFilter || "all");
+    const onlyCastable = Boolean(this.state.onlyCastable);
+
+    const slotLookup = new Map();
+    for (const row of summary) {
+      for (const s of row.perDay || []) {
+        slotLookup.set(`${row.key}:${s.level}`, s);
+      }
+    }
+
+    const allSpells = caster.items
+      .filter((i) => i.type === "spell")
+      .sort((a, b) => {
+        const la = Number(a.system?.spellLevel) || 0;
+        const lb = Number(b.system?.spellLevel) || 0;
+        if (la !== lb) return la - lb;
+        return String(a.name).localeCompare(String(b.name));
+      });
+
+    const levelsPresent = new Set();
+    const groupsMap = new Map();
+
+    for (const spell of allSpells) {
+      const sys = spell.system || {};
+      const derived = sys.derived || {};
+      const level = Math.max(0, Math.floor(Number(sys.spellLevel) || 0));
+      levelsPresent.add(level);
+
+      const schoolRaw = String(sys.school || "").trim();
+      const schoolLabel = CTSDND35.spellSchools[schoolRaw.toLowerCase()] || schoolRaw;
+      const effCl = Math.max(0, (Number(derived.casterLevel) || primaryCl || 0) + tempCl);
+      const effDc = derived.dc != null ? Math.floor(Number(derived.dc)) + tempDc : null;
+      const saveAbbr = derived.saveAbility
+        ? CTSDND35.saveAbbreviations[derived.saveAbility] || String(derived.saveAbility).toUpperCase()
+        : "";
+      const slotLevel = Number(derived.slotLevel ?? level);
+      const isPrepared = derived.preparation === "prepared";
+      const isSpontaneous = derived.preparation === "spontaneous";
+      const preparedCount = Math.max(0, Math.floor(Number(derived.prepared) || 0));
+      const spontSlot = isSpontaneous && derived.classKey ? slotLookup.get(`${derived.classKey}:${slotLevel}`) : null;
+      const spontRemaining = spontSlot ? Math.max(0, Number(spontSlot.remaining) || 0) : null;
+      const spontTotal = spontSlot ? Math.max(0, Number(spontSlot.total) || 0) : null;
+
+      const castable = isPrepared
+        ? preparedCount > 0
+        : isSpontaneous && spontTotal != null && spontTotal > 0
+          ? spontRemaining > 0
+          : true;
+
+      if (levelFilter !== "all" && String(level) !== levelFilter) continue;
+      if (onlyCastable && !castable) continue;
+      if (searchQ) {
+        const hay = `${spell.name} ${schoolLabel} ${derived.className || ""}`.toLowerCase();
+        if (!hay.includes(searchQ)) continue;
+      }
+
+      const rangeRaw = String(sys.range?.value ?? sys.range ?? "").trim();
+      const parsedRange = parseSpellRangeFt(rangeRaw, effCl);
+      let outOfRange = false;
+      if (distanceFt !== null) {
+        if (parsedRange.kind === "personal" && !isSelfTarget) outOfRange = true;
+        else if (parsedRange.kind === "touch" && distanceFt > reachFt) outOfRange = true;
+        else if (Number.isFinite(parsedRange.feet) && parsedRange.feet !== null && distanceFt > parsedRange.feet) outOfRange = true;
+      }
+
+      const rawDesc = _rawDescription(spell);
+      const touchType = detectSpellTouchAttack(rawDesc);
+
+      const entry = {
+        id: spell.id,
+        name: spell.name,
+        img: spell.img || "icons/svg/daze.svg",
+        level,
+        slotLevel,
+        school: schoolLabel,
+        className: derived.className || "",
+        showClass: summary.length > 1 && Boolean(derived.className),
+        castingTime: String(sys.castingTime || "").trim(),
+        rangeLabel: parsedRange.label || rangeRaw,
+        outOfRange,
+        dc: effDc,
+        hasDcShift: tempDc !== 0 && effDc !== null,
+        saveAbbr,
+        halfOnSave: Boolean(derived.halfOnSave),
+        failureChance: Math.max(0, Math.floor(Number(derived.failureChance) || 0)),
+        forbiddenSchool: Boolean(derived.forbiddenSchool),
+        grappledSomatic: Boolean(derived.grappledSomatic),
+        isPrepared,
+        isSpontaneous,
+        preparedCount,
+        spontRemaining,
+        spontTotal,
+        hasSpontSlots: spontTotal != null && spontTotal > 0,
+        castable,
+        metamagic: _activeMetamagicTags(sys),
+        touchType,
+        touchLabel: touchType === "ranged" ? `Ranged Touch ${formatSigned(rangedTouchBonus)}` : touchType === "melee" ? `Melee Touch ${formatSigned(meleeTouchBonus)}` : "",
+        expanded: this.state.expandedSpellId === spell.id,
+        descriptionHtml: rawDesc || "<p><em>No description.</em></p>",
+      };
+
+      if (!groupsMap.has(level)) groupsMap.set(level, []);
+      groupsMap.get(level).push(entry);
+    }
+
+    const spellGroups = [...groupsMap.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([level, spells]) => ({
+        level,
+        label: level === 0 ? "Cantrips / Orisons (0)" : `Level ${level}`,
+        spells,
+      }));
+
+    const levelTabs = [
+      { key: "all", label: "All", active: levelFilter === "all" },
+      ...[...levelsPresent].sort((a, b) => a - b).map((lvl) => ({
+        key: String(lvl),
+        label: String(lvl),
+        active: levelFilter === String(lvl),
+      })),
+    ];
+
+    const castDefensively = this._isCastDefensively(caster);
+    const cannotCast = Boolean(caster.system?.details?.status?.conditions?.nauseated);
+
+    return foundry.utils.mergeObject(context, {
+      hasCaster: true,
+      canCast: Boolean(caster.isOwner || game.user?.isGM),
+      caster: {
+        id: caster.id,
+        name: casterToken?.name || caster.name,
+        img: casterToken?.document?.texture?.src || caster.img || "icons/svg/mystery-man.svg",
+        hpValue: Math.floor(Number(cHp.value) || 0),
+        hpMax: Math.floor(Number(cHp.max) || 0),
+        hpTemp: cTemp,
+        hpNonlethal: cNonlethal,
+        healthPct: cHealth.pct,
+        healthClass: cHealth.cssClass,
+        primaryCl: primaryCl + tempCl,
+        hasCl: primaryCl > 0 || tempCl !== 0,
+        concentrationLabel: formatSigned(concentration),
+        asf,
+        cannotCast,
+        meleeTouchLabel: formatSigned(meleeTouchBonus),
+        rangedTouchLabel: formatSigned(rangedTouchBonus),
+        conditions: readActiveConditions(caster),
+      },
+      slotClasses,
+      hasPowerPoints: powerPointsMax > 0,
+      powerPointsCur,
+      powerPointsMax,
+      target: targetView,
+      hasTarget: Boolean(targetView),
+      distanceFt,
+      hasDistance: distanceFt !== null,
+      targetChoices: this._getTargetChoices(casterToken?.id ?? null),
+      levelTabs,
+      spellGroups,
+      hasAnySpells: allSpells.length > 0,
+      hasFilteredSpells: spellGroups.length > 0,
+      state: {
+        ...this.state,
+        castDefensively,
+        tempCl,
+        tempDc,
+      },
+      history: this.history,
+      hasHistory: this.history.length > 0,
+      turn: this._getTurnState(caster, casterToken),
+    });
+  }
+
+  /** @override */
+  render(force = false, options = {}) {
+    if (force || this.rendered) this._bindHooks();
+    return super.render(force, options);
+  }
+
+  _bindHooks() {
+    if (this._hooksBound) return;
+    this._hooksBound = true;
+
+    const register = (hook, fn) => {
+      Hooks.on(hook, fn);
+      this._boundHooks.push([hook, fn]);
+    };
+    const softRender = () => {
+      if (this.rendered) this.render(false);
+    };
+
+    register("updateActor", (doc) => {
+      const target = this._getTargetToken()?.actor;
+      if (doc.uuid === this.casterActorUuid || (target && doc.uuid === target.uuid)) softRender();
+    });
+    register("updateItem", (item) => {
+      if (item?.actor?.uuid === this.casterActorUuid) softRender();
+    });
+    register("createItem", (item) => {
+      if (item?.actor?.uuid === this.casterActorUuid) softRender();
+    });
+    register("deleteItem", (item) => {
+      if (item?.actor?.uuid === this.casterActorUuid) softRender();
+    });
+    register("updateToken", (doc) => {
+      if (doc.id === this.casterTokenId || doc.id === this.targetTokenId) softRender();
+    });
+    register("deleteToken", (doc) => {
+      if (doc.id === this.targetTokenId) {
+        this.targetTokenId = resolveDefaultTarget(this.casterTokenId, { allowSelf: true })?.id ?? null;
+        softRender();
+      } else if (doc.id === this.casterTokenId) {
+        this.casterTokenId = null;
+        softRender();
+      }
+    });
+    register("targetToken", (user, token, targeted) => {
+      if (user?.id !== game.user?.id) return;
+      if (targeted && token?.id) {
+        this.targetTokenId = token.id;
+      } else if (!targeted && token?.id === this.targetTokenId) {
+        this.targetTokenId = resolveDefaultTarget(this.casterTokenId, { allowSelf: true })?.id ?? null;
+      }
+      softRender();
+    });
+    register("controlToken", (token, controlled) => {
+      if (!controlled || !token?.actor) return;
+      if (!token.actor.isOwner && !game.user?.isGM) return;
+      this.casterActorUuid = token.actor.uuid;
+      this.casterTokenId = token.id;
+      this.state.castDefensively = null;
+      this.state.expandedSpellId = null;
+      softRender();
+    });
+    register("updateCombat", softRender);
+    register("createCombat", softRender);
+    register("deleteCombat", softRender);
+    register("updateCombatant", softRender);
+    register("deleteCombatant", softRender);
+  }
+
+  /** @override */
+  close(options = {}) {
+    for (const [hook, fn] of this._boundHooks) {
+      Hooks.off(hook, fn);
+    }
+    this._boundHooks = [];
+    this._hooksBound = false;
+    if (SpellcastingWindow._instance === this) SpellcastingWindow._instance = null;
+    return super.close(options);
+  }
+
+  /** @override */
+  activateListeners(html) {
+    super.activateListeners(html);
+
+    html.on("change", ".cts-sw-target-select", (ev) => {
+      this.targetTokenId = String(ev.currentTarget.value || "") || null;
+      this.render(false);
+    });
+
+    html.on("input", ".cts-sw-search", (ev) => {
+      this.state.search = String(ev.currentTarget.value ?? "");
+      this._searchCaret = ev.currentTarget.selectionStart ?? this.state.search.length;
+      this.render(false);
+    });
+
+    if (this._searchCaret != null) {
+      const input = html.find(".cts-sw-search")[0];
+      if (input) {
+        input.focus();
+        try {
+          input.setSelectionRange(this._searchCaret, this._searchCaret);
+        } catch {
+          /* ignore */
+        }
+      }
+      this._searchCaret = null;
+    }
+
+    html.on("click", ".cts-sw-level-tab", (ev) => {
+      ev.preventDefault();
+      this.state.levelFilter = String(ev.currentTarget.dataset.level || "all");
+      this.render(false);
+    });
+
+    html.on("change", ".cts-sw-temp-cl", (ev) => {
+      this.state.tempCl = Math.floor(Number(ev.currentTarget.value) || 0);
+      this.render(false);
+    });
+
+    html.on("change", ".cts-sw-temp-dc", (ev) => {
+      this.state.tempDc = Math.floor(Number(ev.currentTarget.value) || 0);
+      this.render(false);
+    });
+
+    html.on("change", ".cts-sw-defensive", (ev) => {
+      this.state.castDefensively = Boolean(ev.currentTarget.checked);
+      this.render(false);
+    });
+
+    html.on("change", ".cts-sw-spend-slot", (ev) => {
+      this.state.spendSlot = Boolean(ev.currentTarget.checked);
+    });
+
+    html.on("change", ".cts-sw-only-castable", (ev) => {
+      this.state.onlyCastable = Boolean(ev.currentTarget.checked);
+      this.render(false);
+    });
+
+    html.on("click", ".cts-sw-toggle-desc", (ev) => {
+      ev.preventDefault();
+      const id = ev.currentTarget.dataset.spellId;
+      this.state.expandedSpellId = this.state.expandedSpellId === id ? null : id;
+      this.render(false);
+    });
+
+    html.on("click", ".cts-sw-open-sheet", async (ev) => {
+      ev.preventDefault();
+      const id = ev.currentTarget.dataset.spellId;
+      const caster = await this._getCasterActor();
+      caster?.items?.get(id)?.sheet?.render(true);
+    });
+
+    html.on("click", ".cts-sw-prep-adj", async (ev) => {
+      ev.preventDefault();
+      const id = ev.currentTarget.dataset.spellId;
+      const delta = Number(ev.currentTarget.dataset.delta) || 0;
+      const caster = await this._getCasterActor();
+      const spell = caster?.items?.get(id);
+      if (!spell || (!caster.isOwner && !game.user?.isGM)) return;
+      const cur = Math.max(0, Math.floor(Number(spell.system?.prepared) || 0));
+      await spell.update({ "system.prepared": Math.max(0, cur + delta) });
+    });
+
+    html.on("click", ".cts-sw-cast", async (ev) => {
+      ev.preventDefault();
+      if (this._casting) return;
+      const id = ev.currentTarget.dataset.spellId;
+      await this._castSpell(id);
+    });
+
+    html.on("click", ".cts-sw-touch-roll", async (ev) => {
+      ev.preventDefault();
+      if (this._casting) return;
+      const mode = ev.currentTarget.dataset.mode === "ranged" ? "ranged" : "melee";
+      const spellName = ev.currentTarget.dataset.spellName || "";
+      await this._rollTouchAttack(mode, spellName);
+    });
+
+    html.on("click", ".cts-sw-clear-log", (ev) => {
+      ev.preventDefault();
+      this.history = [];
+      this.render(false);
+    });
+
+    html.on("click", ".cts-sw-end-turn", async (ev) => {
+      ev.preventDefault();
+      await this._endTurn();
+    });
+  }
+
+  async _postChat(caster, casterToken, { flavor, content, rolls = [] }) {
+    const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+    const speaker = ChatMessageDoc.getSpeaker({ actor: caster, token: casterToken?.document ?? casterToken });
+    const messageData = { speaker, rolls, flavor, content };
+    let messageMode;
+    try {
+      messageMode = game.settings.get("core", "messageMode");
+    } catch {
+      try {
+        messageMode = game.settings.get("core", "rollMode");
+      } catch {
+        messageMode = undefined;
+      }
+    }
+    if (typeof ChatMessageDoc.applyMode === "function") {
+      ChatMessageDoc.applyMode(messageData, messageMode);
+    } else if (typeof ChatMessageDoc.applyRollMode === "function" && messageMode) {
+      ChatMessageDoc.applyRollMode(messageData, messageMode);
+    }
+    return ChatMessageDoc.create(messageData, messageMode ? { messageMode } : undefined);
+  }
+
+  async _rollTouchAttack(mode, spellName = "") {
+    this._casting = true;
+    try {
+      const caster = await this._getCasterActor();
+      if (!caster || (!caster.isOwner && !game.user?.isGM)) return;
+      const casterToken = this._getCasterToken();
+      const targetToken = this._getTargetToken();
+      const target = targetToken?.actor ?? null;
+
+      const sizeKey = caster.system?.traits?.size || "med";
+      const sizeAttack = CTSDND35.sizeMods[sizeKey]?.attack || 0;
+      const bab = Math.floor(Number(caster.system?.attributes?.bab?.total) || 0);
+      const abil = Math.floor(Number(caster.system?.abilities?.[mode === "ranged" ? "dex" : "str"]?.mod) || 0);
+      const bonus = bab + abil + sizeAttack;
+
+      const roll = new foundry.dice.Roll(`1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`);
+      await roll.evaluate();
+      const natural = roll.terms?.find((t) => t.faces === 20)?.results?.[0]?.result ?? roll.total;
+
+      const label = mode === "ranged" ? "Ranged Touch Attack" : "Melee Touch Attack";
+      const title = spellName ? `${spellName} — ${label}` : label;
+      let outcomeClass = "cast";
+      let outcomeLabel = "ROLLED";
+      let vsNote = "";
+
+      if (target) {
+        const def = getTargetDefense(target.system, { isRanged: mode === "ranged", isTouch: true, acMode: "touch" });
+        const hit = natural !== 1 && (natural === 20 || roll.total >= def.touch);
+        outcomeClass = hit ? "hit" : "miss";
+        outcomeLabel = natural === 20 ? "NAT 20 HIT" : natural === 1 ? "NAT 1 MISS" : hit ? "HIT" : "MISS";
+        vsNote = _canSeeExactStats(target) ? ` vs Touch AC ${def.touch}` : " vs Touch AC";
+      }
+
+      this._pushHistory({
+        id: foundry.utils.randomID(),
+        title,
+        targetName: targetToken?.name || target?.name || "No target",
+        outcomeClass,
+        outcomeLabel,
+        summary: `<strong>${roll.total}</strong> <small>(d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(vsNote)}</small>`,
+        notesText: "",
+      });
+
+      const content = `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(title)}</h3>` +
+        (targetToken ? `<p>Target: <strong>${_escapeHtml(targetToken.name)}</strong></p>` : "") +
+        `<p><strong>${outcomeLabel}</strong> — <strong>${roll.total}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(vsNote)}</p></div>`;
+
+      await this._postChat(caster, casterToken, {
+        flavor: `${_escapeHtml(casterToken?.name || caster.name)}: ${_escapeHtml(title)}`,
+        content,
+        rolls: [roll],
+      });
+    } finally {
+      this._casting = false;
+      if (this.rendered) this.render(false);
+    }
+  }
+
+  async _castSpell(spellId) {
+    this._casting = true;
+    try {
+      const caster = await this._getCasterActor();
+      if (!caster) return;
+      if (!caster.isOwner && !game.user?.isGM) {
+        ui.notifications.warn("You do not have permission to cast spells for this actor.");
+        return;
+      }
+      const spell = caster.items?.get(spellId);
+      if (!spell) return;
+
+      const casterToken = this._getCasterToken();
+      const targetToken = this._getTargetToken();
+      const target = targetToken?.actor ?? null;
+      const casterName = casterToken?.name || caster.name;
+      const targetName = targetToken?.name || target?.name || "";
+
+      const sys = spell.system || {};
+      const derived = sys.derived || {};
+      const level = Math.max(0, Math.floor(Number(sys.spellLevel) || 0));
+      const slotLevel = Number(derived.slotLevel ?? level);
+      const tempCl = Math.floor(Number(this.state.tempCl) || 0);
+      const tempDc = Math.floor(Number(this.state.tempDc) || 0);
+      const effCl = Math.max(0, Math.floor(Number(derived.casterLevel) || 0) + tempCl);
+      const effDc = derived.dc != null ? Math.floor(Number(derived.dc)) + tempDc : null;
+
+      const rolls = [];
+      const lines = [];
+      const notes = [];
+      let failed = false;
+
+      const schoolRaw = String(sys.school || "").trim();
+      const schoolLabel = CTSDND35.spellSchools[schoolRaw.toLowerCase()] || schoolRaw || "Spell";
+      lines.push(
+        `${_escapeHtml(schoolLabel)} ${level}` +
+        `${derived.className ? ` · ${_escapeHtml(derived.className)}` : ""}` +
+        `${effCl ? ` · CL ${effCl}` : ""}`,
+      );
+      if (targetName) lines.push(`Target: <strong>${_escapeHtml(targetName)}</strong>`);
+      if (effDc != null) {
+        const save = derived.saveAbility ? ` ${CTSDND35.saveAbbreviations[derived.saveAbility] || derived.saveAbility}` : "";
+        const half = derived.halfOnSave ? " (half)" : "";
+        lines.push(`Save DC <strong>${effDc}</strong>${_escapeHtml(save)}${half}`);
+        notes.push(`DC ${effDc}${save}${half}`);
+      }
+      if (slotLevel !== level) lines.push(`Slot level ${slotLevel}`);
+      if (derived.empower) lines.push("Empowered: multiply damage by 1.5");
+      if (derived.forbiddenSchool) {
+        lines.push("This school is forbidden for the specialist.");
+        notes.push("Forbidden school");
+      }
+      if (derived.grappledSomatic) {
+        lines.push("Grappled with somatic component: Concentration DC 20 + spell level, or use Still Spell.");
+        notes.push("Grappled somatic");
+      }
+
+      if (this.state.spendSlot) {
+        if (derived.preparation === "prepared") {
+          const count = Math.max(0, Math.floor(Number(derived.prepared) || 0));
+          if (count <= 0) {
+            lines.push("Not prepared.");
+            notes.push("Not prepared");
+          } else {
+            await spell.update({ "system.prepared": count - 1 });
+            lines.push(`Prepared remaining: ${count - 1}`);
+            notes.push(`${count - 1} prep left`);
+          }
+        } else if (derived.preparation === "spontaneous" && derived.classKey && derived.classKey !== "combined") {
+          const slot = String(slotLevel);
+          const stored = foundry.utils.deepClone(caster.system.spellcasting?.classes?.[derived.classKey] || {});
+          stored.expended = stored.expended || {};
+          stored.expended[slot] = Math.max(0, Math.floor(Number(stored.expended[slot]) || 0)) + 1;
+          stored.className = stored.className || derived.className;
+          await caster.update({ [`system.spellcasting.classes.${derived.classKey}`]: stored });
+          lines.push(`Spontaneous slot ${slot} spent`);
+          notes.push(`Spent L${slot} slot`);
+        }
+      } else {
+        notes.push("No slot spent");
+      }
+
+      if (derived.failureChance > 0) {
+        const check = new foundry.dice.Roll("1d100");
+        await check.evaluate();
+        rolls.push(check);
+        const asfFail = check.total <= derived.failureChance;
+        if (asfFail) failed = true;
+        lines.push(`Failure chance ${derived.failureChance}%: rolled <strong>${check.total}</strong> — ${asfFail ? "spell fails" : "spell succeeds"}`);
+        notes.push(`ASF ${check.total}/${derived.failureChance}% ${asfFail ? "FAIL" : "ok"}`);
+      }
+
+      if (this._isCastDefensively(caster)) {
+        const skill = Math.floor(Number(caster.system.skills?.con?.total) || 0);
+        const dc = Math.floor(Number(derived.concentrationDc) || 15 + slotLevel);
+        const conc = new foundry.dice.Roll(`1d20 ${skill >= 0 ? "+" : "-"} ${Math.abs(skill)}`);
+        await conc.evaluate();
+        rolls.push(conc);
+        const ok = conc.total >= dc;
+        if (!ok) failed = true;
+        lines.push(`Defensive casting: <strong>${conc.total}</strong> vs DC ${dc} — ${ok ? "maintained" : "spell lost"}`);
+        notes.push(`Conc ${conc.total} vs ${dc} ${ok ? "ok" : "FAIL"}`);
+      }
+
+      const penetration = Math.floor(Number(derived.spellPenetration) || 0);
+      const targetSr = target ? Math.max(0, Math.floor(Number(target.system?.attributes?.sr?.value) || 0)) : 0;
+      if ((effCl || penetration) && (!target || targetSr > 0)) {
+        const srBonus = effCl + penetration;
+        const srRoll = new foundry.dice.Roll(`1d20 ${srBonus >= 0 ? "+" : "-"} ${Math.abs(srBonus)}`);
+        await srRoll.evaluate();
+        rolls.push(srRoll);
+        if (targetSr > 0) {
+          const beat = srRoll.total >= targetSr;
+          const srText = _canSeeExactStats(target) ? ` vs SR ${targetSr}` : " vs SR";
+          lines.push(`Spell resistance check: <strong>${srRoll.total}</strong>${srText} — ${beat ? "penetrated" : "resisted"}`);
+          notes.push(`SR ${srRoll.total}${srText} ${beat ? "OK" : "RESIST"}`);
+        } else {
+          lines.push(`Spell resistance check: <strong>${srRoll.total}</strong> (1d20 + CL ${effCl}${penetration ? ` + ${penetration}` : ""})`);
+          notes.push(`SR check ${srRoll.total}`);
+        }
+      }
+
+      const snippet = spellSummarySnippet(_rawDescription(spell), 220);
+      if (snippet) {
+        lines.push(`<span class="notes">${_escapeHtml(snippet)}</span>`);
+      }
+
+      this._pushHistory({
+        id: foundry.utils.randomID(),
+        title: spell.name,
+        targetName: targetName || "Area / Self",
+        outcomeClass: failed ? "fumble" : "hit",
+        outcomeLabel: failed ? "FAILED" : "CAST",
+        summary: `<span>L${level} ${_escapeHtml(schoolLabel)}</span>`,
+        notesText: notes.join(" · "),
+      });
+
+      const flavor = targetName
+        ? `${_escapeHtml(casterName)} casts ${_escapeHtml(spell.name)} at ${_escapeHtml(targetName)}`
+        : `${_escapeHtml(casterName)} casts ${_escapeHtml(spell.name)}`;
+      const content = `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(spell.name)}</h3>${lines.map((l) => `<p>${l}</p>`).join("")}</div>`;
+
+      await this._postChat(caster, casterToken, { flavor, content, rolls });
+    } finally {
+      this._casting = false;
+      if (this.rendered) this.render(false);
+    }
+  }
+
+  async _endTurn() {
+    const combat = game.combat;
+    if (!combat?.started || !combat.combatant) return;
+    const caster = await this._getCasterActor();
+    const turn = this._getTurnState(caster, this._getCasterToken());
+    if (!turn.canEndTurn) {
+      ui.notifications?.warn(turn.buttonTitle);
+      return;
+    }
+    try {
+      await combat.nextTurn();
+    } catch (err) {
+      console.warn("CTS DND 3.5 | Could not end turn from Spellcasting Window.", err);
+      ui.notifications?.warn("Could not advance the combat turn.");
+    }
+  }
+
+  _pushHistory(entry) {
+    this.history.unshift(entry);
+    if (this.history.length > 12) this.history.length = 12;
+  }
+}
+
+/**
+ * Register Token HUD button for the Spellcasting Window.
+ */
+export function registerSpellcastingWindowHooks() {
+  Hooks.on("renderTokenHUD", (hud, html) => {
+    const token = hud?.object;
+    if (!token?.actor) return;
+    if (!token.actor.isOwner && !game.user?.isGM) return;
+
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    if (!root || root.querySelector(".cts-hud-spell-window")) return;
+
+    const col = root.querySelector(".col.right") ?? root.querySelector(".col.left") ?? root;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "control-icon cts-hud-spell-window";
+    btn.title = game.i18n.localize("CTSDND35.SpellWindow.OpenHud");
+    btn.setAttribute("data-tooltip", btn.title);
+    btn.innerHTML = `<i class="fas fa-hat-wizard"></i>`;
+    btn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      SpellcastingWindow.open({ casterToken: token, caster: token.actor });
+    });
+    col.appendChild(btn);
+  });
+}

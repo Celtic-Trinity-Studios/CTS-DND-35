@@ -4332,4 +4332,228 @@ button.cts-open-system-help {
   color: var(--cts-text-light);
 }
 
+/* ============================================
+   Spellcasting Window (extends Combat Window)
+   ============================================ */
+.cts-sw-slots-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--cts-bg-dark);
+  border: 1px solid var(--cts-border);
+  border-radius: var(--cts-radius);
+  font-size: 12px;
+}
+
+.cts-sw-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cts-sw-slot-class {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cts-text-light);
+  min-width: 70px;
+}
+
+.cts-sw-slot-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.cts-sw-slot-pill {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #fbf8f1;
+  border: 1px solid var(--cts-border-dark);
+  font-size: 11px;
+}
+
+.cts-sw-slot-pill.is-empty {
+  opacity: 0.5;
+}
+
+.cts-sw-quick-touch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.cts-sw-quick-touch .cts-btn {
+  width: auto;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 20px;
+}
+
+.cts-sw-level-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.cts-sw-level-tab {
+  width: auto;
+  min-width: 28px;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 20px;
+  border: 1px solid var(--cts-border-dark);
+  border-radius: var(--cts-radius);
+  background: #fbf8f1;
+  color: var(--cts-text);
+  cursor: pointer;
+}
+
+.cts-sw-level-tab.active {
+  background: var(--cts-primary);
+  border-color: var(--cts-primary);
+  color: #fff;
+  font-weight: 700;
+}
+
+.cts-sw-level-heading {
+  margin: 8px 0 4px;
+}
+
+.cts-sw-level-heading:first-child {
+  margin-top: 0;
+}
+
+.cts-sw-spell-card {
+  border-radius: var(--cts-radius);
+}
+
+.cts-sw-spell-card.is-depleted .cts-cw-attack-row {
+  opacity: 0.62;
+}
+
+.cts-sw-spell-name {
+  cursor: pointer;
+}
+
+.cts-sw-spell-name:hover {
+  text-decoration: underline;
+}
+
+.cts-sw-prep-ctl {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 3px;
+  border: 1px solid var(--cts-border-dark);
+  border-radius: var(--cts-radius);
+  background: #fbf8f1;
+}
+
+.cts-sw-prep-num {
+  min-width: 18px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.cts-sw-spont-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cts-text-light);
+  padding: 0 4px;
+}
+
+.cts-sw-spell-desc {
+  padding: 8px 10px;
+  margin-top: 2px;
+  background: #fbf8f1;
+  border: 1px solid var(--cts-border);
+  border-radius: var(--cts-radius);
+  font-size: 12px;
+}
+
+.cts-sw-spell-desc-body {
+  max-height: 180px;
+  overflow-y: auto;
+  margin-bottom: 6px;
+}
+
+.cts-sw-spell-desc .cts-btn {
+  width: auto;
+  padding: 2px 10px;
+  font-size: 11px;
+  line-height: 20px;
+}
+
+/* ============================================
+   Character Wizard — Race Filters & Custom Race
+   ============================================ */
+.wizard-race-head-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cts-dnd-35.wizard-classic .wizard-choice-button.race-choice.is-custom-race {
+  border-style: dashed;
+}
+
+.wizard-custom-race-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--cts-border);
+  border-radius: var(--cts-radius);
+}
+
+.wizard-custom-race-row {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 0.7fr;
+  gap: 8px;
+}
+
+.wizard-custom-race-row .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.wizard-custom-race-abilities-label {
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.wizard-custom-race-abilities {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.wizard-custom-race-ab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wizard-custom-race-ab input {
+  width: 52px;
+  text-align: center;
+}
+
+
 

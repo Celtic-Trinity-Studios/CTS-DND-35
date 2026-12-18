@@ -36,7 +36,7 @@ import {
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
-function _resolveDefaultAttacker() {
+export function resolveDefaultAttacker() {
   const controlled = canvas?.tokens?.controlled ?? [];
   const owned = controlled.find((t) => t?.actor?.isOwner) ?? controlled[0];
   if (owned?.actor) return { actor: owned.actor, token: owned };
@@ -47,10 +47,33 @@ function _resolveDefaultAttacker() {
   return { actor: null, token: null };
 }
 
-function _resolveDefaultTarget(attackerTokenId = null) {
+export function resolveDefaultTarget(attackerTokenId = null, { allowSelf = false } = {}) {
   const targets = [...(game.user?.targets ?? [])];
   if (!targets.length) return null;
-  return targets.find((t) => t.id !== attackerTokenId) ?? targets[0];
+  if (!allowSelf) return targets.find((t) => t.id !== attackerTokenId) ?? null;
+  return targets[0];
+}
+
+/**
+ * Resolve a target token for canvas hotkeys (A / S):
+ * prefers the user's currently targeted token, falling back to the hovered token.
+ */
+export function resolveHotkeyTarget(attackerTokenId = null, { allowSelf = false } = {}) {
+  const targeted = resolveDefaultTarget(attackerTokenId, { allowSelf });
+  if (targeted?.actor) return targeted;
+  const hovered = canvas?.tokens?.hover ?? null;
+  if (!hovered?.actor) return null;
+  if (!allowSelf && attackerTokenId && hovered.id === attackerTokenId) return null;
+  if (!hovered.visible && !game.user?.isGM) return null;
+  return hovered;
+}
+
+function _resolveDefaultAttacker() {
+  return resolveDefaultAttacker();
+}
+
+function _resolveDefaultTarget(attackerTokenId = null) {
+  return resolveDefaultTarget(attackerTokenId, { allowSelf: false });
 }
 
 function _canSeeExactStats(actor) {
@@ -1383,11 +1406,11 @@ export function registerCombatWindowHooks() {
   Hooks.on("targetToken", (user, token, targeted) => {
     if (!targeted || !token?.actor) return;
     if (user?.id !== game.user?.id) return;
-    let autoOpen = true;
+    let autoOpen = false;
     try {
-      autoOpen = game.settings.get("cts-dnd-35", "openCombatWindowOnTarget") !== false;
+      autoOpen = game.settings.get("cts-dnd-35", "openCombatWindowOnTarget") === true;
     } catch {
-      autoOpen = true;
+      autoOpen = false;
     }
     if (!autoOpen) return;
 
