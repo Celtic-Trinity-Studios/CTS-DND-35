@@ -18,7 +18,7 @@ import { CTSDND35 } from "../module/helpers/config.mjs";
 
 // --- Point-buy table symmetry around 10 ---
 assert.equal(level0AbilityCost(10), 0);
-for (let d = 1; d <= 7; d++) {
+for (let d = 1; d <= 8; d++) {
   assert.equal(
     level0AbilityCost(10 - d),
     -level0AbilityCost(10 + d),
@@ -30,15 +30,16 @@ const phb35 = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 6, 15: 8, 16: 10, 17
 for (const [score, cost] of Object.entries(phb35)) {
   assert.equal(level0AbilityCost(Number(score)), cost - 2);
 }
+assert.equal(level0AbilityCost(2), -14);
 assert.equal(level0AbilityCost(3), -11);
 assert.equal(level0AbilityCost(4), -8);
 assert.equal(level0AbilityCost(5), -6);
 assert.equal(level0AbilityCost(6), -4);
 assert.equal(level0AbilityCost(7), -3);
-assert.equal(level0AbilityCost(2), null);
+assert.equal(level0AbilityCost(1), null);
 assert.equal(level0AbilityCost(19), null);
 assert.equal(level0AbilityCost(10.5), null);
-assert.equal(Object.keys(LEVEL0_POINT_BUY_COSTS).length, 16); // 3..18 inclusive
+assert.equal(Object.keys(LEVEL0_POINT_BUY_COSTS).length, 17); // 2..18 inclusive
 
 // --- Progressive feat-buy costs (2, 3, 4, ...) ---
 assert.equal(level0NextFeatCost(0), 2);
@@ -66,10 +67,10 @@ assert.equal(level0BoughtFeatsCost(4), 14);
   assert.equal(oneFeat.featCost, 2);
   assert.equal(oneFeat.remaining, 0);
 
-  // Lowering CHA 10 -> 3 gives +11 pts, enough for 10 -> 17 (+11)
-  const swap = computeLevel0PointBuy({ ...defaultLevel0Abilities(), cha: 3, int: 17 }, 0);
-  assert.equal(swap.valid, true);
-  assert.equal(swap.remaining, 0);
+  // Lowering CHA 10 -> 2 gives +14 pts, enough for 10 -> 18 (+14)
+  const swap18 = computeLevel0PointBuy({ ...defaultLevel0Abilities(), cha: 2, int: 18 }, 0);
+  assert.equal(swap18.valid, true);
+  assert.equal(swap18.remaining, 0);
 
   // Overspent detection
   const over = computeLevel0PointBuy({ ...defaultLevel0Abilities(), str: 12 }, 0);
@@ -77,7 +78,7 @@ assert.equal(level0BoughtFeatsCost(4), 14);
   assert.equal(over.remaining, -2);
 
   // Out of range
-  const bad = computeLevel0PointBuy({ ...defaultLevel0Abilities(), str: 2 }, 0);
+  const bad = computeLevel0PointBuy({ ...defaultLevel0Abilities(), str: 1 }, 0);
   assert.equal(bad.valid, false);
   assert.deepEqual(bad.outOfRange, ["str"]);
 }

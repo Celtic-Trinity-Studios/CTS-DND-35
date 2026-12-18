@@ -54,7 +54,7 @@
               </div>
               {{#if isLevel0}}
               <p class="notes" style="margin:6px 0 0;">
-                <strong>Zero to Hero (Level 0):</strong> Start at Level 0 with Commoner stats (all 10s, d4 HP, 0 BAB/saves). Lower stats down to 3 using symmetric 3.5e point buy to raise others or buy extra feats (2, 3, 4… pts). Racial bonuses apply afterward. Advance to Level 1 for free into a standard class (replacing Commoner), and gain <strong>+2 stat points per level</strong> up to Level 12 (max +1 per stat).
+                <strong>Zero to Hero (Level 0):</strong> Start at Level 0 with Commoner stats (all 10s, d4 HP, 0 BAB/saves). Lower stats down to 2 using symmetric 3.5e point buy to raise others or buy extra feats (2, 3, 4… pts). Racial bonuses apply afterward. Advance to Level 1 for free into a standard class (replacing Commoner), and gain <strong>+2 stat points per level</strong> up to Level 12 (max +1 per stat).
               </p>
               {{else}}
               <p class="notes" style="margin:6px 0 0;">
@@ -279,7 +279,7 @@
       <div class="wizard-step-head"><h3>Select Ability Scores for your Character</h3></div>
       {{#if isLevel0}}
       <div class="wizard-level0-banner wizard-level0-banner--compact">
-        <strong>Zero to Hero — Symmetric 3.5e Point Buy:</strong> All base stats start at <strong>10</strong> with <strong>0 points</strong>. Lower a stat (min <strong>3</strong>) to earn points, raise stats (max <strong>18</strong>), or trade points for extra feats. Racial modifiers are applied afterward.
+        <strong>Zero to Hero — Symmetric 3.5e Point Buy:</strong> All base stats start at <strong>10</strong> with <strong>0 points</strong>. Lower a stat (min <strong>2</strong>) to earn points, raise stats (max <strong>18</strong>), or trade points for extra feats. Racial modifiers are applied afterward.
       </div>
       {{else}}
       <div class="wizard-ability-method-bar">
@@ -354,20 +354,21 @@
           <h4>{{#if isLevel0}}Zero to Hero Point Buy{{else if isGridMethod}}6×6 Stat Grid{{else}}Description of Abilities{{/if}}</h4>
           <div class="wizard-detail-body">
             {{#if isLevel0}}
-              <p>Costs match standard D&amp;D 3.5 point buy centered at <strong>10 (0 pts)</strong>, mirrored symmetrically down to <strong>3</strong>:</p>
+              <p>Costs match standard D&amp;D 3.5 point buy centered at <strong>10 (0 pts)</strong>, mirrored symmetrically down to <strong>2</strong>:</p>
               <table class="wizard-l0-cost-table">
                 <thead>
                   <tr><th>Score</th><th>Cost</th><th>Score</th><th>Cost</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td>3</td><td class="is-gain">−11</td><td>11</td><td class="is-spend">+1</td></tr>
-                  <tr><td>4</td><td class="is-gain">−8</td><td>12</td><td class="is-spend">+2</td></tr>
-                  <tr><td>5</td><td class="is-gain">−6</td><td>13</td><td class="is-spend">+3</td></tr>
-                  <tr><td>6</td><td class="is-gain">−4</td><td>14</td><td class="is-spend">+4</td></tr>
-                  <tr><td>7</td><td class="is-gain">−3</td><td>15</td><td class="is-spend">+6</td></tr>
-                  <tr><td>8</td><td class="is-gain">−2</td><td>16</td><td class="is-spend">+8</td></tr>
-                  <tr><td>9</td><td class="is-gain">−1</td><td>17</td><td class="is-spend">+11</td></tr>
-                  <tr><td>10</td><td>0</td><td>18</td><td class="is-spend">+14</td></tr>
+                  <tr><td>2</td><td class="is-gain">−14</td><td>11</td><td class="is-spend">+1</td></tr>
+                  <tr><td>3</td><td class="is-gain">−11</td><td>12</td><td class="is-spend">+2</td></tr>
+                  <tr><td>4</td><td class="is-gain">−8</td><td>13</td><td class="is-spend">+3</td></tr>
+                  <tr><td>5</td><td class="is-gain">−6</td><td>14</td><td class="is-spend">+4</td></tr>
+                  <tr><td>6</td><td class="is-gain">−4</td><td>15</td><td class="is-spend">+6</td></tr>
+                  <tr><td>7</td><td class="is-gain">−3</td><td>16</td><td class="is-spend">+8</td></tr>
+                  <tr><td>8</td><td class="is-gain">−2</td><td>17</td><td class="is-spend">+11</td></tr>
+                  <tr><td>9</td><td class="is-gain">−1</td><td>18</td><td class="is-spend">+14</td></tr>
+                  <tr><td>10</td><td>0</td><td>—</td><td>—</td></tr>
                 </tbody>
               </table>
               <p class="notes" style="margin-top:8px;">Extra feats may be bought repeatedly: 1st costs <strong>2 pts</strong>, 2nd costs <strong>3 pts</strong>, 3rd costs <strong>4 pts</strong>, etc. Racial modifiers are applied after allocation.</p>

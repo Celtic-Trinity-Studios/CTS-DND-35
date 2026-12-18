@@ -897,8 +897,17 @@
 .cts-dnd-35.wizard-classic .wizard-level0-banner li {
   margin-bottom: 3px;
 }
+.cts-dnd-35.wizard-classic .wizard-split .wizard-ability-list {
+  flex: 1 1 56%;
+  min-width: 380px;
+}
 .cts-dnd-35.wizard-classic .wizard-ability-row.has-cost {
-  grid-template-columns: minmax(86px, 1fr) 128px 46px 46px 46px 44px;
+  grid-template-columns: minmax(80px, 1fr) 114px 42px 42px 44px 40px;
+  gap: 4px;
+  padding: 6px 8px;
+}
+.cts-dnd-35.wizard-classic .wizard-ability-row.has-cost .wizard-ability-controls input {
+  width: 46px;
 }
 .cts-dnd-35.wizard-classic .wizard-ability-row.is-levelup {
   grid-template-columns: minmax(110px, 1fr) 68px 120px 64px 56px;

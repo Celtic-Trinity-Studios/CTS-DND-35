@@ -8,7 +8,7 @@ import { CORE_CLASS_PROGRESSION } from "./combat-rules.mjs";
 export const ABILITY_KEYS = Object.freeze(["str", "dex", "con", "int", "wis", "cha"]);
 
 export const LEVEL0_BASE_SCORE = 10;
-export const LEVEL0_MIN_SCORE = 3;
+export const LEVEL0_MIN_SCORE = 2;
 export const LEVEL0_MAX_SCORE = 18;
 export const LEVEL0_MAX_STAT_LEVEL = 12;
 export const LEVEL0_STAT_POINTS_PER_LEVEL = 2;
@@ -35,10 +35,11 @@ export const STANDARD_CLASS_NAMES = Object.freeze(new Set(Object.keys(CORE_CLASS
 /**
  * Symmetric D&D 3.5 point-buy cost table centered at 10 (cost 0).
  * Upper bounds preserve exact 3.5e PHB step deltas (+1 for 11–14, +2 for 15–16, +3 for 17–18).
- * Lower bounds mirror those exact deltas down to the minimum score of 3.
+ * Lower bounds mirror those exact deltas down to the minimum score of 2.
  * Lowering a stat yields positive points (negative cost) to spend on other stats or feats.
  */
 export const LEVEL0_POINT_BUY_COSTS = Object.freeze({
+  2: -14,
   3: -11,
   4: -8,
   5: -6,
