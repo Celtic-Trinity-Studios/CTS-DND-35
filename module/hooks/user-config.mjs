@@ -205,7 +205,7 @@ async function waitForActor(actorId, actorUuid, attempts = 15, delayMs = 100) {
   return actorId ? game.actors?.get?.(actorId) ?? null : null;
 }
 
-function requestGmCreateCharacter(userId) {
+function requestGmCreateCharacter(userId, playerName = "") {
   const activeGm = game.users?.activeGM ?? null;
   if (!activeGm) {
     return Promise.resolve({ ok: false, error: "CTSDND35.UserConfig.ErrorNoGm" });
@@ -229,6 +229,7 @@ function requestGmCreateCharacter(userId) {
       action: "createPlayerCharacter",
       requestId,
       userId,
+      ...(playerName ? { playerName } : {}),
       gmUserId: activeGm.id,
     });
   });
@@ -237,9 +238,10 @@ function requestGmCreateCharacter(userId) {
 /**
  * Create a new `character` actor for `targetUser` and assign it as their primary character.
  * @param {User} [targetUser]
+ * @param {{ playerName?: string }} [options]
  * @returns {Promise<Actor | null>}
  */
-export async function createCharacterForUser(targetUser = game.user) {
+export async function createCharacterForUser(targetUser = game.user, { playerName } = {}) {
   const user = targetUser ?? game.user;
   if (!user?.id) return null;
 
@@ -250,7 +252,8 @@ export async function createCharacterForUser(targetUser = game.user) {
     return null;
   }
 
-  const userName = String(user.name ?? "").trim();
+  const explicitName = typeof playerName === "string" ? playerName.trim() : "";
+  const userName = explicitName || String(user.name ?? "").trim();
   const defaultName = userName
     ? format("CTSDND35.UserConfig.DefaultCharacterName", { name: userName }, `${userName}'s Character`)
     : "New Character";
@@ -270,7 +273,7 @@ export async function createCharacterForUser(targetUser = game.user) {
       ui.notifications?.warn(localize("CTSDND35.UserConfig.ErrorDisabled", "Player character creation is disabled by the GM."));
       return null;
     }
-    const result = await requestGmCreateCharacter(user.id);
+    const result = await requestGmCreateCharacter(user.id, explicitName);
     if (!result?.ok) {
       const msgKey = result?.error || "CTSDND35.UserConfig.ErrorGeneric";
       ui.notifications?.warn(localize(msgKey, "Could not create character."));
@@ -349,9 +352,24 @@ function injectCreateCharacterButton(app, root) {
     btn.disabled = true;
     btn.innerHTML = `<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> <span>${busyLabel}</span>`;
     try {
-      const actor = await createCharacterForUser(targetUser);
+      const nameInput = root.querySelector('input[name="name"]');
+      let playerName;
+      if (nameInput && !nameInput.disabled && canEditUserName(game.user, targetUser)) {
+        const renameResult = await applyPendingPlayerName(targetUser, nameInput.value);
+        if (!renameResult.ok) {
+          ui.notifications?.warn(formatRenameError(renameResult));
+          return;
+        }
+        playerName = renameResult.name;
+        if (renameResult.changed && nameInput.isConnected) {
+          nameInput.value = renameResult.name;
+        }
+      }
+
+      const actor = await createCharacterForUser(targetUser, { playerName });
       if (actor) {
-        syncCharacterSelect(root, actor);
+        const liveRoot = root.isConnected ? root : resolveRoot(app, null);
+        syncCharacterSelect(liveRoot, actor);
         const { CharacterWizard } = await import("../apps/character-wizard.mjs");
         new CharacterWizard(actor).render(true);
       }
@@ -546,6 +564,75 @@ function requestGmRenameUser(userId, name) {
       gmUserId: activeGm.id,
     });
   });
+}
+
+/**
+ * Validate and persist an edited player name before running an action that may
+ * update and re-render UserConfig (such as creating a character).
+ * @param {User | null | undefined} targetUser
+ * @param {unknown} rawName
+ * @returns {Promise<{ ok: boolean, changed: boolean, name: string, error?: string, message?: string }>}
+ */
+export async function applyPendingPlayerName(targetUser, rawName) {
+  if (!targetUser?.id) {
+    return { ok: false, changed: false, name: "", error: "CTSDND35.UserConfig.ErrorNameGeneric" };
+  }
+  const validation = validateUserNameChange(rawName, targetUser, game.users);
+  if (!validation.ok || !validation.changed) {
+    return validation;
+  }
+
+  if (canDirectlyRenameUser(game.user, targetUser)) {
+    try {
+      await targetUser.update({ name: validation.name });
+    } catch (err) {
+      console.error("CTS DND 3.5 | Failed to update player name:", err);
+      return {
+        ok: false,
+        changed: false,
+        name: validation.name,
+        error: "CTSDND35.UserConfig.ErrorNameGeneric",
+        message: err?.message,
+      };
+    }
+    ui.notifications?.info(
+      format(
+        "CTSDND35.UserConfig.NameUpdated",
+        { name: validation.name },
+        `Player name updated to ${validation.name}. Use this name the next time you log in.`,
+      ),
+    );
+    return { ok: true, changed: true, name: validation.name };
+  }
+
+  if (!canEditUserName(game.user, targetUser)) {
+    return { ok: false, changed: false, name: validation.name, error: "CTSDND35.UserConfig.ErrorNameNoPermission" };
+  }
+
+  if (!game.users?.activeGM) {
+    return { ok: false, changed: false, name: validation.name, error: "CTSDND35.UserConfig.ErrorNameNoGm" };
+  }
+
+  const renameResult = await requestGmRenameUser(targetUser.id, validation.name);
+  if (!renameResult?.ok) {
+    return {
+      ok: false,
+      changed: false,
+      name: renameResult?.name ?? validation.name,
+      error: renameResult?.error || "CTSDND35.UserConfig.ErrorNameGeneric",
+      message: renameResult?.message,
+    };
+  }
+
+  const appliedName = renameResult.name || validation.name;
+  ui.notifications?.info(
+    format(
+      "CTSDND35.UserConfig.NameUpdated",
+      { name: appliedName },
+      `Player name updated to ${appliedName}. Use this name the next time you log in.`,
+    ),
+  );
+  return { ok: true, changed: true, name: appliedName };
 }
 
 function wrapUserConfigSubmit(app) {
@@ -804,7 +891,7 @@ export function registerUserConfigSockets() {
     }
 
     try {
-      const userName = String(requestingUser.name ?? "").trim();
+      const userName = String(requestingUser.name ?? data.playerName ?? "").trim();
       const defaultName = userName
         ? format("CTSDND35.UserConfig.DefaultCharacterName", { name: userName }, `${userName}'s Character`)
         : "New Character";

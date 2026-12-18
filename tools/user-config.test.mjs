@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import {
+  applyPendingPlayerName,
   buildNewCharacterData,
   buildPlayerActorCreatePermissions,
   canDirectlyRenameUser,
   canEditUserName,
+  createCharacterForUser,
   enablePlayerNameField,
   isPlaceholderCharacterName,
   isUserConfigApp,
@@ -420,6 +422,88 @@ import {
   }
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(updates, [{ name: "Alaric" }, { name: "Alaric the Bold" }]);
+}
+
+// --- applyPendingPlayerName & createCharacterForUser with explicit playerName ---
+{
+  const gm = { id: "g1", name: "Gamemaster", role: 4, isGM: true };
+  const playerUpdates = [];
+  const p1 = {
+    id: "p1",
+    name: "Player7",
+    role: 1,
+    isGM: false,
+    character: null,
+    async update(d) {
+      playerUpdates.push(d);
+      if (d.name) this.name = d.name;
+      if (d.character) this.character = { id: d.character };
+    },
+  };
+  const p2 = { id: "p2", name: "TakenPlayer", role: 1, isGM: false };
+  const makeUsers = (list, activeGM) => {
+    const col = [...list];
+    col.activeGM = activeGM;
+    col.get = (id) => list.find((u) => u.id === id) ?? null;
+    return col;
+  };
+
+  const infos = [];
+  globalThis.ui = { notifications: { info: (m) => infos.push(m), warn: () => {}, error: () => {} } };
+
+  // Unchanged name is a no-op
+  globalThis.game.user = gm;
+  globalThis.game.users = makeUsers([gm, p1, p2], gm);
+  assert.deepEqual(await applyPendingPlayerName(p1, "  Player7 "), {
+    ok: true,
+    changed: false,
+    name: "Player7",
+  });
+  assert.equal(playerUpdates.length, 0);
+
+  // Blank or duplicate name fails without updating
+  assert.equal((await applyPendingPlayerName(p1, "   ")).error, "CTSDND35.UserConfig.ErrorNameEmpty");
+  assert.equal((await applyPendingPlayerName(p1, "TakenPlayer")).error, "CTSDND35.UserConfig.ErrorNameTaken");
+  assert.equal(playerUpdates.length, 0);
+
+  // GM directly updates user.name
+  assert.deepEqual(await applyPendingPlayerName(p1, "  Kael  "), {
+    ok: true,
+    changed: true,
+    name: "Kael",
+  });
+  assert.deepEqual(playerUpdates, [{ name: "Kael" }]);
+  assert.equal(p1.name, "Kael");
+  assert.equal(infos.length, 1);
+
+  // Non-GM without active GM fails fast
+  globalThis.game.user = p1;
+  globalThis.game.users = makeUsers([gm, p1, p2], null);
+  assert.equal((await applyPendingPlayerName(p1, "Lyra")).error, "CTSDND35.UserConfig.ErrorNameNoGm");
+
+  // Non-GM with active GM routes rename through socket (handled by mock registered above)
+  globalThis.game.users = makeUsers([gm, p1, p2], gm);
+  assert.deepEqual(await applyPendingPlayerName(p1, "  Lyra  "), {
+    ok: true,
+    changed: true,
+    name: "Lyra",
+  });
+  assert.equal(infos.length, 2);
+
+  // createCharacterForUser uses explicit playerName even if user.name cache hasn't refreshed yet
+  const createdPayloads = [];
+  globalThis.Actor = {
+    canUserCreate: () => true,
+    async create(payload) {
+      createdPayloads.push(payload);
+      return { id: "actor-new", name: payload.name };
+    },
+  };
+  const created = await createCharacterForUser(p1, { playerName: "  Lyra  " });
+  assert.equal(created?.name, "Lyra's Character");
+  assert.equal(createdPayloads.length, 1);
+  assert.equal(createdPayloads[0].name, "Lyra's Character");
+  assert.deepEqual(playerUpdates.at(-1), { character: "actor-new" });
 }
 
 console.log("user-config tests passed");
