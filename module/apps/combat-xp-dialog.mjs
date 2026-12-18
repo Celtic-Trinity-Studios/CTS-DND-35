@@ -68,7 +68,8 @@ export class CombatXpDialog extends BaseApplication {
 
     const enemies = [];
     const recipients = [];
-    const seenRecipientActorIds = new Set();
+    const seenRecipientKeys = new Set();
+    const seenBaseActorIds = new Set();
     const xpCurve = getHouseRules().xpCurve;
 
     for (const combatant of combat?.combatants ?? []) {
@@ -77,8 +78,10 @@ export class CombatXpDialog extends BaseApplication {
       if (role === "recipient" && actor) {
         const persist = actorForPersist(actor) ?? actor;
         const persistKey = persist.uuid || persist.id;
-        if (seenRecipientActorIds.has(persistKey)) continue;
-        seenRecipientActorIds.add(persistKey);
+        if (seenRecipientKeys.has(persistKey)) continue;
+        seenRecipientKeys.add(persistKey);
+        if (persist.id) seenBaseActorIds.add(persist.id);
+        if (combatant.actorId) seenBaseActorIds.add(combatant.actorId);
         recipients.push(_buildRecipientRow(combatant.id, persist, true, true));
       } else {
         const defeated = isCombatantDefeated(combatant);
@@ -99,8 +102,10 @@ export class CombatXpDialog extends BaseApplication {
     // Also include other player-owned characters from the world (unchecked) in case they weren't in the tracker.
     for (const actor of game.actors ?? []) {
       if (actor.type !== "character" || !actor.hasPlayerOwner) continue;
-      if (seenRecipientActorIds.has(actor.id)) continue;
-      seenRecipientActorIds.add(actor.id);
+      const actorKey = actor.uuid || actor.id;
+      if (seenRecipientKeys.has(actorKey) || (actor.id && seenBaseActorIds.has(actor.id))) continue;
+      seenRecipientKeys.add(actorKey);
+      if (actor.id) seenBaseActorIds.add(actor.id);
       recipients.push(_buildRecipientRow(`world-${actor.id}`, actor, false, false));
     }
 

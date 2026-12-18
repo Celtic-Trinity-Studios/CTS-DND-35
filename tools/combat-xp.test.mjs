@@ -114,4 +114,69 @@ assert.equal(full.baseShare, 500);
 assert.equal(full.rows[0].awarded, 500);
 assert.equal(full.rows[1].awarded, 500);
 
+// Recipient deduplication in CombatXpDialog (linked PC, unlinked PC token, two unlinked NPC allies, off-scene PC)
+const prevApp = globalThis.Application;
+const prevGame = globalThis.game;
+try {
+  globalThis.Application = class {};
+  const { CombatXpDialog } = await import("../module/apps/combat-xp-dialog.mjs");
+
+  const makeActor = (id, name, extra = {}) => ({
+    id,
+    uuid: `Actor.${id}`,
+    name,
+    type: "character",
+    hasPlayerOwner: true,
+    isToken: false,
+    system: { details: { level: { value: 1, xp: 0, xpNext: 1000 } } },
+    ...extra,
+  });
+
+  const snarf = makeActor("pc1", "Snarf snarf");
+  const absentPc = makeActor("pc2", "Benchwarmer");
+  const unlinkedBase = makeActor("pc3", "Unlinked PC");
+  const liveScene = { tokens: new Map([["t3", {}], ["t4", {}], ["t5", {}]]) };
+  const unlinkedTokenActor = makeActor("pc3", "Unlinked PC", {
+    uuid: "Scene.s1.Token.t3.Actor.pc3",
+    isToken: true,
+    token: { id: "t3", actorId: "pc3", parent: liveScene },
+  });
+  const ally1 = makeActor("npc1", "Wolf", {
+    type: "npc",
+    uuid: "Scene.s1.Token.t4.Actor.npc1",
+    isToken: true,
+    token: { id: "t4", actorId: "npc1", parent: liveScene },
+  });
+  const ally2 = makeActor("npc1", "Wolf", {
+    type: "npc",
+    uuid: "Scene.s1.Token.t5.Actor.npc1",
+    isToken: true,
+    token: { id: "t5", actorId: "npc1", parent: liveScene },
+  });
+
+  globalThis.game = { actors: [snarf, absentPc, unlinkedBase] };
+  const dialog = new CombatXpDialog({
+    id: "combat1",
+    combatants: [
+      { id: "c1", actorId: "pc1", actor: snarf, token: { disposition: 1 } },
+      { id: "c2", actorId: "pc1", actor: snarf, token: { disposition: 1 } },
+      { id: "c3", actorId: "pc3", actor: unlinkedTokenActor, token: { disposition: 1 } },
+      { id: "c4", actorId: "npc1", actor: ally1, token: { disposition: 1 } },
+      { id: "c5", actorId: "npc1", actor: ally2, token: { disposition: 1 } },
+    ],
+  });
+
+  assert.equal(dialog.recipients.filter((r) => r.name === "Snarf snarf").length, 1);
+  assert.equal(dialog.recipients.filter((r) => r.name === "Unlinked PC").length, 1);
+  assert.equal(dialog.recipients.filter((r) => r.name === "Wolf").length, 2);
+  assert.equal(dialog.recipients.filter((r) => r.name === "Benchwarmer").length, 1);
+  assert.equal(dialog.recipients.find((r) => r.name === "Snarf snarf").inCombat, true);
+  assert.equal(dialog.recipients.find((r) => r.name === "Benchwarmer").inCombat, false);
+} finally {
+  if (prevApp === undefined) delete globalThis.Application;
+  else globalThis.Application = prevApp;
+  if (prevGame === undefined) delete globalThis.game;
+  else globalThis.game = prevGame;
+}
+
 console.log("combat-xp ok");
