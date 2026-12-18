@@ -777,13 +777,13 @@ export class CTSDND35Actor extends Actor {
 
   _prepareSpeed(systemData) {
     const rawLandBase = Math.max(0, Number(systemData.attributes.speed.land.base) || 0);
+    const armorPen = this._armorSpeedPenaltyFt();
     if (rawLandBase <= 0) {
       const effectOnly = Math.max(0, Math.floor(Number(systemData.attributes.speed.land.effectBonus) || 0));
       systemData.attributes.speed.land.total = effectOnly;
       systemData.attributes.speed.land.armorPenaltyFt = 0;
     } else {
       const landBase = systemData.attributes.featProfile?.flawSlow ? slowFlawSpeed(rawLandBase) : rawLandBase;
-      const armorPen = this._armorSpeedPenaltyFt();
       const speedArmor = Math.max(5, landBase - armorPen);
 
       const enc = systemData.attributes.encumbrance || {};
