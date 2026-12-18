@@ -601,6 +601,16 @@ export class CTSDND35Item extends Item {
     let castFailed = false;
     const runWithSheetMinimized = async (fn) => {
       const sheet = actor?.sheet;
+      const el = sheet?.element instanceof HTMLElement ? sheet.element : sheet?.element?.[0] ?? null;
+      if (el && sheet?.rendered) {
+        const prevDisplay = el.style.display;
+        el.style.display = "none";
+        try {
+          return await fn();
+        } finally {
+          el.style.display = prevDisplay;
+        }
+      }
       const shouldMinimize = Boolean(sheet?.rendered && !sheet._minimized && typeof sheet.minimize === "function");
       if (shouldMinimize) {
         try { await sheet.minimize(); } catch { /* ignore */ }

@@ -23,6 +23,152 @@ const PAINTABLE_SPELL_SPECS = Object.freeze({
   },
 });
 
+/**
+ * Canonical SRD area/effect strings used as a fallback when a spell item has no
+ * explicit `system.area` field and no SRD stat-block header table in its
+ * description (e.g. Hero Lab / Spell Compendium imports or manually created items).
+ * Never overrides an explicit `Area:`, `Effect:`, or `Target:` header.
+ */
+const KNOWN_SPELL_AREAS = Object.freeze({
+  "acid fog": "Fog spreads in 20-ft. radius, 20 ft. high",
+  "alarm": "20-ft.-radius emanation centered on a point in space",
+  "antilife shell": "10-ft.-radius emanation, centered on you",
+  "antimagic field": "10-ft.-radius emanation, centered on you",
+  "antiplant shell": "10-ft.-radius emanation, centered on you",
+  "bane": "All enemies within 50 ft.",
+  "black tentacles": "20-ft.-radius spread",
+  "blade barrier": "Wall of whirling blades up to 20 ft. long/level, 20 ft. high",
+  "blasphemy": "Nonevil creatures in a 40-ft.-radius spread centered on you",
+  "bless": "The caster and all allies within a 50-ft. burst, centered on the caster",
+  "burning hands": "15-ft. cone",
+  "calm emotions": "Creatures in a 20-ft.-radius spread",
+  "chaos hammer": "20-ft.-radius burst",
+  "circle of death": "Several living creatures within a 40-ft.-radius burst",
+  "cloudkill": "Cloud spreads in 20-ft. radius, 20 ft. high",
+  "color spray": "15-ft. cone",
+  "cone of cold": "60-ft. cone",
+  "consecrate": "20-ft.-radius emanation",
+  "crushing despair": "30-ft. cone",
+  "darkness": "20-ft.-radius emanation",
+  "daylight": "60-ft.-radius emanation",
+  "deathwatch": "30-ft. cone",
+  "deeper darkness": "60-ft.-radius emanation",
+  "delayed blast fireball": "20-ft.-radius spread",
+  "desecrate": "20-ft.-radius emanation",
+  "detect chaos": "60-ft. cone",
+  "detect evil": "60-ft. cone",
+  "detect good": "60-ft. cone",
+  "detect law": "60-ft. cone",
+  "detect magic": "60-ft. cone",
+  "detect scrying": "40-ft.-radius emanation centered on you",
+  "detect secret doors": "60-ft. cone",
+  "detect snares and pits": "60-ft. cone",
+  "detect thoughts": "60-ft. cone",
+  "detect undead": "60-ft. cone",
+  "dictum": "Nonlawful creatures in a 40-ft.-radius spread centered on you",
+  "dimensional lock": "20-ft.-radius emanation centered on a point in space",
+  "dispel magic": "One spellcaster, creature, or object; or 20-ft.-radius burst",
+  "dispel magic, greater": "One spellcaster, creature, or object; or 20-ft.-radius burst",
+  "earthquake": "80-ft.-radius spread (S)",
+  "entangle": "Plants in a 40-ft.-radius spread",
+  "faerie fire": "Creatures and objects within a 5-ft.-radius burst",
+  "false vision": "40-ft.-radius emanation",
+  "fear": "30-ft. cone",
+  "fire storm": "Two 10-ft. cubes per level (S)",
+  "fireball": "20-ft.-radius spread",
+  "flame strike": "Cylinder (10-ft. radius, 40 ft. high)",
+  "flaming sphere": "5-ft.-diameter sphere",
+  "fog cloud": "Fog spreads in 20-ft. radius, 20 ft. high",
+  "forcecage": "Barred cage (20-ft. cube)",
+  "glitterdust": "Creatures and objects within 10-ft.-radius spread",
+  "globe of invulnerability": "10-ft.-radius spherical emanation, centered on you",
+  "globe of invulnerability, lesser": "10-ft.-radius spherical emanation, centered on you",
+  "grease": "One object or a 10-ft. square",
+  "guards and wards": "Up to 200 sq. ft./level (S)",
+  "gust of wind": "60-ft. line from you",
+  "hallow": "40-ft. radius emanating from the touched point",
+  "hellball": "40-ft.-radius spread",
+  "holy smite": "20-ft.-radius burst",
+  "holy word": "Nongood creatures in a 40-ft.-radius spread centered on you",
+  "hypnotic pattern": "Colorful lights in a 10-ft.-radius spread",
+  "ice storm": "Cylinder (20-ft. radius, 40 ft. high)",
+  "incendiary cloud": "Cloud spreads in 20-ft. radius, 20 ft. high",
+  "invisibility sphere": "10-ft.-radius emanation around the creature or object touched",
+  "lightning bolt": "120-ft. line from you",
+  "lullaby": "Living creatures within a 10-ft.-radius burst",
+  "mage's disjunction": "All magical effects and magic items within a 40-ft.-radius burst",
+  "magic circle against chaos": "10-ft.-radius emanation from touched creature",
+  "magic circle against evil": "10-ft.-radius emanation from touched creature",
+  "magic circle against good": "10-ft.-radius emanation from touched creature",
+  "magic circle against law": "10-ft.-radius emanation from touched creature",
+  "meteor swarm": "Four 40-ft.-radius spreads; see text",
+  "mind fog": "Fog spreads in 20-ft. radius, 20 ft. high",
+  "obscuring mist": "Cloud spreads in 20-ft. radius from you, 20 ft. high",
+  "order's wrath": "Nonlawful creatures within a burst that fills a 30-ft. cube",
+  "prayer": "All allies and foes within a 40-ft.-radius burst centered on you",
+  "prismatic sphere": "10-ft.-radius sphere centered on you",
+  "prismatic spray": "60-ft. cone",
+  "prismatic wall": "Wall 4 ft./level wide, 2 ft./level high",
+  "rainbow pattern": "Colorful lights with a 20-ft.-radius spread",
+  "repel metal or stone": "60-ft. line from you",
+  "repel vermin": "10-ft.-radius emanation centered on you",
+  "repel wood": "60-ft. line-shaped emanation from you",
+  "repulsion": "Up to 10-ft.-radius/level emanation centered on you",
+  "reverse gravity": "Up to one 10-ft. cube per two levels (S)",
+  "scintillating pattern": "Colorful lights in a 20-ft.-radius spread",
+  "shatter": "5-ft.-radius spread; or one solid object or one crystalline creature",
+  "shout": "30-ft. cone",
+  "shout, greater": "60-ft. cone",
+  "silence": "20-ft.-radius emanation centered on a creature, object, or point in space",
+  "silent image": "Visual figment that cannot extend beyond four 10-ft. cubes + one 10-ft. cube/level (S)",
+  "sleep": "One or more living creatures within a 10-ft.-radius burst",
+  "sleet storm": "Cylinder (40-ft. radius, 20 ft. high)",
+  "solid fog": "Fog spreads in 20-ft. radius, 20 ft. high",
+  "song of discord": "Creatures within a 20-ft.-radius spread",
+  "sound burst": "10-ft.-radius spread",
+  "spike growth": "One 20-ft. square/level",
+  "spike stones": "One 20-ft. square/level",
+  "stinking cloud": "Cloud spreads in 20-ft. radius, 20 ft. high",
+  "storm of vengeance": "360-ft.-radius storm cloud",
+  "sunbeam": "60-ft. line from your hand",
+  "sunburst": "80-ft.-radius burst",
+  "tiny hut": "20-ft.-radius sphere centered on your location",
+  "transmute metal to wood": "All metal objects within a 40-ft.-radius burst",
+  "undeath to death": "Several undead creatures within a 40-ft.-radius burst",
+  "unhallow": "40-ft. radius emanating from the touched point",
+  "unholy blight": "20-ft.-radius spread",
+  "wail of the banshee": "One living creature/level within a 40-ft.-radius spread",
+  "wall of fire": "Opaque sheet of flame up to 20 ft. long/level, 20 ft. high",
+  "wall of force": "Wall whose area is up to one 10-ft. square/level",
+  "wall of ice": "Anchored plane of ice, up to one 10-ft. square/level",
+  "wall of iron": "Iron wall whose area is up to one 5-ft. square/level; see text",
+  "wall of stone": "Stone wall whose area is up to one 5-ft. square/level (S)",
+  "wall of thorns": "Wall of thorny brush, up to one 10-ft. cube/level (S)",
+  "waves of exhaustion": "60-ft. cone",
+  "waves of fatigue": "30-ft. cone",
+  "web": "Webs in a 20-ft.-radius spread",
+  "wind wall": "Wall up to 10 ft./level long and 5 ft./level high (S)",
+  "word of chaos": "Nonchaotic creatures in a 40-ft.-radius spread centered on you",
+  "zone of silence": "5-ft.-radius emanation centered on you",
+  "zone of truth": "20-ft.-radius emanation",
+});
+
+/**
+ * Extract an explicit AoE geometry phrase from prose when a spell has no
+ * structured `Area:` / `Effect:` header (e.g. Hero Lab / sourcebook imports).
+ * Kept intentionally strict so distance mentions in single-target spells do not match.
+ * @param {string} descHtml
+ * @returns {string}
+ */
+function extractAreaFromProse(descHtml) {
+  const body = cleanText(String(descHtml ?? "").replace(/<table[\s\S]*?<\/table>/gi, " "));
+  if (!body) return "";
+  const m = body.match(
+    /\b\d+(?:\s*-\s*|\s+)(?:ft\.?|foot|feet)(?:(?:\s*-\s*|\s+)radius(?:\s+(?:spread|burst|emanation|sphere|cylinder|cloud|hemisphere|area))|(?:\s*-\s*|\s+)cone(?:-shaped)?|(?:\s*-\s*|\s+)line(?:-shaped)?\s+(?:of|burst|from)|(?:\s*-\s*|\s+)diameter(?:\s*-\s*|\s+)(?:sphere|globe|cylinder|disk))\b/i,
+  );
+  return m ? m[0].replace(/\b(?:feet|foot)\b/gi, "ft.").trim() : "";
+}
+
 export const SCHOOL_COLORS = Object.freeze({
   abjuration: 0x4895ef,
   conjuration: 0x2ec4b6,
@@ -452,7 +598,7 @@ export function parseSpellArea(spell, casterLevel = 1, { rangeFt = null, headers
   const descRaw = typeof sys.description === "object" ? String(sys.description?.value ?? "") : String(sys.description ?? "");
   const hdr = headers ?? extractSpellHeaderFields(descRaw);
 
-  const areaRaw = String(
+  let areaRaw = String(
     sys.area?.value ?? sys.area ??
     hdr.area ??
     hdr["target or area"] ??
@@ -466,6 +612,21 @@ export function parseSpellArea(spell, casterLevel = 1, { rangeFt = null, headers
   ).trim();
 
   const cl = Math.max(1, Math.floor(Number(casterLevel) || 0));
+
+  // Fallback for spells imported without an `Area:` header (e.g. Hero Lab / custom items),
+  // as long as the spell does not declare an explicit `Target:` line.
+  const hasExplicitTarget = Boolean(
+    String(hdr.target ?? hdr.targets ?? "").trim() ||
+    String(typeof sys.target === "object" ? (sys.target?.value ?? "") : (sys.target ?? "")).trim(),
+  );
+  if (!areaRaw && !hasExplicitTarget) {
+    const nameKey = String(spell?.name ?? "").trim().toLowerCase().replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (nameKey && Object.prototype.hasOwnProperty.call(KNOWN_SPELL_AREAS, nameKey)) {
+      areaRaw = KNOWN_SPELL_AREAS[nameKey];
+    } else if (descRaw) {
+      areaRaw = extractAreaFromProse(descRaw);
+    }
+  }
 
   // 0. Player-painted / shapeable square-based areas (e.g. Caltrops, Fire Storm, Spike Growth, Wall of Stone)
   const paintArea = parsePaintableSpellArea(spell, cl, { areaRaw, descRaw });

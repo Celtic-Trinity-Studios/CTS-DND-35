@@ -974,6 +974,16 @@ export class SpellcastingWindow extends BaseApplication {
   }
 
   async _pickWithMinimize(opts, pickerFn = pickSpellSquare) {
+    const el = this.element instanceof HTMLElement ? this.element : this.element?.[0] ?? null;
+    if (el) {
+      const prevDisplay = el.style.display;
+      el.style.display = "none";
+      try {
+        return await pickerFn(opts);
+      } finally {
+        el.style.display = prevDisplay;
+      }
+    }
     const wasMinimized = Boolean(this._minimized);
     try {
       if (!wasMinimized && typeof this.minimize === "function") await this.minimize();

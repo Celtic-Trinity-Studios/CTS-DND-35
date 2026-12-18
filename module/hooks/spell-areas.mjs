@@ -514,7 +514,11 @@ export function pickSpellSquare({
   const anchorAtCaster = Boolean(area?.fromCaster && casterSq);
 
   let angleDeg = Number(initialAngleDeg) || 0;
-  let lastHovered = casterSq ?? { gx: 0, gy: 0 };
+  const initPt = canvas?.mousePosition;
+  let lastHovered =
+    initPt && Number.isFinite(initPt.x) && Number.isFinite(initPt.y) && (initPt.x !== 0 || initPt.y !== 0)
+      ? { gx: Math.floor(initPt.x / gridSize), gy: Math.floor(initPt.y / gridSize) }
+      : (casterSq ?? { gx: 0, gy: 0 });
 
   const preview = getOrCreateContainer(PREVIEW_NAME);
   const prevCursor = view.style.cursor;

@@ -317,3 +317,60 @@ test("getAreaTargetFilter distinguishes allies-only, enemies-only, and all", () 
   assert.equal(getAreaTargetFilter("All allies and foes within a 40-ft.-radius burst centered on you"), "all");
   assert.equal(getAreaTargetFilter(""), "all");
 });
+
+test("headerless / Hero Lab spells resolve area via known-spell and prose fallbacks", () => {
+  // Exact Hero Lab Fireball shape: no system.area, no SRD table header, prose only
+  const hlFireball = resolveSpellPersistence(
+    {
+      name: "Fireball",
+      system: {
+        school: "Evocation",
+        spellLevel: 3,
+        range: { value: "Long (400 ft. + 40 ft./level)", units: "" },
+        target: { value: "", type: "" },
+        duration: { value: "Instantaneous", units: "" },
+        description: "<p>A fireball spell is an explosion of flame that detonates with a low roar and deals 1d6 points of fire damage per caster level (maximum 10d6) to every creature within the area (a 20 ft. radius spread). Unattended objects also take this damage.</p>",
+      },
+    },
+    8,
+  );
+  assert.equal(hlFireball.area?.shape, "circle");
+  assert.equal(hlFireball.area?.radiusFt, 20);
+  assert.equal(hlFireball.isPersistentArea, false);
+
+  // Headerless Burning Hands & Lightning Bolt even without range field
+  const hlBh = resolveSpellPersistence({ name: "Burning Hands", system: { description: "<p>A cone of searing flame shoots from your fingertips.</p>" } }, 5);
+  assert.equal(hlBh.area?.shape, "cone");
+  assert.equal(hlBh.area?.lengthFt, 15);
+  assert.equal(hlBh.area?.fromCaster, true);
+
+  const hlLb = resolveSpellPersistence({ name: "Lightning Bolt", system: { description: "<p>You release a powerful stroke of electrical energy.</p>" } }, 5);
+  assert.equal(hlLb.area?.shape, "line");
+  assert.equal(hlLb.area?.lengthFt, 120);
+  assert.equal(hlLb.area?.fromCaster, true);
+
+  // Non-SRD / Spell Compendium prose-only spell (not in KNOWN_SPELL_AREAS)
+  const scSphere = resolveSpellPersistence(
+    {
+      name: "Scintillating Sphere",
+      system: {
+        description: "<p>A 20 foot radius burst of electricity explodes outward, dealing 1d6/level electricity damage.</p>",
+      },
+    },
+    8,
+  );
+  assert.equal(scSphere.area?.shape, "circle");
+  assert.equal(scSphere.area?.radiusFt, 20);
+
+  // Headerless single-target spell mentioning distance must NOT become an AoE
+  const hlMm = resolveSpellPersistence(
+    {
+      name: "Magic Missile",
+      system: {
+        description: "<p>A missile of magical energy darts forth and strikes targets within 15 feet of each other.</p>",
+      },
+    },
+    5,
+  );
+  assert.equal(hlMm.area, null);
+});
