@@ -204,22 +204,83 @@
         {{/each}}
       </p>
       {{/if}}
-      <div class="form-group">
-        <label>Spell Search</label>
-        <input type="text" data-prop="spellSearch" value="{{state.spellSearch}}" placeholder="Type here to search class spells" />
+      <div class="wizard-spell-controls">
+        <div class="form-group wizard-spell-search-group">
+          <label>Spell Search</label>
+          <input type="text" data-prop="spellSearch" value="{{state.spellSearch}}" placeholder="Type here to search class spells" />
+        </div>
+        <div class="form-group">
+          <label>Sort</label>
+          <select data-prop="spellSort">
+            <option value="level" {{#if (cts-eq spellSort "level")}}selected{{/if}}>Level</option>
+            <option value="class" {{#if (cts-eq spellSort "class")}}selected{{/if}}>Class</option>
+            <option value="name" {{#if (cts-eq spellSort "name")}}selected{{/if}}>Name</option>
+          </select>
+        </div>
+        {{#if showSpellLevelFilter}}
+        <div class="form-group">
+          <label>Level</label>
+          <select data-prop="spellLevelFilter">
+            <option value="all" {{#if (cts-eq spellLevelFilter "all")}}selected{{/if}}>All Levels</option>
+            {{#each spellLevelOptions as |opt|}}
+            <option value="{{opt.value}}" {{#if (cts-eq ../spellLevelFilter opt.value)}}selected{{/if}}>{{opt.label}}</option>
+            {{/each}}
+          </select>
+        </div>
+        {{/if}}
+        {{#if showSpellClassFilter}}
+        <div class="form-group">
+          <label>Class</label>
+          <select data-prop="spellClassFilter">
+            <option value="all" {{#if (cts-eq spellClassFilter "all")}}selected{{/if}}>All Classes</option>
+            {{#each spellClassOptions as |opt|}}
+            <option value="{{opt.value}}" {{#if (cts-eq ../spellClassFilter opt.value)}}selected{{/if}}>{{opt.label}}</option>
+            {{/each}}
+          </select>
+        </div>
+        {{/if}}
       </div>
       <div class="wizard-split">
         <div class="wizard-scroll-list">
-          {{#each availableSpells as |spell|}}
-          <div class="spell-choice wizard-choice-button{{#unless spell.available}} is-unavailable{{/unless}}" data-uuid="{{spell.uuid}}">
-            <span>
-              <strong>{{spell.name}}</strong>
-              <span class="notes"> ({{spell.spellLevel}})</span>
-              {{#if spell.source}}<span class="wizard-source-tag">{{spell.source}}</span>{{/if}}
-            </span>
-            {{#unless spell.available}}<span class="wizard-class-tag wizard-class-tag-locked" title="{{spell.unavailableReason}}">Unavailable</span>{{/unless}}
-          </div>
-          {{/each}}
+          {{#if isSpellFlatList}}
+            {{#if availableSpells.length}}
+              {{#each availableSpells as |spell|}}
+              <div class="spell-choice wizard-choice-button{{#if spell.selected}} active{{/if}}{{#unless spell.available}} is-unavailable{{/unless}}" data-uuid="{{spell.uuid}}">
+                <span>
+                  <strong>{{spell.name}}</strong>
+                  <span class="notes"> ({{spell.spellLevel}})</span>
+                  {{#if ../showSpellClassBadges}}{{#if spell.classLabel}}<span class="wizard-source-tag">{{spell.classLabel}}</span>{{/if}}{{/if}}
+                  {{#if spell.source}}<span class="wizard-source-tag">{{spell.source}}</span>{{/if}}
+                </span>
+                {{#unless spell.available}}<span class="wizard-class-tag wizard-class-tag-locked" title="{{spell.unavailableReason}}">Unavailable</span>{{/unless}}
+              </div>
+              {{/each}}
+            {{else}}
+              <p class="notes" style="padding:8px;">No matching spells.</p>
+            {{/if}}
+          {{else if availableSpellGroups.length}}
+            {{#each availableSpellGroups as |group|}}
+            <button type="button" class="spell-group-toggle" data-group="{{group.key}}">
+              <span>{{group.label}}</span>
+              <span>{{#if group.collapsed}}+{{else}}−{{/if}}</span>
+            </button>
+            {{#unless group.collapsed}}
+              {{#each group.spells as |spell|}}
+              <div class="spell-choice wizard-choice-button{{#if spell.selected}} active{{/if}}{{#unless spell.available}} is-unavailable{{/unless}}" data-uuid="{{spell.uuid}}">
+                <span>
+                  <strong>{{spell.name}}</strong>
+                  <span class="notes"> ({{spell.spellLevel}})</span>
+                  {{#if ../../showSpellClassBadges}}{{#if spell.classLabel}}<span class="wizard-source-tag">{{spell.classLabel}}</span>{{/if}}{{/if}}
+                  {{#if spell.source}}<span class="wizard-source-tag">{{spell.source}}</span>{{/if}}
+                </span>
+                {{#unless spell.available}}<span class="wizard-class-tag wizard-class-tag-locked" title="{{spell.unavailableReason}}">Unavailable</span>{{/unless}}
+              </div>
+              {{/each}}
+            {{/unless}}
+            {{/each}}
+          {{else}}
+            <p class="notes" style="padding:8px;">No matching spells.</p>
+          {{/if}}
         </div>
         <div class="wizard-detail-column">
           <h4>Selected Spells</h4>

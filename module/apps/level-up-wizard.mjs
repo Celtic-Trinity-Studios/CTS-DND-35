@@ -13,13 +13,21 @@ import {
   evaluateClassAvailability
 } from "../helpers/progression-rules.mjs";
 import {
+  getSpellClassLevelEntries,
   maxSpellLevelForClass,
   mergeChoiceListsWithWorld,
   normalizeSpellClassAlias,
+  organizeWizardSpells,
   resolveSpellLevelForClass,
   spellClassLevelMap
 } from "../helpers/spell-list.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
+import {
+  applyLevelUpHpRollFloor,
+  isGeneralFeatLevel,
+  levelUpHpRollFormula,
+} from "../helpers/house-rules.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -38,12 +46,16 @@ export class LevelUpWizard extends BaseApplication {
       activeClassUuid: "",
       showUnavailable: false,
       skillFilter: "all",
-      hpMethod: "fixed",
+      hpMethod: getHouseRules().levelUpHpRule === "max" ? "max" : "fixed",
       hpManual: 1,
       skillRanks: this._initSkillRanks(),
       featSearch: "",
       selectedFeatUuid: "",
       spellSearch: "",
+      spellSort: "level",
+      spellLevelFilter: "all",
+      spellClassFilter: "all",
+      spellGroupCollapsed: {},
       selectedSpellUuids: [],
       spellPickCapsByLevel: {}
     };
@@ -147,7 +159,8 @@ export class LevelUpWizard extends BaseApplication {
     const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
     if (!cls) return 0;
     const humanBonus = (this.actor.system?.details?.race || "").toLowerCase() === "human" ? 1 : 0;
-    return Math.max(1, cls.skillRanksPerLevel + this._intMod() + humanBonus);
+    const extra = getHouseRules().extraSkillPointsPerLevel || 0;
+    return Math.max(1, cls.skillRanksPerLevel + this._intMod() + humanBonus + extra);
   }
 
   _isClassSkill(skillKey) {
@@ -156,14 +169,18 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _skillPointCostFor(skillKey, rankDelta) {
-    return getSkillPointCost(this._isClassSkill(skillKey), rankDelta);
+    return getSkillPointCost(this._isClassSkill(skillKey), rankDelta, {
+      crossClassCost1: getHouseRules().crossClassCost1,
+    });
   }
 
   _skillRankCap(skillKey) {
     const everClassSkill =
       this._isClassSkill(skillKey) ||
       Boolean(this.actor.system?.skills?.[skillKey]?.classSkill);
-    return getSkillRankCap(this._nextLevel(), everClassSkill);
+    return getSkillRankCap(this._nextLevel(), everClassSkill, {
+      crossClassFullCap: getHouseRules().crossClassFullCap,
+    });
   }
 
   _skillSpent() {
@@ -175,7 +192,7 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _isFeatLevel() {
-    return this._nextLevel() % 3 === 0;
+    return isGeneralFeatLevel(this._nextLevel(), getHouseRules().featProgression);
   }
 
   _getCurrentFeatNames() {
@@ -187,6 +204,7 @@ export class LevelUpWizard extends BaseApplication {
       requirements: classChoice?.requirements || {},
       actor: this.actor,
       knownFeatNames: this._getCurrentFeatNames(),
+      ignoreAlignmentRestrictions: getHouseRules().ignoreAlignmentRestrictions,
       skillCatalog: CTSDND35.skills
     });
   }
@@ -459,20 +477,94 @@ export class LevelUpWizard extends BaseApplication {
     this.state.spellPickCapsByLevel = context.spellPickCapsByLevel;
     context.spellPickCount = this.state.selectedSpellUuids.length;
     context.spellPickCountByLevel = this._selectedSpellCountsByLevel(classDoc);
-    const annotatedSpells = this.spellChoices.map((s) => {
-      const check = this._spellAvailability(s, classTarget, maxSpellLevel);
-      return {
-        ...s,
-        spellLevel: check.spellLevel,
-        available: check.available,
-        unavailableReason: check.reason,
-        selected: this.state.selectedSpellUuids.includes(s.uuid)
-      };
-    });
+    for (const lvl of Object.keys(context.spellPickCapsByLevel)) {
+      if (context.spellPickCountByLevel[lvl] === undefined) context.spellPickCountByLevel[lvl] = 0;
+    }
+
+    const onSpellStep = context.isStep3 && Boolean(context.spellcastingPreview);
+    const actorCastingDocs = [];
+    const seenCasting = new Set();
+    const pushCastingDoc = (doc) => {
+      if (!doc) return;
+      const name = String(doc.name || "").trim();
+      const key = name.toLowerCase();
+      if (!name || seenCasting.has(key)) return;
+      const type = String(doc.system?.spellcasting?.type || "").trim().toLowerCase();
+      if (!type || type === "none") return;
+      seenCasting.add(key);
+      actorCastingDocs.push(doc);
+    };
+    pushCastingDoc(classDoc);
+    for (const item of this.actor.items.filter((i) => i.type === "class")) {
+      pushCastingDoc(item);
+    }
+    const actorCastingNames = actorCastingDocs.map((d) => String(d.name || "").trim());
+    const actorCastingKeySet = new Set(actorCastingNames.map((n) => n.toLowerCase()));
+    const activeClassFilterKey = String(this.state.spellClassFilter || "all").trim().toLowerCase();
+    const browsingOtherCasterClass =
+      activeClassFilterKey !== "all" && actorCastingKeySet.has(activeClassFilterKey);
+
+    const annotatedSpells = onSpellStep
+      ? this.spellChoices.map((s) => {
+          const check = this._spellAvailability(s, classTarget, maxSpellLevel);
+          const casterClasses = [];
+          const casterClassLevels = {};
+          for (const doc of actorCastingDocs) {
+            const lvl = resolveSpellLevelForClass(s, doc);
+            if (lvl !== null) {
+              const clsName = String(doc.name || "").trim();
+              casterClasses.push(clsName);
+              casterClassLevels[clsName.toLowerCase()] = lvl;
+            }
+          }
+          const classNames = getSpellClassLevelEntries(s).map((e) => e.label);
+          return {
+            ...s,
+            spellLevel: check.spellLevel,
+            available: check.available,
+            unavailableReason: check.reason,
+            selected: this.state.selectedSpellUuids.includes(s.uuid),
+            casterClasses,
+            casterClassLevels,
+            classNames,
+            classLabel: casterClasses.length ? casterClasses.join(", ") : classNames[0] || ""
+          };
+        })
+      : [];
     const annotatedByUuid = new Map(annotatedSpells.map((s) => [s.uuid, s]));
-    context.availableSpells = annotatedSpells
-      .filter((s) => showUnavailable || s.available)
+    const visibleSpells = annotatedSpells
+      .filter((s) => {
+        if (showUnavailable || s.available) return true;
+        if (browsingOtherCasterClass && s.casterClasses.some((c) => c.toLowerCase() === activeClassFilterKey)) {
+          return true;
+        }
+        return false;
+      })
       .filter((s) => !spellSearch || s.name.toLowerCase().includes(spellSearch));
+    const organized = organizeWizardSpells(visibleSpells, {
+      sortBy: this.state.spellSort,
+      levelFilter: this.state.spellLevelFilter,
+      classFilter: this.state.spellClassFilter,
+      casterClassNames: actorCastingNames,
+      includeOtherClasses: showUnavailable,
+      collapsedMap: this.state.spellGroupCollapsed
+    });
+    if (onSpellStep) {
+      this.state.spellSort = organized.sortBy;
+      this.state.spellLevelFilter = organized.levelFilter;
+      this.state.spellClassFilter = organized.classFilter;
+    }
+    context.availableSpells = organized.spells;
+    context.availableSpellGroups = organized.groups;
+    context.isSpellFlatList = organized.isFlat;
+    context.spellSort = organized.sortBy;
+    context.spellLevelFilter = organized.levelFilter;
+    context.spellClassFilter = organized.classFilter;
+    context.spellLevelOptions = organized.levelOptions;
+    context.spellClassOptions = organized.classOptions;
+    context.showSpellLevelFilter = organized.levelOptions.length > 1;
+    context.showSpellClassFilter = organized.classOptions.length > 1;
+    context.showSpellClassBadges = actorCastingDocs.length > 1 || organized.sortBy === "class";
     context.selectedSpells = this.state.selectedSpellUuids
       .map((uuid) => annotatedByUuid.get(uuid) || this.spellChoices.find((s) => s.uuid === uuid))
       .filter(Boolean);
@@ -500,6 +592,9 @@ export class LevelUpWizard extends BaseApplication {
       else if (prop === "featSearch") this.state.featSearch = el.value;
       else if (prop === "selectedFeatUuid") this.state.selectedFeatUuid = el.value;
       else if (prop === "spellSearch") this.state.spellSearch = el.value;
+      else if (prop === "spellSort") this.state.spellSort = el.value;
+      else if (prop === "spellLevelFilter") this.state.spellLevelFilter = el.value;
+      else if (prop === "spellClassFilter") this.state.spellClassFilter = el.value;
       this.render();
     });
 
@@ -530,10 +625,13 @@ export class LevelUpWizard extends BaseApplication {
       const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
       if (!cls) return;
       const hd = cls.hitDie || "d8";
-      const roll = new foundry.dice.Roll(`1${hd}`);
+      const sides = parseHitDieSides(hd);
+      const hpRule = getHouseRules().levelUpHpRule;
+      const formula = levelUpHpRollFormula(hd, hpRule);
+      const roll = new foundry.dice.Roll(formula);
       await roll.evaluate();
-      this.state.hpMethod = "roll";
-      this.state.hpManual = Math.max(1, roll.total || 1);
+      this.state.hpMethod = hpRule === "max" ? "max" : "roll";
+      this.state.hpManual = applyLevelUpHpRollFloor(roll.total || 1, sides, hpRule);
       this.render();
     });
 
@@ -569,6 +667,9 @@ export class LevelUpWizard extends BaseApplication {
       if (!choice || !this._isClassAvailable(choice).ok) return;
       if (this.state.selectedClassUuid !== uuid) {
         this.state.selectedSpellUuids = [];
+        this.state.spellLevelFilter = "all";
+        this.state.spellClassFilter = "all";
+        this.state.spellGroupCollapsed = {};
       }
       this.state.selectedClassUuid = uuid;
       this.render();
@@ -589,6 +690,15 @@ export class LevelUpWizard extends BaseApplication {
       const next = ev.currentTarget.dataset.skillFilter || "all";
       if ((this.state.skillFilter || "all") === next) return;
       this.state.skillFilter = next;
+      this.render();
+    });
+
+    html.find(".spell-group-toggle").click((ev) => {
+      ev.preventDefault();
+      const groupKey = String(ev.currentTarget.dataset.group ?? "");
+      if (!groupKey) return;
+      const now = this.state.spellGroupCollapsed?.[groupKey] === true;
+      this.state.spellGroupCollapsed[groupKey] = !now;
       this.render();
     });
 

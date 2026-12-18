@@ -7,6 +7,7 @@ import {
   mergeChoiceListsWithWorld,
   normalizeCustomClassSpells,
   normalizeSpellClassAlias,
+  organizeWizardSpells,
   parseClassSpellLists,
   parseSpellClassLevelEntries,
   resolveSpellLevelForClass,
@@ -173,6 +174,94 @@ const merged = mergeChoiceListsWithWorld(
 assert.deepEqual(
   merged.map((d) => d.uuid).sort(),
   ["Compendium.mm", "Item.eb", "Item.fb-custom"]
+);
+
+// organizeWizardSpells (multiclass level/class/name sorting and filtering)
+const sampleSpells = [
+  {
+    uuid: "s-mm",
+    name: "Magic Missile",
+    spellLevel: 1,
+    casterClasses: ["Sorcerer"],
+    casterClassLevels: { sorcerer: 1 },
+    classNames: ["Sorcerer/Wizard"],
+  },
+  {
+    uuid: "s-dm",
+    name: "Detect Magic",
+    spellLevel: 0,
+    casterClasses: ["Cleric", "Sorcerer"],
+    casterClassLevels: { cleric: 0, sorcerer: 0 },
+    classNames: ["Cleric", "Sorcerer/Wizard"],
+  },
+  {
+    uuid: "s-clw",
+    name: "Cure Light Wounds",
+    spellLevel: 1,
+    casterClasses: ["Cleric"],
+    casterClassLevels: { cleric: 1 },
+    classNames: ["Cleric", "Bard"],
+  },
+  {
+    uuid: "s-aid",
+    name: "Aid",
+    spellLevel: 2,
+    casterClasses: ["Cleric"],
+    casterClassLevels: { cleric: 2 },
+    classNames: ["Cleric"],
+  },
+];
+
+const byLevel = organizeWizardSpells(sampleSpells, {
+  sortBy: "level",
+  casterClassNames: ["Sorcerer", "Cleric"],
+  collapsedMap: { "0": true },
+});
+assert.equal(byLevel.isFlat, false);
+assert.deepEqual(
+  byLevel.groups.map((g) => ({ key: g.key, label: g.label, collapsed: g.collapsed, names: g.spells.map((s) => s.name) })),
+  [
+    { key: "0", label: "Level 0", collapsed: true, names: ["Detect Magic"] },
+    { key: "1", label: "Level 1", collapsed: false, names: ["Cure Light Wounds", "Magic Missile"] },
+    { key: "2", label: "Level 2", collapsed: false, names: ["Aid"] },
+  ]
+);
+assert.deepEqual(
+  byLevel.classOptions.map((o) => o.value),
+  ["Cleric", "Sorcerer"]
+);
+
+const byClass = organizeWizardSpells(sampleSpells, {
+  sortBy: "class",
+  casterClassNames: ["Sorcerer", "Cleric"],
+});
+assert.deepEqual(
+  byClass.groups.map((g) => ({ label: g.label, names: g.spells.map((s) => s.name) })),
+  [
+    { label: "Cleric", names: ["Detect Magic", "Cure Light Wounds", "Aid"] },
+    { label: "Sorcerer", names: ["Detect Magic", "Magic Missile"] },
+  ]
+);
+
+const filteredClericL1 = organizeWizardSpells(sampleSpells, {
+  sortBy: "level",
+  classFilter: "Cleric",
+  levelFilter: "1",
+  casterClassNames: ["Sorcerer", "Cleric"],
+});
+assert.deepEqual(
+  filteredClericL1.spells.map((s) => s.name),
+  ["Cure Light Wounds"]
+);
+
+const byName = organizeWizardSpells(sampleSpells, {
+  sortBy: "name",
+  casterClassNames: ["Sorcerer", "Cleric"],
+});
+assert.equal(byName.isFlat, true);
+assert.deepEqual(
+  byName.spells.map((s) => s.name),
+  ["Aid", "Cure Light Wounds", "Detect Magic", "Magic Missile"]
 );
 
 console.log("spell-list tests passed");

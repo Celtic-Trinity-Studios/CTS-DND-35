@@ -1,4 +1,5 @@
 import { CTSDND35 } from "../helpers/config.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 import { createEmptyGridState, getGridLine, getLineSum, getLineValues } from "../helpers/ability-grid.mjs";
 import { AbilityGridApp } from "./ability-grid-app.mjs";
 import { formatSourceLabel, getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
@@ -21,9 +22,11 @@ import {
   evaluateClassAvailability
 } from "../helpers/progression-rules.mjs";
 import {
+  getSpellClassLevelEntries,
   maxSpellLevelForClass,
   mergeChoiceListsWithWorld,
   normalizeSpellClassAlias,
+  organizeWizardSpells,
   resolveSpellLevelForClass,
   spellClassLevelMap
 } from "../helpers/spell-list.mjs";
@@ -146,6 +149,9 @@ export class CharacterWizard extends BaseApplication {
       selectedFlawUuids: [],
       activeFlawUuid: "",
       spellSearch: "",
+      spellSort: "level",
+      spellLevelFilter: "all",
+      spellClassFilter: "all",
       selectedSpellUuids: [],
       activeSpellUuid: "",
       spellPickCap: 0,
@@ -457,10 +463,37 @@ export class CharacterWizard extends BaseApplication {
     const onSpellStep = this.state.step === 8;
     const spellSearch = this.state.spellSearch.toLowerCase().trim();
     const castingDocs = chosenClassDocs.map((entry) => entry.doc);
+    const activeCastingDocs = castingDocs.filter((doc) => {
+      const type = String(doc?.system?.spellcasting?.type || "").trim().toLowerCase();
+      return Boolean(type && type !== "none");
+    });
+    const activeCastingNames = activeCastingDocs.map((doc) => String(doc.name || "").trim()).filter(Boolean);
     const annotatedSpells = onSpellStep
       ? this.spellChoices.map((spell) => {
           const check = this._spellAvailability(spell, castingDocs);
-          return { ...spell, spellLevel: check.spellLevel, available: check.ok, unavailableReason: check.reason };
+          const casterClasses = [];
+          const casterClassLevels = {};
+          for (const doc of activeCastingDocs) {
+            const lvl = resolveSpellLevelForClass(spell, doc);
+            if (lvl !== null) {
+              const clsName = String(doc.name || "").trim();
+              if (!casterClasses.some((c) => c.toLowerCase() === clsName.toLowerCase())) {
+                casterClasses.push(clsName);
+              }
+              casterClassLevels[clsName.toLowerCase()] = lvl;
+            }
+          }
+          const classNames = getSpellClassLevelEntries(spell).map((e) => e.label);
+          return {
+            ...spell,
+            spellLevel: check.spellLevel,
+            available: check.ok,
+            unavailableReason: check.reason,
+            casterClasses,
+            casterClassLevels,
+            classNames,
+            classLabel: casterClasses.length ? casterClasses.join(", ") : classNames[0] || ""
+          };
         })
       : [];
     const allowedSpellMap = new Map(annotatedSpells.filter((spell) => spell.available).map((spell) => [spell.uuid, spell]));
@@ -469,24 +502,33 @@ export class CharacterWizard extends BaseApplication {
         Array.from(allowedSpellMap.values()).map((spell) => [spell.uuid, Number(spell.spellLevel) || 0])
       );
     }
-    context.availableSpells = annotatedSpells
+    const visibleSpells = annotatedSpells
       .filter((spell) => showUnavailable || spell.available)
       .filter((s) => !spellSearch || s.name.toLowerCase().includes(spellSearch));
-    context.availableSpellsByLevel = Object.entries(
-      context.availableSpells.reduce((acc, spell) => {
-        const level = Number(spell.spellLevel) || 0;
-        if (!acc[level]) acc[level] = [];
-        acc[level].push(spell);
-        return acc;
-      }, {})
-    )
-      .sort((a, b) => Number(a[0]) - Number(b[0]))
-      .map(([level, spells]) => {
-        const lvl = Number(level);
-        const key = String(lvl);
-        const collapsed = this.state.spellLevelCollapsed?.[key] === true;
-        return { level: lvl, levelKey: key, spells, collapsed };
-      });
+    const organizedSpells = organizeWizardSpells(visibleSpells, {
+      sortBy: this.state.spellSort,
+      levelFilter: this.state.spellLevelFilter,
+      classFilter: this.state.spellClassFilter,
+      casterClassNames: activeCastingNames,
+      includeOtherClasses: showUnavailable,
+      collapsedMap: this.state.spellLevelCollapsed
+    });
+    if (onSpellStep) {
+      this.state.spellSort = organizedSpells.sortBy;
+      this.state.spellLevelFilter = organizedSpells.levelFilter;
+      this.state.spellClassFilter = organizedSpells.classFilter;
+    }
+    context.availableSpells = organizedSpells.spells;
+    context.availableSpellsByLevel = organizedSpells.groups;
+    context.isSpellFlatList = organizedSpells.isFlat;
+    context.spellSort = organizedSpells.sortBy;
+    context.spellLevelFilter = organizedSpells.levelFilter;
+    context.spellClassFilter = organizedSpells.classFilter;
+    context.spellLevelOptions = organizedSpells.levelOptions;
+    context.spellClassOptions = organizedSpells.classOptions;
+    context.showSpellLevelFilter = organizedSpells.levelOptions.length > 1;
+    context.showSpellClassFilter = organizedSpells.classOptions.length > 1;
+    context.showSpellClassBadges = activeCastingDocs.length > 1 || organizedSpells.sortBy === "class";
     if (this.state.activeSpellUuid && !context.availableSpells.some((s) => s.uuid === this.state.activeSpellUuid)) {
       this.state.activeSpellUuid = "";
     }
@@ -517,6 +559,9 @@ export class CharacterWizard extends BaseApplication {
     this.state.isSpontaneousOnly = spontaneousDocs.length > 0 && preparedDocs.length === 0;
     context.spellPickCount = this.state.selectedSpellUuids.length;
     context.spellPickCountByLevel = this._selectedSpellCountsByLevel();
+    for (const lvl of Object.keys(context.spellPickCapsByLevel)) {
+      if (context.spellPickCountByLevel[lvl] === undefined) context.spellPickCountByLevel[lvl] = 0;
+    }
 
     context.wizardSummaryChips = this._buildWizardSummaryChips(context, allowGestalt);
 
@@ -917,7 +962,8 @@ export class CharacterWizard extends BaseApplication {
     const cls = this.classChoices.find((c) => c.uuid === classUuid);
     if (!cls) return 0;
     const humanBonus = this.state.basics.race === "human" ? 1 : 0;
-    const perLevel = Math.max(1, cls.skillRanksPerLevel + intMod + humanBonus);
+    const extra = getHouseRules().extraSkillPointsPerLevel || 0;
+    const perLevel = Math.max(1, cls.skillRanksPerLevel + intMod + humanBonus + extra);
     const lvl = Math.max(1, Math.floor(Number(level) || 1));
     if (isFirstClass) return perLevel * 4 + perLevel * (lvl - 1);
     return perLevel * lvl;
@@ -941,8 +987,9 @@ export class CharacterWizard extends BaseApplication {
   _skillCostSpent(which) {
     let spent = 0;
     const classSkills = this._classSkillsForTrack(which);
+    const crossClassCost1 = getHouseRules().crossClassCost1;
     for (const [key, ranks] of Object.entries(this.state.skillRanks[which])) {
-      spent += getSkillPointCost(classSkills.has(key), Number(ranks) || 0);
+      spent += getSkillPointCost(classSkills.has(key), Number(ranks) || 0, { crossClassCost1 });
     }
     return spent;
   }
@@ -1510,6 +1557,12 @@ export class CharacterWizard extends BaseApplication {
           this.state.flawSearch = el.value;
         } else if (prop === "spellSearch") {
           this.state.spellSearch = el.value;
+        } else if (prop === "spellSort") {
+          this.state.spellSort = el.value;
+        } else if (prop === "spellLevelFilter") {
+          this.state.spellLevelFilter = el.value;
+        } else if (prop === "spellClassFilter") {
+          this.state.spellClassFilter = el.value;
         } else if (prop.startsWith("skills.")) {
           const [, which, key] = prop.split(".");
           this.state.skillRanks[which][key] = Math.max(0, parseInt(el.value) || 0);
@@ -1551,11 +1604,14 @@ export class CharacterWizard extends BaseApplication {
       if (!which || !skill) return;
       if (which === "secondary" && !game.settings.get("cts-dnd-35", "enableGestalt")) return;
       const classSkills = this._classSkillsForTrack(which);
-      const nextCost = getSkillPointCost(classSkills.has(skill), 1);
+      const hr = getHouseRules();
+      const nextCost = getSkillPointCost(classSkills.has(skill), 1, { crossClassCost1: hr.crossClassCost1 });
       if (this._remainingSkillPoints(which) < nextCost) return;
       const current = this.state.skillRanks[which][skill] || 0;
       const other = which === "primary" ? (this.state.skillRanks.secondary[skill] || 0) : (this.state.skillRanks.primary[skill] || 0);
-      const cap = getSkillRankCap(this._getTotalCharacterLevel(), this._isClassSkillForSelected(skill));
+      const cap = getSkillRankCap(this._getTotalCharacterLevel(), this._isClassSkillForSelected(skill), {
+        crossClassFullCap: hr.crossClassFullCap,
+      });
       if (current + other >= cap) return;
       this.state.skillRanks[which][skill] = current + 1;
       this.render();

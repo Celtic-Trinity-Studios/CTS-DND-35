@@ -326,6 +326,13 @@
 .cts-dnd-35.wizard-classic .class-choice-name {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+.cts-dnd-35.wizard-classic .class-choice-name .wizard-source-tag {
+  margin-left: 0;
 }
 .cts-dnd-35.wizard-classic .class-choice-tags {
   display: inline-flex;
@@ -430,9 +437,12 @@
   min-height: 0;
 }
 .cts-dnd-35.wizard-classic .wizard-classic-nav .step-indicator {
+  flex: 0 0 auto;
   width: 100%;
   height: auto;
   min-height: 0;
+  margin: 0;
+  box-sizing: border-box;
   line-height: 1.25;
   border-radius: 999px;
   border: 1px solid #8a1f1f;
@@ -443,6 +453,10 @@
   font-size: 16px;
   border-right: 1px solid #8a1f1f;
   cursor: pointer;
+}
+.cts-dnd-35.wizard-classic .wizard-classic-nav .step-indicator:hover {
+  background: linear-gradient(180deg, #a61515, #610b0b);
+  color: #fff;
 }
 .cts-dnd-35.wizard-classic .wizard-classic-nav .step-indicator.active {
   background: linear-gradient(180deg, #bc1b1b, #6b0d0d);
@@ -483,7 +497,8 @@
   justify-content: space-between;
   gap: 8px;
 }
-.cts-dnd-35.wizard-classic .race-choice.wizard-choice-button {
+.cts-dnd-35.wizard-classic .race-choice.wizard-choice-button,
+.cts-dnd-35.wizard-classic .class-choice.wizard-choice-button {
   border-radius: 6px;
   padding: 6px 10px;
   font-size: 14px;
@@ -531,6 +546,8 @@
   align-content: start;
 }
 .cts-dnd-35.wizard-classic .wizard-choice-button {
+  flex: 0 0 auto;
+  box-sizing: border-box;
   width: 100%;
   height: auto;
   min-height: 0;
@@ -619,6 +636,7 @@
 }
 .cts-dnd-35.wizard-classic .form-group {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
   margin: 0 0 6px 0;
@@ -630,7 +648,8 @@
 }
 .cts-dnd-35.wizard-classic .form-group > input,
 .cts-dnd-35.wizard-classic .form-group > select {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  width: auto;
   min-width: 0;
   height: 30px;
   padding: 2px 8px;
@@ -802,12 +821,17 @@
   flex-wrap: wrap;
 }
 .cts-dnd-35.wizard-classic .wizard-levelup-hp-row .form-group {
-  flex: 1 1 210px;
+  flex: 1 1 200px;
   margin: 0;
 }
 .cts-dnd-35.wizard-classic .wizard-levelup-hp-row .form-group > label {
   min-width: auto;
   white-space: nowrap;
+}
+.cts-dnd-35.wizard-classic .wizard-levelup-hp-row .form-group > input[type="number"] {
+  flex: 0 0 72px;
+  width: 72px;
+  text-align: center;
 }
 .cts-dnd-35.wizard-classic .wizard-levelup-hp-preview {
   font-size: 13px;
@@ -823,10 +847,58 @@
   font-size: 12px;
 }
 .cts-dnd-35.wizard-classic .wizard-classic-nav .cts-btn {
+  flex: 0 0 auto;
   width: 100%;
   height: auto;
   min-height: 0;
+  margin: 0;
+  box-sizing: border-box;
   padding: 7px 10px;
+}
+
+.cts-dnd-35.wizard-classic .wizard-spell-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin-bottom: 4px;
+}
+.cts-dnd-35.wizard-classic .wizard-spell-controls .form-group {
+  flex: 1 1 150px;
+  margin: 0;
+}
+.cts-dnd-35.wizard-classic .wizard-spell-controls .form-group.wizard-spell-search-group {
+  flex: 2 1 200px;
+}
+.cts-dnd-35.wizard-classic .wizard-spell-controls .form-group > label {
+  min-width: auto;
+  white-space: nowrap;
+}
+.cts-dnd-35.wizard-classic .spell-level-toggle,
+.cts-dnd-35.wizard-classic .spell-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #e8e0d0;
+  border: none;
+  border-bottom: 1px solid #333;
+  border-radius: 0;
+  background: #141418;
+  cursor: pointer;
+}
+.cts-dnd-35.wizard-classic .spell-level-toggle:hover,
+.cts-dnd-35.wizard-classic .spell-group-toggle:hover {
+  background: #1d1d24;
+  color: #fff;
 }
 
 .cts-dnd-35.wizard-classic .wizard-inline-actions .cts-btn {
@@ -4745,6 +4817,11 @@ button.cts-open-system-help {
   min-width: 0;
   font-size: 12px;
   color: #d4d4dc;
+}
+.cts-dnd-35.wizard-classic .wizard-custom-race-form .form-group > input,
+.cts-dnd-35.wizard-classic .wizard-custom-race-form .form-group > select {
+  flex: 0 0 auto;
+  width: 100%;
 }
 
 .cts-dnd-35.wizard-classic .wizard-custom-race-row {

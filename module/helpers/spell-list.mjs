@@ -422,3 +422,188 @@ export function mergeChoiceListsWithWorld(packDocs = [], worldDocs = []) {
   }
   return Array.from(byName.values());
 }
+
+/**
+ * Filter, sort, and group wizard spell rows by level, class, or name.
+ * Shared by CharacterWizard and LevelUpWizard so multiclass casters can
+ * organize spells consistently across both wizards.
+ *
+ * @param {Array<object>} spells - Annotated spell objects containing `name`, `spellLevel`,
+ *   `available`, and optional `casterClasses` (`string[]`), `casterClassLevels` (`Record<string, number>`),
+ *   and `classNames` (`string[]`).
+ * @param {object} [options]
+ * @param {string} [options.sortBy="level"] - `"level" | "class" | "name"`
+ * @param {string} [options.levelFilter="all"] - `"all"` or stringified spell level `"0"`..`"9"`
+ * @param {string} [options.classFilter="all"] - `"all"` or class name
+ * @param {string[]} [options.casterClassNames=[]] - Ordered casting class names on the character
+ * @param {boolean} [options.includeOtherClasses=false] - Whether to include non-character spell classes in `classOptions`
+ * @param {Record<string, boolean>} [options.collapsedMap={}] - Group collapse state keyed by group key
+ * @returns {{
+ *   sortBy: "level"|"class"|"name",
+ *   levelFilter: string,
+ *   classFilter: string,
+ *   isFlat: boolean,
+ *   spells: Array<object>,
+ *   groups: Array<{ key: string, label: string, collapsed: boolean, spells: Array<object> }>,
+ *   levelOptions: Array<{ value: string, label: string }>,
+ *   classOptions: Array<{ value: string, label: string }>
+ * }}
+ */
+export function organizeWizardSpells(spells = [], options = {}) {
+  const rawSort = String(options.sortBy || "level").toLowerCase();
+  const sortBy = rawSort === "class" || rawSort === "name" ? rawSort : "level";
+  const collapsedMap = options.collapsedMap && typeof options.collapsedMap === "object" ? options.collapsedMap : {};
+  const includeOtherClasses = Boolean(options.includeOtherClasses);
+
+  const seenCaster = new Set();
+  const casterList = [];
+  for (const name of options.casterClassNames || []) {
+    const cleaned = String(name || "").trim();
+    const key = cleaned.toLowerCase();
+    if (!cleaned || seenCaster.has(key)) continue;
+    seenCaster.add(key);
+    casterList.push(cleaned);
+  }
+  casterList.sort((a, b) => a.localeCompare(b));
+
+  const otherClassSet = new Map();
+  if (includeOtherClasses) {
+    for (const spell of spells) {
+      for (const label of spell.classNames || []) {
+        const cleaned = String(label || "").trim();
+        const key = cleaned.toLowerCase();
+        if (!cleaned || seenCaster.has(key) || otherClassSet.has(key)) continue;
+        otherClassSet.set(key, cleaned);
+      }
+    }
+  }
+  const otherList = Array.from(otherClassSet.values()).sort((a, b) => a.localeCompare(b));
+  const allClassLabels = [...casterList, ...otherList];
+  const classOptions = allClassLabels.map((label) => ({ value: label, label }));
+
+  const rawClassFilter = String(options.classFilter || "all").trim();
+  const classFilterKey = rawClassFilter.toLowerCase();
+  const classFilter =
+    classFilterKey === "all" || !allClassLabels.some((label) => label.toLowerCase() === classFilterKey)
+      ? "all"
+      : allClassLabels.find((label) => label.toLowerCase() === classFilterKey);
+
+  const matchClassKey = classFilter === "all" ? "" : classFilter.toLowerCase();
+  const afterClass = matchClassKey
+    ? spells
+        .filter((spell) => {
+          const casterHit = (spell.casterClasses || []).some((c) => c.toLowerCase() === matchClassKey);
+          if (casterHit) return true;
+          return (spell.classNames || []).some((c) => c.toLowerCase() === matchClassKey);
+        })
+        .map((spell) => {
+          const mapped = spell.casterClassLevels?.[matchClassKey];
+          return mapped !== undefined ? { ...spell, spellLevel: Number(mapped) || 0 } : spell;
+        })
+    : spells;
+
+  const levelSet = new Set();
+  for (const spell of afterClass) {
+    levelSet.add(clampSpellLevel(spell.spellLevel, 0));
+  }
+  const sortedLevels = Array.from(levelSet).sort((a, b) => a - b);
+  const levelOptions = sortedLevels.map((lvl) => ({ value: String(lvl), label: `Level ${lvl}` }));
+
+  const rawLevelFilter = String(options.levelFilter ?? "all").trim();
+  const levelFilter =
+    rawLevelFilter === "all" || !sortedLevels.includes(Number(rawLevelFilter)) ? "all" : String(Number(rawLevelFilter));
+
+  const filtered =
+    levelFilter === "all"
+      ? afterClass.slice()
+      : afterClass.filter((spell) => String(clampSpellLevel(spell.spellLevel, 0)) === levelFilter);
+
+  if (sortBy === "name") {
+    filtered.sort(
+      (a, b) => String(a.name || "").localeCompare(String(b.name || "")) || (Number(a.spellLevel) || 0) - (Number(b.spellLevel) || 0)
+    );
+    return {
+      sortBy,
+      levelFilter,
+      classFilter,
+      isFlat: true,
+      spells: filtered,
+      groups: [],
+      levelOptions,
+      classOptions
+    };
+  }
+
+  if (sortBy === "class") {
+    const byClass = new Map();
+    const addToBucket = (bucketLabel, spellObj) => {
+      if (!byClass.has(bucketLabel)) byClass.set(bucketLabel, []);
+      byClass.get(bucketLabel).push(spellObj);
+    };
+    for (const spell of filtered) {
+      if (classFilter !== "all") {
+        addToBucket(classFilter, spell);
+        continue;
+      }
+      const casterMatches = spell.casterClasses || [];
+      if (casterMatches.length) {
+        for (const clsName of casterMatches) {
+          const mapped = spell.casterClassLevels?.[clsName.toLowerCase()];
+          const entry = mapped !== undefined ? { ...spell, spellLevel: Number(mapped) || 0 } : spell;
+          addToBucket(clsName, entry);
+        }
+      } else {
+        const fallback = (spell.classNames || [])[0] || "Other";
+        addToBucket(fallback, spell);
+      }
+    }
+    const groups = Array.from(byClass.entries())
+      .sort(([a], [b]) => {
+        if (a === "Other" && b !== "Other") return 1;
+        if (b === "Other" && a !== "Other") return -1;
+        return a.localeCompare(b);
+      })
+      .map(([label, list]) => {
+        list.sort(
+          (a, b) => (Number(a.spellLevel) || 0) - (Number(b.spellLevel) || 0) || String(a.name || "").localeCompare(String(b.name || ""))
+        );
+        const key = `class:${label.toLowerCase()}`;
+        return { key, label, collapsed: collapsedMap[key] === true, spells: list };
+      });
+    return {
+      sortBy,
+      levelFilter,
+      classFilter,
+      isFlat: false,
+      spells: filtered,
+      groups,
+      levelOptions,
+      classOptions
+    };
+  }
+
+  // Default: sortBy === "level"
+  const byLevel = new Map();
+  for (const spell of filtered) {
+    const lvl = clampSpellLevel(spell.spellLevel, 0);
+    if (!byLevel.has(lvl)) byLevel.set(lvl, []);
+    byLevel.get(lvl).push(spell);
+  }
+  const groups = Array.from(byLevel.entries())
+    .sort(([a], [b]) => a - b)
+    .map(([lvl, list]) => {
+      list.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+      const key = String(lvl);
+      return { key, label: `Level ${lvl}`, collapsed: collapsedMap[key] === true, spells: list };
+    });
+  return {
+    sortBy,
+    levelFilter,
+    classFilter,
+    isFlat: false,
+    spells: filtered,
+    groups,
+    levelOptions,
+    classOptions
+  };
+}
