@@ -271,7 +271,7 @@
               {{/if}}
               <span class="cts-class-prep-count">{{this.prepared}}</span>
               {{#if @root.editable}}
-              <button type="button" class="cts-prepare-plus" data-item-id="{{this._id}}" title="Prepare (memorize) one copy" aria-label="Prepare one copy of {{this.name}}">+</button>
+              <button type="button" class="cts-prepare-plus" data-item-id="{{this._id}}" title="{{this.preparePlusTitle}}" aria-label="Prepare one copy of {{this.name}}" {{#unless this.canPrepareMore}}disabled{{/unless}}>+</button>
               {{/if}}
             </div>
             {{/if}}

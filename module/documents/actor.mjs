@@ -38,6 +38,8 @@ import {
   bonusSpellsForScore,
   buildSpellDerived,
   buildWeaponDerived,
+  formatPreparedLimitMessage,
+  getPreparedSpellAllowance,
   normalizeAbilityKey,
   resolveClassCombatProgression,
   slugifyClassKey,
@@ -1386,12 +1388,21 @@ export class CTSDND35Actor extends Actor {
       twf: resolveTwf(this.items, feats),
     };
     const summary = (systemData.spellcasting.summary || []).filter((row) => row.key !== "combined");
+    const actorSpells = [];
     for (const item of this.items) {
       if (item.type === "weapon" || item.type === "attack") {
         item.system.derived = buildWeaponDerived(item.system, { ...ctx, itemName: item.name, itemType: item.type });
       } else if (item.type === "spell") {
         item.system.derived = buildSpellDerived(item.system, summary, systemData);
+        actorSpells.push(item);
       }
+    }
+    for (const spell of actorSpells) {
+      if (!spell.system?.derived) continue;
+      const allowance = getPreparedSpellAllowance({ spell, allSpells: actorSpells, summary });
+      spell.system.derived.canPrepareMore = allowance.canPrepareMore;
+      spell.system.derived.slotMaxPrepared = allowance.maxSlots;
+      spell.system.derived.preparePlusTitle = formatPreparedLimitMessage(allowance);
     }
   }
 

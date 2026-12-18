@@ -9,6 +9,11 @@ import {
   classTabId,
   formatClassLevelSummary,
 } from "../module/helpers/class-tabs.mjs";
+import {
+  clampPreparedSpellCount,
+  formatPreparedLimitMessage,
+  getPreparedSpellAllowance,
+} from "../module/helpers/combat-rules.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
@@ -321,4 +326,59 @@ test("class tab spellbook and status spells sub-tab persistence are wired", () =
   assert.match(statusHbs, /isStatusSpellsTab/);
   assert.match(actorSheetJs, /this\._statusSubTab/);
   assert.match(actorSheetJs, /cts-prepare-clear/);
+});
+
+test("prepared spell allowance enforces class/level slot caps while allowing step-down", () => {
+  const summary = [
+    {
+      key: "wizard",
+      className: "Wizard",
+      preparation: "prepared",
+      perDay: [
+        { level: 0, total: 3 },
+        { level: 1, total: 2 },
+      ],
+    },
+    {
+      key: "cleric",
+      className: "Cleric",
+      preparation: "prepared",
+      perDay: [{ level: 1, total: 1 }],
+    },
+  ];
+  const mm = { id: "mm", type: "spell", name: "Magic Missile", system: { spellLevel: 1, prepared: 1, derived: { classKey: "wizard", slotLevel: 1, prepared: 1 } } };
+  const shield = { id: "sh", type: "spell", name: "Shield", system: { spellLevel: 1, prepared: 1, derived: { classKey: "wizard", slotLevel: 1, prepared: 1 } } };
+  const fireball = { id: "fb", type: "spell", name: "Fireball", system: { spellLevel: 3, prepared: 0, derived: { classKey: "wizard", slotLevel: 3, prepared: 0 } } };
+  const detect = { id: "dm", type: "spell", name: "Detect Magic", system: { spellLevel: 0, prepared: 6, derived: { classKey: "wizard", slotLevel: 0, prepared: 6 } } };
+  const clw = { id: "clw", type: "spell", name: "Cure Light Wounds", system: { spellLevel: 1, prepared: 0, derived: { classKey: "cleric", slotLevel: 1, prepared: 0 } } };
+  const allSpells = [mm, shield, fireball, detect, clw];
+
+  // Level 1 wizard slots are full (1 + 1 = 2/2)
+  const mmAllow = getPreparedSpellAllowance({ spell: mm, allSpells, summary });
+  assert.equal(mmAllow.enforced, true);
+  assert.equal(mmAllow.maxSlots, 2);
+  assert.equal(mmAllow.totalPrepared, 2);
+  assert.equal(mmAllow.canPrepareMore, false);
+  assert.equal(clampPreparedSpellCount(2, mmAllow), 1);
+  assert.equal(clampPreparedSpellCount(0, mmAllow), 0);
+  assert.match(formatPreparedLimitMessage(mmAllow), /All 2 level 1 slots prepared/);
+
+  // Level 3 spell is unavailable at Wizard 1 (0 slots)
+  const fbAllow = getPreparedSpellAllowance({ spell: fireball, allSpells, summary });
+  assert.equal(fbAllow.maxSlots, 0);
+  assert.equal(fbAllow.canPrepareMore, false);
+  assert.equal(clampPreparedSpellCount(1, fbAllow), 0);
+  assert.match(formatPreparedLimitMessage(fbAllow), /No level 3 slots available/);
+
+  // Already over-prepared cantrip (6/3) blocks increases, allows stepping down by 1
+  const dmAllow = getPreparedSpellAllowance({ spell: detect, allSpells, summary });
+  assert.equal(dmAllow.canPrepareMore, false);
+  assert.equal(clampPreparedSpellCount(7, dmAllow), 6);
+  assert.equal(clampPreparedSpellCount(5, dmAllow), 5);
+
+  // Cleric level 1 slot is independent of Wizard level 1 slots
+  const clwAllow = getPreparedSpellAllowance({ spell: clw, allSpells, summary });
+  assert.equal(clwAllow.canPrepareMore, true);
+  assert.equal(clampPreparedSpellCount(1, clwAllow), 1);
+  assert.equal(clampPreparedSpellCount(4, clwAllow), 1);
 });

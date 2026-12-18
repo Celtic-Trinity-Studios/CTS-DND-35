@@ -14,6 +14,11 @@ import { RestDialog } from "../apps/rest-dialog.mjs";
 import { LootApp } from "../apps/loot-app.mjs";
 import { MerchantApp } from "../apps/merchant-app.mjs";
 import { buildClassTabEntries, formatClassLevelSummary } from "../helpers/class-tabs.mjs";
+import {
+  clampPreparedSpellCount,
+  formatPreparedLimitMessage,
+  getPreparedSpellAllowance,
+} from "../helpers/combat-rules.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
 import { isActorLootable } from "../helpers/loot.mjs";
 import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placement.mjs";
@@ -788,9 +793,20 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ev.preventDefault();
       const item = this.actor.items.get(ev.currentTarget.dataset.itemId);
       if (!item) return;
-      const current = Math.max(0, Math.floor(Number(item.system.derived?.prepared) || 0));
-      const next = ev.currentTarget.classList.contains("cts-prepare-plus") ? current + 1 : Math.max(0, current - 1);
-      await item.update({ "system.prepared": next });
+      const isPlus = ev.currentTarget.classList.contains("cts-prepare-plus");
+      const current = Math.max(0, Math.floor(Number(item.system.derived?.prepared ?? item.system.prepared) || 0));
+      const requested = isPlus ? current + 1 : Math.max(0, current - 1);
+      const allowance = getPreparedSpellAllowance({
+        spell: item,
+        allSpells: [...this.actor.items],
+        summary: this.actor.system?.spellcasting?.summary || [],
+      });
+      const next = clampPreparedSpellCount(requested, allowance);
+      if (isPlus && next === current && allowance.enforced) {
+        ui.notifications?.warn(formatPreparedLimitMessage(allowance));
+        return;
+      }
+      if (next !== current) await item.update({ "system.prepared": next });
     });
 
     html.on("click", ".cts-prepare-clear", async (ev) => {

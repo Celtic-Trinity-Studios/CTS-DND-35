@@ -4,7 +4,12 @@
  */
 
 import { classifyAttackMode } from "../helpers/combat-resolution.mjs";
-import { applyEnergyToDamage, resolveClassCombatProgression } from "../helpers/combat-rules.mjs";
+import {
+  applyEnergyToDamage,
+  clampPreparedSpellCount,
+  getPreparedSpellAllowance,
+  resolveClassCombatProgression,
+} from "../helpers/combat-rules.mjs";
 import {
   evaluateNat1Sequence,
   evaluateNat20Sequence,
@@ -41,6 +46,24 @@ import {
 } from "../utils/crit-fumble-effects.mjs";
 
 export class CTSDND35Item extends Item {
+
+  /** @override */
+  async _preUpdate(changed, options, user) {
+    const res = await super._preUpdate(changed, options, user);
+    if (res === false) return false;
+    if (this.type === "spell" && this.actor && foundry.utils.hasProperty(changed, "system.prepared")) {
+      const requested = foundry.utils.getProperty(changed, "system.prepared");
+      const allowance = getPreparedSpellAllowance({
+        spell: this,
+        allSpells: [...this.actor.items],
+        summary: this.actor.system?.spellcasting?.summary || [],
+      });
+      if (allowance.enforced) {
+        foundry.utils.setProperty(changed, "system.prepared", clampPreparedSpellCount(requested, allowance));
+      }
+    }
+    return res;
+  }
 
   /** @override */
   prepareData() {

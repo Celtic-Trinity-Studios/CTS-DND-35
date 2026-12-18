@@ -13,6 +13,11 @@ import {
   isCombatantForAttacker,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
+import {
+  clampPreparedSpellCount,
+  formatPreparedLimitMessage,
+  getPreparedSpellAllowance,
+} from "../helpers/combat-rules.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
 import { formatCreatureNameHtml, getVisibleCreatureName } from "../hooks/monster-knowledge.mjs";
 import {
@@ -475,6 +480,11 @@ export class SpellcastingWindow extends BaseApplication {
       const isPrepared = derived.preparation === "prepared";
       const isSpontaneous = derived.preparation === "spontaneous";
       const preparedCount = Math.max(0, Math.floor(Number(derived.prepared) || 0));
+      const prepAllowance = isPrepared
+        ? getPreparedSpellAllowance({ spell, allSpells, summary })
+        : null;
+      const canPrepareMore = prepAllowance ? prepAllowance.canPrepareMore : true;
+      const preparePlusTitle = prepAllowance ? formatPreparedLimitMessage(prepAllowance) : "";
       const spontSlot = isSpontaneous && derived.classKey ? slotLookup.get(`${derived.classKey}:${slotLevel}`) : null;
       const spontRemaining = spontSlot ? Math.max(0, Number(spontSlot.remaining) || 0) : null;
       const spontTotal = spontSlot ? Math.max(0, Number(spontSlot.total) || 0) : null;
@@ -537,6 +547,8 @@ export class SpellcastingWindow extends BaseApplication {
         isPrepared,
         isSpontaneous,
         preparedCount,
+        canPrepareMore,
+        preparePlusTitle,
         spontRemaining,
         spontTotal,
         hasSpontSlots: spontTotal != null && spontTotal > 0,
@@ -833,8 +845,19 @@ export class SpellcastingWindow extends BaseApplication {
       const caster = await this._getCasterActor();
       const spell = caster?.items?.get(id);
       if (!spell || (!caster.isOwner && !game.user?.isGM)) return;
-      const cur = Math.max(0, Math.floor(Number(spell.system?.prepared) || 0));
-      await spell.update({ "system.prepared": Math.max(0, cur + delta) });
+      const cur = Math.max(0, Math.floor(Number(spell.system?.derived?.prepared ?? spell.system?.prepared) || 0));
+      const requested = Math.max(0, cur + delta);
+      const allowance = getPreparedSpellAllowance({
+        spell,
+        allSpells: [...caster.items],
+        summary: caster.system?.spellcasting?.summary || [],
+      });
+      const next = clampPreparedSpellCount(requested, allowance);
+      if (delta > 0 && next === cur && allowance.enforced) {
+        ui.notifications?.warn(formatPreparedLimitMessage(allowance));
+        return;
+      }
+      if (next !== cur) await spell.update({ "system.prepared": next });
     });
 
     html.on("click", ".cts-sw-cast", async (ev) => {

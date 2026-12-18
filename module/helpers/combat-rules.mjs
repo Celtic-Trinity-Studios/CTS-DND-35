@@ -552,6 +552,122 @@ export function buildSpellDerived(spellSystem = {}, summary = [], actorSystem = 
   };
 }
 
+function readPreparedCount(spell) {
+  const sys = spell?.system || {};
+  const raw = sys.derived?.prepared ?? sys.prepared;
+  if (raw === true || raw === "true") return 1;
+  return Math.max(0, Math.floor(Number(raw) || 0));
+}
+
+function readSpellSlotLevel(spell) {
+  const sys = spell?.system || {};
+  const level = Math.max(0, Math.floor(Number(sys.spellLevel) || 0));
+  if (sys.derived?.slotLevel != null && Number.isFinite(Number(sys.derived.slotLevel))) {
+    return Math.max(0, Math.floor(Number(sys.derived.slotLevel)));
+  }
+  return Math.max(0, level + metamagicProfile(sys).slotIncrease);
+}
+
+function spellBelongsToCasterRow(spell, row, singleCaster) {
+  const sys = spell?.system || {};
+  const dKey = String(sys.derived?.classKey || "").trim();
+  if (dKey && dKey !== "combined") return dKey === row.key;
+  const explicit = String(sys.casterClass || "").trim();
+  if (explicit) {
+    return slugifyClassKey(explicit) === row.key || explicit.toLowerCase() === String(row.className || "").trim().toLowerCase();
+  }
+  return singleCaster;
+}
+
+/**
+ * Compute prepared-spell slot allowance for a single spell on an actor.
+ * Shared by the actor sheet, Spellcasting Window, class tabs, and Item preUpdate.
+ *
+ * @param {{ spell: object, allSpells?: object[], summary?: object[] }} [opts]
+ */
+export function getPreparedSpellAllowance({ spell, allSpells = [], summary = [] } = {}) {
+  const sys = spell?.system || {};
+  const spellId = String(spell?.id ?? spell?._id ?? "");
+  const slotLevel = readSpellSlotLevel(spell);
+  const currentPrepared = readPreparedCount(spell);
+  const rows = (Array.isArray(summary) ? summary : []).filter((r) => r && r.key !== "combined");
+  const dKey = String(sys.derived?.classKey || "").trim();
+  const explicit = String(sys.casterClass || "").trim();
+  let row = null;
+  if (dKey && dKey !== "combined") {
+    row = rows.find((r) => r.key === dKey) || null;
+  }
+  if (!row && explicit) {
+    const slug = slugifyClassKey(explicit);
+    const lower = explicit.toLowerCase();
+    row = rows.find((r) => r.key === slug || String(r.className || "").trim().toLowerCase() === lower) || null;
+  }
+  if (!row && rows.length === 1) {
+    row = rows[0];
+  }
+  if (!row || row.preparation !== "prepared") {
+    return {
+      enforced: false,
+      classKey: "",
+      className: "",
+      slotLevel,
+      maxSlots: 0,
+      currentPrepared,
+      otherPrepared: 0,
+      totalPrepared: currentPrepared,
+      canPrepareMore: true,
+    };
+  }
+  const slotRow = (Array.isArray(row.perDay) ? row.perDay : []).find((s) => Number(s?.level) === slotLevel);
+  const maxSlots = Math.max(0, Math.floor(Number(slotRow?.total) || 0));
+  const singleCaster = rows.length === 1;
+  let otherPrepared = 0;
+  for (const other of Array.isArray(allSpells) ? allSpells : []) {
+    if (!other || other === spell) continue;
+    if (other.type && other.type !== "spell") continue;
+    const otherId = String(other.id ?? other._id ?? "");
+    if (spellId && otherId && otherId === spellId) continue;
+    if (!spellBelongsToCasterRow(other, row, singleCaster)) continue;
+    if (readSpellSlotLevel(other) !== slotLevel) continue;
+    otherPrepared += readPreparedCount(other);
+  }
+  const totalPrepared = otherPrepared + currentPrepared;
+  return {
+    enforced: true,
+    classKey: row.key || "",
+    className: row.className || "",
+    slotLevel,
+    maxSlots,
+    currentPrepared,
+    otherPrepared,
+    totalPrepared,
+    canPrepareMore: totalPrepared < maxSlots,
+  };
+}
+
+/**
+ * Clamp a requested prepared count against a spell's class/level slot allowance.
+ * Decreasing an already over-prepared count is always allowed so players can step down cleanly.
+ */
+export function clampPreparedSpellCount(requested, allowance) {
+  const next = Math.max(0, Math.floor(Number(requested) || 0));
+  if (!allowance?.enforced) return next;
+  if (next <= allowance.currentPrepared) return next;
+  const maxForSpell = Math.max(0, allowance.maxSlots - allowance.otherPrepared);
+  return Math.max(allowance.currentPrepared, Math.min(next, maxForSpell));
+}
+
+/**
+ * Tooltip / warning message when a prepared spell slot level is full or unavailable.
+ */
+export function formatPreparedLimitMessage(allowance) {
+  if (!allowance?.enforced || allowance.canPrepareMore) return "Prepare (memorize) one copy";
+  if (allowance.maxSlots <= 0) {
+    return `No level ${allowance.slotLevel} slots available at this class level`;
+  }
+  return `All ${allowance.maxSlots} level ${allowance.slotLevel} slot${allowance.maxSlots === 1 ? "" : "s"} prepared`;
+}
+
 const ENERGY_KEYS = ["fire", "cold", "acid", "electricity", "sonic"];
 
 /**

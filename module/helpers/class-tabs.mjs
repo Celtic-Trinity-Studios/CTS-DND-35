@@ -250,6 +250,19 @@ export function buildClassTabEntries({
         .sort((a, b) => a[0] - b[0])
         .map(([lvl, list]) => {
           list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+          for (const entry of list) {
+            const entrySlot = slotMap.get(entry.slotLevel);
+            const maxForSlot = Math.max(0, Math.floor(Number(entrySlot?.total) || 0));
+            const prepForSlot = preparedByLevel.get(entry.slotLevel) || 0;
+            entry.canPrepareMore = !isPrepared || prepForSlot < maxForSlot;
+            entry.preparePlusTitle = !isPrepared
+              ? ""
+              : maxForSlot <= 0
+                ? `No level ${entry.slotLevel} slots available at this class level`
+                : prepForSlot >= maxForSlot
+                  ? `All ${maxForSlot} level ${entry.slotLevel} slot${maxForSlot === 1 ? "" : "s"} prepared`
+                  : "Prepare (memorize) one copy";
+          }
           const slotRow = slotMap.get(lvl);
           const slotTotal = Math.max(0, Math.floor(Number(slotRow?.total) || 0));
           const preparedTotal = preparedByLevel.get(lvl) || 0;

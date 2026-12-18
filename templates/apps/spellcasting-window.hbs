@@ -234,7 +234,7 @@
                   <span class="cts-sw-prep-label">Prep</span>
                   <button type="button" class="cts-sw-prep-adj" data-spell-id="{{this.id}}" data-delta="-1" title="Prepare one fewer copy" aria-label="Unprepare one copy of {{this.name}}" {{#unless ../../canCast}}disabled{{else}}{{#unless this.preparedCount}}disabled{{/unless}}{{/unless}}>−</button>
                   <span class="cts-sw-prep-num">{{this.preparedCount}}</span>
-                  <button type="button" class="cts-sw-prep-adj" data-spell-id="{{this.id}}" data-delta="1" title="Prepare (memorize) one copy" aria-label="Prepare one copy of {{this.name}}" {{#unless ../../canCast}}disabled{{/unless}}>+</button>
+                  <button type="button" class="cts-sw-prep-adj" data-spell-id="{{this.id}}" data-delta="1" title="{{this.preparePlusTitle}}" aria-label="Prepare one copy of {{this.name}}" {{#unless ../../canCast}}disabled{{else}}{{#unless this.canPrepareMore}}disabled{{/unless}}{{/unless}}>+</button>
                 </div>
                 {{else if this.hasSpontSlots}}
                 <span class="cts-sw-spont-count" title="Remaining level {{this.slotLevel}} slots">{{this.spontRemaining}}/{{this.spontTotal}}</span>
