@@ -227,3 +227,42 @@ test("filterCompendiumSearchEntries ranks exact > startsWith > word > substring 
   const tokenMatch = filterCompendiumSearchEntries(entries, { query: "orb fire", category: "all" });
   assert.deepEqual(tokenMatch.items.map((e) => e.name), ["Orb of Fire"]);
 });
+
+test("filterCompendiumSearchEntries filters gear by item subtype via gearType or direct category", () => {
+  const entries = [
+    { name: "Longsword", nameLower: "longsword", category: "gear", type: "weapon" },
+    { name: "Chain Shirt", nameLower: "chain shirt", category: "gear", type: "armor" },
+    { name: "Backpack", nameLower: "backpack", category: "gear", type: "equipment" },
+    { name: "Potion of Cure Light Wounds", nameLower: "potion of cure light wounds", category: "gear", type: "consumable" },
+    { name: "Fireball", nameLower: "fireball", category: "spell", type: "spell" },
+  ];
+
+  assert.deepEqual(
+    filterCompendiumSearchEntries(entries, { category: "gear", gearType: "all" }).items.map((e) => e.name),
+    ["Longsword", "Chain Shirt", "Backpack", "Potion of Cure Light Wounds"]
+  );
+  assert.deepEqual(
+    filterCompendiumSearchEntries(entries, { category: "gear", gearType: "weapon" }).items.map((e) => e.name),
+    ["Longsword"]
+  );
+  assert.deepEqual(
+    filterCompendiumSearchEntries(entries, { category: "gear", gearType: "armor" }).items.map((e) => e.name),
+    ["Chain Shirt"]
+  );
+  assert.deepEqual(
+    filterCompendiumSearchEntries(entries, { category: "gear", gearType: "equipment" }).items.map((e) => e.name),
+    ["Backpack"]
+  );
+  assert.deepEqual(
+    filterCompendiumSearchEntries(entries, { category: "gear", gearType: "consumable" }).items.map((e) => e.name),
+    ["Potion of Cure Light Wounds"]
+  );
+  assert.deepEqual(
+    filterCompendiumSearchEntries(entries, { category: "armor" }).items.map((e) => e.name),
+    ["Chain Shirt"]
+  );
+  assert.deepEqual(
+    filterCompendiumSearchEntries(entries, { category: "spell", gearType: "weapon" }).items.map((e) => e.name),
+    ["Fireball"]
+  );
+});

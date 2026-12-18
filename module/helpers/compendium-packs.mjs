@@ -331,7 +331,15 @@ export const COMPENDIUM_SEARCH_CATEGORIES = [
   { key: "monster", label: "Monsters" },
 ];
 
-const GEAR_ITEM_TYPES = new Set(["weapon", "armor", "equipment", "consumable"]);
+export const COMPENDIUM_GEAR_TYPES = [
+  { key: "all", label: "All Gear" },
+  { key: "weapon", label: "Weapons" },
+  { key: "armor", label: "Armor" },
+  { key: "equipment", label: "Equipment" },
+  { key: "consumable", label: "Consumables" },
+];
+
+export const GEAR_ITEM_TYPES = new Set(["weapon", "armor", "equipment", "consumable"]);
 
 /**
  * Map a normalized search entry to its filter category key.
@@ -491,21 +499,29 @@ function scoreNameMatch(nameLower, queryLower, tokens, wordRegex) {
 }
 
 /**
- * Filter and rank cached compendium search entries by query and category.
+ * Filter and rank cached compendium search entries by query, category, and optional gear subtype.
  *
  * @param {Array<object>} entries
  * @param {object} [options]
  * @param {string} [options.query]
  * @param {string} [options.category]
+ * @param {string} [options.gearType]
  * @param {number} [options.limit]
  * @returns {{ items: Array<object>, total: number, truncated: boolean }}
  */
 export function filterCompendiumSearchEntries(
   entries,
-  { query = "", category = "all", limit = 100 } = {}
+  { query = "", category = "all", gearType = "all", limit = 100 } = {}
 ) {
   const list = Array.isArray(entries) ? entries : [];
-  const wantCategory = String(category || "all").toLowerCase();
+  const rawCategory = String(category || "all").toLowerCase();
+  const isDirectGearType = GEAR_ITEM_TYPES.has(rawCategory);
+  const wantCategory = isDirectGearType ? "gear" : rawCategory;
+  const wantGearType = isDirectGearType
+    ? rawCategory
+    : wantCategory === "gear"
+      ? String(gearType || "all").toLowerCase()
+      : "all";
   const queryLower = normalizeNameKey(query);
   const tokens = queryLower ? queryLower.split(" ").filter(Boolean) : [];
   const wordRegex = queryLower ? new RegExp(`\\b${escapeRegExp(queryLower)}`) : null;
@@ -513,6 +529,7 @@ export function filterCompendiumSearchEntries(
   const matched = [];
   for (const item of list) {
     if (wantCategory !== "all" && item.category !== wantCategory) continue;
+    if (wantGearType !== "all" && String(item.type || "").toLowerCase() !== wantGearType) continue;
     const score = scoreNameMatch(item.nameLower, queryLower, tokens, wordRegex);
     if (score < 0) continue;
     matched.push({ item, score });

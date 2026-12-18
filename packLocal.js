@@ -754,23 +754,25 @@ async function packData() {
     const equipDb = await openFreshDb(path.join(basePath, 'srd-equipment'));
     const rawEquip = readJson('raw_equipment.json');
     batch = equipDb.batch();
+    const hasEquipValue = (v) => v != null && String(v).trim() !== "" && !/^(none|—|-)$/i.test(String(v).trim());
     for (const row of rawEquip) {
         const cat = (row.category || "").toLowerCase();
+        const subcat = (row.subcategory || "").toLowerCase();
         let type = "equipment"; let extra = {};
-        if (cat.includes("weapon") || row.dmg_m || row.dmg_s) {
+        if (cat.includes("weapon") || hasEquipValue(row.dmg_m) || hasEquipValue(row.dmg_s)) {
             type = "weapon";
-            const subcat = (row.subcategory || "").toLowerCase();
             let wt = "simple"; if (subcat.includes("martial")) wt = "martial"; else if (subcat.includes("exotic")) wt = "exotic";
             let ws = "melee"; if (subcat.includes("ranged") || row.range_increment) ws = "ranged";
             extra = { weaponType:wt, weaponSubtype:ws, proficient:true, enhancement:0, material:"", size:"med", properties:{},
                 activation:{type:"standard",cost:1}, duration:{value:"",units:""}, range:{value:row.range_increment||null,units:row.range_increment?"ft":""},
                 target:{value:"",type:""}, uses:{value:0,max:0,per:""}, actionType:ws==="melee"?"mwak":"rwak", attackBonus:"",
-                damage:{parts:row.dmg_m?[[row.dmg_m,""]]:[]}, save:{ability:"",dc:null},
+                damage:{parts:hasEquipValue(row.dmg_m)?[[row.dmg_m,""]]:[]}, save:{ability:"",dc:null},
                 critical:{range:row.critical?(parseInt(row.critical.match(/\d+/)?.[0])||20):20, multiplier:row.critical?(parseInt(row.critical.match(/x(\d+)/)?.[1])||2):2} };
-        } else if (cat.includes("armor") || cat.includes("shield") || row.armor_shield_bonus) {
+        } else if (cat.includes("armor") || cat.includes("shield") || hasEquipValue(row.armor_shield_bonus)) {
             type = "armor";
-            const at = cat.includes("light")?"light":cat.includes("medium")?"medium":cat.includes("heavy")?"heavy":cat.includes("shield")?"shield":"light";
-            extra = { armorType:at, acBonus:parseInt(row.armor_shield_bonus)||0, maxDex:row.maximum_dex_bonus?parseInt(row.maximum_dex_bonus):null,
+            const armorText = `${cat} ${subcat}`;
+            const at = armorText.includes("light")?"light":armorText.includes("medium")?"medium":armorText.includes("heavy")?"heavy":armorText.includes("shield")?"shield":"light";
+            extra = { armorType:at, acBonus:parseInt(row.armor_shield_bonus)||0, maxDex:hasEquipValue(row.maximum_dex_bonus)?parseInt(row.maximum_dex_bonus):null,
                 acp:parseInt(row.armor_check_penalty)||0, spellFailure:parseInt(row.arcane_spell_failure_chance)||0, enhancement:0, material:"", equipped:false, size:"med" };
         }
         const item = {

@@ -33,6 +33,20 @@
     {{/each}}
   </div>
 
+  <div class="cts-cs-subcategories" role="tablist" aria-label="Gear type filter" {{#unless showGearTypes}}hidden{{/unless}}>
+    {{#each gearTypes}}
+      <button
+        type="button"
+        class="cts-cs-subcat {{#if this.active}}active{{/if}}"
+        data-gear-type="{{this.key}}"
+        role="tab"
+        aria-selected="{{#if this.active}}true{{else}}false{{/if}}"
+      >
+        {{this.label}}
+      </button>
+    {{/each}}
+  </div>
+
   <ul class="cts-cs-results"></ul>
 
   <footer class="cts-cs-footer">

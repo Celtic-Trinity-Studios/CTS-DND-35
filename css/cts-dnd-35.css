@@ -6219,6 +6219,43 @@ button.cts-open-system-help {
   color: #fff;
 }
 
+.cts-cs-subcategories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding-top: 2px;
+}
+
+.cts-cs-subcategories[hidden] {
+  display: none;
+}
+
+.cts-cs-subcat {
+  width: auto !important;
+  height: 22px;
+  line-height: 1;
+  padding: 0 9px;
+  border: 1px solid var(--cts-border);
+  border-radius: 11px;
+  background: #fffdf8;
+  color: var(--cts-text-light);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.cts-cs-subcat:hover {
+  border-color: var(--cts-primary);
+  color: var(--cts-text);
+}
+
+.cts-cs-subcat.active {
+  background: rgba(123, 45, 38, 0.14);
+  border-color: var(--cts-primary);
+  color: var(--cts-primary);
+  font-weight: 600;
+}
+
 .cts-cs-results {
   list-style: none;
   margin: 0;

@@ -8,7 +8,9 @@
  */
 
 import {
+  COMPENDIUM_GEAR_TYPES,
   COMPENDIUM_SEARCH_CATEGORIES,
+  GEAR_ITEM_TYPES,
   filterCompendiumSearchEntries,
   getCompendiumSearchIndex,
 } from "../helpers/compendium-packs.mjs";
@@ -115,9 +117,27 @@ export class CompendiumSearchApp extends BaseApplication {
   constructor(options = {}) {
     super(options);
     this.query = String(options.query || "");
-    this.category = String(options.category || "all");
+    this.category = "all";
+    this.gearType = "all";
+    this._applyFilterOptions({ category: options.category, gearType: options.gearType });
     this._debounceTimer = null;
     this._rootEl = null;
+  }
+
+  _applyFilterOptions({ category, gearType } = {}) {
+    if (category !== undefined) {
+      const normalized = String(category || "all").toLowerCase();
+      if (GEAR_ITEM_TYPES.has(normalized)) {
+        this.category = "gear";
+        this.gearType = normalized;
+      } else {
+        this.category = normalized;
+      }
+    }
+    if (gearType !== undefined) {
+      const normalizedGear = String(gearType || "all").toLowerCase();
+      this.gearType = GEAR_ITEM_TYPES.has(normalizedGear) ? normalizedGear : "all";
+    }
   }
 
   get title() {
@@ -159,12 +179,12 @@ export class CompendiumSearchApp extends BaseApplication {
     return promise;
   }
 
-  static open({ query, category } = {}) {
+  static open({ query, category, gearType } = {}) {
     if (!this._instance) {
-      this._instance = new CompendiumSearchApp({ query, category });
+      this._instance = new CompendiumSearchApp({ query, category, gearType });
     } else {
       if (query !== undefined) this._instance.query = String(query);
-      if (category !== undefined) this._instance.category = String(category || "all");
+      this._instance._applyFilterOptions({ category, gearType });
     }
 
     const app = this._instance;
@@ -183,10 +203,17 @@ export class CompendiumSearchApp extends BaseApplication {
     return {
       query: this.query,
       category: this.category,
+      gearType: this.gearType,
+      showGearTypes: this.category === "gear",
       categories: COMPENDIUM_SEARCH_CATEGORIES.map((c) => ({
         key: c.key,
         label: localize(`CTSDND35.CompendiumSearch.Cat.${c.key}`, c.label),
         active: c.key === this.category,
+      })),
+      gearTypes: COMPENDIUM_GEAR_TYPES.map((g) => ({
+        key: g.key,
+        label: localize(`CTSDND35.CompendiumSearch.Gear.${g.key}`, g.label),
+        active: g.key === this.gearType,
       })),
       placeholder: localize(
         "CTSDND35.CompendiumSearch.Placeholder",
@@ -257,11 +284,17 @@ export class CompendiumSearchApp extends BaseApplication {
         ev.preventDefault();
         const nextCat = btn.getAttribute("data-category") || "all";
         this.category = nextCat;
-        root.querySelectorAll(".cts-cs-cat").forEach((el) => {
-          const isActive = el.getAttribute("data-category") === nextCat;
-          el.classList.toggle("active", isActive);
-          el.setAttribute("aria-selected", String(isActive));
-        });
+        this._syncCategoryButtons();
+        this._updateResults();
+      });
+    });
+
+    root.querySelectorAll(".cts-cs-subcat").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        const nextType = btn.getAttribute("data-gear-type") || "all";
+        this.gearType = GEAR_ITEM_TYPES.has(nextType) ? nextType : "all";
+        this._syncCategoryButtons();
         this._updateResults();
       });
     });
@@ -316,6 +349,25 @@ export class CompendiumSearchApp extends BaseApplication {
     return super.close(options);
   }
 
+  _syncCategoryButtons() {
+    const root = this._rootEl;
+    if (!root) return;
+    root.querySelectorAll(".cts-cs-cat").forEach((el) => {
+      const isActive = el.getAttribute("data-category") === this.category;
+      el.classList.toggle("active", isActive);
+      el.setAttribute("aria-selected", String(isActive));
+    });
+    const subBar = root.querySelector(".cts-cs-subcategories");
+    if (subBar instanceof HTMLElement) {
+      subBar.hidden = this.category !== "gear";
+    }
+    root.querySelectorAll(".cts-cs-subcat").forEach((el) => {
+      const isActive = el.getAttribute("data-gear-type") === this.gearType;
+      el.classList.toggle("active", isActive);
+      el.setAttribute("aria-selected", String(isActive));
+    });
+  }
+
   _syncControlsFromState() {
     const root = this._rootEl;
     if (!root) return;
@@ -323,11 +375,7 @@ export class CompendiumSearchApp extends BaseApplication {
     if (input instanceof HTMLInputElement && input.value !== this.query) {
       input.value = this.query;
     }
-    root.querySelectorAll(".cts-cs-cat").forEach((el) => {
-      const isActive = el.getAttribute("data-category") === this.category;
-      el.classList.toggle("active", isActive);
-      el.setAttribute("aria-selected", String(isActive));
-    });
+    this._syncCategoryButtons();
     this._toggleClearButton();
   }
 
@@ -390,6 +438,7 @@ export class CompendiumSearchApp extends BaseApplication {
     const { items, total, truncated } = filterCompendiumSearchEntries(_cachedIndex, {
       query: trimmed,
       category: this.category,
+      gearType: this.category === "gear" ? this.gearType : "all",
       limit: RESULT_LIMIT,
     });
 
