@@ -116,28 +116,34 @@
 }
 .cts-dnd-35.wizard .wizard-availability-toggle .set-availability-view,
 .cts-dnd-35.wizard .wizard-availability-toggle .set-skill-filter,
-.cts-dnd-35.wizard .wizard-availability-toggle .set-feat-tab {
+.cts-dnd-35.wizard .wizard-availability-toggle .set-feat-tab,
+.cts-dnd-35.wizard .wizard-availability-toggle .set-race-filter {
   appearance: none;
   border: none;
   border-right: 1px solid #4a657e;
+  border-radius: 0;
   background: #20344a;
   color: #e8eef5;
   margin: 0;
-  padding: 4px 10px;
+  padding: 5px 10px;
   font-size: 12px;
   line-height: 1.25;
+  height: auto;
+  min-height: 0;
   cursor: pointer;
   white-space: nowrap;
   width: auto;
 }
 .cts-dnd-35.wizard .wizard-availability-toggle .set-availability-view:last-child,
 .cts-dnd-35.wizard .wizard-availability-toggle .set-skill-filter:last-child,
-.cts-dnd-35.wizard .wizard-availability-toggle .set-feat-tab:last-child {
+.cts-dnd-35.wizard .wizard-availability-toggle .set-feat-tab:last-child,
+.cts-dnd-35.wizard .wizard-availability-toggle .set-race-filter:last-child {
   border-right: none;
 }
 .cts-dnd-35.wizard .wizard-availability-toggle .set-availability-view.active,
 .cts-dnd-35.wizard .wizard-availability-toggle .set-skill-filter.active,
-.cts-dnd-35.wizard .wizard-availability-toggle .set-feat-tab.active {
+.cts-dnd-35.wizard .wizard-availability-toggle .set-feat-tab.active,
+.cts-dnd-35.wizard .wizard-availability-toggle .set-race-filter.active {
   background: linear-gradient(180deg, #3d6d9a, #2a4d70);
   color: #fff;
   font-weight: 700;
@@ -227,6 +233,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: #070708;
+  padding: 8px;
 }
 .window-app.cts-dnd-35.wizard .window-content > form.cts-dnd-35.wizard-classic,
 .window-content:has(> form.cts-dnd-35.wizard-classic) > form.cts-dnd-35.wizard-classic {
@@ -269,6 +277,9 @@
   align-items: flex-start;
   gap: 2px;
   padding: 4px 8px;
+  width: auto;
+  height: auto;
+  min-height: 0;
   min-width: 0;
   max-width: 140px;
   border: 1px solid #6a4a4a;
@@ -419,14 +430,19 @@
   min-height: 0;
 }
 .cts-dnd-35.wizard-classic .wizard-classic-nav .step-indicator {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  line-height: 1.25;
   border-radius: 999px;
   border: 1px solid #8a1f1f;
   background: linear-gradient(180deg, #8f0f0f, #540909);
   color: #f5f5f5;
   text-align: center;
   padding: 8px 10px;
-  font-size: 18px;
+  font-size: 16px;
   border-right: 1px solid #8a1f1f;
+  cursor: pointer;
 }
 .cts-dnd-35.wizard-classic .wizard-classic-nav .step-indicator.active {
   background: linear-gradient(180deg, #bc1b1b, #6b0d0d);
@@ -456,7 +472,7 @@
 }
 .cts-dnd-35.wizard-classic .wizard-step-head h3 {
   color: #f3f3f3;
-  font-size: 24px;
+  font-size: 20px;
   border-bottom: none;
   padding-bottom: 0;
 }
@@ -466,6 +482,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+.cts-dnd-35.wizard-classic .race-choice.wizard-choice-button {
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 14px;
 }
 .cts-dnd-35.wizard-classic .wizard-actions-row {
   margin-top: 0;
@@ -511,6 +532,9 @@
 }
 .cts-dnd-35.wizard-classic .wizard-choice-button {
   width: 100%;
+  height: auto;
+  min-height: 0;
+  line-height: 1.25;
   text-align: left;
   border-radius: 999px;
   border: 1px solid #7f1d1d;
@@ -518,7 +542,7 @@
   color: #f5f5f5;
   padding: 8px 12px;
   cursor: pointer;
-  font-size: 18px;
+  font-size: 16px;
 }
 .cts-dnd-35.wizard-classic .wizard-grid-list .wizard-choice-button {
   text-align: center;
@@ -593,30 +617,133 @@
 .cts-dnd-35.wizard-classic select option:disabled {
   color: #8f8f96;
 }
-.cts-dnd-35.wizard-classic .wizard-ability-row {
+.cts-dnd-35.wizard-classic .form-group {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 8px;
-  border-bottom: 1px solid #333;
+  gap: 8px;
+  margin: 0 0 6px 0;
 }
-.cts-dnd-35.wizard-classic .wizard-ability-controls {
+.cts-dnd-35.wizard-classic .form-group > label {
+  flex: 0 0 auto;
+  min-width: 110px;
+  font-size: 13px;
+}
+.cts-dnd-35.wizard-classic .form-group > input,
+.cts-dnd-35.wizard-classic .form-group > select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 2px 8px;
+}
+.cts-dnd-35.wizard-classic .wizard-ability-method-bar {
   display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+}
+.cts-dnd-35.wizard-classic .wizard-ability-method-bar .form-group {
+  flex: 1 1 320px;
+  margin: 0;
+}
+.cts-dnd-35.wizard-classic .wizard-method-btn {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 6px 14px;
+  height: 30px;
+  min-height: 0;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+}
+.cts-dnd-35.wizard-classic .wizard-ability-list {
+  padding: 0;
+}
+.cts-dnd-35.wizard-classic .wizard-ability-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) 136px 48px 48px 46px;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-bottom: 1px solid #2b2b30;
+}
+.cts-dnd-35.wizard-classic .wizard-ability-head {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #b8b8c2;
+  background: #121216;
+  padding: 5px 10px;
+}
+.cts-dnd-35.wizard-classic .wizard-ab-col-base,
+.cts-dnd-35.wizard-classic .wizard-ab-col-race,
+.cts-dnd-35.wizard-classic .wizard-ab-col-total,
+.cts-dnd-35.wizard-classic .wizard-ab-col-mod {
+  text-align: center;
+  justify-content: center;
+}
+.cts-dnd-35.wizard-classic .wizard-ab-col-race.has-mod {
+  color: #e8c84a;
+  font-weight: 600;
+}
+.cts-dnd-35.wizard-classic .wizard-ability-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .cts-dnd-35.wizard-classic .wizard-ability-controls button {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  flex: 0 0 28px;
+  padding: 0;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
   border: 1px solid #6c6c6c;
   background: #1d1d1d;
   color: #fff;
   cursor: pointer;
 }
+.cts-dnd-35.wizard-classic .wizard-ability-controls button:hover {
+  background: #2f2f35;
+  border-color: #9a9aa6;
+}
 .cts-dnd-35.wizard-classic .wizard-ability-controls input {
-  width: 88px;
+  width: 58px;
+  height: 28px;
+  padding: 2px 4px;
   text-align: center;
+}
+.cts-dnd-35.wizard-classic .wizard-pointbuy-bar {
+  padding: 8px 10px;
+  font-size: 13px;
+  color: #d7e3f0;
+  background: #10151c;
+  border-top: 1px solid #2b3a4a;
+}
+.cts-dnd-35.wizard-classic .wizard-pointbuy-bar.is-over {
+  color: #fecaca;
+  background: #2a1010;
+  border-top-color: #7f1d1d;
+}
+.cts-dnd-35.wizard-classic .remove-feat,
+.cts-dnd-35.wizard-classic .remove-flaw,
+.cts-dnd-35.wizard-classic .remove-spell {
+  width: auto;
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+  padding: 3px 10px;
+}
+.cts-dnd-35.wizard-classic .wizard-classic-nav .cts-btn {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 7px 10px;
 }
 
 .cts-dnd-35.wizard-classic .wizard-inline-actions .cts-btn {
@@ -640,8 +767,14 @@
   gap: 6px;
 }
 .cts-dnd-35.wizard-classic .wizard-skill-adjust {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  flex: 0 0 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
   border: 1px solid #6c6c6c;
   background: #1d1d1d;
   color: #fff;
@@ -4506,53 +4639,450 @@ button.cts-open-system-help {
   border-style: dashed;
 }
 
-.wizard-custom-race-form {
+.cts-dnd-35.wizard-classic .wizard-custom-race-form {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin-top: 8px;
-  padding: 8px;
-  background: rgba(0, 0, 0, 0.04);
-  border: 1px solid var(--cts-border);
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid #444;
   border-radius: var(--cts-radius);
 }
 
-.wizard-custom-race-row {
+.cts-dnd-35.wizard-classic .wizard-custom-race-form .form-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  margin: 0;
+}
+
+.cts-dnd-35.wizard-classic .wizard-custom-race-form .form-group > label {
+  min-width: 0;
+  font-size: 12px;
+  color: #d4d4dc;
+}
+
+.cts-dnd-35.wizard-classic .wizard-custom-race-row {
   display: grid;
   grid-template-columns: 1.5fr 1fr 0.7fr;
   gap: 8px;
 }
 
-.wizard-custom-race-row .form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-}
-
-.wizard-custom-race-abilities-label {
+.cts-dnd-35.wizard-classic .wizard-custom-race-abilities-label {
   font-size: 12px;
   margin-top: 2px;
 }
 
-.wizard-custom-race-abilities {
+.cts-dnd-35.wizard-classic .wizard-custom-race-abilities {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
 
-.wizard-custom-race-ab {
+.cts-dnd-35.wizard-classic .wizard-custom-race-ab {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 6px;
+  padding: 3px 6px;
+  background: #121216;
+  border: 1px solid #35353d;
+  border-radius: 4px;
   font-size: 12px;
   font-weight: 600;
 }
 
-.wizard-custom-race-ab input {
+.cts-dnd-35.wizard-classic .wizard-custom-race-ab input {
   width: 52px;
+  height: 26px;
+  padding: 2px 4px;
   text-align: center;
+}
+
+.cts-dnd-35.wizard-classic .wizard-grid-summary-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: #121216;
+  border: 1px solid #444;
+  border-radius: var(--cts-radius);
+}
+
+.cts-dnd-35.wizard-classic .wizard-grid-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.cts-dnd-35.wizard-classic .wizard-grid-chip {
+  padding: 3px 9px;
+  border-radius: 4px;
+  border: 1px solid #6a4a4a;
+  background: #231111;
+  color: #f5f0e6;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.cts-dnd-35.wizard-classic .wizard-grid-chip.is-kept-all {
+  border-color: #e8c84a;
+  color: #ffe98a;
+  background: #302408;
+}
+
+/* ============================================
+   6x6 Ability Score Grid Window
+   ============================================ */
+.window-app.cts-dnd-35.cts-grid-app .window-content {
+  background: #09090b;
+  color: #f3f3f3;
+  padding: 10px;
+}
+
+.cts-ag-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cts-ag-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #121216;
+  border: 1px solid #444;
+  border-radius: var(--cts-radius);
+}
+
+.cts-ag-rules {
+  font-size: 13px;
+  color: #e4e4ec;
+}
+
+.cts-ag-star {
+  color: #f5d04c;
+  font-weight: 700;
+}
+
+.cts-ag-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cts-ag-toolbar .cts-btn {
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cts-ag-body {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.cts-ag-board-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cts-ag-board {
+  display: grid;
+  grid-template-columns: 38px repeat(6, minmax(58px, 1fr)) 38px;
+  gap: 5px;
+  align-items: stretch;
+}
+
+.cts-ag-line-btn {
+  width: 100%;
+  height: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 5px;
+  border: 1px solid #555;
+  background: #1c2430;
+  color: #e2eaf4;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cts-ag-line-btn:hover:not(:disabled) {
+  background: #2b3f57;
+  border-color: #c9a227;
+}
+
+.cts-ag-line-btn.active {
+  background: linear-gradient(180deg, #c01d1d, #6b0d0d);
+  border-color: #f5d04c;
+  color: #fff;
+}
+
+.cts-ag-line-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.cts-ag-line-btn.is-diag {
+  font-size: 15px;
+}
+
+.cts-ag-cell {
+  position: relative;
+  min-height: 54px;
+  border-radius: 6px;
+  border: 1px solid #35353d;
+  background: #121216;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 2px;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.cts-ag-cell.is-next {
+  border-style: dashed;
+  border-color: #c9a227;
+}
+
+.cts-ag-cell.is-rolled {
+  background: #191920;
+  border-color: #4c4c58;
+}
+
+.cts-ag-cell.is-latest {
+  border-color: #60a5fa;
+}
+
+.cts-ag-cell.is-kept-all {
+  background: #2b2108;
+  border-color: #e8c84a;
+}
+
+.cts-ag-cell.is-preview {
+  background: #1d2d44;
+  border-color: #7ab3ef;
+}
+
+.cts-ag-cell.is-selected {
+  background: #3d1111;
+  border-color: #f5d04c;
+  box-shadow: 0 0 0 1px rgba(245, 208, 76, 0.45) inset;
+}
+
+.cts-ag-cell.is-kept-all.is-selected {
+  background: #4b2d08;
+}
+
+.cts-ag-total {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: #f8f8fc;
+}
+
+.cts-ag-cell.is-kept-all .cts-ag-total {
+  color: #ffe98a;
+}
+
+.cts-ag-dice {
+  display: flex;
+  gap: 3px;
+  font-size: 10px;
+  color: #c2c2ce;
+  margin-top: 2px;
+}
+
+.cts-ag-dice .is-dropped {
+  color: #70707c;
+  text-decoration: line-through;
+}
+
+.cts-ag-slot-badge {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #f5d04c;
+}
+
+.cts-ag-cell-star {
+  position: absolute;
+  top: 1px;
+  right: 4px;
+  font-size: 10px;
+  color: #f5d04c;
+}
+
+.cts-ag-empty {
+  color: #666;
+  font-size: 18px;
+}
+
+.cts-ag-status {
+  font-size: 12px;
+  color: #d4d4dc;
+  text-align: center;
+  padding: 4px 6px;
+}
+
+.cts-ag-assign {
+  flex: 0 0 250px;
+  padding: 10px;
+  background: #121216;
+  border: 1px solid #444;
+  border-radius: var(--cts-radius);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cts-ag-assign h4 {
+  margin: 0;
+  font-size: 15px;
+  border-bottom: 1px solid #3a3a44;
+  padding-bottom: 4px;
+  color: #f5f5f5;
+}
+
+.cts-ag-pool {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cts-ag-pool-chip {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid #555;
+  background: #1d1d24;
+  font-size: 12px;
+  color: #f0f0f5;
+}
+
+.cts-ag-pool-chip.is-used {
+  opacity: 0.55;
+  border-color: #3a3a44;
+}
+
+.cts-ag-pool-chip.is-kept-all {
+  border-color: #e8c84a;
+  color: #ffe98a;
+}
+
+.cts-ag-pool-chip em {
+  font-style: normal;
+  font-size: 10px;
+  color: #93c5fd;
+}
+
+.cts-ag-assign-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.cts-ag-assign-actions .cts-btn {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  padding: 4px 6px;
+  font-size: 11px;
+}
+
+.cts-ag-assign-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cts-ag-assign-row {
+  display: grid;
+  grid-template-columns: 58px 1fr 56px;
+  align-items: center;
+  gap: 6px;
+}
+
+.cts-ag-ab-name {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.cts-ag-race-mod {
+  color: #e8c84a;
+  font-size: 10px;
+}
+
+.cts-ag-assign-select {
+  height: 28px;
+  padding: 2px 4px;
+  background: #1c1c22;
+  color: #f5f5f5;
+  border: 1px solid #666;
+  border-radius: 4px;
+  font-size: 12px;
+  color-scheme: dark;
+}
+
+.cts-ag-ab-final {
+  text-align: right;
+  font-size: 12px;
+  color: #e4e4ec;
+  white-space: nowrap;
+}
+
+.cts-ag-assign-empty {
+  color: #b4b4c0;
+  font-size: 12px;
+  margin: 4px 0;
+}
+
+.cts-ag-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid #3a3a44;
+}
+
+.cts-ag-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #e4e4ec;
+  cursor: pointer;
+}
+
+.cts-ag-footer-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.cts-ag-footer-btns .cts-btn {
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: 6px 14px;
 }
 
 

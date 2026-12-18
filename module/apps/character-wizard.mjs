@@ -1,4 +1,6 @@
 import { CTSDND35 } from "../helpers/config.mjs";
+import { createEmptyGridState, getGridLine, getLineSum, getLineValues } from "../helpers/ability-grid.mjs";
+import { AbilityGridApp } from "./ability-grid-app.mjs";
 import { formatSourceLabel, getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
 import {
   computeFeatSlotBudget,
@@ -116,6 +118,7 @@ export class CharacterWizard extends BaseApplication {
         str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8
       },
       rolls: [],
+      abilityGrid: createEmptyGridState(),
       classes: {
         primary: "",
         secondary: ""
@@ -155,11 +158,11 @@ export class CharacterWizard extends BaseApplication {
       id: "character-wizard",
       classes: ["cts-dnd-35", "wizard"],
       template: "systems/cts-dnd-35/templates/apps/character-wizard.hbs",
-      width: 1120,
-      height: 900,
+      width: 1080,
+      height: 760,
       title: "Create Character Wizard",
       resizable: true,
-      scrollY: [".wizard-scroll-list", ".wizard-detail-body", ".wizard-skills-list", ".window-content"]
+      scrollY: [".wizard-scroll-list", ".wizard-detail-body", ".wizard-skill-table-wrap", ".window-content"]
     });
   }
 
@@ -229,6 +232,25 @@ export class CharacterWizard extends BaseApplication {
       spent += pbCost[val] || 0;
     }
     context.pointBuyRemaining = 25 - spent;
+    context.isPointBuy = this.state.abilityMethod === "pointbuy";
+    context.isPointBuyOver = context.pointBuyRemaining < 0;
+    context.isRollMethod = this.state.abilityMethod === "roll";
+    context.isGridMethod = this.state.abilityMethod === "grid6x6";
+    context.abilityMin = context.isPointBuy ? 8 : 3;
+    context.abilityMax = context.isPointBuy ? 18 : 24;
+
+    const gridState = this.state.abilityGrid || createEmptyGridState();
+    const gridRolledCount = Array.isArray(gridState.cells) ? gridState.cells.filter((c) => c !== null).length : 0;
+    const gridLine = gridState.selectedLineId ? getGridLine(gridState.selectedLineId) : null;
+    const gridLineVals = gridLine ? getLineValues(gridState.cells, gridLine.id) : null;
+    context.abilityGridSummary = {
+      rolledCount: gridRolledCount,
+      isComplete: gridRolledCount >= 36,
+      applied: Boolean(gridState.applied),
+      lineLabel: gridLine?.label || "",
+      lineSum: gridLine ? getLineSum(gridState.cells, gridLine.id) : null,
+      values: gridLineVals ? gridLineVals.map((c) => ({ total: c.total, keptAll: c.keptAll })) : []
+    };
 
     // Racial mods
     context.currentRace = currentRace;
@@ -236,9 +258,26 @@ export class CharacterWizard extends BaseApplication {
     // Final abilities
     context.finalAbilities = {};
     context.abilityMods = {};
+    context.abilityRows = [];
     for (let a of ["str", "dex", "con", "int", "wis", "cha"]) {
-      context.finalAbilities[a] = (this.state.abilities[a] || 10) + (currentRace.abilities[a] || 0);
-      context.abilityMods[a] = Math.floor((context.finalAbilities[a] - 10) / 2);
+      const base = Number(this.state.abilities[a]) || 10;
+      const racial = Math.trunc(Number(currentRace.abilities[a]) || 0);
+      const total = base + racial;
+      const mod = Math.floor((total - 10) / 2);
+      context.finalAbilities[a] = total;
+      context.abilityMods[a] = mod;
+      context.abilityRows.push({
+        key: a,
+        label: CTSDND35.abilities[a],
+        abbr: CTSDND35.abilityAbbreviations[a],
+        base,
+        racial,
+        hasRacial: racial !== 0,
+        racialLabel: racial >= 0 ? `+${racial}` : `${racial}`,
+        total,
+        mod,
+        modLabel: mod >= 0 ? `+${mod}` : `${mod}`
+      });
     }
 
     const intMod = Math.floor(((context.finalAbilities.int || 10) - 10) / 2);
@@ -485,7 +524,7 @@ export class CharacterWizard extends BaseApplication {
     const method = this.state.abilityMethod || "array";
     chips.push({
       label: "Abilities",
-      value: method === "pointbuy" ? "Point buy" : method === "roll" ? "Roll" : "Array",
+      value: method === "pointbuy" ? "Point buy" : method === "roll" ? "Roll" : method === "grid6x6" ? "6×6 Grid" : "Array",
       step: 5
     });
     const skPri = context.skillBudget?.primary;
@@ -1298,7 +1337,7 @@ export class CharacterWizard extends BaseApplication {
           if (this.state.abilityMethod === "pointbuy") {
             val = Math.max(8, Math.min(18, val));
           } else {
-            val = Math.max(1, val);
+            val = Math.max(3, Math.min(24, val));
           }
           this.state.abilities[key] = val;
         } 
@@ -1306,6 +1345,9 @@ export class CharacterWizard extends BaseApplication {
           this.state.abilityMethod = el.value;
           if (el.value === "array") this.state.abilities = {str:15, dex:14, con:13, int:12, wis:10, cha:8};
           else if (el.value === "pointbuy") this.state.abilities = {str:8, dex:8, con:8, int:8, wis:8, cha:8};
+          else if (el.value === "grid6x6" && !this.state.abilityGrid?.applied) {
+            queueMicrotask(() => this._openAbilityGrid());
+          }
           // leave "roll" alone until they click the button
         } else if (prop === "classes.primary") {
           if (this.state.classes.primary !== el.value) this.state.selectedSpellUuids = [];
@@ -1336,6 +1378,12 @@ export class CharacterWizard extends BaseApplication {
         }
         this.render();
       }
+    });
+
+    // Open 6x6 ability grid window
+    html.find(".open-ability-grid").click((ev) => {
+      ev.preventDefault();
+      this._openAbilityGrid();
     });
 
     // Roll stats button
@@ -1430,7 +1478,9 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       const ability = ev.currentTarget.dataset.ability;
       if (!ability || !(ability in this.state.abilities)) return;
-      this.state.abilities[ability] = Math.min(18, (Number(this.state.abilities[ability]) || 8) + 1);
+      const max = this.state.abilityMethod === "pointbuy" ? 18 : 24;
+      const fallback = this.state.abilityMethod === "pointbuy" ? 8 : 10;
+      this.state.abilities[ability] = Math.min(max, (Number(this.state.abilities[ability]) || fallback) + 1);
       this.render();
     });
 
@@ -1438,7 +1488,9 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       const ability = ev.currentTarget.dataset.ability;
       if (!ability || !(ability in this.state.abilities)) return;
-      this.state.abilities[ability] = Math.max(8, (Number(this.state.abilities[ability]) || 8) - 1);
+      const min = this.state.abilityMethod === "pointbuy" ? 8 : 3;
+      const fallback = this.state.abilityMethod === "pointbuy" ? 8 : 10;
+      this.state.abilities[ability] = Math.max(min, (Number(this.state.abilities[ability]) || fallback) - 1);
       this.render();
     });
 
@@ -1446,6 +1498,34 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       this.close();
     });
+  }
+
+  _openAbilityGrid() {
+    if (this._abilityGridApp?.rendered) {
+      this._abilityGridApp.raceAbilities = this._getActiveRaceDef().abilities || {};
+      this._abilityGridApp.render(false, { focus: true });
+      return;
+    }
+    this._abilityGridApp = new AbilityGridApp({
+      gridState: this.state.abilityGrid,
+      raceAbilities: this._getActiveRaceDef().abilities || {},
+      actor: this.actor,
+      onApply: ({ abilities, gridState }) => {
+        this.state.abilities = { ...this.state.abilities, ...abilities };
+        this.state.abilityGrid = gridState;
+        this._abilityGridApp = null;
+        if (this.rendered) this.render(false);
+      }
+    });
+    this._abilityGridApp.render(true, { focus: true });
+  }
+
+  close(options = {}) {
+    if (this._abilityGridApp?.rendered) {
+      this._abilityGridApp.close();
+    }
+    this._abilityGridApp = null;
+    return super.close(options);
   }
 
   async _applyToActor() {

@@ -21,6 +21,7 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/actor/parts/actor-ability-adjustments.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-status.hbs",
     "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs",
+    "systems/cts-dnd-35/templates/apps/ability-grid-app.hbs",
     "systems/cts-dnd-35/templates/apps/combat-window.hbs",
     "systems/cts-dnd-35/templates/apps/spellcasting-window.hbs",
     "systems/cts-dnd-35/templates/apps/combat-xp-dialog.hbs",

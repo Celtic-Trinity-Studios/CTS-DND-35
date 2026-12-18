@@ -1,0 +1,120 @@
+<div class="cts-ag-root">
+  <header class="cts-ag-header">
+    <div class="cts-ag-rules">
+      <strong>4d6 drop lowest</strong> — if <strong>three or more 6s</strong> appear in the original roll, keep all four dice (<span class="cts-ag-star">★</span>).
+      Fill all 36 squares in order, then pick any row, column, or diagonal.
+    </div>
+    <div class="cts-ag-toolbar">
+      <button type="button" class="cts-btn cts-ag-roll-next" {{#if isComplete}}disabled{{/if}}>
+        <i class="fas fa-dice-d6"></i> Roll Next ({{rolledCount}}/{{totalCount}})
+      </button>
+      <button type="button" class="cts-btn cts-ag-roll-all" {{#if isComplete}}disabled{{/if}}>
+        <i class="fas fa-dice"></i> {{#if hasAnyRolled}}Roll Remaining ({{remainingCount}}){{else}}Roll All 36{{/if}}
+      </button>
+      <button type="button" class="cts-btn secondary cts-ag-reset" {{#unless hasAnyRolled}}disabled{{/unless}}>
+        <i class="fas fa-rotate-left"></i> Reset
+      </button>
+    </div>
+  </header>
+
+  <div class="cts-ag-body">
+    {{!-- 6x6 Grid with Row / Column / Diagonal selector buttons --}}
+    <div class="cts-ag-board-wrap">
+      <div class="cts-ag-board">
+        {{!-- Top control row: ↘, C1..C6, ↙ --}}
+        <button type="button" class="cts-ag-line-btn is-diag {{#if diagMainBtn.active}}active{{/if}}" data-line="{{diagMainBtn.id}}" title="{{diagMainBtn.title}}" {{#if diagMainBtn.disabled}}disabled{{/if}}>{{diagMainBtn.shortLabel}}</button>
+        {{#each colBtns as |col|}}
+        <button type="button" class="cts-ag-line-btn {{#if col.active}}active{{/if}}" data-line="{{col.id}}" title="{{col.title}}" {{#if col.disabled}}disabled{{/if}}>{{col.shortLabel}}</button>
+        {{/each}}
+        <button type="button" class="cts-ag-line-btn is-diag {{#if diagAntiBtn.active}}active{{/if}}" data-line="{{diagAntiBtn.id}}" title="{{diagAntiBtn.title}}" {{#if diagAntiBtn.disabled}}disabled{{/if}}>{{diagAntiBtn.shortLabel}}</button>
+
+        {{!-- 6 Data rows --}}
+        {{#each rows as |row|}}
+        <button type="button" class="cts-ag-line-btn {{#if row.rowBtn.active}}active{{/if}}" data-line="{{row.rowBtn.id}}" title="{{row.rowBtn.title}}" {{#if row.rowBtn.disabled}}disabled{{/if}}>{{row.rowBtn.shortLabel}}</button>
+        {{#each row.cells as |cell|}}
+        <div class="cts-ag-cell {{#if cell.rolled}}is-rolled{{/if}} {{#if cell.keptAll}}is-kept-all{{/if}} {{#if cell.isNext}}is-next{{/if}} {{#if cell.isLatest}}is-latest{{/if}} {{#if cell.isSelected}}is-selected{{/if}}" data-idx="{{cell.idx}}" title="{{cell.title}}">
+          {{#if cell.rolled}}
+            {{#if cell.slotNum}}<span class="cts-ag-slot-badge">{{cell.slotNum}}</span>{{/if}}
+            {{#if cell.keptAll}}<span class="cts-ag-cell-star" title="Three 6s — kept all 4 dice">★</span>{{/if}}
+            <div class="cts-ag-total">{{cell.total}}</div>
+            <div class="cts-ag-dice">
+              {{#each cell.dice as |d|}}<span class="{{#if d.dropped}}is-dropped{{/if}}">{{d.value}}</span>{{/each}}
+            </div>
+          {{else}}
+            <span class="cts-ag-empty">{{#if cell.isNext}}•{{/if}}</span>
+          {{/if}}
+        </div>
+        {{/each}}
+        <div class="cts-ag-spacer"></div>
+        {{/each}}
+      </div>
+      <div class="cts-ag-status">
+        {{#unless isComplete}}
+          Step 1: Roll to fill the 6×6 grid in order (<strong>{{remainingCount}}</strong> left).
+        {{else unless hasSelectedLine}}
+          Step 2: Click any <strong>R1–R6</strong>, <strong>C1–C6</strong>, <strong>↘</strong>, or <strong>↙</strong> button to choose your line.
+        {{else}}
+          Selected <strong>{{selectedLineLabel}}</strong> (Total: <strong>{{selectedLineSum}}</strong>). Step 3: Assign each score to an ability.
+        {{/unless}}
+      </div>
+    </div>
+
+    {{!-- Assignment Panel --}}
+    <aside class="cts-ag-assign">
+      <h4>Assign Scores</h4>
+      {{#if hasSelectedLine}}
+      <div class="cts-ag-pool">
+        {{#each lineSlots as |s|}}
+        <span class="cts-ag-pool-chip {{#if s.assignedAbbr}}is-used{{/if}} {{#if s.keptAll}}is-kept-all{{/if}}" title="#{{s.num}}: {{s.total}}">
+          <small>#{{s.num}}</small> <strong>{{s.total}}</strong>{{#if s.keptAll}}★{{/if}}{{#if s.assignedAbbr}} <em>{{s.assignedAbbr}}</em>{{/if}}
+        </span>
+        {{/each}}
+      </div>
+      <div class="cts-ag-assign-actions">
+        <button type="button" class="cts-btn secondary cts-ag-assign-order">In Order</button>
+        <button type="button" class="cts-btn secondary cts-ag-clear-assign">Clear</button>
+      </div>
+      <div class="cts-ag-assign-list">
+        {{#each abilityRows as |ab|}}
+        <div class="cts-ag-assign-row">
+          <span class="cts-ag-ab-name" title="{{ab.label}}">
+            <strong>{{ab.abbr}}</strong>
+            {{#if ab.hasRaceMod}}<small class="cts-ag-race-mod">({{ab.raceModLabel}})</small>{{/if}}
+          </span>
+          <select class="cts-ag-assign-select" data-ability="{{ab.key}}">
+            <option value="">— Pick —</option>
+            {{#each ab.options as |opt|}}
+            <option value="{{opt.slot}}" {{#if opt.selected}}selected{{/if}}>{{opt.label}}</option>
+            {{/each}}
+          </select>
+          <span class="cts-ag-ab-final" title="Final score (after race) / modifier">
+            {{#if ab.hasTotal}}<strong>{{ab.total}}</strong> <small>({{ab.modLabel}})</small>{{else}}—{{/if}}
+          </span>
+        </div>
+        {{/each}}
+      </div>
+      {{else}}
+      <p class="notes cts-ag-assign-empty">
+        {{#if isComplete}}
+          Pick a row, column, or diagonal on the left to unlock score assignment.
+        {{else}}
+          Roll all 36 squares first, then pick a row, column, or diagonal.
+        {{/if}}
+      </p>
+      {{/if}}
+    </aside>
+  </div>
+
+  <footer class="cts-ag-footer">
+    <label class="cts-ag-check">
+      <input type="checkbox" class="cts-ag-post-chat" {{#if postToChat}}checked{{/if}} />
+      <span>Post chosen line &amp; dice to chat when applying</span>
+    </label>
+    <div class="cts-ag-footer-btns">
+      <button type="button" class="cts-btn secondary cts-ag-cancel">Cancel</button>
+      <button type="button" class="cts-btn cts-ag-apply" {{#unless canApply}}disabled{{/unless}}>
+        <i class="fas fa-check"></i> Apply Scores
+      </button>
+    </div>
+  </footer>
+</div>

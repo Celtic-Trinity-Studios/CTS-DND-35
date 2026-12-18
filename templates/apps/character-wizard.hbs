@@ -210,38 +210,75 @@
 
       {{#if isStep5}}
       <div class="wizard-step-head"><h3>Select Ability Scores for your Character</h3></div>
-      <div class="form-group">
-        <label>Generation Method</label>
-        <select data-prop="abilityMethod">
-          <option value="array" {{#if (cts-eq state.abilityMethod "array")}}selected{{/if}}>Standard Array</option>
-          <option value="pointbuy" {{#if (cts-eq state.abilityMethod "pointbuy")}}selected{{/if}}>Point Buy</option>
-          <option value="roll" {{#if (cts-eq state.abilityMethod "roll")}}selected{{/if}}>Roll 4d6 drop lowest</option>
-        </select>
+      <div class="wizard-ability-method-bar">
+        <div class="form-group">
+          <label>Generation Method</label>
+          <select data-prop="abilityMethod">
+            <option value="array" {{#if (cts-eq state.abilityMethod "array")}}selected{{/if}}>Standard Array (15, 14, 13, 12, 10, 8)</option>
+            <option value="pointbuy" {{#if (cts-eq state.abilityMethod "pointbuy")}}selected{{/if}}>Point Buy (25 pts)</option>
+            <option value="roll" {{#if (cts-eq state.abilityMethod "roll")}}selected{{/if}}>Roll 4d6 drop lowest</option>
+            <option value="grid6x6" {{#if (cts-eq state.abilityMethod "grid6x6")}}selected{{/if}}>6×6 Grid (4d6 drop lowest, keep 4 on three 6s)</option>
+          </select>
+        </div>
+        {{#if isRollMethod}}
+        <button type="button" class="roll-stats cts-btn wizard-method-btn"><i class="fas fa-dice"></i> Roll Abilities</button>
+        {{/if}}
+        {{#if isGridMethod}}
+        <button type="button" class="open-ability-grid cts-btn wizard-method-btn">
+          <i class="fas fa-table-cells"></i> {{#if abilityGridSummary.applied}}Edit 6×6 Grid{{else if abilityGridSummary.rolledCount}}Resume 6×6 Grid ({{abilityGridSummary.rolledCount}}/36){{else}}Open 6×6 Stat Grid{{/if}}
+        </button>
+        {{/if}}
       </div>
-      {{#if (cts-eq state.abilityMethod "roll")}}
-      <div class="wizard-actions-row">
-        <button type="button" class="roll-stats cts-btn"><i class="fas fa-dice"></i> Roll Abilities</button>
-      </div>
-      {{/if}}
       <div class="wizard-split">
-        <div class="wizard-scroll-list">
-          {{#each config.abilities as |label key|}}
+        <div class="wizard-scroll-list wizard-ability-list">
+          <div class="wizard-ability-row wizard-ability-head">
+            <span class="wizard-ab-col-name">Ability</span>
+            <span class="wizard-ab-col-base">Base</span>
+            <span class="wizard-ab-col-race">Race</span>
+            <span class="wizard-ab-col-total">Total</span>
+            <span class="wizard-ab-col-mod">Mod</span>
+          </div>
+          {{#each abilityRows as |ab|}}
           <div class="wizard-ability-row">
-            <span>{{label}}</span>
-            <div class="wizard-ability-controls">
-              <button type="button" class="ability-dec" data-ability="{{key}}">-</button>
-              <input type="number" data-prop="abilities.{{key}}" value="{{lookup ../state.abilities key}}" min="8" max="18" />
-              <button type="button" class="ability-inc" data-ability="{{key}}">+</button>
-              <span class="notes">Mod {{cts-sign (lookup ../abilityMods key)}}</span>
+            <span class="wizard-ab-col-name">{{ab.label}}</span>
+            <div class="wizard-ability-controls wizard-ab-col-base">
+              <button type="button" class="ability-dec" data-ability="{{ab.key}}">−</button>
+              <input type="number" data-prop="abilities.{{ab.key}}" value="{{ab.base}}" min="{{../abilityMin}}" max="{{../abilityMax}}" />
+              <button type="button" class="ability-inc" data-ability="{{ab.key}}">+</button>
             </div>
+            <span class="wizard-ab-col-race {{#if ab.hasRacial}}has-mod{{/if}}">{{#if ab.hasRacial}}{{ab.racialLabel}}{{else}}—{{/if}}</span>
+            <span class="wizard-ab-col-total"><strong>{{ab.total}}</strong></span>
+            <span class="wizard-ab-col-mod notes">{{ab.modLabel}}</span>
           </div>
           {{/each}}
-          <p class="notes" style="margin-top:8px;">Point Buy Remaining: <strong>{{pointBuyRemaining}}</strong></p>
+          {{#if isPointBuy}}
+          <div class="wizard-pointbuy-bar {{#if isPointBuyOver}}is-over{{/if}}">
+            Point Buy Remaining: <strong>{{pointBuyRemaining}}</strong> / 25
+          </div>
+          {{/if}}
         </div>
         <div class="wizard-detail-column">
-          <h4>Description of Abilities</h4>
+          <h4>{{#if isGridMethod}}6×6 Stat Grid{{else}}Description of Abilities{{/if}}</h4>
           <div class="wizard-detail-body">
-            <p>{{abilityStepDescription}}</p>
+            {{#if isGridMethod}}
+              <p>Roll <strong>4d6 drop lowest</strong> 36 times in order to fill a 6×6 grid. Whenever <strong>three or more 6s</strong> appear in the original roll, keep all four dice (up to 24). Then pick any row, column, or diagonal and assign the 6 scores to your abilities.</p>
+              {{#if abilityGridSummary.applied}}
+              <div class="wizard-grid-summary-box">
+                <p><strong>Selected Line:</strong> {{abilityGridSummary.lineLabel}} (Total: <strong>{{abilityGridSummary.lineSum}}</strong>)</p>
+                <div class="wizard-grid-summary-chips">
+                  {{#each abilityGridSummary.values as |v|}}
+                  <span class="wizard-grid-chip {{#if v.keptAll}}is-kept-all{{/if}}">{{v.total}}{{#if v.keptAll}}★{{/if}}</span>
+                  {{/each}}
+                </div>
+              </div>
+              {{else if abilityGridSummary.rolledCount}}
+              <p class="notes">Grid in progress: <strong>{{abilityGridSummary.rolledCount}} / 36</strong> rolled. Click <strong>Resume 6×6 Grid</strong> above to finish.</p>
+              {{else}}
+              <p class="notes">Click <strong>Open 6×6 Stat Grid</strong> above to start rolling.</p>
+              {{/if}}
+            {{else}}
+              <p>{{abilityStepDescription}}</p>
+            {{/if}}
           </div>
         </div>
       </div>
