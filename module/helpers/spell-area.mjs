@@ -6,6 +6,22 @@
 import { parseSpellRangeFt } from "./spell-range.mjs";
 
 const MAX_AREA_DIM_FT = 400;
+const MAX_PAINT_SQUARES = 200;
+
+/**
+ * Curated specs for well-known player-painted spells whose SRD/sourcebook
+ * Area line says "See text" or omits the `(S)` marker.
+ */
+const PAINTABLE_SPELL_SPECS = Object.freeze({
+  caltrops: {
+    baseSquares: 1,
+    perLevelSquares: 1,
+    perLevelDivisor: 2,
+    unitFt: 5,
+    defaultDurationRounds: (cl) => Math.max(1, cl),
+    defaultDurationLabel: "1 round/level",
+  },
+});
 
 export const SCHOOL_COLORS = Object.freeze({
   abjuration: 0x4895ef,
@@ -259,6 +275,168 @@ function parseScaledFeet(numStr, perLevel, divisorStr, cl) {
   return n * Math.max(1, Math.floor(cl / Math.max(1, div)));
 }
 
+const NUM_WORD_PAT = "(?:\\d+(?:,\\d+)*|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty|sixty)";
+const DIV_WORD_PAT = "(?:\\d+|two|three|four|five)";
+
+function makePaintArea({ maxSquares, unitFt = 5, raw = "", shapeable = true }) {
+  const capped = maxSquares != null && Number.isFinite(maxSquares)
+    ? Math.max(1, Math.min(MAX_PAINT_SQUARES, Math.floor(maxSquares)))
+    : null;
+  return {
+    shape: "paint",
+    paintable: true,
+    shapeable,
+    maxSquares: capped,
+    unitFt,
+    centeredOnCaster: false,
+    fromCaster: false,
+    needsDirection: false,
+    label: capped === 1 ? "Paint 1 sq" : capped != null ? `Paint up to ${capped} sq` : "Paint squares",
+    raw,
+  };
+}
+
+/**
+ * Detect whether a spell lets the player choose/paint individual grid squares
+ * (e.g. shapeable `(S)` multi-cube/square spells, Caltrops, Spike Growth,
+ * Wall of Stone, Wall of Thorns, Wind Wall, Silent Image, Fire Storm).
+ * Returns a `{ shape: "paint", paintable: true, maxSquares, ... }` descriptor
+ * or `null` for fixed-shape spells (Fireball, Grease, Web, Burning Hands, etc.).
+ *
+ * @param {object} spell
+ * @param {number} cl
+ * @param {{ areaRaw?: string, descRaw?: string }} [opts]
+ */
+export function parsePaintableSpellArea(spell, cl, { areaRaw = "", descRaw = "" } = {}) {
+  const nameKey = String(spell?.name ?? "").trim().toLowerCase().replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const text = normalizeFtSpacing(areaRaw);
+  const lower = text.toLowerCase();
+  const shapeable = /\(s\)/i.test(areaRaw);
+
+  // Exclude overland mile-scale and massive fixed-radius spreads (e.g. Earthquake 80-ft radius)
+  if (/\bmiles?\b/.test(lower) || /\bno two of which\b/.test(lower)) return null;
+  if (/\bradius\b/.test(lower) && !/\bcubes?\b/.test(lower) && !/\bsquares?\b/.test(lower)) return null;
+
+  const parseSquareCountFromText = (srcLower, isShapeable) => {
+    // 1. Compound cubes/squares: "four 10-ft. cubes + one 10-ft. cube/level"
+    //    or "one 5-ft. square, plus one additional 5-ft. square per two caster levels"
+    const compRe = new RegExp(
+      `\\b(${NUM_WORD_PAT})\\s+(\\d+)-ft\\.\\s*(squares?|cubes?)\\s*(?:,\\s*)?(?:\\+|plus)\\s*(${NUM_WORD_PAT})\\s+(?:additional\\s+)?(?:(\\d+)-ft\\.\\s*(?:squares?|cubes?)\\s*)?(?:\\/|per\\s+(?:every\\s+)?)(${DIV_WORD_PAT}\\s+)?(?:caster\\s+)?levels?\\b`,
+      "i",
+    );
+    const cm = srcLower.match(compRe);
+    if (cm) {
+      const n1 = parseNumberToken(cm[1]) ?? 1;
+      const side1 = parseNumberToken(cm[2]) ?? 5;
+      const n2 = parseNumberToken(cm[4]) ?? 1;
+      const side2 = cm[5] ? (parseNumberToken(cm[5]) ?? side1) : side1;
+      const div = parseNumberToken(cm[6]) ?? 1;
+      if (side1 <= MAX_AREA_DIM_FT && side2 <= MAX_AREA_DIM_FT) {
+        const units1 = n1 * Math.max(1, Math.round(side1 / 5)) ** 2;
+        const units2 = Math.floor(cl / Math.max(1, div)) * n2 * Math.max(1, Math.round(side2 / 5)) ** 2;
+        const total = units1 + units2;
+        if (total > 0 && total <= MAX_PAINT_SQUARES) {
+          return { maxSquares: total, unitFt: side1 };
+        }
+      }
+    }
+
+    // 2. Scaling cubes/squares: "Two 10-ft. cubes per level (S)", "One 20-ft. square/level",
+    //    "Up to one 10-ft. cube per two levels (S)", "10-ft. square/level", "up to one 5-ft. square/level"
+    const scaleRe = new RegExp(
+      `\\b(?:(${NUM_WORD_PAT})\\s+)?(\\d+)-ft\\.\\s*(squares?|cubes?)\\s*(?:\\/|per\\s+(?:every\\s+)?)(${DIV_WORD_PAT}\\s+)?(?:caster\\s+)?levels?\\b`,
+      "i",
+    );
+    const sm = srcLower.match(scaleRe);
+    if (sm) {
+      const n = sm[1] ? (parseNumberToken(sm[1]) ?? 1) : 1;
+      const side = parseNumberToken(sm[2]) ?? 5;
+      const div = parseNumberToken(sm[4]) ?? 1;
+      if (side <= 60) {
+        const count = Math.max(1, Math.floor(cl / Math.max(1, div))) * n;
+        // Flat wall panels (Wall of Force/Ice/Iron/Stone) count as 1 square long per panel when 5-ft,
+        // or 2 squares long per 10-ft panel; cubes/ground squares cover (side/5)^2.
+        const isWall = /\b(?:wall|anchored plane)\b/i.test(srcLower);
+        const perUnit = isWall ? Math.max(1, Math.round(side / 5)) : Math.max(1, Math.round(side / 5)) ** 2;
+        const total = count * perUnit;
+        if (total > 0 && total <= MAX_PAINT_SQUARES) {
+          return { maxSquares: total, unitFt: side };
+        }
+        if (total > MAX_PAINT_SQUARES && isShapeable) {
+          return { maxSquares: MAX_PAINT_SQUARES, unitFt: side };
+        }
+      }
+    }
+
+    // 3. Explicit "(S)" flat count of multiple squares/cubes (e.g. "up to twenty 30-ft. cubes (S)")
+    if (isShapeable) {
+      const flatRe = new RegExp(`\\b(${NUM_WORD_PAT})\\s+(\\d+)-ft\\.\\s*(squares?|cubes?)\\b`, "i");
+      const fm = srcLower.match(flatRe);
+      if (fm) {
+        const n = parseNumberToken(fm[1]) ?? 1;
+        const side = parseNumberToken(fm[2]) ?? 5;
+        if (n >= 2 && side <= 60) {
+          const total = n * Math.max(1, Math.round(side / 5)) ** 2;
+          return { maxSquares: Math.min(MAX_PAINT_SQUARES, total), unitFt: side };
+        }
+      }
+
+      // 4. Explicit "(S)" square footage: "Up to 200 sq. ft./level (S)"
+      const sqftRe = /\b(\d+(?:,\d+)*)\s*sq\.?\s*ft\.?(?:\s*(?:\/|per\s+)(?:(\d+|two|three|four)\s+)?level)?/i;
+      const qm = srcLower.match(sqftRe);
+      if (qm) {
+        const perLvl = /\/|per\s+/i.test(qm[0]);
+        const div = parseNumberToken(qm[2]) ?? 1;
+        const sqft = parseNumberToken(qm[1]) ?? 0;
+        const totalSqft = perLvl ? sqft * Math.max(1, Math.floor(cl / Math.max(1, div))) : sqft;
+        const total = Math.max(1, Math.floor(totalSqft / 25));
+        if (total <= MAX_PAINT_SQUARES) return { maxSquares: total, unitFt: 5 };
+        return { maxSquares: MAX_PAINT_SQUARES, unitFt: 5 };
+      }
+
+      // 5. Explicit "(S)" wall length: "Wall up to 10 ft./level long ... (S)"
+      if (/\b(?:wall|curtain|sheet|barrier)\b/i.test(srcLower)) {
+        const wlRe = /(\d+(?:,\d+)*)\s*ft\.?(?:\s*\/\s*level)?\s*long/i;
+        const wm = srcLower.match(wlRe);
+        if (wm) {
+          const perLvl = /\/\s*level/i.test(wm[0]);
+          const lenFt = parseScaledFeet(wm[1], perLvl, null, cl) ?? 0;
+          const total = Math.max(1, Math.round(lenFt / 5));
+          if (total <= MAX_PAINT_SQUARES) return { maxSquares: total, unitFt: 5 };
+        }
+      }
+    }
+
+    return null;
+  };
+
+  if (lower) {
+    const parsed = parseSquareCountFromText(lower, shapeable);
+    if (parsed) {
+      return makePaintArea({ ...parsed, raw: areaRaw, shapeable: shapeable || parsed.maxSquares > 1 });
+    }
+  }
+
+  // Fallback for "Area: See text" or curated spells like Caltrops
+  if (!lower || /^see text\b/.test(lower)) {
+    const bodyPlain = normalizeFtSpacing(cleanText(String(descRaw ?? "").replace(/<table[\s\S]*?<\/table>/gi, " "))).toLowerCase();
+    if (bodyPlain) {
+      const fromBody = parseSquareCountFromText(bodyPlain, /\(s\)/i.test(bodyPlain) || /\b5-ft\.\s*square/i.test(bodyPlain));
+      if (fromBody) {
+        return makePaintArea({ ...fromBody, raw: areaRaw || "See text", shapeable: true });
+      }
+    }
+  }
+
+  const spec = PAINTABLE_SPELL_SPECS[nameKey];
+  if (spec) {
+    const total = spec.baseSquares + Math.floor(cl / Math.max(1, spec.perLevelDivisor || 1)) * (spec.perLevelSquares || 0);
+    return makePaintArea({ maxSquares: total, unitFt: spec.unitFt || 5, raw: areaRaw || "See text", shapeable: true });
+  }
+
+  return null;
+}
+
 /**
  * Parse a spell's Area/Effect text into a concrete grid-drawable geometry.
  * Returns `null` for non-spatial spells (rays, summons, creature targets, "See text")
@@ -287,6 +465,12 @@ export function parseSpellArea(spell, casterLevel = 1, { rangeFt = null, headers
     "",
   ).trim();
 
+  const cl = Math.max(1, Math.floor(Number(casterLevel) || 0));
+
+  // 0. Player-painted / shapeable square-based areas (e.g. Caltrops, Fire Storm, Spike Growth, Wall of Stone)
+  const paintArea = parsePaintableSpellArea(spell, cl, { areaRaw, descRaw });
+  if (paintArea) return paintArea;
+
   if (!areaRaw) return null;
 
   const text = normalizeFtSpacing(areaRaw);
@@ -298,8 +482,6 @@ export function parseSpellArea(spell, casterLevel = 1, { rangeFt = null, headers
   }
   if (/\bmiles?\b/.test(lower)) return null;
   if (/\bno two of which\b/.test(lower)) return null;
-
-  const cl = Math.max(1, Math.floor(Number(casterLevel) || 0));
   let effRangeFt = rangeFt != null && Number.isFinite(Number(rangeFt)) ? Number(rangeFt) : null;
   if (effRangeFt == null) {
     const rangeStr = String(sys.range?.value ?? sys.range ?? hdr.range ?? "").trim();
@@ -539,13 +721,28 @@ export function resolveSpellPersistence(spell, casterLevel = 1, { rangeFt = null
   const headers = extractSpellHeaderFields(descRaw);
   const mm = sys.metamagic || {};
   const extended = mm.extend === true || mm.extend === "true";
+  const cl = Math.max(1, Math.floor(Number(casterLevel) || 1));
   const durationRaw = String(sys.duration?.value ?? sys.duration ?? headers.duration ?? "").trim();
-  const duration = parseSpellDuration(durationRaw, casterLevel, { extended });
-  const area = parseSpellArea(spell, casterLevel, { rangeFt, headers });
+  let duration = parseSpellDuration(durationRaw, cl, { extended });
+  const nameKey = String(spell?.name ?? "").trim().toLowerCase().replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const paintSpec = PAINTABLE_SPELL_SPECS[nameKey];
+  if (!durationRaw && paintSpec?.defaultDurationRounds) {
+    let rounds = paintSpec.defaultDurationRounds(cl);
+    if (extended && rounds > 0) rounds *= 2;
+    duration = {
+      ...duration,
+      isPersistent: rounds > 0,
+      rounds,
+      label: paintSpec.defaultDurationLabel || `${rounds} rounds`,
+      raw: paintSpec.defaultDurationLabel || "",
+    };
+  }
+  const area = parseSpellArea(spell, cl, { rangeFt, headers });
   return {
     headers,
     duration,
     area,
+    isPaintable: Boolean(area?.paintable),
     isPersistentArea: Boolean(duration.isPersistent && area),
   };
 }

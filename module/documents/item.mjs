@@ -23,8 +23,10 @@ import { parseSpellRangeFt } from "../helpers/spell-range.mjs";
 import {
   addSpellArea,
   buildSpellAreaRecord,
+  paintSpellSquares,
   pickSpellSquare,
   resolveTokenSquare,
+  tokensInSquares,
 } from "../hooks/spell-areas.mjs";
 import { applySpellAutomation } from "../hooks/spell-automation.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
@@ -567,8 +569,32 @@ export class CTSDND35Item extends Item {
       ? basePersistence
       : resolveSpellPersistence(this, casterLevel, { rangeFt: parsedRange.feet });
     let areaPlacement = null;
+    let paintedSquares = null;
     let castFailed = false;
-    if (persistence.isPersistentArea && globalThis.canvas?.ready && globalThis.canvas?.scene) {
+    if (persistence.area?.paintable && globalThis.canvas?.ready && globalThis.canvas?.scene) {
+      const sheet = actor?.sheet;
+      const shouldMinimize = Boolean(sheet?.rendered && !sheet._minimized && typeof sheet.minimize === "function");
+      if (shouldMinimize) {
+        try { await sheet.minimize(); } catch { /* ignore */ }
+      }
+      let painted = null;
+      try {
+        painted = await paintSpellSquares({
+          spellName: this.name,
+          area: persistence.area,
+          color: schoolColorHex(this.system.school),
+          casterToken,
+          rangeFt: Number.isFinite(parsedRange.feet) ? parsedRange.feet : null,
+        });
+      } finally {
+        if (shouldMinimize && sheet?.rendered && typeof sheet.maximize === "function") {
+          try { await sheet.maximize(); } catch { /* ignore */ }
+        }
+      }
+      if (!painted?.squares?.length) return null;
+      paintedSquares = painted.squares;
+      areaPlacement = { origin: painted.origin, angleDeg: 0, squares: painted.squares };
+    } else if (persistence.isPersistentArea && globalThis.canvas?.ready && globalThis.canvas?.scene) {
       const casterSq = resolveTokenSquare(casterToken);
       const targeted = [...(globalThis.game?.user?.targets ?? [])][0] ?? null;
       const angleBetween = (from, to) => (
@@ -660,6 +686,7 @@ export class CTSDND35Item extends Item {
         angleDeg: areaPlacement.angleDeg,
         area: persistence.area,
         duration: persistence.duration,
+        squares: areaPlacement.squares ?? null,
       });
       if (record.squares.length) {
         const saveRes = await addSpellArea(record, globalThis.canvas.scene);
@@ -672,16 +699,21 @@ export class CTSDND35Item extends Item {
           );
         }
       }
+    } else if (!castFailed && paintedSquares?.length) {
+      const sqWord = paintedSquares.length === 1 ? "square" : "squares";
+      lines.push(`Painted coverage: <strong>${paintedSquares.length} ${sqWord}</strong>.`);
     }
     if (!castFailed) {
-      const userTargets = [...(globalThis.game?.user?.targets ?? [])]
-        .filter((t) => t?.actor)
-        .map((t) => ({ actor: t.actor, token: t }));
+      const autoTargets = paintedSquares?.length
+        ? tokensInSquares(paintedSquares).map((t) => ({ actor: t.actor, token: t }))
+        : [...(globalThis.game?.user?.targets ?? [])]
+            .filter((t) => t?.actor)
+            .map((t) => ({ actor: t.actor, token: t }));
       const autoRes = await applySpellAutomation({
         spell: this,
         caster: actor,
         casterToken,
-        targets: userTargets,
+        targets: autoTargets,
         casterLevel: casterLevel || 1,
         saveDc: derived.dc != null ? Math.floor(Number(derived.dc)) : null,
         rangeKind: parsedRange.kind,

@@ -189,6 +189,7 @@
                   <strong class="cts-sw-spell-name cts-sw-toggle-desc" data-spell-id="{{this.id}}" title="Click to toggle description">{{this.name}}</strong>
                   {{#if this.school}}<span class="cts-cw-badge">{{this.school}}</span>{{/if}}
                   {{#if this.isPersistentArea}}<span class="cts-cw-badge cts-sw-badge-persistent" title="Draws covered squares on the map when cast">Persistent</span>{{/if}}
+                  {{#if this.isPaintable}}<span class="cts-cw-badge cts-sw-badge-paint" title="Lets you paint the covered squares on the map when cast">Paint</span>{{/if}}
                   {{#if this.showClass}}<span class="cts-cw-badge">{{this.className}}</span>{{/if}}
                   {{#if this.outOfRange}}<span class="cts-cw-badge warn">Out of range</span>{{/if}}
                   {{#if this.forbiddenSchool}}<span class="cts-cw-badge warn">Forbidden</span>{{/if}}

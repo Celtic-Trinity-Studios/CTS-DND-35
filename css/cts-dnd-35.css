@@ -5737,5 +5737,102 @@ button.cts-open-system-help {
   cursor: default;
 }
 
+/* Spell area painter HUD & badge */
+.cts-sw-badge-paint {
+  background: rgba(46, 196, 182, 0.22) !important;
+  border-color: rgba(46, 196, 182, 0.6) !important;
+  color: #16655c !important;
+}
+
+.cts-spell-painter-hud {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(20, 22, 28, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  color: #f4f1ea;
+  font-family: Signika, sans-serif;
+  pointer-events: auto;
+}
+
+.cts-sp-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cts-sp-title {
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.cts-sp-count {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(46, 196, 182, 0.25);
+  border: 1px solid rgba(46, 196, 182, 0.65);
+  color: #9bf6eb;
+}
+
+.cts-sp-count.is-full {
+  background: rgba(247, 127, 0, 0.28);
+  border-color: rgba(247, 127, 0, 0.75);
+  color: #ffd166;
+}
+
+.cts-sp-hint {
+  font-size: 12px;
+  color: rgba(244, 241, 234, 0.78);
+}
+
+.cts-sp-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cts-sp-btn {
+  padding: 4px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f4f1ea;
+  width: auto;
+  line-height: 1.4;
+}
+
+.cts-sp-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.cts-sp-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cts-sp-confirm:not(:disabled) {
+  background: #2ec4b6;
+  border-color: #2ec4b6;
+  color: #0e1a19;
+}
+
+.cts-sp-confirm:hover:not(:disabled) {
+  background: #40d9ca;
+}
+
 
 

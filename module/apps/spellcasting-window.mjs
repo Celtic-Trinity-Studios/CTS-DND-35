@@ -30,9 +30,11 @@ import {
   cancelSpellSquarePicker,
   clearSpellAreas,
   getActiveSpellAreas,
+  paintSpellSquares,
   pickSpellSquare,
   removeSpellArea,
   resolveTokenSquare,
+  tokensInSquares,
 } from "../hooks/spell-areas.mjs";
 import { applySpellAutomation } from "../hooks/spell-automation.mjs";
 import {
@@ -489,6 +491,7 @@ export class SpellcastingWindow extends BaseApplication {
         areaLabel: areaInfo?.label || "",
         durationLabel: isPersistentArea ? formatRemainingDuration(persistence.duration.rounds, persistence.duration.label) : "",
         isPersistentArea,
+        isPaintable: Boolean(areaInfo?.paintable),
         outOfRange,
         dc: effDc,
         hasDcShift: tempDc !== 0 && effDc !== null,
@@ -907,7 +910,7 @@ export class SpellcastingWindow extends BaseApplication {
     }
   }
 
-  async _pickWithMinimize(opts) {
+  async _pickWithMinimize(opts, pickerFn = pickSpellSquare) {
     const wasMinimized = Boolean(this._minimized);
     try {
       if (!wasMinimized && typeof this.minimize === "function") await this.minimize();
@@ -915,7 +918,7 @@ export class SpellcastingWindow extends BaseApplication {
       /* ignore */
     }
     try {
-      return await pickSpellSquare(opts);
+      return await pickerFn(opts);
     } finally {
       try {
         if (!wasMinimized && this.rendered && typeof this.maximize === "function") await this.maximize();
@@ -976,9 +979,24 @@ export class SpellcastingWindow extends BaseApplication {
         ? basePersistence
         : resolveSpellPersistence(spell, effCl, { rangeFt: parsedRange.feet });
 
-      // Resolve placement square BEFORE spending slots/rolling so cancelling aborts cleanly.
+      // Resolve placement square(s) BEFORE spending slots/rolling so cancelling aborts cleanly.
       let areaPlacement = null;
-      if (persistence.isPersistentArea && canvas?.ready && canvas?.scene) {
+      let paintedSquares = null;
+      if (persistence.area?.paintable && canvas?.ready && canvas?.scene) {
+        const painted = await this._pickWithMinimize(
+          {
+            spellName: spell.name,
+            area: persistence.area,
+            color: schoolColorHex(schoolRaw),
+            casterToken,
+            rangeFt: Number.isFinite(parsedRange.feet) ? parsedRange.feet : null,
+          },
+          paintSpellSquares,
+        );
+        if (!painted?.squares?.length) return;
+        paintedSquares = painted.squares;
+        areaPlacement = { origin: painted.origin, angleDeg: 0, targetSq: painted.origin, squares: painted.squares };
+      } else if (persistence.isPersistentArea && canvas?.ready && canvas?.scene) {
         const casterSq = resolveTokenSquare(casterToken);
         const angleBetween = (from, to) => (
           from && to && (from.gx !== to.gx || from.gy !== to.gy)
@@ -1123,6 +1141,7 @@ export class SpellcastingWindow extends BaseApplication {
           angleDeg: areaPlacement.angleDeg,
           area: persistence.area,
           duration: persistence.duration,
+          squares: areaPlacement.squares ?? null,
         });
         if (record.squares.length) {
           const saveRes = await addSpellArea(record, canvas.scene);
@@ -1133,19 +1152,29 @@ export class SpellcastingWindow extends BaseApplication {
               `Persistent area drawn: <strong>${_escapeHtml(persistence.area.label)}</strong> ` +
               `(${record.squares.length} ${sqWord}${durText ? ` · ${_escapeHtml(durText)}` : ""})`,
             );
-            notes.push(`Area: ${persistence.area.label} (${durText})`);
+            notes.push(`Area: ${record.squares.length} ${sqWord} (${durText})`);
           }
         }
+      } else if (!failed && paintedSquares?.length) {
+        const sqWord = paintedSquares.length === 1 ? "square" : "squares";
+        lines.push(`Painted coverage: <strong>${paintedSquares.length} ${sqWord}</strong>.`);
+        notes.push(`Painted ${paintedSquares.length} sq`);
       }
 
       if (!failed && !srResisted) {
         const userTargets = [...(game.user?.targets ?? [])].filter((t) => t?.actor);
         let autoTargets = [];
-        if (targetToken && target) {
+        if (paintedSquares?.length) {
+          const areaHits = tokensInSquares(paintedSquares);
+          if (areaHits.length) {
+            autoTargets = areaHits.map((t) => ({ actor: t.actor, token: t }));
+          }
+        }
+        if (!autoTargets.length && targetToken && target && !paintedSquares?.length) {
           autoTargets = userTargets.length > 1 && userTargets.some((t) => t.id === targetToken.id)
             ? userTargets.map((t) => ({ actor: t.actor, token: t }))
             : [{ actor: target, token: targetToken }];
-        } else if (userTargets.length) {
+        } else if (!autoTargets.length && userTargets.length && !paintedSquares?.length) {
           autoTargets = userTargets.map((t) => ({ actor: t.actor, token: t }));
         }
         const autoRes = await applySpellAutomation({

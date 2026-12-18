@@ -184,8 +184,8 @@ test("resolveSpellPersistence accurately classifies iconic SRD spells", () => {
     ["Detect Magic", "cone", { lengthFt: 60, fromCaster: true }],
     ["Gust of Wind", "line", { lengthFt: 60, fromCaster: true }],
     ["Wall of Fire", "line", { lengthFt: 100, fromCaster: false }],
-    ["Wind Wall", "line", { lengthFt: 50, fromCaster: false }],
-    ["Spike Growth", "rect", { widthFt: 20, heightFt: 20 }],
+    ["Wind Wall", "paint", { paintable: true, maxSquares: 10 }],
+    ["Spike Growth", "paint", { paintable: true, maxSquares: 80 }],
     ["Zone of Truth", "circle", { radiusFt: 20 }],
   ];
 
@@ -199,4 +199,76 @@ test("resolveSpellPersistence accurately classifies iconic SRD spells", () => {
       assert.equal(res.area[k], v, `${name}.${k} expected ${v}, got ${res.area[k]}`);
     }
   }
+});
+
+test("paintable spells are detected only when player chooses coverage", () => {
+  // Caltrops (Spell Compendium) — "Area: See text", no duration field -> defaults to 1 rd/level & 1 + floor(cl/2) sq
+  const caltrops1 = resolveSpellPersistence({ name: "Caltrops", system: { description: "<p>Conjures caltrops.</p>" } }, 1);
+  assert.equal(caltrops1.isPaintable, true);
+  assert.equal(caltrops1.isPersistentArea, true);
+  assert.equal(caltrops1.area.maxSquares, 1);
+  assert.equal(caltrops1.duration.rounds, 1);
+
+  const caltrops4 = resolveSpellPersistence(
+    {
+      name: "Caltrops",
+      system: {
+        duration: { value: "1 round/level" },
+        description: "<table><tr><td><b>Area:</b></td><td>See text</td></tr></table><p>Covers one 5-ft. square, plus one additional 5-ft. square per two caster levels.</p>",
+      },
+    },
+    4,
+  );
+  assert.equal(caltrops4.isPaintable, true);
+  assert.equal(caltrops4.area.maxSquares, 3);
+  assert.equal(caltrops4.duration.rounds, 4);
+
+  // Fire Storm (instantaneous, shapeable) -> paintable, NOT persistent
+  const fireStorm = resolveSpellPersistence(
+    { name: "Fire Storm", system: { area: "Two 10-ft. cubes per level (S)", duration: "Instantaneous" } },
+    15,
+  );
+  assert.equal(fireStorm.isPaintable, true);
+  assert.equal(fireStorm.isPersistentArea, false);
+  assert.equal(fireStorm.area.maxSquares, 120);
+
+  // Reverse Gravity (persistent, shapeable) -> 10-ft cube = 4 squares per 2 levels
+  const revGrav = resolveSpellPersistence(
+    { name: "Reverse Gravity", system: { area: "Up to one 10-ft. cube per two levels (S)", duration: "1 round/level (D)" } },
+    10,
+  );
+  assert.equal(revGrav.isPaintable, true);
+  assert.equal(revGrav.area.maxSquares, 20);
+
+  // Wall of Stone (1 5-ft square/level (S)) -> 1 sq/CL
+  const wallStone = resolveSpellPersistence(
+    { name: "Wall of Stone", system: { effect: "Stone wall whose area is up to one 5-ft. square/level (S)", duration: "Instantaneous" } },
+    9,
+  );
+  assert.equal(wallStone.isPaintable, true);
+  assert.equal(wallStone.area.maxSquares, 9);
+
+  // Silent Image (four 10-ft cubes + one 10-ft cube/level (S)) -> (4 + 3) * 4 = 28 sq at CL 3
+  const silentImg = resolveSpellPersistence(
+    { name: "Silent Image", system: { effect: "Visual figment that cannot extend beyond four 10-ft. cubes + one 10-ft. cube/level (S)", duration: "Concentration" } },
+    3,
+  );
+  assert.equal(silentImg.isPaintable, true);
+  assert.equal(silentImg.area.maxSquares, 28);
+
+  // Guards and Wards (200 sq. ft./level (S)) -> 8 sq/CL
+  const gw = resolveSpellPersistence(
+    { name: "Guards and Wards", system: { area: "Up to 200 sq. ft./level (S)", duration: "2 hours/level (D)" } },
+    11,
+  );
+  assert.equal(gw.isPaintable, true);
+  assert.equal(gw.area.maxSquares, 88);
+
+  // Fixed-shape & non-area spells MUST NOT be paintable
+  assert.equal(resolveSpellPersistence({ name: "Fireball", system: { area: "20-ft.-radius spread" } }, 5).isPaintable, false);
+  assert.equal(resolveSpellPersistence({ name: "Grease", system: { area: "One object or a 10-ft. square", duration: "1 round/level" } }, 5).isPaintable, false);
+  assert.equal(resolveSpellPersistence({ name: "Web", system: { area: "20-ft.-radius spread", duration: "10 min./level" } }, 5).isPaintable, false);
+  assert.equal(resolveSpellPersistence({ name: "Burning Hands", system: { area: "15-ft. cone" } }, 5).isPaintable, false);
+  assert.equal(resolveSpellPersistence({ name: "Earthquake", system: { area: "80-ft.-radius spread (S)", duration: "1 round" } }, 15).isPaintable, false);
+  assert.equal(resolveSpellPersistence({ name: "Enlarge Person", system: { target: "One humanoid creature", duration: "1 min./level" } }, 5).isPaintable, false);
 });

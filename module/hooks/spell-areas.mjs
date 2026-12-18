@@ -618,6 +618,319 @@ export function pickSpellSquare({
   });
 }
 
+/**
+ * Interactively paint grid squares on the canvas for player-shaped spells
+ * (e.g. Caltrops, Spike Growth, Fire Storm, Wall of Stone, Wind Wall).
+ * Left-click/drag paints squares; clicking an already-painted square toggles it off;
+ * right-click/drag erases; Enter or Confirm commits; Esc or Cancel aborts.
+ *
+ * @param {object} [opts]
+ * @param {string} [opts.spellName]
+ * @param {object | null} [opts.area] - Output of `parseSpellArea` with `paintable: true`
+ * @param {number} [opts.color]
+ * @param {Token | null} [opts.casterToken]
+ * @param {number | null} [opts.rangeFt]
+ * @returns {Promise<{ squares: Array<{ gx: number, gy: number }>, origin: { gx: number, gy: number }, sceneId: string } | null>}
+ */
+export function paintSpellSquares({
+  spellName = "Spell",
+  area = null,
+  color = 0x3a86ff,
+  casterToken = null,
+  rangeFt = null,
+} = {}) {
+  cancelSpellSquarePicker();
+
+  const view = canvas?.app?.canvas ?? canvas?.app?.view;
+  if (!canvas?.ready || !canvas?.scene || !view || typeof PIXI === "undefined") {
+    return Promise.resolve(null);
+  }
+
+  const sceneId = canvas.scene.id;
+  const gridSize = getGridSize();
+  const gridDistFt = getGridDistFt();
+  const fiveTenFive = isFiveTenFiveEnabled();
+  const casterSq = resolveTokenSquare(casterToken, gridSize);
+  const hasFiniteRange = rangeFt != null && Number.isFinite(Number(rangeFt));
+  const maxSquares =
+    area?.maxSquares != null && Number.isFinite(Number(area.maxSquares)) && Number(area.maxSquares) > 0
+      ? Math.floor(Number(area.maxSquares))
+      : null;
+
+  /** @type {Map<string, { gx: number, gy: number }>} */
+  const painted = new Map();
+  let lastHovered = null;
+  let dragMode = null; // "add" | "remove" | null
+  let dragMoved = false;
+
+  const keyOf = (sq) => `${sq.gx},${sq.gy}`;
+  const isOutOfRange = (sq) => {
+    if (!hasFiniteRange || !casterSq || !sq) return false;
+    return squareDistFt(casterSq, sq, gridDistFt, fiveTenFive) > Number(rangeFt);
+  };
+
+  const preview = getOrCreateContainer(PREVIEW_NAME);
+  const prevCursor = view.style.cursor;
+  view.style.cursor = "crosshair";
+
+  // Floating HUD control bar
+  const hud = document.createElement("div");
+  hud.className = "cts-spell-painter-hud";
+  hud.innerHTML = `
+    <div class="cts-sp-info">
+      <strong class="cts-sp-title"></strong>
+      <span class="cts-sp-count"></span>
+      <span class="cts-sp-hint">Left-click/drag to paint · Right-click to erase · Enter confirm · Esc cancel</span>
+    </div>
+    <div class="cts-sp-actions">
+      <button type="button" class="cts-sp-btn cts-sp-clear">Clear</button>
+      <button type="button" class="cts-sp-btn cts-sp-cancel">Cancel</button>
+      <button type="button" class="cts-sp-btn cts-sp-confirm" disabled>Confirm</button>
+    </div>
+  `;
+  const titleEl = hud.querySelector(".cts-sp-title");
+  const countEl = hud.querySelector(".cts-sp-count");
+  const clearBtn = hud.querySelector(".cts-sp-clear");
+  const cancelBtn = hud.querySelector(".cts-sp-cancel");
+  const confirmBtn = hud.querySelector(".cts-sp-confirm");
+  if (titleEl) titleEl.textContent = spellName;
+  document.body.appendChild(hud);
+
+  const updateHud = () => {
+    const n = painted.size;
+    if (countEl) {
+      countEl.textContent = maxSquares != null ? `${n} / ${maxSquares} sq` : `${n} sq`;
+      countEl.classList.toggle("is-full", maxSquares != null && n >= maxSquares);
+    }
+    if (confirmBtn) {
+      confirmBtn.disabled = n === 0;
+      confirmBtn.textContent = n > 0 ? `Confirm (${n})` : "Confirm";
+    }
+    if (clearBtn) {
+      clearBtn.disabled = n === 0;
+    }
+  };
+
+  const redraw = () => {
+    if (!preview) return;
+    clearContainer(preview);
+    const list = [...painted.values()];
+    if (list.length) {
+      const g = drawSquaresGraphics(list, gridSize, {
+        color,
+        fillAlpha: 0.38,
+        cellLineAlpha: 0.45,
+        borderAlpha: 0.98,
+        borderWidth: 3,
+      });
+      preview.addChild(g);
+    }
+    if (lastHovered) {
+      const k = keyOf(lastHovered);
+      const already = painted.has(k);
+      const oor = isOutOfRange(lastHovered);
+      const atMax = !already && maxSquares != null && painted.size >= maxSquares;
+      const hoverColor = oor || atMax ? 0xe63946 : already ? 0xffbe0b : 0xffffff;
+      const hg = drawSquaresGraphics([lastHovered], gridSize, {
+        color: hoverColor,
+        fillAlpha: oor || atMax ? 0.25 : 0.16,
+        cellLineAlpha: 0.2,
+        borderAlpha: 0.95,
+        borderWidth: 2,
+      });
+      preview.addChild(hg);
+      if (oor) {
+        const lbl = createAreaLabel("OUT OF RANGE", (lastHovered.gx + 0.5) * gridSize, (lastHovered.gy + 0.5) * gridSize, gridSize);
+        if (lbl) preview.addChild(lbl);
+      }
+    }
+  };
+
+  const tryAdd = (sq) => {
+    if (!sq) return false;
+    const k = keyOf(sq);
+    if (painted.has(k)) return false;
+    if (isOutOfRange(sq)) return false;
+    if (maxSquares != null && painted.size >= maxSquares) return false;
+    painted.set(k, { gx: sq.gx, gy: sq.gy });
+    return true;
+  };
+
+  const tryRemove = (sq) => {
+    if (!sq) return false;
+    return painted.delete(keyOf(sq));
+  };
+
+  const suppressNextContextMenu = () => {
+    const suppress = (cev) => {
+      cev.preventDefault();
+      cev.stopPropagation();
+    };
+    window.addEventListener("contextmenu", suppress, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener("contextmenu", suppress, true), 250);
+  };
+
+  return new Promise((resolve) => {
+    let done = false;
+
+    const cleanup = () => {
+      if (done) return;
+      done = true;
+      activePickerCancel = null;
+      view.removeEventListener("pointermove", onMove, true);
+      view.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+      view.style.cursor = prevCursor;
+      hud.remove();
+      if (preview) {
+        clearContainer(preview);
+        preview.parent?.removeChild?.(preview);
+        preview.destroy?.({ children: true });
+      }
+    };
+
+    const finish = () => {
+      const squares = [...painted.values()];
+      cleanup();
+      if (!squares.length) {
+        resolve(null);
+        return;
+      }
+      resolve({ squares, origin: squares[0], sceneId });
+    };
+
+    const cancel = () => {
+      cleanup();
+      resolve(null);
+    };
+
+    activePickerCancel = cancel;
+
+    clearBtn?.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      painted.clear();
+      updateHud();
+      redraw();
+    });
+    cancelBtn?.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cancel();
+    });
+    confirmBtn?.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      finish();
+    });
+
+    const sqFromEvent = (ev) => {
+      const pt = clientToCanvas(ev);
+      return { gx: Math.floor(pt.x / gridSize), gy: Math.floor(pt.y / gridSize) };
+    };
+
+    const onDown = (ev) => {
+      if (ev.button !== 0 && ev.button !== 2) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const sq = sqFromEvent(ev);
+      lastHovered = sq;
+      dragMoved = false;
+
+      if (ev.button === 2) {
+        suppressNextContextMenu();
+        dragMode = "remove";
+        tryRemove(sq);
+      } else {
+        if (painted.has(keyOf(sq))) {
+          dragMode = "remove";
+          tryRemove(sq);
+        } else {
+          dragMode = "add";
+          if (!tryAdd(sq)) {
+            if (isOutOfRange(sq)) ui.notifications?.warn(`${spellName}: that square is out of range (${rangeFt} ft).`);
+            else if (maxSquares != null && painted.size >= maxSquares) {
+              ui.notifications?.warn(`${spellName}: maximum ${maxSquares} square${maxSquares === 1 ? "" : "s"} reached. Click a painted square or right-click to remove.`);
+            }
+          }
+        }
+      }
+      updateHud();
+      redraw();
+    };
+
+    const onMove = (ev) => {
+      const sq = sqFromEvent(ev);
+      const changedSq = !lastHovered || lastHovered.gx !== sq.gx || lastHovered.gy !== sq.gy;
+      lastHovered = sq;
+      if (dragMode && changedSq) {
+        dragMoved = true;
+        if (dragMode === "add") tryAdd(sq);
+        else tryRemove(sq);
+        updateHud();
+      }
+      if (changedSq) redraw();
+    };
+
+    const onUp = (ev) => {
+      if (!dragMode) return;
+      if (ev.button === 2) suppressNextContextMenu();
+      dragMode = null;
+      dragMoved = false;
+    };
+
+    const onKeyDown = (ev) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        cancel();
+      } else if (ev.key === "Enter") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (painted.size > 0) finish();
+      }
+    };
+
+    view.addEventListener("pointermove", onMove, true);
+    view.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("keydown", onKeyDown, true);
+
+    updateHud();
+    redraw();
+  });
+}
+
+/**
+ * Return all tokens whose footprint overlaps any of `squares`.
+ * @param {Array<{ gx: number, gy: number }>} squares
+ * @param {Iterable<Token>} [tokens]
+ * @returns {Token[]}
+ */
+export function tokensInSquares(squares, tokens = canvas?.tokens?.placeables ?? []) {
+  if (!Array.isArray(squares) || !squares.length) return [];
+  const set = new Set(squares.map((s) => `${s.gx},${s.gy}`));
+  const gridSize = getGridSize();
+  const hits = [];
+  for (const tok of tokens) {
+    if (!tok?.actor) continue;
+    const doc = tok.document ?? tok;
+    const x0 = Math.floor(Number(doc.x ?? tok.x ?? 0) / gridSize);
+    const y0 = Math.floor(Number(doc.y ?? tok.y ?? 0) / gridSize);
+    const w = Math.max(1, Math.ceil(Number(doc.width ?? tok.width) || 1));
+    const h = Math.max(1, Math.ceil(Number(doc.height ?? tok.height) || w));
+    let overlapped = false;
+    for (let dy = 0; dy < h && !overlapped; dy++) {
+      for (let dx = 0; dx < w && !overlapped; dx++) {
+        if (set.has(`${x0 + dx},${y0 + dy}`)) overlapped = true;
+      }
+    }
+    if (overlapped) hits.push(tok);
+  }
+  return hits;
+}
+
 async function advanceSpellAreaDurations(combat) {
   if (!combat?.started || !combat.combatant) return;
   const activeGM = game.users?.activeGM;
