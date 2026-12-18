@@ -3,6 +3,7 @@ import {
   extractSpellLevelLine,
   formatSpellClassLevelEntries,
   getSpellClassLevelEntries,
+  getSpellPickCapsByLevel,
   maxSpellLevelForClass,
   mergeChoiceListsWithWorld,
   normalizeCustomClassSpells,
@@ -159,6 +160,86 @@ const paladinSys = {
 };
 assert.equal(maxSpellLevelForClass(paladinSys, 1), -1);
 assert.equal(maxSpellLevelForClass(paladinSys, 6), 1);
+
+// maxSpellLevelForClass + getSpellPickCapsByLevel for spontaneous casters with spellsKnown
+const sorcererSys = {
+  spellcasting: {
+    type: "arcane",
+    progression: {
+      1: { spellsPerDay: { 0: 5, 1: 3 }, spellsKnown: { 0: 4, 1: 2 } },
+      4: { spellsPerDay: { 0: 6, 1: 6, 2: 3 }, spellsKnown: { 0: 6, 1: 3, 2: 1 } },
+      5: { spellsPerDay: { 0: 6, 1: 6, 2: 4 }, spellsKnown: { 0: 6, 1: 4, 2: 2 } },
+      6: { spellsPerDay: { 0: 6, 1: 6, 2: 5, 3: 3 }, spellsKnown: { 0: 7, 1: 4, 2: 2, 3: 1 } },
+    },
+  },
+};
+assert.equal(maxSpellLevelForClass(sorcererSys, 5), 2);
+assert.equal(maxSpellLevelForClass(sorcererSys, 6), 3);
+assert.deepEqual(getSpellPickCapsByLevel(sorcererSys, 0, 1), { 0: 4, 1: 2 });
+assert.deepEqual(getSpellPickCapsByLevel(sorcererSys, 4, 5), { 1: 1, 2: 1 });
+assert.deepEqual(getSpellPickCapsByLevel(sorcererSys, 5, 6), { 0: 1, 3: 1 });
+
+// Bard 2 has 0 base 1st-level spells/day (bonus slots only) but 2 1st-level spells known
+const bardSys = {
+  spellcasting: {
+    type: "arcane",
+    progression: {
+      1: { spellsPerDay: { 0: 2 }, spellsKnown: { 0: 4 } },
+      2: { spellsPerDay: { 0: 3, 1: 0 }, spellsKnown: { 0: 5, 1: 2 } },
+      5: { spellsPerDay: { 0: 3, 1: 3, 2: 1 }, spellsKnown: { 0: 6, 1: 4, 2: 3 } },
+      6: { spellsPerDay: { 0: 3, 1: 3, 2: 2 }, spellsKnown: { 0: 6, 1: 4, 2: 3 } },
+    },
+  },
+};
+assert.equal(maxSpellLevelForClass(bardSys, 2), 1);
+assert.deepEqual(getSpellPickCapsByLevel(bardSys, 1, 2), { 0: 1, 1: 2 });
+assert.deepEqual(getSpellPickCapsByLevel(bardSys, 5, 6), {});
+
+// Custom spontaneous class without spellsKnown falls back to spellsPerDay diff
+const customSpont = {
+  spellcasting: {
+    type: "arcane",
+    progression: {
+      1: { spellsPerDay: { 0: 3, 1: 1 } },
+      2: { spellsPerDay: { 0: 4, 1: 2 } },
+    },
+  },
+};
+assert.deepEqual(getSpellPickCapsByLevel(customSpont, 1, 2), { 0: 1, 1: 1 });
+
+// parseClassProgressionTables handles self-closing <td/>, Spells Known table, and secondary tables
+const { parseClassProgressionTables } = await import("../module/helpers/progression-rules.mjs");
+const sampleClassHtml = `
+<table>
+  <tr><td colspan="9"><b>Table: The Sorcerer</b></td></tr>
+  <tr><td>Level</td><td>BAB</td><td>Fort</td><td>Ref</td><td>Will</td><td>Special</td><td>0</td><td>1st</td><td>2nd</td></tr>
+  <tr><td>1st</td><td>+0</td><td>+0</td><td>+0</td><td>+2</td><td>Summon familiar</td><td>5</td><td>3</td><td>-</td></tr>
+  <tr><td>4th</td><td>+2</td><td>+1</td><td>+1</td><td>+4</td><td/><td>6</td><td>6</td><td>3<sup>1</sup></td></tr>
+  <tr><td>5th</td><td>+2</td><td>+1</td><td>+1</td><td>+4</td><td/><td>6</td><td>6</td><td>4</td></tr>
+</table>
+<table>
+  <tr><td colspan="4"><b>Table: Sorcerer Spells Known</b></td></tr>
+  <tr><td>Level</td><td>0</td><td>1st</td><td>2nd</td></tr>
+  <tr><td>1st</td><td>4</td><td>2</td><td>-</td></tr>
+  <tr><td>4th</td><td>6</td><td>3</td><td>1</td></tr>
+  <tr><td>5th</td><td>6</td><td>4</td><td>2</td></tr>
+  <tr><td colspan="4">1 Footnote line should not match level 1.</td></tr>
+</table>
+<table>
+  <tr><td>Class Level</td><td>Special</td></tr>
+  <tr><td>1st-2nd</td><td>Should not overwrite</td></tr>
+</table>
+`;
+const parsedProg = parseClassProgressionTables(sampleClassHtml);
+assert.deepEqual(parsedProg.featuresByLevel, { 1: ["Summon familiar"] });
+assert.deepEqual(parsedProg.spellsPerDayByLevel[4], {
+  spellsPerDay: { 0: 6, 1: 6, 2: 3 },
+  spellsKnown: { 0: 6, 1: 3, 2: 1 },
+});
+assert.deepEqual(parsedProg.spellsPerDayByLevel[5], {
+  spellsPerDay: { 0: 6, 1: 6, 2: 4 },
+  spellsKnown: { 0: 6, 1: 4, 2: 2 },
+});
 
 // mergeChoiceListsWithWorld
 const merged = mergeChoiceListsWithWorld(

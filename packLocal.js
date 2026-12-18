@@ -511,77 +511,6 @@ function compendiumImageFor(kind, row) {
     return COMPENDIUM_IMAGES[kind] || "icons/svg/item-bag.svg";
 }
 
-function stripHtml(value) {
-    return String(value || "")
-        .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/&nbsp;/gi, " ")
-        .replace(/&#39;/g, "'")
-        .replace(/&amp;/g, "&")
-        .replace(/<[^>]*>/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
-}
-
-function parseOrdinalLevel(text) {
-    const m = String(text || "").match(/(\d+)(?:st|nd|rd|th)?/i);
-    return m ? parseInt(m[1], 10) : 0;
-}
-
-function normalizeFeatureList(text) {
-    const cleaned = stripHtml(text);
-    if (!cleaned) return [];
-    return cleaned
-        .split(/,|;/)
-        .map((part) => part.trim())
-        .filter((part) => part && part !== "-" && part.toLowerCase() !== "none");
-}
-
-function parseClassProgressionTables(fullText) {
-    const html = String(fullText || "");
-    const rows = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => m[1]);
-    let specialCol = -1;
-    let spellCols = [];
-    const featuresByLevel = {};
-    const spellsPerDayByLevel = {};
-
-    for (const rowHtml of rows) {
-        const cells = [...rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1]);
-        if (!cells.length) continue;
-        const textCells = cells.map((c) => stripHtml(c));
-
-        // Header detection
-        if (specialCol < 0 && textCells.some((t) => /^level$/i.test(t)) && textCells.some((t) => /^special$/i.test(t))) {
-            specialCol = textCells.findIndex((t) => /^special$/i.test(t));
-            spellCols = textCells
-                .map((t, idx) => ({ t: t.toLowerCase(), idx }))
-                .filter(({ t }) => t === "0" || /^[1-9](st|nd|rd|th)?$/.test(t))
-                .map(({ t, idx }) => ({ spellLevel: parseOrdinalLevel(t), idx }));
-            continue;
-        }
-
-        const level = parseOrdinalLevel(textCells[0]);
-        if (!level) continue;
-
-        if (specialCol >= 0 && textCells[specialCol] != null) {
-            const feats = normalizeFeatureList(textCells[specialCol]);
-            if (feats.length) featuresByLevel[level] = feats;
-        }
-
-        if (spellCols.length) {
-            const perDay = {};
-            for (const col of spellCols) {
-                const cell = textCells[col.idx] ?? "";
-                if (!cell || cell === "-" || /^—+$/.test(cell)) continue;
-                const n = parseInt(cell, 10);
-                if (Number.isFinite(n)) perDay[col.spellLevel] = n;
-            }
-            if (Object.keys(perDay).length) spellsPerDayByLevel[level] = { spellsPerDay: perDay };
-        }
-    }
-
-    return { featuresByLevel, spellsPerDayByLevel };
-}
-
 async function openFreshDb(dbPath) {
     if (fs.existsSync(dbPath)) fs.rmSync(dbPath, { recursive: true, force: true });
     const db = new ClassicLevel(dbPath, { keyEncoding: 'utf8', valueEncoding: 'utf8' });
@@ -592,11 +521,12 @@ async function openFreshDb(dbPath) {
 async function packData() {
     const monstersOnly = process.argv.includes('--monsters-only');
     const featsOnly = process.argv.includes('--feats-only');
+    const classesOnly = process.argv.includes('--classes-only');
     const basePath = path.join(__dirname, 'packs');
     let batch;
 
     // ===================== SPELLS =====================
-    if (!monstersOnly && !featsOnly) {
+    if (!monstersOnly && !featsOnly && !classesOnly) {
     console.log("Packing Spells...");
     const spellsDb = await openFreshDb(path.join(basePath, 'srd-spells'));
     const rawSpells = readJson('raw_spells.json');
@@ -629,7 +559,7 @@ async function packData() {
     }
 
     // ===================== FEATS =====================
-    if (!monstersOnly) {
+    if (!monstersOnly && !classesOnly) {
     console.log("Packing Feats...");
     const { UA_OGL_FLAWS } = await import('./module/helpers/flaws.mjs');
     const featsDb = await openFreshDb(path.join(basePath, 'srd-feats'));
@@ -682,6 +612,7 @@ async function packData() {
     }
 
     // ===================== MONSTERS =====================
+    if (!classesOnly) {
     console.log("Packing Monsters...");
     const {
         normalizeEquipmentIndex,
@@ -760,6 +691,7 @@ async function packData() {
     }
     await batch.write(); await monstersDb.close();
     console.log(`  ${rawMonsters.length} monsters packed (${matchedMonsterTokens} with monster tokens, ${monstersWithEquipment} with ${totalMonsterItems} equipment items).`);
+    }
 
     if (monstersOnly) {
         console.log("\n✅ Monsters compendium packed successfully!");
@@ -768,6 +700,7 @@ async function packData() {
 
     // ===================== CLASSES =====================
     console.log("Packing Classes...");
+    const { parseClassProgressionTables } = await import('./module/helpers/progression-rules.mjs');
     const classesDb = await openFreshDb(path.join(basePath, 'srd-classes'));
     const rawClasses = readJson('raw_classes.json');
     batch = classesDb.batch();
@@ -808,6 +741,10 @@ async function packData() {
     }
     await batch.write(); await classesDb.close();
     console.log(`  ${rawClasses.length} classes packed.`);
+    if (classesOnly) {
+        console.log("\n✅ Classes compendium packed successfully!");
+        return;
+    }
 
     // ===================== EQUIPMENT =====================
     console.log("Packing Equipment...");

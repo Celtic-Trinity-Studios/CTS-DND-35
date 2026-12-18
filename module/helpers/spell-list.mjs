@@ -367,9 +367,21 @@ export function resolveSpellLevelForClass(spell, classDocOrName) {
   return best;
 }
 
+function parseProgressionTable(spellcasting) {
+  let progression = spellcasting?.progression || spellcasting?.spellsPerDayByLevel || {};
+  if (typeof progression === "string") {
+    try {
+      progression = JSON.parse(progression);
+    } catch {
+      progression = {};
+    }
+  }
+  return progression && typeof progression === "object" ? progression : {};
+}
+
 /**
  * Maximum spell level a class can cast at `classLevel`.
- * Returns `-1` for non-casters or levels with no slots in a defined progression table.
+ * Returns `-1` for non-casters or levels with no slots/spells known in a defined progression table.
  * Returns `9` when a casting class has no progression table configured yet (e.g. a custom class).
  * @param {object} classSystem
  * @param {number} classLevel
@@ -380,25 +392,47 @@ export function maxSpellLevelForClass(classSystem, classLevel) {
   const type = String(spellcasting.type || "none").trim().toLowerCase();
   if (!type || type === "none") return -1;
 
-  let progression = spellcasting.progression || spellcasting.spellsPerDayByLevel || {};
-  if (typeof progression === "string") {
-    try {
-      progression = JSON.parse(progression);
-    } catch {
-      progression = {};
-    }
-  }
-  if (!progression || typeof progression !== "object" || Object.keys(progression).length === 0) {
+  const progression = parseProgressionTable(spellcasting);
+  if (Object.keys(progression).length === 0) {
     return 9;
   }
 
   const row = progression[classLevel] || progression[String(classLevel)] || {};
   const perDay = row?.spellsPerDay || row?.perDay || {};
-  const levels = Object.entries(perDay)
+  const known = row?.spellsKnown || row?.known || {};
+  const levels = [...Object.entries(perDay), ...Object.entries(known)]
     .filter(([, n]) => Number(n) > 0)
     .map(([lvl]) => Number(lvl))
     .filter((n) => Number.isFinite(n));
   return levels.length ? Math.max(...levels) : -1;
+}
+
+/**
+ * Compute new spell picks allowed per spell level when advancing a spontaneous caster
+ * from `fromLevel` (exclusive; `0` for initial creation) to `toLevel` (inclusive).
+ * Uses `spellsKnown` when present in the progression table; falls back to `spellsPerDay`.
+ * @param {object} classSystem
+ * @param {number} fromLevel
+ * @param {number} toLevel
+ * @returns {Record<string, number>}
+ */
+export function getSpellPickCapsByLevel(classSystem, fromLevel, toLevel) {
+  const progression = parseProgressionTable(classSystem?.spellcasting);
+  const hasKnown = Object.values(progression).some((row) => {
+    const known = row?.spellsKnown || row?.known;
+    return known && typeof known === "object" && Object.keys(known).length > 0;
+  });
+  const oldRow = fromLevel > 0 ? progression[fromLevel] || progression[String(fromLevel)] || {} : {};
+  const newRow = toLevel > 0 ? progression[toLevel] || progression[String(toLevel)] || {} : {};
+  const oldMap = hasKnown ? oldRow?.spellsKnown || oldRow?.known || {} : oldRow?.spellsPerDay || oldRow?.perDay || {};
+  const newMap = hasKnown ? newRow?.spellsKnown || newRow?.known || {} : newRow?.spellsPerDay || newRow?.perDay || {};
+  const allLvls = new Set([...Object.keys(oldMap), ...Object.keys(newMap)]);
+  const caps = {};
+  for (const lvl of allLvls) {
+    const gain = (Number(newMap[lvl]) || 0) - (Number(oldMap[lvl]) || 0);
+    if (gain > 0) caps[String(lvl)] = gain;
+  }
+  return caps;
 }
 
 /**

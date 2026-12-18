@@ -751,6 +751,134 @@ function slugify(text) {
     .replace(/(^-|-$)/g, "");
 }
 
+function stripProgressionCellHtml(value) {
+  return String(value || "")
+    .replace(/<sup[^>]*>[\s\S]*?<\/sup>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/<[^>]*>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseTableRowCells(rowHtml) {
+  const cells = [];
+  const cellRe = /<t[dh]\b([^>]*?)(?:\/>|>([\s\S]*?)<\/t[dh]>)/gi;
+  let match;
+  while ((match = cellRe.exec(rowHtml)) !== null) {
+    const attrs = match[1] || "";
+    const inner = match[2] ?? "";
+    const csMatch = attrs.match(/\bcolspan\s*=\s*['"]?(\d+)/i);
+    const span = csMatch ? Math.max(1, parseInt(csMatch[1], 10)) : 1;
+    cells.push(stripProgressionCellHtml(inner));
+    for (let i = 1; i < span; i++) cells.push("");
+  }
+  return cells;
+}
+
+function parseExactOrdinalLevel(text) {
+  const match = String(text || "").trim().match(/^(\d+)(?:st|nd|rd|th)?$/i);
+  return match ? parseInt(match[1], 10) : 0;
+}
+
+function parseSpellLevelColumns(headerCells) {
+  return headerCells
+    .map((t, idx) => ({ t: t.toLowerCase().trim(), idx }))
+    .filter(({ t }) => t === "0" || /^[0-9](?:st|nd|rd|th)?$/.test(t))
+    .map(({ t, idx }) => ({ spellLevel: parseExactOrdinalLevel(t), idx }));
+}
+
+function normalizeProgressionFeatureList(text) {
+  const cleaned = stripProgressionCellHtml(text);
+  if (!cleaned) return [];
+  return cleaned
+    .split(/,|;/)
+    .map((part) => part.trim())
+    .filter((part) => part && part !== "-" && part.toLowerCase() !== "none");
+}
+
+/**
+ * Parse SRD HTML class description tables into `featuresByLevel` and `spellsPerDayByLevel`
+ * (including `spellsKnown` when a separate "Spells Known" table is present).
+ * Parses each `<table>` independently and preserves self-closing `<td/>` / `colspan` cells
+ * so empty Special columns or subsequent reference tables never shift or overwrite levels.
+ * @param {string} fullText
+ * @returns {{ featuresByLevel: Record<number, string[]>, spellsPerDayByLevel: Record<number, { spellsPerDay?: Record<number, number>, spellsKnown?: Record<number, number> }> }}
+ */
+export function parseClassProgressionTables(fullText) {
+  const html = String(fullText || "");
+  const tables = [...html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/gi)].map((m) => m[1]);
+  const featuresByLevel = {};
+  const spellsPerDayByLevel = {};
+  let foundMainTable = false;
+  let foundKnownTable = false;
+
+  for (const tableHtml of tables) {
+    const rows = [...tableHtml.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)]
+      .map((m) => parseTableRowCells(m[1]))
+      .filter((r) => r.length > 0);
+    if (!rows.length) continue;
+
+    const mainHeaderIdx = rows.findIndex(
+      (r) => r.some((t) => /^level$/i.test(t)) && r.some((t) => /^special$/i.test(t))
+    );
+    if (!foundMainTable && mainHeaderIdx >= 0) {
+      foundMainTable = true;
+      const header = rows[mainHeaderIdx];
+      const specialCol = header.findIndex((t) => /^special$/i.test(t));
+      const spellCols = parseSpellLevelColumns(header);
+      for (const row of rows.slice(mainHeaderIdx + 1)) {
+        const level = parseExactOrdinalLevel(row[0]);
+        if (!level) continue;
+        if (specialCol >= 0 && row[specialCol]) {
+          const feats = normalizeProgressionFeatureList(row[specialCol]);
+          if (feats.length) featuresByLevel[level] = feats;
+        }
+        if (spellCols.length) {
+          const perDay = {};
+          for (const col of spellCols) {
+            const cell = row[col.idx] ?? "";
+            if (!cell || cell === "-" || /^—+$/.test(cell)) continue;
+            const n = parseInt(cell, 10);
+            if (Number.isFinite(n)) perDay[col.spellLevel] = n;
+          }
+          if (Object.keys(perDay).length) {
+            spellsPerDayByLevel[level] = { ...(spellsPerDayByLevel[level] || {}), spellsPerDay: perDay };
+          }
+        }
+      }
+      continue;
+    }
+
+    const banner = rows.slice(0, 3).map((r) => r.join(" ")).join(" ");
+    const knownHeaderIdx = /spells\s+known/i.test(banner)
+      ? rows.findIndex((r) => r.some((t) => /^level$/i.test(t)) && parseSpellLevelColumns(r).length > 0)
+      : -1;
+    if (!foundKnownTable && knownHeaderIdx >= 0) {
+      foundKnownTable = true;
+      const spellCols = parseSpellLevelColumns(rows[knownHeaderIdx]);
+      for (const row of rows.slice(knownHeaderIdx + 1)) {
+        const level = parseExactOrdinalLevel(row[0]);
+        if (!level) continue;
+        const known = {};
+        for (const col of spellCols) {
+          const cell = row[col.idx] ?? "";
+          if (!cell || cell === "-" || /^—+$/.test(cell)) continue;
+          const n = parseInt(cell, 10);
+          if (Number.isFinite(n)) known[col.spellLevel] = n;
+        }
+        if (Object.keys(known).length) {
+          spellsPerDayByLevel[level] = { ...(spellsPerDayByLevel[level] || {}), spellsKnown: known };
+        }
+      }
+    }
+  }
+
+  return { featuresByLevel, spellsPerDayByLevel };
+}
+
 export function getClassFeatureGrants(classSystem, fromLevel, toLevel) {
   const start = Math.max(0, Number(fromLevel) || 0);
   const end = Math.max(start, Number(toLevel) || 0);

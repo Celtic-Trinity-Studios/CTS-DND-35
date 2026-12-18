@@ -23,6 +23,7 @@ import {
 } from "../helpers/progression-rules.mjs";
 import {
   getSpellClassLevelEntries,
+  getSpellPickCapsByLevel,
   maxSpellLevelForClass,
   mergeChoiceListsWithWorld,
   normalizeSpellClassAlias,
@@ -724,27 +725,17 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _spellPickCapForClass(classDoc, classLevel) {
-    const progression = classDoc?.system?.spellcasting?.progression || {};
-    const row = progression?.[classLevel] || progression?.[String(classLevel)] || {};
-    const perDay = row?.spellsPerDay || {};
-    return Object.values(perDay).reduce((sum, n) => sum + Math.max(0, Number(n) || 0), 0);
+    const caps = this._spellPickCapsByLevelForClass(classDoc, classLevel);
+    return Object.values(caps).reduce((sum, n) => sum + (Number(n) || 0), 0);
   }
 
   _spellPickCapsByLevelForClass(classDoc, classLevel) {
-    const progression = classDoc?.system?.spellcasting?.progression || {};
-    const row = progression?.[classLevel] || progression?.[String(classLevel)] || {};
-    const perDay = row?.spellsPerDay || {};
-    const caps = {};
-    for (const [lvl, n] of Object.entries(perDay)) {
-      const value = Math.max(0, Number(n) || 0);
-      if (value > 0) caps[String(lvl)] = value;
-    }
-    return caps;
+    return getSpellPickCapsByLevel(classDoc?.system, 0, classLevel);
   }
 
   _spellcastingModeForClass(classDoc) {
     const className = String(classDoc?.name || "").toLowerCase();
-    if (["sorcerer", "bard"].includes(className)) return "spontaneous";
+    if (["sorcerer", "bard", "assassin"].includes(className)) return "spontaneous";
     const type = String(classDoc?.system?.spellcasting?.type || "").toLowerCase();
     if (!type || type === "none") return "none";
     return "prepared";

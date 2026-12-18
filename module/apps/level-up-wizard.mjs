@@ -14,6 +14,7 @@ import {
 } from "../helpers/progression-rules.mjs";
 import {
   getSpellClassLevelEntries,
+  getSpellPickCapsByLevel,
   maxSpellLevelForClass,
   mergeChoiceListsWithWorld,
   normalizeSpellClassAlias,
@@ -251,7 +252,7 @@ export class LevelUpWizard extends BaseApplication {
 
   _spellcastingModeForClass(classDoc) {
     const className = String(classDoc?.name || this._selectedClass()?.name || "").toLowerCase();
-    if (["sorcerer", "bard"].includes(className)) return "spontaneous";
+    if (["sorcerer", "bard", "assassin"].includes(className)) return "spontaneous";
     const type = String(classDoc?.system?.spellcasting?.type || this._spellcastingType() || "").toLowerCase();
     if (!type || type === "none") return "none";
     return "prepared";
@@ -262,33 +263,12 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _spellPickCapForLevel(classDoc, oldLevel, newLevel) {
-    const progression = classDoc?.system?.spellcasting?.progression || {};
-    const oldRow = progression?.[oldLevel] || progression?.[String(oldLevel)] || {};
-    const newRow = progression?.[newLevel] || progression?.[String(newLevel)] || {};
-    const oldPerDay = oldRow?.spellsPerDay || {};
-    const newPerDay = newRow?.spellsPerDay || {};
-    const allLvls = new Set([...Object.keys(oldPerDay), ...Object.keys(newPerDay)]);
-    let cap = 0;
-    for (const lvl of allLvls) {
-      const gain = (Number(newPerDay[lvl]) || 0) - (Number(oldPerDay[lvl]) || 0);
-      if (gain > 0) cap += gain;
-    }
-    return cap;
+    const caps = this._spellPickCapsByLevelForGain(classDoc, oldLevel, newLevel);
+    return Object.values(caps).reduce((sum, n) => sum + (Number(n) || 0), 0);
   }
 
   _spellPickCapsByLevelForGain(classDoc, oldLevel, newLevel) {
-    const progression = classDoc?.system?.spellcasting?.progression || {};
-    const oldRow = progression?.[oldLevel] || progression?.[String(oldLevel)] || {};
-    const newRow = progression?.[newLevel] || progression?.[String(newLevel)] || {};
-    const oldPerDay = oldRow?.spellsPerDay || {};
-    const newPerDay = newRow?.spellsPerDay || {};
-    const allLvls = new Set([...Object.keys(oldPerDay), ...Object.keys(newPerDay)]);
-    const caps = {};
-    for (const lvl of allLvls) {
-      const gain = (Number(newPerDay[lvl]) || 0) - (Number(oldPerDay[lvl]) || 0);
-      if (gain > 0) caps[String(lvl)] = gain;
-    }
-    return caps;
+    return getSpellPickCapsByLevel(classDoc?.system, oldLevel, newLevel);
   }
 
   _selectedSpellCountsByLevel(classDoc = null) {
