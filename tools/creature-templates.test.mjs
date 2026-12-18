@@ -1,0 +1,202 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  adjustCr,
+  buildTemplateApplication,
+  buildTemplateRevert,
+  estimateActorHitDice,
+  formatCrValue,
+  formatTemplateSummary,
+  normalizeTemplateSystem,
+  parseCrValue,
+  parseDrString,
+} from "../module/helpers/creature-templates.mjs";
+import { SRD_CREATURE_TEMPLATES } from "../module/helpers/srd-templates.mjs";
+import {
+  COMPENDIUM_SEARCH_CATEGORIES,
+  getCompendiumEntryCategory,
+} from "../module/helpers/compendium-packs.mjs";
+
+function makeGoblin() {
+  return {
+    name: "Goblin",
+    type: "npc",
+    system: {
+      abilities: {
+        str: { value: 11 },
+        dex: { value: 13 },
+        con: { value: 12 },
+        int: { value: 10 },
+        wis: { value: 9 },
+        cha: { value: 6 },
+      },
+      attributes: {
+        hp: { value: 5, max: 5, formula: "1d8+1" },
+        ac: { naturalArmor: 0 },
+        sr: { value: 0 },
+        dr: [],
+        energy: {
+          resist: { fire: 0, cold: 0, acid: 0, electricity: 0, sonic: 0 },
+          immune: { fire: false, cold: false, acid: false, electricity: false, sonic: false },
+          vulnerable: { fire: false, cold: false, acid: false, electricity: false, sonic: false },
+        },
+        savingThrows: {
+          fort: { bonus: 0 },
+          ref: { bonus: 0 },
+          will: { bonus: 0 },
+        },
+        speed: {
+          land: { base: 30 },
+          fly: { base: 0, maneuverability: "average" },
+          swim: { base: 0 },
+          climb: { base: 0 },
+          burrow: { base: 0 },
+        },
+      },
+      details: { cr: "1/3", creatureType: "Humanoid", creatureSubtype: "Goblinoid" },
+      traits: {
+        size: "sm",
+        type: "Humanoid",
+        subtype: "Goblinoid",
+        senses: { darkvision: 60, lowLightVision: false, blindsense: 0, blindsight: 0, tremorsense: 0, scent: false },
+      },
+    },
+    items: [],
+  };
+}
+
+function applyFlatUpdates(target, updates) {
+  const clone = JSON.parse(JSON.stringify(target));
+  for (const [path, val] of Object.entries(updates)) {
+    const parts = path.split(".");
+    let cur = clone;
+    for (let i = 0; i < parts.length - 1; i++) {
+      cur[parts[i]] ??= {};
+      cur = cur[parts[i]];
+    }
+    cur[parts[parts.length - 1]] = JSON.parse(JSON.stringify(val));
+  }
+  return clone;
+}
+
+test("CR parsing, formatting, and adjustment handle integers, fractions, and minCr", () => {
+  assert.equal(parseCrValue("1/4"), 0.25);
+  assert.equal(parseCrValue("5"), 5);
+  assert.equal(parseCrValue("—"), null);
+  assert.equal(formatCrValue(0.5), "1/2");
+  assert.equal(formatCrValue(3.9), "3");
+  assert.equal(adjustCr("1/3", 2), "2");
+  assert.equal(adjustCr("1/3", 2, { minCr: 3 }), "3");
+  assert.equal(adjustCr("4", 2), "6");
+  assert.equal(adjustCr("1", -1), "1/2");
+});
+
+test("parseDrString parses standard DR strings", () => {
+  assert.deepEqual(parseDrString("10/silver and magic"), { amount: 10, bypass: "silver and magic" });
+  assert.deepEqual(parseDrString("5/—"), { amount: 5, bypass: "" });
+  assert.equal(parseDrString(""), null);
+});
+
+test("estimateActorHitDice reads formula, racialHd, and class levels", () => {
+  assert.equal(estimateActorHitDice(makeGoblin()), 1);
+  assert.equal(
+    estimateActorHitDice({
+      system: { details: { racialHd: 4 }, attributes: { hp: { formula: "4d10+12" } } },
+      items: [{ type: "class", system: { level: 3 } }],
+    }),
+    7
+  );
+});
+
+test("Half-Dragon applies cleanly and reverts to exact original goblin", () => {
+  const goblin = makeGoblin();
+  const halfDragon = SRD_CREATURE_TEMPLATES.find((t) => t.name === "Half-Dragon");
+  const res = buildTemplateApplication(goblin, halfDragon);
+
+  assert.equal(res.updates.name, "Half-Dragon Goblin");
+  assert.equal(res.updates["system.traits.type"], "Dragon");
+  assert.equal(res.updates["system.traits.subtype"], "Goblinoid, Augmented Humanoid");
+  assert.equal(res.updates["system.details.cr"], "3"); // 1/3 + 2, min 3
+  assert.equal(res.updates["system.abilities.str.value"], 19);
+  assert.equal(res.updates["system.abilities.con.value"], 14);
+  assert.equal(res.updates["system.abilities.int.value"], 12);
+  assert.equal(res.updates["system.abilities.cha.value"], 8);
+  assert.equal(res.updates["system.attributes.ac.naturalArmor"], 4);
+  assert.equal(res.updates["system.traits.senses.lowLightVision"], true);
+  // Goblin is Small, Half-Dragon wings require Large+
+  assert.equal(res.updates["system.attributes.speed.fly.base"], undefined);
+
+  const mutated = applyFlatUpdates(goblin, res.updates);
+  const revert = buildTemplateRevert(mutated, { system: { snapshot: res.snapshot } });
+  const restored = applyFlatUpdates(mutated, revert.updates);
+  assert.deepEqual(restored, goblin);
+});
+
+test("Lich uses 'min' natural armor mode, sets Con to nonability (0), and updates HD formula to d12", () => {
+  const wizard = makeGoblin();
+  wizard.name = "Archmage";
+  wizard.system.details.cr = "11";
+  wizard.system.attributes.hp.formula = "11d4+22";
+  wizard.system.attributes.ac.naturalArmor = 2;
+  const lich = SRD_CREATURE_TEMPLATES.find((t) => t.name === "Lich");
+  const res = buildTemplateApplication(wizard, lich);
+
+  assert.equal(res.updates.name, "Lich Archmage");
+  assert.equal(res.updates["system.abilities.con.value"], 0);
+  assert.equal(res.updates["system.abilities.int.value"], 12);
+  assert.equal(res.updates["system.attributes.ac.naturalArmor"], 5);
+  assert.equal(res.updates["system.attributes.hp.formula"], "11d12+22");
+  assert.equal(res.updates["system.details.cr"], "13");
+  assert.deepEqual(res.updates["system.attributes.dr"], [{ amount: 15, bypass: "bludgeoning and magic" }]);
+  assert.equal(res.updates["system.attributes.energy.immune.cold"], true);
+  assert.equal(res.updates["system.attributes.energy.immune.electricity"], true);
+});
+
+test("Celestial Creature scales CR, DR, resistance, SR, and enforces min Int 3 by HD", () => {
+  const wolf = makeGoblin();
+  wolf.name = "Dire Wolf";
+  wolf.system.abilities.int.value = 2;
+  wolf.system.details.cr = "3";
+  wolf.system.attributes.hp.formula = "6d8+18";
+  const celestial = SRD_CREATURE_TEMPLATES.find((t) => t.name === "Celestial Creature");
+  const res = buildTemplateApplication(wolf, celestial);
+
+  assert.equal(res.updates.name, "Celestial Dire Wolf");
+  assert.equal(res.updates["system.abilities.int.value"], 3);
+  assert.equal(res.updates["system.details.cr"], "4"); // 4-7 HD => +1
+  assert.deepEqual(res.updates["system.attributes.dr"], [{ amount: 5, bypass: "magic" }]);
+  assert.equal(res.updates["system.attributes.energy.resist.acid"], 5);
+  assert.equal(res.updates["system.attributes.sr.value"], 11); // 6 + 5
+});
+
+test("Skeleton uses suffix naming, sets Wis/Cha, and clears Con/Int", () => {
+  const goblin = makeGoblin();
+  const skeleton = SRD_CREATURE_TEMPLATES.find((t) => t.name === "Skeleton");
+  const res = buildTemplateApplication(goblin, skeleton);
+
+  assert.equal(res.updates.name, "Goblin Skeleton");
+  assert.equal(res.updates["system.abilities.dex.value"], 15);
+  assert.equal(res.updates["system.abilities.con.value"], 0);
+  assert.equal(res.updates["system.abilities.int.value"], 0);
+  assert.equal(res.updates["system.abilities.wis.value"], 10);
+  assert.equal(res.updates["system.abilities.cha.value"], 1);
+});
+
+test("All SRD_CREATURE_TEMPLATES normalize cleanly with unique names and descriptions", () => {
+  assert.ok(SRD_CREATURE_TEMPLATES.length >= 11);
+  const seen = new Set();
+  for (const tpl of SRD_CREATURE_TEMPLATES) {
+    assert.ok(tpl.name && typeof tpl.name === "string");
+    const key = tpl.name.toLowerCase();
+    assert.ok(!seen.has(key), `Duplicate SRD template name: ${tpl.name}`);
+    seen.add(key);
+    const norm = normalizeTemplateSystem(tpl.system);
+    assert.ok(norm.description.length > 50, `Missing description for ${tpl.name}`);
+    assert.ok(formatTemplateSummary(norm).length > 0, `Empty summary for ${tpl.name}`);
+  }
+});
+
+test("Compendium search includes template category", () => {
+  assert.ok(COMPENDIUM_SEARCH_CATEGORIES.some((c) => c.key === "template"));
+  assert.equal(getCompendiumEntryCategory({ documentName: "Item", type: "template" }), "template");
+});

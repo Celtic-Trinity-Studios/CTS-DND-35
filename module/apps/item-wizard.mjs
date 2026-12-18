@@ -417,6 +417,8 @@ export class ItemWizard extends BaseApplication {
         return `${s.hitDie || "d8"} · ${s.bab || "med"} BAB`;
       case "race":
         return `${s.size || "med"} · ${s.speed ?? 30} ft`;
+      case "template":
+        return [s.templateKind || "inherited", s.creatureType, s.crAdjustment ? `CR ${s.crAdjustment}` : ""].filter(Boolean).join(" · ");
       case "buff":
         return s.active ? "Active" : "Inactive";
       case "attack":

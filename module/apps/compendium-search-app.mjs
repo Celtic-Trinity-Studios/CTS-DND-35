@@ -25,6 +25,7 @@ const TYPE_LABELS = {
   feat: "Feat",
   class: "Class",
   race: "Race",
+  template: "Template",
   feature: "Feature",
   weapon: "Weapon",
   armor: "Armor",
@@ -94,6 +95,8 @@ function defaultIconFor(item) {
       return "icons/svg/shield.svg";
     case "consumable":
       return "icons/svg/potion.svg";
+    case "template":
+      return "icons/svg/upgrade.svg";
     default:
       return "icons/svg/item-bag.svg";
   }

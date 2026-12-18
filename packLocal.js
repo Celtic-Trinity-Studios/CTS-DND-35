@@ -522,11 +522,12 @@ async function packData() {
     const monstersOnly = process.argv.includes('--monsters-only');
     const featsOnly = process.argv.includes('--feats-only');
     const classesOnly = process.argv.includes('--classes-only');
+    const templatesOnly = process.argv.includes('--templates-only');
     const basePath = path.join(__dirname, 'packs');
     let batch;
 
     // ===================== SPELLS =====================
-    if (!monstersOnly && !featsOnly && !classesOnly) {
+    if (!monstersOnly && !featsOnly && !classesOnly && !templatesOnly) {
     console.log("Packing Spells...");
     const spellsDb = await openFreshDb(path.join(basePath, 'srd-spells'));
     const rawSpells = readJson('raw_spells.json');
@@ -559,7 +560,7 @@ async function packData() {
     }
 
     // ===================== FEATS =====================
-    if (!monstersOnly && !classesOnly) {
+    if (!monstersOnly && !classesOnly && !templatesOnly) {
     console.log("Packing Feats...");
     const { UA_OGL_FLAWS } = await import('./module/helpers/flaws.mjs');
     const featsDb = await openFreshDb(path.join(basePath, 'srd-feats'));
@@ -612,7 +613,7 @@ async function packData() {
     }
 
     // ===================== MONSTERS =====================
-    if (!classesOnly) {
+    if (!classesOnly && !templatesOnly) {
     console.log("Packing Monsters...");
     const {
         normalizeEquipmentIndex,
@@ -702,6 +703,7 @@ async function packData() {
     }
 
     // ===================== CLASSES =====================
+    if (!templatesOnly) {
     console.log("Packing Classes...");
     const { parseClassProgressionTables } = await import('./module/helpers/progression-rules.mjs');
     const classesDb = await openFreshDb(path.join(basePath, 'srd-classes'));
@@ -842,6 +844,26 @@ async function packData() {
     }
     await batch.write(); await powersDb.close();
     console.log(`  ${rawPowers.length} psionic powers packed.`);
+    }
+
+    // ===================== TEMPLATES =====================
+    console.log("Packing Creature Templates...");
+    const { SRD_CREATURE_TEMPLATES } = await import('./module/helpers/srd-templates.mjs');
+    const { DEFAULT_TEMPLATE_IMG, normalizeTemplateSystem } = await import('./module/helpers/creature-templates.mjs');
+    const templatesDb = await openFreshDb(path.join(basePath, 'srd-templates'));
+    batch = templatesDb.batch();
+    for (const tpl of SRD_CREATURE_TEMPLATES) {
+        const item = {
+            _id: generateId(),
+            name: tpl.name,
+            type: "template",
+            img: tpl.img || DEFAULT_TEMPLATE_IMG,
+            system: normalizeTemplateSystem(tpl.system),
+        };
+        batch.put(`!items!${item._id}`, JSON.stringify(item));
+    }
+    await batch.write(); await templatesDb.close();
+    console.log(`  ${SRD_CREATURE_TEMPLATES.length} creature templates packed.`);
 
     console.log("\n✅ All compendiums packed successfully!");
 }

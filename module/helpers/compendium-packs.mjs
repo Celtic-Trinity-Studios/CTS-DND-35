@@ -326,6 +326,7 @@ export const COMPENDIUM_SEARCH_CATEGORIES = [
   { key: "feat", label: "Feats" },
   { key: "class", label: "Classes" },
   { key: "race", label: "Races" },
+  { key: "template", label: "Templates" },
   { key: "gear", label: "Gear" },
   { key: "feature", label: "Features" },
   { key: "monster", label: "Monsters" },
@@ -355,6 +356,7 @@ export function getCompendiumEntryCategory(entry) {
   if (type === "feat") return "feat";
   if (type === "class") return "class";
   if (type === "race") return "race";
+  if (type === "template") return "template";
   if (type === "feature") return "feature";
   if (GEAR_ITEM_TYPES.has(type)) return "gear";
   return "other";

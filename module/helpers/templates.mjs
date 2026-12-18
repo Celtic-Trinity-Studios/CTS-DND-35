@@ -18,6 +18,7 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/actor/parts/actor-biography.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-factions-relations.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-faction-items-block.hbs",
+    "systems/cts-dnd-35/templates/actor/parts/actor-template-items-block.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-merchant.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-identity.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-ability-adjustments.hbs",

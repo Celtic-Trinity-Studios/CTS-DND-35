@@ -1,0 +1,42 @@
+<div class="cts-templates-block">
+  <div class="cts-templates-header">
+    <h3>Templates</h3>
+    {{#if editable}}
+    <button type="button" class="cts-btn secondary cts-browse-templates" title="Browse creature templates in Compendium Search">
+      <i class="fas fa-search"></i> Browse
+    </button>
+    {{/if}}
+  </div>
+  {{#if items.templates.length}}
+  <ol class="item-list mb-md">
+    {{#each items.templates}}
+    <li class="item cts-template-row" data-item-id="{{this._id}}">
+      <img class="item-img" src="{{this.img}}" />
+      <div class="cts-template-info flex-grow">
+        <span class="item-name item-edit">{{this.name}}</span>
+        {{#if this.system.applied}}
+        <span class="cts-tpl-badge is-applied">Applied</span>
+        {{else}}
+        <span class="cts-tpl-badge">Unapplied</span>
+        {{/if}}
+      </div>
+      <div class="item-controls cts-template-controls">
+        {{#if ../editable}}
+          {{#if this.system.applied}}
+          <a class="cts-actor-tpl-revert" title="Revert template changes"><i class="fas fa-rotate-left"></i></a>
+          {{else}}
+          <a class="cts-actor-tpl-apply" title="Apply template changes"><i class="fas fa-wand-magic-sparkles"></i></a>
+          {{/if}}
+          <a class="item-edit" title="Edit template"><i class="fas fa-edit"></i></a>
+          <a class="item-delete" title="Remove template"><i class="fas fa-trash"></i></a>
+        {{else}}
+          <a class="item-edit" title="View template"><i class="fas fa-eye"></i></a>
+        {{/if}}
+      </div>
+    </li>
+    {{/each}}
+  </ol>
+  {{else}}
+  <p class="notes mb-md">No templates applied. Drag a template from a compendium or click <em>Browse</em>.</p>
+  {{/if}}
+</div>

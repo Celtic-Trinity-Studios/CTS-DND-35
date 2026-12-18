@@ -17,6 +17,7 @@ import {
   resolveTargetDefenseForAttack,
 } from "../helpers/crit-fumble.mjs";
 import { concealmentNote } from "../helpers/lighting.mjs";
+import { normalizeTemplateSystem, parseDrString } from "../helpers/creature-templates.mjs";
 import { applyDamageReduction } from "../helpers/open-rules.mjs";
 import { normalizeCustomClassSpells } from "../helpers/spell-list.mjs";
 import {
@@ -64,6 +65,13 @@ export class CTSDND35Item extends Item {
         foundry.utils.setProperty(changed, "system.prepared", clampPreparedSpellCount(requested, allowance));
       }
     }
+    if (this.type === "template" && foundry.utils.hasProperty(changed, "system.drText")) {
+      const rawDr = String(foundry.utils.getProperty(changed, "system.drText") || "").trim();
+      const entries = rawDr
+        ? rawDr.split(",").map((part) => parseDrString(part)).filter(Boolean)
+        : [];
+      foundry.utils.setProperty(changed, "system.dr", entries);
+    }
     return res;
   }
 
@@ -88,6 +96,10 @@ export class CTSDND35Item extends Item {
       systemData.modifiers ??= {};
       systemData.modifierTypes ??= {};
       systemData.bonusType ??= "";
+    }
+
+    if (itemData.type === "template") {
+      Object.assign(systemData, normalizeTemplateSystem(systemData));
     }
 
     if (itemData.type === "armor") {

@@ -8839,5 +8839,168 @@ button.cts-open-system-help {
   margin-top: 2px;
 }
 
+/* Creature Templates */
+.cts-templates-block {
+  margin-top: 8px;
+}
+
+.cts-templates-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.cts-templates-header h3 {
+  margin: 0;
+}
+
+.cts-templates-header .cts-browse-templates {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.cts-template-row .cts-template-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cts-template-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto !important;
+  min-width: 78px;
+  justify-content: flex-end;
+}
+
+.cts-tpl-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.2);
+  color: inherit;
+}
+
+.cts-tpl-badge.is-applied {
+  background: rgba(46, 139, 87, 0.24);
+  color: #2e8b57;
+}
+
+.cts-template-sheet .cts-tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.cts-template-sheet .cts-tpl-grid .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.cts-template-sheet .cts-tpl-grid label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.cts-template-sheet .cts-tpl-abilities {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.cts-template-sheet .cts-tpl-ab-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 4px;
+}
+
+.cts-template-sheet .cts-tpl-ab-label {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.cts-template-sheet .cts-tpl-ab-cell input[type="number"] {
+  width: 100%;
+  text-align: center;
+}
+
+.cts-template-sheet .cts-tpl-ab-check {
+  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.cts-template-sheet .cts-tpl-energy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.cts-template-sheet .cts-tpl-energy-row {
+  display: grid;
+  grid-template-columns: 80px 70px auto auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.cts-template-sheet .cts-tpl-energy-label {
+  font-weight: 600;
+}
+
+.cts-template-sheet .cts-tpl-checks-inline {
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.cts-template-sheet .cts-tpl-checks-inline label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+}
+
+.cts-tpl-apply-dialog .cts-tpl-preview-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 10px;
+}
+
+.cts-tpl-apply-dialog .cts-tpl-preview-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.cts-tpl-apply-dialog .cts-tpl-preview-list {
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 4px 0 8px;
+  padding-left: 18px;
+  font-size: 12px;
+}
+
 
 

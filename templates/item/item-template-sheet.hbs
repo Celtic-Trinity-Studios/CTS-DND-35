@@ -1,0 +1,232 @@
+<form class="{{cssClass}} cts-template-sheet" autocomplete="off">
+  <header class="sheet-header">
+    <img class="profile-img" src="{{item.img}}" data-edit="img" title="{{item.name}}" height="48" width="48" />
+    <div class="header-fields">
+      <input class="char-name flex-grow" name="name" type="text" value="{{item.name}}" />
+      <div class="flexrow" style="align-items:center;gap:6px;">
+        <span class="stat-label" style="text-transform:uppercase;">Template</span>
+        {{#if isEmbeddedTemplate}}
+          {{#if system.applied}}
+            <span class="cts-tpl-badge is-applied">Applied</span>
+            {{#if editable}}
+            <button type="button" class="cts-btn secondary cts-tpl-revert-btn" style="padding:2px 8px;font-size:11px;">
+              <i class="fas fa-rotate-left"></i> Revert
+            </button>
+            {{/if}}
+          {{else}}
+            {{#if editable}}
+            <button type="button" class="cts-btn cts-tpl-apply-btn" style="padding:2px 8px;font-size:11px;">
+              <i class="fas fa-wand-magic-sparkles"></i> Apply to {{parentActorName}}
+            </button>
+            {{/if}}
+          {{/if}}
+        {{/if}}
+      </div>
+    </div>
+  </header>
+
+  <nav class="sheet-tabs tabs" data-group="primary">
+    <a class="item" data-tab="description"><i class="fas fa-book"></i> Description</a>
+    <a class="item" data-tab="details"><i class="fas fa-cog"></i> Details</a>
+  </nav>
+
+  <section class="sheet-body">
+    <div class="tab" data-group="primary" data-tab="description">
+      <h3>Description</h3>
+      {{editor enrichedDescription target="system.description" button=true editable=editable}}
+    </div>
+
+    <div class="tab" data-group="primary" data-tab="details">
+      <h4>Identity &amp; Scaling</h4>
+      <div class="cts-tpl-grid">
+        <div class="form-group">
+          <label>Kind</label>
+          <select name="system.templateKind">
+            {{#each templateKinds as |label key|}}
+            <option value="{{key}}" {{#if (cts-eq ../system.templateKind key)}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Source</label>
+          <input type="text" name="system.source" value="{{system.source}}" placeholder="SRD 3.5" />
+        </div>
+        <div class="form-group">
+          <label>Name Prefix</label>
+          <input type="text" name="system.namePrefix" value="{{system.namePrefix}}" placeholder="e.g. Half-Dragon " />
+        </div>
+        <div class="form-group">
+          <label>Name Suffix</label>
+          <input type="text" name="system.nameSuffix" value="{{system.nameSuffix}}" placeholder="e.g.  Skeleton" />
+        </div>
+        <div class="form-group">
+          <label>CR Adjustment (note)</label>
+          <input type="text" name="system.crAdjustment" value="{{system.crAdjustment}}" placeholder="+2" />
+        </div>
+        <div class="form-group">
+          <label>CR Delta (auto)</label>
+          <input type="number" name="system.crDelta" value="{{system.crDelta}}" step="1" />
+        </div>
+        <div class="form-group">
+          <label>Level Adjustment</label>
+          <input type="text" name="system.levelAdjustment" value="{{system.levelAdjustment}}" placeholder="+2 or —" />
+        </div>
+        <div class="form-group">
+          <label>Hit Die Override</label>
+          <input type="text" name="system.hitDie" value="{{system.hitDie}}" placeholder="d12" />
+        </div>
+        <div class="form-group">
+          <label>New Creature Type</label>
+          <input type="text" name="system.creatureType" value="{{system.creatureType}}" placeholder="Leave blank if unchanged" />
+        </div>
+        <div class="form-group">
+          <label>Add Subtype(s)</label>
+          <input type="text" name="system.creatureSubtype" value="{{system.creatureSubtype}}" placeholder="Augmented, Incorporeal" />
+        </div>
+        <div class="form-group">
+          <label>Size Steps</label>
+          <input type="number" name="system.sizeSteps" value="{{system.sizeSteps}}" step="1" title="e.g. +1 to grow one size category" />
+        </div>
+        <div class="form-group">
+          <label>Alignment</label>
+          <input type="text" name="system.alignment" value="{{system.alignment}}" placeholder="e.g. Always evil" />
+        </div>
+      </div>
+
+      <h4>Ability Adjustments</h4>
+      <div class="cts-tpl-abilities">
+        {{#each templateAbilityRows}}
+        <div class="cts-tpl-ab-cell">
+          <label class="cts-tpl-ab-label">{{this.label}}</label>
+          <input type="number" name="system.abilities.{{this.key}}" value="{{this.delta}}" step="1" title="Modifier (e.g. +4, -2)" />
+          <label class="cts-tpl-ab-check" title="No ability score (—)">
+            <input type="checkbox" name="system.nonabilities.{{this.key}}" {{#if this.nonability}}checked{{/if}} /> —
+          </label>
+        </div>
+        {{/each}}
+      </div>
+
+      <h4>Combat &amp; Defenses</h4>
+      <div class="cts-tpl-grid">
+        <div class="form-group">
+          <label>Natural Armor</label>
+          <input type="number" name="system.naturalArmor" value="{{system.naturalArmor}}" step="1" />
+        </div>
+        <div class="form-group">
+          <label>NA Mode</label>
+          <select name="system.naturalArmorMode">
+            <option value="add" {{#if (cts-eq system.naturalArmorMode "add")}}selected{{/if}}>Add (+N)</option>
+            <option value="min" {{#if (cts-eq system.naturalArmorMode "min")}}selected{{/if}}>Use better (min N)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>DR (e.g. 10/magic)</label>
+          <input type="text" name="system.drText" value="{{system.drText}}" placeholder="10/silver and magic" />
+        </div>
+        <div class="form-group">
+          <label>Flat SR</label>
+          <input type="number" name="system.sr" value="{{system.sr}}" min="0" step="1" />
+        </div>
+        <div class="form-group">
+          <label>SR = HD +</label>
+          <input type="number" name="system.srHdBonus" value="{{system.srHdBonus}}" min="0" step="1" title="e.g. 5 for HD+5, 10 for HD+10" />
+        </div>
+        <div class="form-group">
+          <label>SR Max</label>
+          <input type="number" name="system.srMax" value="{{system.srMax}}" min="0" step="1" placeholder="25 or 35" />
+        </div>
+        <div class="form-group">
+          <label>Fort Bonus</label>
+          <input type="number" name="system.saves.fort" value="{{system.saves.fort}}" step="1" />
+        </div>
+        <div class="form-group">
+          <label>Ref Bonus</label>
+          <input type="number" name="system.saves.ref" value="{{system.saves.ref}}" step="1" />
+        </div>
+        <div class="form-group">
+          <label>Will Bonus</label>
+          <input type="number" name="system.saves.will" value="{{system.saves.will}}" step="1" />
+        </div>
+      </div>
+
+      <h4>Energy Resistances &amp; Immunities</h4>
+      <div class="cts-tpl-energy">
+        {{#each templateEnergyRows}}
+        <div class="cts-tpl-energy-row">
+          <span class="cts-tpl-energy-label">{{this.label}}</span>
+          <input type="number" name="system.energy.resist.{{this.key}}" value="{{this.resist}}" min="0" step="1" placeholder="0" />
+          <label><input type="checkbox" name="system.energy.immune.{{this.key}}" {{#if this.immune}}checked{{/if}} /> Immune</label>
+          <label><input type="checkbox" name="system.energy.vulnerable.{{this.key}}" {{#if this.vulnerable}}checked{{/if}} /> Vuln</label>
+        </div>
+        {{/each}}
+      </div>
+
+      <h4>Movement &amp; Senses</h4>
+      <div class="cts-tpl-grid">
+        <div class="form-group">
+          <label>Land Bonus (ft)</label>
+          <input type="number" name="system.speed.landBonus" value="{{system.speed.landBonus}}" step="5" />
+        </div>
+        <div class="form-group">
+          <label>Fly Speed (ft)</label>
+          <input type="number" name="system.speed.fly" value="{{system.speed.fly}}" min="0" step="5" />
+        </div>
+        <div class="form-group">
+          <label>Fly Maneuverability</label>
+          <select name="system.speed.flyManeuverability">
+            {{#each flyManeuverabilities as |label key|}}
+            <option value="{{key}}" {{#if (cts-eq ../system.speed.flyManeuverability key)}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Fly × Land</label>
+          <input type="number" name="system.speed.flyFromLandMultiplier" value="{{system.speed.flyFromLandMultiplier}}" min="0" step="0.5" title="e.g. 2 for twice base land speed" />
+        </div>
+        <div class="form-group">
+          <label>Swim (ft)</label>
+          <input type="number" name="system.speed.swim" value="{{system.speed.swim}}" min="0" step="5" />
+        </div>
+        <div class="form-group">
+          <label>Climb (ft)</label>
+          <input type="number" name="system.speed.climb" value="{{system.speed.climb}}" min="0" step="5" />
+        </div>
+        <div class="form-group">
+          <label>Burrow (ft)</label>
+          <input type="number" name="system.speed.burrow" value="{{system.speed.burrow}}" min="0" step="5" />
+        </div>
+        <div class="form-group">
+          <label>Darkvision (ft)</label>
+          <input type="number" name="system.senses.darkvision" value="{{system.senses.darkvision}}" min="0" step="10" />
+        </div>
+        <div class="form-group">
+          <label>Blindsense (ft)</label>
+          <input type="number" name="system.senses.blindsense" value="{{system.senses.blindsense}}" min="0" step="10" />
+        </div>
+        <div class="form-group">
+          <label>Blindsight (ft)</label>
+          <input type="number" name="system.senses.blindsight" value="{{system.senses.blindsight}}" min="0" step="10" />
+        </div>
+        <div class="form-group">
+          <label>Tremorsense (ft)</label>
+          <input type="number" name="system.senses.tremorsense" value="{{system.senses.tremorsense}}" min="0" step="10" />
+        </div>
+        <div class="form-group cts-tpl-checks-inline">
+          <label><input type="checkbox" name="system.senses.lowLightVision" {{#if system.senses.lowLightVision}}checked{{/if}} /> Low-Light</label>
+          <label><input type="checkbox" name="system.senses.scent" {{#if system.senses.scent}}checked{{/if}} /> Scent</label>
+        </div>
+      </div>
+
+      <h4>Traits &amp; Notes</h4>
+      <div class="form-group">
+        <label>Bonus Feats</label>
+        <input type="text" name="system.bonusFeats" value="{{system.bonusFeats}}" placeholder="e.g. Alertness, Dodge, Improved Initiative" />
+      </div>
+      <div class="form-group">
+        <label>Special Qualities</label>
+        <textarea name="system.specialQualities" rows="2" placeholder="Summary of extra special attacks &amp; qualities">{{system.specialQualities}}</textarea>
+      </div>
+      <p class="notes">Drag this template onto any Character or NPC sheet to preview and apply its adjustments. Applied values can be reverted at any time.</p>
+    </div>
+  </section>
+</form>

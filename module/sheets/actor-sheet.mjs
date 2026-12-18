@@ -31,6 +31,7 @@ import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
 import { canConvertActorType, promptConvertActorType } from "../helpers/actor-type.mjs";
 import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
+import { promptApplyTemplate, promptDeleteTemplate, revertTemplateFromActor } from "../utils/apply-template.mjs";
 import { buildClassXpTable, buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
@@ -311,6 +312,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       feats: [],
       flaws: [],
       factions: [],
+      templates: [],
       features: [],
       spells: {},
       classes: [],
@@ -336,6 +338,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
           else items.feats.push(i);
           break;
         case "faction": items.factions.push(i); break;
+        case "template": items.templates.push(i); break;
         case "feature": items.features.push(i); break;
         case "class": {
           const xpRow = this.actor.system?.details?.classXp?.rows?.find((r) => r.id === i._id);
@@ -625,12 +628,37 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     });
 
     // Delete item
-    html.on("click", ".item-delete", (ev) => {
+    html.on("click", ".item-delete", async (ev) => {
       const li = $(ev.currentTarget).closest(".item");
       const item = this.actor.items.get(li.data("item-id"));
       if (!item) return;
+      if (item.type === "template") {
+        await promptDeleteTemplate(this.actor, item);
+        return;
+      }
       item.delete();
       li.slideUp(200, () => this.render(false));
+    });
+
+    html.on("click", ".cts-actor-tpl-apply", async (ev) => {
+      ev.preventDefault();
+      const li = $(ev.currentTarget).closest(".item");
+      const item = this.actor.items.get(li.data("item-id"));
+      if (!item || item.type !== "template") return;
+      await promptApplyTemplate(this.actor, item);
+    });
+
+    html.on("click", ".cts-actor-tpl-revert", async (ev) => {
+      ev.preventDefault();
+      const li = $(ev.currentTarget).closest(".item");
+      const item = this.actor.items.get(li.data("item-id"));
+      if (!item || item.type !== "template") return;
+      await revertTemplateFromActor(this.actor, item);
+    });
+
+    html.on("click", ".cts-browse-templates", (ev) => {
+      ev.preventDefault();
+      CompendiumSearchApp.open({ category: "template" });
     });
 
     // Wizard buttons
@@ -1214,6 +1242,32 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         }
         return true;
       }
+    }
+    let droppedItem = null;
+    try {
+      droppedItem = await Item.implementation.fromDropData(data);
+    } catch {
+      droppedItem = null;
+    }
+    if (!droppedItem && data?.uuid) {
+      try {
+        droppedItem = await fromUuid(data.uuid);
+      } catch {
+        droppedItem = null;
+      }
+    }
+    if (droppedItem?.type === "template" && droppedItem.parent?.id !== this.actor.id) {
+      const itemData = droppedItem.toObject();
+      delete itemData._id;
+      itemData.system ??= {};
+      itemData.system.applied = false;
+      itemData.system.snapshot = null;
+      const created = await this.actor.createEmbeddedDocuments("Item", [itemData]);
+      const embedded = created?.[0];
+      if (embedded) {
+        await promptApplyTemplate(this.actor, embedded);
+      }
+      return created;
     }
     return super._onDropItem(event, data);
   }

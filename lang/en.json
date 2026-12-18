@@ -78,6 +78,7 @@
     "ItemTypeSpell": "Spell",
     "ItemTypeClass": "Class",
     "ItemTypeRace": "Race",
+    "ItemTypeTemplate": "Template",
     "ItemTypeBuff": "Buff",
     "ItemTypeAttack": "Attack",
 

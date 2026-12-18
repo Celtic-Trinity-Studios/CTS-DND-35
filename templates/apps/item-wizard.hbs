@@ -572,6 +572,41 @@
         </div>
         {{/if}}
 
+        {{!-- TEMPLATE --}}
+        {{#if (cts-eq draft.type "template")}}
+        <div class="cts-iw-grid cts-iw-grid-2">
+          <div class="cts-iw-field">
+            <label>Kind</label>
+            <select data-draft-path="system.templateKind">
+              <option value="inherited" {{#if (cts-eq system.templateKind "inherited")}}selected{{/if}}>Inherited</option>
+              <option value="acquired" {{#if (cts-eq system.templateKind "acquired")}}selected{{/if}}>Acquired</option>
+              <option value="either" {{#if (cts-eq system.templateKind "either")}}selected{{/if}}>Inherited or Acquired</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>New Creature Type</label>
+            <input type="text" data-draft-path="system.creatureType" value="{{system.creatureType}}" placeholder="e.g. Undead, Dragon" />
+          </div>
+          <div class="cts-iw-field">
+            <label>CR Adjustment</label>
+            <input type="text" data-draft-path="system.crAdjustment" value="{{system.crAdjustment}}" placeholder="+2" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Level Adjustment</label>
+            <input type="text" data-draft-path="system.levelAdjustment" value="{{system.levelAdjustment}}" placeholder="+3 or —" />
+          </div>
+          <div class="cts-iw-field">
+            <label>CR Delta (auto)</label>
+            <input type="number" data-draft-path="system.crDelta" data-dtype="number" value="{{system.crDelta}}" step="1" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Natural Armor</label>
+            <input type="number" data-draft-path="system.naturalArmor" data-dtype="number" value="{{system.naturalArmor}}" step="1" />
+          </div>
+        </div>
+        <p class="notes">Edit ability scores, speeds, senses, DR, and energy resistances on the template sheet after creation.</p>
+        {{/if}}
+
         {{!-- FACTION --}}
         {{#if (cts-eq draft.type "faction")}}
         <div class="cts-iw-grid cts-iw-grid-2">

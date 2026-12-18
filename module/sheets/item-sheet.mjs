@@ -16,6 +16,16 @@ import {
 } from "../helpers/spell-list.mjs";
 import { findWorldMasterFaction } from "../utils/faction-groups.mjs";
 import {
+  ABILITY_KEYS,
+  ABILITY_LABELS,
+  ENERGY_KEYS,
+  ENERGY_LABELS,
+  FLY_MANEUVERABILITIES,
+  TEMPLATE_KINDS,
+  normalizeTemplateSystem,
+} from "../helpers/creature-templates.mjs";
+import { promptApplyTemplate, revertTemplateFromActor } from "../utils/apply-template.mjs";
+import {
   actorHasFaction,
   addActorToFaction,
   collectAllWorldAndTokenActors,
@@ -100,6 +110,26 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       context.availableSpellNames = await this._getAvailableSpellNames();
     } else if (this.item.type === "buff") {
       context.bonusTypeOptions = BONUS_TYPE_LABELS;
+    } else if (this.item.type === "template") {
+      const tpl = normalizeTemplateSystem(this.item.system);
+      context.system = tpl;
+      context.templateKinds = TEMPLATE_KINDS;
+      context.flyManeuverabilities = FLY_MANEUVERABILITIES;
+      context.templateAbilityRows = ABILITY_KEYS.map((key) => ({
+        key,
+        label: ABILITY_LABELS[key],
+        delta: tpl.abilities[key],
+        nonability: tpl.nonabilities[key],
+      }));
+      context.templateEnergyRows = ENERGY_KEYS.map((key) => ({
+        key,
+        label: ENERGY_LABELS[key],
+        resist: tpl.energy.resist[key],
+        immune: tpl.energy.immune[key],
+        vulnerable: tpl.energy.vulnerable[key],
+      }));
+      context.isEmbeddedTemplate = Boolean(this.item.parent?.documentName === "Actor");
+      context.parentActorName = this.item.parent?.name || "";
     } else if (this.item.type === "faction") {
       const canonical = this.item.parent ? (findWorldMasterFaction(this.item) ?? this.item) : this.item;
       const allActors = collectAllWorldAndTokenActors();
@@ -162,7 +192,21 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     // Everything below here is only for editable sheets
     if (!this.isEditable) return;
 
-    if (this.item.type === "faction") {
+    if (this.item.type === "template") {
+      html.on("click", ".cts-tpl-apply-btn", async (ev) => {
+        ev.preventDefault();
+        if (this.item.parent?.documentName !== "Actor") return;
+        await this.submit({ preventClose: true });
+        await promptApplyTemplate(this.item.parent, this.item);
+        this.render(false);
+      });
+      html.on("click", ".cts-tpl-revert-btn", async (ev) => {
+        ev.preventDefault();
+        if (this.item.parent?.documentName !== "Actor") return;
+        await revertTemplateFromActor(this.item.parent, this.item);
+        this.render(false);
+      });
+    } else if (this.item.type === "faction") {
       html.on("click", ".cts-faction-member-add", this._onFactionMemberAdd.bind(this));
       html.on("click", ".cts-faction-member-add-all-pcs", this._onFactionMemberAddAllPcs.bind(this));
       html.on("click", ".cts-faction-member-remove", this._onFactionMemberRemove.bind(this));

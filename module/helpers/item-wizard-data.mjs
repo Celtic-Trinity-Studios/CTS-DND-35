@@ -136,6 +136,17 @@ export const ITEM_WIZARD_TYPES = [
     hasExtras: false,
   },
   {
+    key: "template",
+    label: "Template",
+    icon: "fas fa-layer-group",
+    defaultImg: "icons/svg/upgrade.svg",
+    category: "Character & World",
+    summary: "3.5e creature template (e.g. Half-Dragon, Lich, Vampire) that can be applied to or reverted from an actor.",
+    packs: ["cts-dnd-35.srd-templates"],
+    physical: false,
+    hasExtras: false,
+  },
+  {
     key: "faction",
     label: "Faction",
     icon: "fas fa-star",
@@ -344,6 +355,16 @@ export function createDefaultSystem(type) {
         size: "med",
         speed: 30,
       };
+    case "template":
+      return {
+        description: "",
+        templateKind: "inherited",
+        crAdjustment: "",
+        crDelta: 0,
+        levelAdjustment: "",
+        creatureType: "",
+        naturalArmor: 0,
+      };
     case "faction":
       return {
         description: "",
@@ -507,6 +528,13 @@ export function hydrateDraftFromItem(itemData, { folder = "", isTemplate = false
   } else if (type === "race") {
     system.size = String(rawSys.size ?? "med");
     system.speed = Math.max(0, Math.floor(toNum(rawSys.speed, 30)));
+  } else if (type === "template") {
+    system.templateKind = String(rawSys.templateKind ?? "inherited");
+    system.crAdjustment = String(rawSys.crAdjustment ?? "");
+    system.crDelta = Math.trunc(toNum(rawSys.crDelta, 0));
+    system.levelAdjustment = String(rawSys.levelAdjustment ?? "");
+    system.creatureType = String(rawSys.creatureType ?? "");
+    system.naturalArmor = Math.trunc(toNum(rawSys.naturalArmor, 0));
   } else if (type === "faction") {
     system.gearPct = toNum(rawSys.gearPct, 0);
   }
@@ -671,6 +699,9 @@ export function buildItemPayload(draft, { isEdit = false, includeFolder = true }
     merged.enhancement = Math.floor(toNum(merged.enhancement, 0));
   } else if (def.key === "race") {
     merged.speed = Math.max(0, Math.floor(toNum(merged.speed, 30)));
+  } else if (def.key === "template") {
+    merged.crDelta = Math.trunc(toNum(merged.crDelta, 0));
+    merged.naturalArmor = Math.trunc(toNum(merged.naturalArmor, 0));
   } else if (def.key === "faction") {
     merged.gearPct = toNum(merged.gearPct, 0);
   }
@@ -810,6 +841,11 @@ export function buildReviewSections(draft, { folderName = "", actorName = "" } =
   } else if (def.key === "race") {
     detailRows.push({ label: "Size", value: s.size || "med" });
     detailRows.push({ label: "Land speed", value: `${toNum(s.speed, 30)} ft` });
+  } else if (def.key === "template") {
+    detailRows.push({ label: "Kind", value: s.templateKind || "inherited" });
+    if (s.creatureType) detailRows.push({ label: "Type", value: s.creatureType });
+    if (s.crAdjustment) detailRows.push({ label: "CR", value: s.crAdjustment });
+    if (s.levelAdjustment) detailRows.push({ label: "LA", value: s.levelAdjustment });
   } else if (def.key === "faction") {
     const pct = toNum(s.gearPct, 0);
     detailRows.push({ label: "Gear price %", value: `${pct >= 0 ? "+" : ""}${pct}%` });

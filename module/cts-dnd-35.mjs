@@ -272,6 +272,7 @@ Hooks.once("init", function () {
 
   CONFIG.Item.typeLabels = foundry.utils.mergeObject(CONFIG.Item.typeLabels ?? {}, {
     faction: game.i18n.localize("CTSDND35.ItemTypeFaction"),
+    template: game.i18n.localize("CTSDND35.ItemTypeTemplate"),
   });
 
   registerCtsSidebarTabs();
@@ -709,7 +710,7 @@ Hooks.once("init", function () {
   // Register Item sheet application classes
   foundry.documents.collections.Items.unregisterSheet("core", foundry.appv1.sheets.ItemSheet);
   foundry.documents.collections.Items.registerSheet("cts-dnd-35", CTSDND35ItemSheet, {
-    types: ["weapon", "armor", "equipment", "consumable", "feat", "feature", "spell", "class", "race", "buff", "attack", "faction"],
+    types: ["weapon", "armor", "equipment", "consumable", "feat", "feature", "spell", "class", "race", "template", "buff", "attack", "faction"],
     makeDefault: true,
     label: "CTSDND35.SheetItemDefault",
   });
@@ -744,11 +745,17 @@ Hooks.once("init", function () {
   });
 
   Hooks.on("preCreateItem", (document, data) => {
-    if (data.type !== "faction") return;
-    document.updateSource({
-      img: data.img || "icons/svg/star.svg",
-      system: foundry.utils.mergeObject({ description: "", gearPct: 0 }, data.system ?? {}),
-    });
+    if (data.type === "faction") {
+      document.updateSource({
+        img: data.img || "icons/svg/star.svg",
+        system: foundry.utils.mergeObject({ description: "", gearPct: 0 }, data.system ?? {}),
+      });
+    } else if (data.type === "template") {
+      document.updateSource({
+        img: data.img || "icons/svg/upgrade.svg",
+        system: foundry.utils.mergeObject({ description: "", templateKind: "inherited", applied: false }, data.system ?? {}),
+      });
+    }
   });
 
   registerActorFactionGroupHooks();
@@ -759,7 +766,7 @@ Hooks.once("init", function () {
     if (isFactionBulkPushActive()) return;
     const { item, actor } = getItemAndActorFromHookArgs(first, second);
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
-    if (!item || (item.type !== "faction" && item.type !== "feat")) return;
+    if (!item || (item.type !== "faction" && item.type !== "feat" && item.type !== "template")) return;
     if (!owner?.sheet?.rendered || !(owner.sheet instanceof CTSDND35ActorSheet)) return;
     queueMicrotask(() => owner.sheet.render(false));
   });
@@ -777,6 +784,7 @@ Hooks.once("ready", async function () {
 
   CONFIG.Item.typeLabels = foundry.utils.mergeObject(CONFIG.Item.typeLabels ?? {}, {
     faction: game.i18n.localize("CTSDND35.ItemTypeFaction"),
+    template: game.i18n.localize("CTSDND35.ItemTypeTemplate"),
   });
 
   if (!game.user?.isGM) return;
