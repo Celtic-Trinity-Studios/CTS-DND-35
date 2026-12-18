@@ -6,6 +6,7 @@ import {
   GRID_LINES,
   createEmptyGridState,
   getGridLine,
+  getLineBonusTotal,
   getLineSum,
   getLineValues,
   scoreGridRoll,
@@ -75,4 +76,17 @@ test("getLineValues and getLineSum handle incomplete and complete grids", () => 
   assert.equal(getLineSum(cells, "dMain"), 111);
   // Anti diagonal: 6+11+16+21+26+31 = 111
   assert.equal(getLineSum(cells, "dAnti"), 111);
+});
+
+test("getLineBonusTotal sums floor((score - 10) / 2) for each cell in a line", () => {
+  const scores = [11, 16, 21, 16, 13, 15]; // mods: 0, +3, +5, +3, +1, +2 => +14
+  const cells = Array.from({ length: GRID_CELL_COUNT }, (_, i) => ({
+    dice: [4, 4, 4, 1],
+    total: i < 6 ? scores[i] : 8, // 8 => -1 mod, row of 8s => -6
+    droppedIndex: 3,
+    keptAll: false,
+  }));
+  assert.equal(getLineBonusTotal(cells, "r0"), 14);
+  assert.equal(getLineBonusTotal(cells, "r1"), -6);
+  assert.equal(getLineBonusTotal(createEmptyGridState().cells, "r0"), null);
 });

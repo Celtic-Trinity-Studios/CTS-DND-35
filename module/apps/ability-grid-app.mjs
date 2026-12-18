@@ -7,9 +7,11 @@
 
 import {
   GRID_CELL_COUNT,
+  GRID_LINES,
   GRID_SIZE,
   createEmptyGridState,
   getGridLine,
+  getLineBonusTotal,
   getLineSum,
   getLineValues,
   scoreGridRoll,
@@ -65,7 +67,7 @@ export class AbilityGridApp extends BaseApplication {
       classes: ["cts-dnd-35", "cts-grid-app"],
       template: "systems/cts-dnd-35/templates/apps/ability-grid-app.hbs",
       title: "6×6 Ability Score Grid",
-      width: 820,
+      width: 860,
       height: "auto",
       resizable: true,
     });
@@ -196,6 +198,7 @@ export class AbilityGridApp extends BaseApplication {
         const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
         const speaker = this.actor ? ChatMessageDoc.getSpeaker({ actor: this.actor }) : ChatMessageDoc.getSpeaker();
         const sum = lineVals.reduce((s, c) => s + c.total, 0);
+        const bonus = getLineBonusTotal(this.gridState.cells, line.id);
         const rowsHtml = ABILITY_KEYS.map((key) => {
           const slot = this.gridState.assignments[key];
           const cell = lineVals[slot];
@@ -208,7 +211,7 @@ export class AbilityGridApp extends BaseApplication {
         const content =
           `<div class="cts-dnd-35 chat-card">` +
           `<h3>6×6 Ability Grid — ${_escapeHtml(line.label)}</h3>` +
-          `<p class="notes">Line total: <strong>${sum}</strong> · 4d6 drop lowest (keep all 4 on three 6s)</p>` +
+          `<p class="notes">Bonus total: <strong>${_formatSigned(bonus)}</strong> · Sum: <strong>${sum}</strong> · 4d6 drop lowest (keep all 4 on three 6s)</p>` +
           `<ul style="margin:4px 0 0 16px; padding:0;">${rowsHtml}</ul>` +
           `</div>`;
         await ChatMessageDoc.create({ speaker, flavor: "6×6 Ability Score Grid", content });
@@ -240,12 +243,22 @@ export class AbilityGridApp extends BaseApplication {
     const selectedSet = new Set(selectedLine?.cells || []);
     const selectedOrder = new Map((selectedLine?.cells || []).map((cellIdx, pos) => [cellIdx, pos + 1]));
 
+    const bestBonus = isComplete
+      ? Math.max(...GRID_LINES.map((l) => getLineBonusTotal(this.gridState.cells, l.id) ?? -Infinity))
+      : null;
+
     const makeLineBtn = (id, shortLabel, label) => {
       const sum = isComplete ? getLineSum(this.gridState.cells, id) : null;
+      const bonus = isComplete ? getLineBonusTotal(this.gridState.cells, id) : null;
       return {
         id,
         shortLabel,
-        title: sum !== null ? `${label} (Total: ${sum})` : `${label} — finish rolling all 36 cells first`,
+        hasBonus: bonus !== null,
+        bonusLabel: bonus !== null ? _formatSigned(bonus) : "",
+        isBest: bonus !== null && bonus === bestBonus,
+        title: bonus !== null
+          ? `${label} — Bonus total: ${_formatSigned(bonus)} (Sum: ${sum})`
+          : `${label} — finish rolling all 36 cells first`,
         active: this.gridState.selectedLineId === id,
         disabled: !isComplete,
       };
@@ -268,7 +281,7 @@ export class AbilityGridApp extends BaseApplication {
           total: entry?.total ?? "",
           keptAll: Boolean(entry?.keptAll),
           isNext: idx === nextIdx,
-          isLatest: idx === this.lastRolledIndex,
+          isLatest: !isComplete && idx === this.lastRolledIndex,
           isSelected: selectedSet.has(idx),
           slotNum: selectedOrder.get(idx) ?? null,
           dice: entry
@@ -339,6 +352,7 @@ export class AbilityGridApp extends BaseApplication {
       hasSelectedLine: Boolean(selectedLine),
       selectedLineLabel: selectedLine?.label || "",
       selectedLineSum: selectedLine ? getLineSum(this.gridState.cells, selectedLine.id) : null,
+      selectedLineBonusLabel: selectedLine ? _formatSigned(getLineBonusTotal(this.gridState.cells, selectedLine.id)) : "",
       lineSlots,
       abilityRows,
       canApply: this._allAssigned(),

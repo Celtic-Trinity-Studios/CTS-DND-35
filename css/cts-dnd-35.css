@@ -4800,7 +4800,7 @@ button.cts-open-system-help {
 
 .cts-ag-board {
   display: grid;
-  grid-template-columns: 38px repeat(6, minmax(58px, 1fr)) 38px;
+  grid-template-columns: 46px repeat(6, minmax(58px, 1fr)) 46px;
   gap: 5px;
   align-items: stretch;
 }
@@ -4808,19 +4808,42 @@ button.cts-open-system-help {
 .cts-ag-line-btn {
   width: 100%;
   height: 100%;
-  min-height: 32px;
+  min-height: 40px;
   margin: 0;
-  padding: 2px;
+  padding: 3px 2px;
   border-radius: 5px;
   border: 1px solid #555;
   background: #1c2430;
   color: #e2eaf4;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.1;
   cursor: pointer;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
+}
+
+.cts-ag-line-btn.is-best:not(.active) {
+  border-color: #d4af37;
+  background: #23261a;
+}
+
+.cts-ag-line-bonus {
+  font-size: 11px;
+  font-weight: 700;
+  color: #93c5fd;
+  line-height: 1;
+}
+
+.cts-ag-line-btn.is-best .cts-ag-line-bonus {
+  color: #ffe27a;
+}
+
+.cts-ag-line-btn.active .cts-ag-line-bonus {
+  color: #ffe999;
 }
 
 .cts-ag-line-btn:hover:not(:disabled) {
@@ -4839,8 +4862,9 @@ button.cts-open-system-help {
   cursor: not-allowed;
 }
 
-.cts-ag-line-btn.is-diag {
+.cts-ag-line-btn.is-diag .cts-ag-line-lbl {
   font-size: 15px;
+  line-height: 1;
 }
 
 .cts-ag-cell {
@@ -5032,13 +5056,30 @@ button.cts-open-system-help {
 
 .cts-ag-assign-select {
   height: 28px;
-  padding: 2px 4px;
-  background: #1c1c22;
+  padding: 2px 6px;
+  background-color: #1c1c22;
   color: #f5f5f5;
-  border: 1px solid #666;
+  border: 1px solid #777;
   border-radius: 4px;
   font-size: 12px;
   color-scheme: dark;
+}
+
+.cts-ag-assign-select:hover,
+.cts-ag-assign-select:focus {
+  border-color: #e8c84a;
+  outline: none;
+}
+
+.cts-ag-assign-select option,
+.cts-ag-assign-select optgroup {
+  background-color: #18181b;
+  color: #f5f5f5;
+}
+
+.cts-ag-assign-select option:checked {
+  background-color: #6b0d0d;
+  color: #ffffff;
 }
 
 .cts-ag-ab-final {

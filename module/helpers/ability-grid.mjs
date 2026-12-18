@@ -101,6 +101,17 @@ export function getLineSum(cells, lineId) {
 }
 
 /**
+ * Sum of D&D 3.5 ability modifiers (floor((score - 10) / 2)) along a line, or null if incomplete.
+ * @param {Array<object|null>} cells
+ * @param {string} lineId
+ */
+export function getLineBonusTotal(cells, lineId) {
+  const vals = getLineValues(cells, lineId);
+  if (!vals) return null;
+  return vals.reduce((s, c) => s + Math.floor((c.total - 10) / 2), 0);
+}
+
+/**
  * Create a fresh blank 6x6 grid state object.
  */
 export function createEmptyGridState() {

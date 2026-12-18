@@ -22,15 +22,27 @@
     <div class="cts-ag-board-wrap">
       <div class="cts-ag-board">
         {{!-- Top control row: ↘, C1..C6, ↙ --}}
-        <button type="button" class="cts-ag-line-btn is-diag {{#if diagMainBtn.active}}active{{/if}}" data-line="{{diagMainBtn.id}}" title="{{diagMainBtn.title}}" {{#if diagMainBtn.disabled}}disabled{{/if}}>{{diagMainBtn.shortLabel}}</button>
+        <button type="button" class="cts-ag-line-btn is-diag {{#if diagMainBtn.active}}active{{/if}} {{#if diagMainBtn.isBest}}is-best{{/if}}" data-line="{{diagMainBtn.id}}" title="{{diagMainBtn.title}}" {{#if diagMainBtn.disabled}}disabled{{/if}}>
+          <span class="cts-ag-line-lbl">{{diagMainBtn.shortLabel}}</span>
+          {{#if diagMainBtn.hasBonus}}<span class="cts-ag-line-bonus">{{diagMainBtn.bonusLabel}}</span>{{/if}}
+        </button>
         {{#each colBtns as |col|}}
-        <button type="button" class="cts-ag-line-btn {{#if col.active}}active{{/if}}" data-line="{{col.id}}" title="{{col.title}}" {{#if col.disabled}}disabled{{/if}}>{{col.shortLabel}}</button>
+        <button type="button" class="cts-ag-line-btn {{#if col.active}}active{{/if}} {{#if col.isBest}}is-best{{/if}}" data-line="{{col.id}}" title="{{col.title}}" {{#if col.disabled}}disabled{{/if}}>
+          <span class="cts-ag-line-lbl">{{col.shortLabel}}</span>
+          {{#if col.hasBonus}}<span class="cts-ag-line-bonus">{{col.bonusLabel}}</span>{{/if}}
+        </button>
         {{/each}}
-        <button type="button" class="cts-ag-line-btn is-diag {{#if diagAntiBtn.active}}active{{/if}}" data-line="{{diagAntiBtn.id}}" title="{{diagAntiBtn.title}}" {{#if diagAntiBtn.disabled}}disabled{{/if}}>{{diagAntiBtn.shortLabel}}</button>
+        <button type="button" class="cts-ag-line-btn is-diag {{#if diagAntiBtn.active}}active{{/if}} {{#if diagAntiBtn.isBest}}is-best{{/if}}" data-line="{{diagAntiBtn.id}}" title="{{diagAntiBtn.title}}" {{#if diagAntiBtn.disabled}}disabled{{/if}}>
+          <span class="cts-ag-line-lbl">{{diagAntiBtn.shortLabel}}</span>
+          {{#if diagAntiBtn.hasBonus}}<span class="cts-ag-line-bonus">{{diagAntiBtn.bonusLabel}}</span>{{/if}}
+        </button>
 
         {{!-- 6 Data rows --}}
         {{#each rows as |row|}}
-        <button type="button" class="cts-ag-line-btn {{#if row.rowBtn.active}}active{{/if}}" data-line="{{row.rowBtn.id}}" title="{{row.rowBtn.title}}" {{#if row.rowBtn.disabled}}disabled{{/if}}>{{row.rowBtn.shortLabel}}</button>
+        <button type="button" class="cts-ag-line-btn {{#if row.rowBtn.active}}active{{/if}} {{#if row.rowBtn.isBest}}is-best{{/if}}" data-line="{{row.rowBtn.id}}" title="{{row.rowBtn.title}}" {{#if row.rowBtn.disabled}}disabled{{/if}}>
+          <span class="cts-ag-line-lbl">{{row.rowBtn.shortLabel}}</span>
+          {{#if row.rowBtn.hasBonus}}<span class="cts-ag-line-bonus">{{row.rowBtn.bonusLabel}}</span>{{/if}}
+        </button>
         {{#each row.cells as |cell|}}
         <div class="cts-ag-cell {{#if cell.rolled}}is-rolled{{/if}} {{#if cell.keptAll}}is-kept-all{{/if}} {{#if cell.isNext}}is-next{{/if}} {{#if cell.isLatest}}is-latest{{/if}} {{#if cell.isSelected}}is-selected{{/if}}" data-idx="{{cell.idx}}" title="{{cell.title}}">
           {{#if cell.rolled}}
@@ -54,7 +66,7 @@
         {{else unless hasSelectedLine}}
           Step 2: Click any <strong>R1–R6</strong>, <strong>C1–C6</strong>, <strong>↘</strong>, or <strong>↙</strong> button to choose your line.
         {{else}}
-          Selected <strong>{{selectedLineLabel}}</strong> (Total: <strong>{{selectedLineSum}}</strong>). Step 3: Assign each score to an ability.
+          Selected <strong>{{selectedLineLabel}}</strong> (Bonus total: <strong>{{selectedLineBonusLabel}}</strong> · Sum: <strong>{{selectedLineSum}}</strong>). Step 3: Assign each score to an ability.
         {{/unless}}
       </div>
     </div>
