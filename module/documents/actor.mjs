@@ -11,6 +11,7 @@ import {
   combineTypedBonus,
   computeMulticlassXpPenalty,
   createTypedBonusPool,
+  hasExplicitNpcXp,
   monsterXpForCr,
   xpToReachNextLevelForCurve,
 } from "../helpers/house-rules.mjs";
@@ -878,10 +879,10 @@ export class CTSDND35Actor extends Actor {
     const hr = getHouseRules();
     const derived = cr != null && cr !== "" ? monsterXpForCr(cr, hr.xpCurve) : 0;
     const rawExplicit = systemData.details?.xpValue;
-    const hasExplicit = rawExplicit !== undefined && rawExplicit !== null && rawExplicit !== "" && Number.isFinite(Number(rawExplicit));
+    const hasExplicit = hasExplicitNpcXp(rawExplicit);
     systemData.details.xpDerived = derived;
     systemData.details.xpHasOverride = hasExplicit;
-    systemData.details.xpAward = hasExplicit ? Math.max(0, Math.floor(Number(rawExplicit))) : derived;
+    systemData.details.xpAward = hasExplicit ? Math.floor(Number(rawExplicit)) : derived;
   }
 
   _armorSpeedPenaltyFt() {

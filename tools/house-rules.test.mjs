@@ -22,6 +22,7 @@ import {
   equalPercentages,
   evaluateSkillNaturalRoll,
   getClassLevelUpStatus,
+  hasExplicitNpcXp,
   isGeneralFeatLevel,
   levelUpHpRollFormula,
   normalizeBonusType,
@@ -406,6 +407,16 @@ assert.deepEqual(equalPercentages(3), [34, 33, 33]);
   assert.equal(monsterXpForCr(5, "pf1Fast"), 1600);
   assert.equal(monsterXpForCr(20, "pf1Slow"), 307200);
   assert.equal(monsterXpForCr(27, "pf1Medium"), 3276800);
+
+  assert.equal(hasExplicitNpcXp(undefined), false);
+  assert.equal(hasExplicitNpcXp(null), false);
+  assert.equal(hasExplicitNpcXp(""), false);
+  assert.equal(hasExplicitNpcXp(0), false);
+  assert.equal(hasExplicitNpcXp("0"), false);
+  assert.equal(hasExplicitNpcXp(-10), false);
+  assert.equal(hasExplicitNpcXp(NaN), false);
+  assert.equal(hasExplicitNpcXp(100), true);
+  assert.equal(hasExplicitNpcXp("250"), true);
 
   assert.equal(computeClassCountXpMultiplier(1, true), 1);
   assert.equal(computeClassCountXpMultiplier(2, true), 1.5);

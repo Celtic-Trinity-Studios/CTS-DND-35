@@ -539,6 +539,20 @@ const PF1_CR_XP_DECIMAL = [
 ];
 
 /**
+ * Whether an NPC's stored `system.details.xpValue` represents an explicit custom
+ * XP override rather than an unset/default value.
+ * Packed SRD monsters and legacy actors store `0` as the uninitialized default,
+ * so `0`, `null`, `undefined`, and `""` all fall back to CR-derived flat XP.
+ * @param {unknown} raw
+ * @returns {boolean}
+ */
+export function hasExplicitNpcXp(raw) {
+  if (raw === undefined || raw === null || raw === "") return false;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0;
+}
+
+/**
  * Resolve a monster's flat XP value from CR using the selected XP curve.
  * Uses Pathfinder 1e Table 12-2 for PF1e curves, and DMG 3.5e CR XP for `d35`.
  * @param {string|number} cr

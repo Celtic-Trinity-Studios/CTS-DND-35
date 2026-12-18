@@ -7,6 +7,7 @@ import {
   HOUSE_RULE_PRESETS,
   RAW_D35_RULES,
   countActiveHouseRules,
+  hasExplicitNpcXp,
   monsterXpForCr,
 } from "../helpers/house-rules.mjs";
 import {
@@ -136,10 +137,11 @@ export class HouseRulesApp extends foundry.appv1.api.FormApplication {
       for (const actor of game.actors ?? []) {
         if (actor.type !== "npc") continue;
         const raw = actor.system?.details?.xpValue;
-        if (raw !== undefined && raw !== null && raw !== "" && Number.isFinite(Number(raw))) continue;
+        if (hasExplicitNpcXp(raw)) continue;
         const cr = actor.system?.details?.cr ?? actor.system?.details?.challengeRating;
         if (cr === undefined || cr === null || cr === "") continue;
         const xp = monsterXpForCr(cr, curve);
+        if (xp <= 0) continue;
         await actor.update({ "system.details.xpValue": xp });
         updated += 1;
       }

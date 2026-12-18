@@ -201,8 +201,8 @@ test("NPC sheet uses card layout with classes, level up, skills, and NPC-only se
   assert.match(npcHbs, /actor-class-xp\.hbs/);
   assert.match(npcHbs, /cts-class-tab-item/);
   assert.match(npcHbs, /data-cts-jump-tab/);
-  // NPC-only features preserved
-  assert.match(npcHbs, /name="system\.details\.cr"/);
+  // NPC-only features preserved (CR uses type="text" so fractional CRs like "1/4" aren't wiped)
+  assert.match(npcHbs, /<input[^>]*type="text"[^>]*name="system\.details\.cr"/);
   assert.match(npcHbs, /name="system\.details\.xpValue"/);
   assert.match(npcHbs, /name="system\.traits\.type"/);
   assert.match(npcHbs, /name="system\.details\.source"/);

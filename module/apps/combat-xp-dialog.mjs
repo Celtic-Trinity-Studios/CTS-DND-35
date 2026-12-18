@@ -69,6 +69,7 @@ export class CombatXpDialog extends BaseApplication {
     const enemies = [];
     const recipients = [];
     const seenRecipientActorIds = new Set();
+    const xpCurve = getHouseRules().xpCurve;
 
     for (const combatant of combat?.combatants ?? []) {
       const role = classifyCombatant(combatant);
@@ -87,7 +88,7 @@ export class CombatXpDialog extends BaseApplication {
           name: combatant.name || actor?.name || "Unknown",
           img: combatant.img || actor?.img || "icons/svg/mystery-man.svg",
           cr: cr !== "" && cr != null ? String(cr) : "—",
-          xp: xpForCombatant(combatant),
+          xp: xpForCombatant(combatant, xpCurve),
           defeated,
           isNeutral: role === "neutral",
           included: role === "enemy" && defeated,

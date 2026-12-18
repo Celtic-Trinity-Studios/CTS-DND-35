@@ -680,7 +680,7 @@ async function packData() {
                     senses:{darkvision:0,blindsight:0,tremorsense:0,lowLight:false}
                 },
                 details: { alignment:"", race:"", deity:"", biography: row.full_text||row.stat_block||"", notes:"",
-                    cr: crMatch ? crMatch[0] : "0", xpValue:0, source: row.reference||"",
+                    cr: crMatch ? crMatch[0] : "0", xpValue:null, source: row.reference||"",
                     environment: row.environment||"", organization: row.organization||"", treasure: row.treasure||"" },
                 traits: { size: sizeMap[row.size]||"med", type: row.type||"", subtype: row.descriptor||"",
                     languages:[], damageReduction:[], energyResistance:[], specialQualities:[] },

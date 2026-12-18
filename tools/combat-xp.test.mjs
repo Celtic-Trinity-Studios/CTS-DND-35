@@ -48,7 +48,12 @@ assert.equal(experienceForCr(0), 0);
 assert.equal(xpForCombatant({ actor: { system: { details: { xpAward: 450, cr: "1" } } } }), 450);
 assert.equal(xpForCombatant({ actor: { system: { details: { xpValue: 600, cr: "1" } } } }), 600);
 assert.equal(xpForCombatant({ actor: { system: { details: { xpValue: 600, xpAward: 400, cr: "1" } } } }), 600);
-assert.equal(xpForCombatant({ actor: { system: { details: { xpValue: 0, xpAward: 400, cr: "1" } } } }), 0);
+// Default xpValue: 0 from packed SRD monsters falls back to xpAward / CR
+assert.equal(xpForCombatant({ actor: { system: { details: { xpValue: 0, xpAward: 400, cr: "1" } } } }), 400);
+assert.equal(xpForCombatant({ actor: { system: { details: { xpValue: 0, cr: "1/4" } } } }), 75);
+assert.equal(xpForCombatant({ actor: { system: { details: { xpValue: 0, cr: "1/4" } } } }, "pf1Medium"), 100);
+assert.equal(xpForCombatant({ actor: { system: { details: { xpValue: "", cr: "1/4" } } } }, "pf1Medium"), 100);
+assert.equal(xpForCombatant({ actor: { system: { details: { xpValue: null, cr: "1/4" } } } }, "pf1Medium"), 100);
 assert.equal(xpForCombatant({ actor: { system: { details: { cr: "1/3" } } } }), 100);
 assert.equal(xpForCombatant({ actor: { system: { details: { challengeRating: 3 } } } }), 900);
 

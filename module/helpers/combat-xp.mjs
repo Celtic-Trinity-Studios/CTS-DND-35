@@ -3,7 +3,8 @@
  * Kept free of Foundry globals so they can be verified directly in Node.
  */
 
-import { experienceForCr, xpToReachNextLevel } from "./open-rules.mjs";
+import { hasExplicitNpcXp, monsterXpForCr } from "./house-rules.mjs";
+import { xpToReachNextLevel } from "./open-rules.mjs";
 
 export const DEFAULT_INITIATIVE_FORMULA = "1d20 + @attributes.init.total";
 
@@ -51,21 +52,23 @@ export function compareCombatants(a, b) {
 }
 
 /**
- * Resolve the XP value of a combatant/actor from its explicit xpValue, derived xpAward, or CR.
+ * Resolve the XP value of a combatant/actor from its explicit positive xpValue,
+ * derived xpAward, or CR using the active XP curve.
  * @param {object | null | undefined} combatantOrActor
+ * @param {"d35" | "pf1Fast" | "pf1Medium" | "pf1Slow"} [curve="d35"]
  * @returns {number}
  */
-export function xpForCombatant(combatantOrActor) {
+export function xpForCombatant(combatantOrActor, curve = "d35") {
   const actor = combatantOrActor?.actor ?? combatantOrActor;
   const details = actor?.system?.details ?? {};
   const rawExplicit = details.xpValue;
-  if (rawExplicit !== undefined && rawExplicit !== null && rawExplicit !== "" && Number.isFinite(Number(rawExplicit))) {
-    return Math.max(0, Math.floor(Number(rawExplicit)));
+  if (hasExplicitNpcXp(rawExplicit)) {
+    return Math.floor(Number(rawExplicit));
   }
   const award = Math.floor(Number(details.xpAward) || 0);
   if (award > 0) return award;
   const cr = details.cr ?? details.challengeRating;
-  return experienceForCr(cr);
+  return monsterXpForCr(cr, curve);
 }
 
 /**
