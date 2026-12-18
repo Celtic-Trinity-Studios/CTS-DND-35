@@ -1,5 +1,84 @@
 import { getSizeIndex } from "./size-rules.mjs";
 
+export const EPIC_MIN_COMBINED_LEVEL = 21;
+
+const EPIC_TYPE_TOKEN_RX = /(?:^|[,/;\s])epic(?:$|[,/;\s])/i;
+const EPIC_CLASS_SOURCE_RX = /\bepic(?:\s*prestige|\s*class|\s*level|\b)/i;
+const EPIC_SPELL_SOURCE_RX = /\bepic(?:\s*spells?|\s*magic|\s*level|\b)/i;
+const SPELLCRAFT_DC_RX = /\bspellcraft\s+dc\s*:/i;
+
+/**
+ * Return true when a character's combined level unlocks epic content (exceeds 20, i.e. 21+).
+ * @param {number} combinedLevel
+ * @returns {boolean}
+ */
+export function isEpicLevelUnlocked(combinedLevel) {
+  const n = Number(combinedLevel);
+  return Number.isFinite(n) && n >= EPIC_MIN_COMBINED_LEVEL;
+}
+
+/**
+ * Return true if a featType string designates an epic feat (e.g. "Epic", "Wild, Epic", "Epic, Psionic").
+ * @param {string} featType
+ * @returns {boolean}
+ */
+export function isEpicFeatType(featType) {
+  return EPIC_TYPE_TOKEN_RX.test(String(featType || "").trim());
+}
+
+/**
+ * Return true if a feat choice object or Foundry Item document is an epic feat.
+ * Uses featType rather than source alone so non-epic [General] feats printed
+ * in the SRD EpicFeats table remain visible below level 21.
+ * @param {object} feat
+ * @returns {boolean}
+ */
+export function isEpicFeat(feat) {
+  if (!feat) return false;
+  if (feat.type === "feat") return isEpicFeatType(feat.system?.featType ?? feat.featType);
+  return isEpicFeatType(feat.system?.featType ?? feat.featType ?? feat.type);
+}
+
+/**
+ * Return true if a class choice object or Foundry Item document is an epic class or prestige class.
+ * @param {object} cls
+ * @returns {boolean}
+ */
+export function isEpicClass(cls) {
+  if (!cls) return false;
+  const classType = cls.system?.classType ?? cls.classType ?? (cls.type !== "class" ? cls.type : "");
+  if (EPIC_TYPE_TOKEN_RX.test(String(classType || ""))) return true;
+  const source = cls.rawSource ?? cls.system?.source ?? cls.source ?? "";
+  if (EPIC_CLASS_SOURCE_RX.test(String(source))) return true;
+  const reqEpic = String(cls.system?.requirements?.req_epic_feat ?? cls.requirements?.req_epic_feat ?? "").trim();
+  return Boolean(reqEpic && reqEpic.toLowerCase() !== "none");
+}
+
+/**
+ * Return true if a spell choice object or Foundry Item document is an epic spell.
+ * Epic spells use Spellcraft DC rather than a 0–9 spell level, or have spellLevel >= 10,
+ * or come from an EpicSpells source without normal class spell levels (keeping normal
+ * 9th-level spells like Genesis printed in the SRD EpicSpells section visible).
+ * @param {object} spell
+ * @returns {boolean}
+ */
+export function isEpicSpell(spell) {
+  if (!spell) return false;
+  const spellLevel = Number(spell.system?.spellLevel ?? spell.spellLevel);
+  if (Number.isFinite(spellLevel) && spellLevel >= 10) return true;
+  const rawDesc = String(spell.system?.description ?? spell.description ?? "");
+  const plainDesc = stripHlMarkup(rawDesc.replace(/<[^>]*>/g, " "));
+  if (SPELLCRAFT_DC_RX.test(plainDesc)) return true;
+  const source = String(spell.rawSource ?? spell.system?.source ?? spell.source ?? "");
+  if (EPIC_SPELL_SOURCE_RX.test(source)) {
+    const classLevels = String(spell.system?.classLevels ?? spell.classLevels ?? "").trim();
+    const hasNormalLevel = Number.isFinite(spellLevel) && spellLevel > 0 && spellLevel <= 9;
+    const hasClassLevels = Boolean(classLevels && classLevels.toLowerCase() !== "none");
+    if (!hasNormalLevel && !hasClassLevels) return true;
+  }
+  return false;
+}
+
 export function getSkillRankCap(totalLevel, isClassSkill, { crossClassFullCap = false } = {}) {
   if (isClassSkill || crossClassFullCap) return totalLevel + 3;
   return Math.floor((totalLevel + 3) / 2);
@@ -539,12 +618,21 @@ function isAdvisoryNarrativeClause(clause) {
   return /\b(taint|depravity|corruption|region|patron|guild|order|special:|must be suffering|must be a member|must have been|must defeat|must kill|must make|must spend|must own|initiator level|maneuver|stance|meldshaper|essentia|bind\s+.*vestige|shadowcaster|mystery|mysteries|truenamer|utterance|invocation|eldritch blast)\b/i.test(clause);
 }
 
-export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLevel, knownFeatNames, allFeatNames, featName, actor, skillCatalog = {} }) {
+export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLevel, knownFeatNames, allFeatNames, featName, featType, actor, skillCatalog = {} }) {
+  const epicFeat = isEpicFeatType(featType);
   const raw = stripHlMarkup(prereqText);
-  if (!raw) return { ok: true, reasons: [], warnings: [] };
+  if (!raw || raw.toLowerCase() === "none") {
+    if (epicFeat && !isEpicLevelUnlocked(totalLevel)) {
+      return { ok: false, reasons: [`Combined level ${EPIC_MIN_COMBINED_LEVEL}+ required (Epic feat)`], warnings: [] };
+    }
+    return { ok: true, reasons: [], warnings: [] };
+  }
 
   const reasons = [];
   const warnings = [];
+  if (epicFeat && !isEpicLevelUnlocked(totalLevel)) {
+    reasons.push(`Combined level ${EPIC_MIN_COMBINED_LEVEL}+ required (Epic feat)`);
+  }
   const text = raw.toLowerCase();
   const safeAbilities = abilities || {};
 
@@ -930,9 +1018,12 @@ export function getSpellcastingProgression(classSystem, className, classLevel, a
   };
 }
 
-export function evaluateClassAvailability({ requirements = {}, actor = {}, knownFeatNames = new Set(), skillCatalog = {}, ignoreAlignmentRestrictions = false }) {
+export function evaluateClassAvailability({ requirements = {}, actor = {}, knownFeatNames = new Set(), skillCatalog = {}, ignoreAlignmentRestrictions = false, totalLevel, source = "", classType = "" }) {
   const reasons = [];
   const warnings = [];
+  if (totalLevel !== undefined && isEpicClass({ requirements, source, classType }) && !isEpicLevelUnlocked(totalLevel)) {
+    reasons.push(`Combined level ${EPIC_MIN_COMBINED_LEVEL}+ required (Epic class)`);
+  }
   const race = String(actor?.system?.details?.race || "").toLowerCase();
   const bab = Number(actor?.system?.attributes?.bab?.total) || 0;
   const alignment = String(actor?.system?.details?.alignment || "").toLowerCase();

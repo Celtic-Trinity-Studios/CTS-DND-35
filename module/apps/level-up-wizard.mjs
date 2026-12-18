@@ -8,6 +8,11 @@ import {
   getSkillPointCost,
   getSkillRankCap,
   getSpellcastingProgression,
+  isEpicClass,
+  isEpicFeat,
+  isEpicFeatType,
+  isEpicLevelUnlocked,
+  isEpicSpell,
   normalizeClassSkillKeys,
   parseHitDieSides,
   evaluateClassAvailability
@@ -122,6 +127,8 @@ export class LevelUpWizard extends BaseApplication {
       uuid: doc.uuid,
       name: doc.name,
       source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
+      rawSource: doc.system?.source || "",
+      classType: doc.system?.classType || "",
       description: this._descriptionText(doc.system?.description),
       hitDie: doc.system?.hitDie || "d8",
       skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
@@ -144,6 +151,7 @@ export class LevelUpWizard extends BaseApplication {
       uuid: doc.uuid,
       name: doc.name,
       source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
+      rawSource: doc.system?.source || "",
       type: doc.system?.featType || "General",
       description: this._descriptionText(doc.system?.description),
       prerequisites: doc.system?.prerequisites || ""
@@ -162,6 +170,7 @@ export class LevelUpWizard extends BaseApplication {
       uuid: doc.uuid,
       name: doc.name,
       source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
+      rawSource: doc.system?.source || "",
       spellLevel: Number(doc.system?.spellLevel) || 0,
       classLevels: String(doc.system?.classLevels || ""),
       description: this._descriptionText(doc.system?.description)
@@ -174,6 +183,10 @@ export class LevelUpWizard extends BaseApplication {
 
   _nextLevel() {
     return this._totalLevel() + 1;
+  }
+
+  _isEpicUnlocked() {
+    return isEpicLevelUnlocked(this._nextLevel());
   }
 
   _isLevel0Origin() {
@@ -264,7 +277,10 @@ export class LevelUpWizard extends BaseApplication {
       actor: this.actor,
       knownFeatNames: this._getCurrentFeatNames(),
       ignoreAlignmentRestrictions: getHouseRules().ignoreAlignmentRestrictions,
-      skillCatalog: CTSDND35.skills
+      skillCatalog: CTSDND35.skills,
+      totalLevel: this._nextLevel(),
+      source: classChoice?.rawSource ?? classChoice?.source ?? "",
+      classType: classChoice?.classType ?? ""
     });
     if (this._isFreeLevel1() && !isStandardClassName(classChoice?.name)) {
       return {
@@ -288,6 +304,7 @@ export class LevelUpWizard extends BaseApplication {
       knownFeatNames: this._getCurrentFeatNames(),
       allFeatNames: this._allFeatNames ??= this.featChoices.map((f) => f.name),
       featName: feat.name,
+      featType: feat.type,
       actor: this.actor,
       skillCatalog: CTSDND35.skills
     });
@@ -431,7 +448,16 @@ export class LevelUpWizard extends BaseApplication {
       }
     }
 
-    const allClassChoices = this.classChoices.map((c) => {
+    const epicUnlocked = this._isEpicUnlocked();
+    context.isEpicUnlocked = epicUnlocked;
+    const visibleBaseClasses = epicUnlocked
+      ? this.classChoices
+      : this.classChoices.filter((c) => !isEpicClass(c));
+    if (this.state.activeClassUuid && !visibleBaseClasses.some((c) => c.uuid === this.state.activeClassUuid)) {
+      this.state.activeClassUuid = "";
+    }
+
+    const allClassChoices = visibleBaseClasses.map((c) => {
       const check = this._isClassAvailable(c);
       const key = String(c.name || "").trim().toLowerCase();
       const currentLevel = existingClassLevels.get(key) || 0;
@@ -552,14 +578,20 @@ export class LevelUpWizard extends BaseApplication {
     context.requiresFeatChoice = this._requiresFeatSelection(context.pendingFeatures);
 
     const onFeatStep = context.isStep3;
+    const visibleBaseFeats = epicUnlocked
+      ? this.featChoices
+      : this.featChoices.filter((f) => !isEpicFeat(f));
+    if (!epicUnlocked && isEpicFeatType(this.state.featTypeFilter)) {
+      this.state.featTypeFilter = "all";
+    }
     if (this.state.selectedFeatUuid) {
-      const existingSelectedFeat = this.featChoices.find((f) => f.uuid === this.state.selectedFeatUuid);
+      const existingSelectedFeat = visibleBaseFeats.find((f) => f.uuid === this.state.selectedFeatUuid);
       if (!existingSelectedFeat || !this._evaluateFeatPrerequisites(existingSelectedFeat).ok) {
         this.state.selectedFeatUuid = "";
       }
     }
     const allFeatChoices = onFeatStep
-      ? this.featChoices.map((f) => {
+      ? visibleBaseFeats.map((f) => {
           const check = this._evaluateFeatPrerequisites(f);
           return { ...f, prereqOk: check.ok, prereqReason: check.reasons.join("; ") };
         })
@@ -671,8 +703,15 @@ export class LevelUpWizard extends BaseApplication {
     const browsingOtherCasterClass =
       activeClassFilterKey !== "all" && actorCastingKeySet.has(activeClassFilterKey);
 
+    const visibleBaseSpells = epicUnlocked
+      ? this.spellChoices
+      : this.spellChoices.filter((s) => !isEpicSpell(s));
+    if (this.spellChoices.length) {
+      const allowedSpellUuids = new Set(visibleBaseSpells.map((s) => s.uuid));
+      this.state.selectedSpellUuids = this.state.selectedSpellUuids.filter((uuid) => allowedSpellUuids.has(uuid));
+    }
     const annotatedSpells = onSpellStep
-      ? this.spellChoices.map((s) => {
+      ? visibleBaseSpells.map((s) => {
           const check = this._spellAvailability(s, classTarget, maxSpellLevel);
           const casterClasses = [];
           const casterClassLevels = {};

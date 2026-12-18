@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { evaluateClassAvailability, evaluateFeatPrerequisites } from "../module/helpers/progression-rules.mjs";
+import {
+  EPIC_MIN_COMBINED_LEVEL,
+  evaluateClassAvailability,
+  evaluateFeatPrerequisites,
+  isEpicClass,
+  isEpicFeat,
+  isEpicFeatType,
+  isEpicLevelUnlocked,
+  isEpicSpell,
+} from "../module/helpers/progression-rules.mjs";
 
 function check(alignment, req) {
   return evaluateClassAvailability({
@@ -94,5 +103,72 @@ const featFail = evaluateFeatPrerequisites({
   actor: mageActor,
 });
 assert.equal(featFail.ok, false);
+
+// Epic gating (only unlocked when combined level exceeds 20, i.e. 21+)
+assert.equal(EPIC_MIN_COMBINED_LEVEL, 21);
+for (const lvl of [-1, 0, 1, 10, 19, 20, NaN, null, undefined]) {
+  assert.equal(isEpicLevelUnlocked(lvl), false, `level ${lvl} should not unlock epic`);
+}
+for (const lvl of [21, 22, 30]) {
+  assert.equal(isEpicLevelUnlocked(lvl), true, `level ${lvl} should unlock epic`);
+}
+
+for (const t of ["Epic", "epic", "wild, epic", "item creation, epic", "metamagic, epic", "epic, psionic", "divine, epic"]) {
+  assert.equal(isEpicFeatType(t), true, `featType "${t}" should be epic`);
+  assert.equal(isEpicFeat({ name: "X", type: t }), true);
+  assert.equal(isEpicFeat({ name: "X", type: "feat", system: { featType: t } }), true);
+}
+for (const t of ["General", "general", "Fighter", "flaw", "Metamagic", ""]) {
+  assert.equal(isEpicFeatType(t), false, `featType "${t}" should not be epic`);
+}
+// Non-epic [General] monster feat printed in SRD EpicFeats table must stay visible
+assert.equal(isEpicFeat({ name: "Improved Multiattack", type: "general", rawSource: "SRD 3.5 EpicFeats" }), false);
+
+// Epic classes
+assert.equal(isEpicClass({ name: "Agent Retriever", rawSource: "SRD 3.5 EpicPrestigeClasses", requirements: { req_epic_feat: "None" } }), true);
+assert.equal(isEpicClass({ name: "Union Sentinel", rawSource: "SRD 3.5 EpicPrestigeClasses", requirements: { req_epic_feat: "Armor Skin" } }), true);
+assert.equal(isEpicClass({ name: "Custom Epic", classType: "prestige, epic", requirements: {} }), true);
+assert.equal(isEpicClass({ name: "Fighter", rawSource: "SRD 3.5 ClassesI", requirements: {} }), false);
+assert.equal(isEpicClass({ name: "Archmage", rawSource: "SRD 3.5 PrestigeClasses", requirements: {} }), false);
+
+// Epic spells
+assert.equal(isEpicSpell({ name: "Animus Blast", spellLevel: 0, rawSource: "SRD 3.5 EpicSpells", description: "<b>Spellcraft DC:</b> 50" }), true);
+assert.equal(isEpicSpell({ name: "Gathering of Maggots", spellLevel: 0, rawSource: "SRD 3.5 EpicMonsters(G-W)", description: "<b>Spellcraft DC:</b> 49" }), true);
+assert.equal(isEpicSpell({ name: "Homebrew Tenth", spellLevel: 10, description: "" }), true);
+// Normal 9th-level Genesis printed in SRD EpicSpells section must stay visible
+assert.equal(isEpicSpell({ name: "Genesis", spellLevel: 9, rawSource: "SRD 3.5 EpicSpells", description: "<p>Creates a demiplane.</p>" }), false);
+assert.equal(isEpicSpell({ name: "Fireball", spellLevel: 3, rawSource: "SRD 3.5 SpellsF-G", description: "<p>Boom.</p>" }), false);
+
+// Prerequisite evaluation rejects epic feats with "None" prereqs at level 20, allows at 21
+const epicFeatAt20 = evaluateFeatPrerequisites({
+  prereqText: "None",
+  featName: "Armor Skin",
+  featType: "epic",
+  totalLevel: 20,
+});
+assert.equal(epicFeatAt20.ok, false);
+const epicFeatAt21 = evaluateFeatPrerequisites({
+  prereqText: "None",
+  featName: "Armor Skin",
+  featType: "epic",
+  totalLevel: 21,
+});
+assert.equal(epicFeatAt21.ok, true);
+
+// Class availability rejects epic classes at combined level 20, allows at 21 when reqs are met
+const epicClassAt20 = evaluateClassAvailability({
+  requirements: { req_epic_feat: "Armor Skin" },
+  source: "SRD 3.5 EpicPrestigeClasses",
+  totalLevel: 20,
+  knownFeatNames: new Set(["armor skin"]),
+});
+assert.equal(epicClassAt20.ok, false);
+const epicClassAt21 = evaluateClassAvailability({
+  requirements: { req_epic_feat: "Armor Skin" },
+  source: "SRD 3.5 EpicPrestigeClasses",
+  totalLevel: 21,
+  knownFeatNames: new Set(["armor skin"]),
+});
+assert.equal(epicClassAt21.ok, true);
 
 console.log("class availability tests passed");

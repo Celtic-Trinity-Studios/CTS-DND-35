@@ -18,6 +18,11 @@ import {
   getSkillPointCost,
   getSkillRankCap,
   getSpellcastingProgression,
+  isEpicClass,
+  isEpicFeat,
+  isEpicFeatType,
+  isEpicLevelUnlocked,
+  isEpicSpell,
   normalizeClassSkillKeys,
   evaluateClassAvailability
 } from "../helpers/progression-rules.mjs";
@@ -337,8 +342,13 @@ export class CharacterWizard extends BaseApplication {
       secondaryRemaining: allowGestalt ? (secondaryBudget - secondarySpent) : 0
     };
 
+    const epicUnlocked = this._isEpicUnlocked(allowGestalt);
+    context.isEpicUnlocked = epicUnlocked;
+    const visibleBaseClasses = epicUnlocked
+      ? this.classChoices
+      : this.classChoices.filter((c) => !isEpicClass(c));
     context.classChoicesForSelect = this._filteredClassesList();
-    const selectableClassChoices = this.classChoices
+    const selectableClassChoices = visibleBaseClasses
       .map((c) => ({ c, check: this._isClassAvailable(c) }))
       .filter(({ check }) => showUnavailable || check.ok)
       .map(({ c }) => c);
@@ -355,10 +365,13 @@ export class CharacterWizard extends BaseApplication {
       );
       this._syncPrimaryFromSelected();
     }
+    if (this.state.activeClassUuid && !visibleBaseClasses.some((c) => c.uuid === this.state.activeClassUuid)) {
+      this.state.activeClassUuid = "";
+    }
     const chosenClasses = this._getChosenClasses(allowGestalt);
     const chosenLevelMap = new Map(chosenClasses.map((c) => [c.uuid, c.level]));
     const classPreviewUuid = this.state.activeClassUuid || chosenClasses[0]?.uuid || "";
-    context.activeClass = classPreviewUuid ? this.classChoices.find((c) => c.uuid === classPreviewUuid) : null;
+    context.activeClass = classPreviewUuid ? visibleBaseClasses.find((c) => c.uuid === classPreviewUuid) : null;
     context.classListActiveUuid = classPreviewUuid || "";
     context.activeClassSelectedLevel = chosenLevelMap.get(classPreviewUuid) || 0;
     context.selectedClassesList = chosenClasses.map((entry) => ({
@@ -438,8 +451,14 @@ export class CharacterWizard extends BaseApplication {
       this.state.selectedFlawUuids = this.state.selectedFlawUuids.slice(0, maxFlaws);
     }
     const knownFeatNames = getKnownFeatNames(this.actor);
-    const allFeatUuids = new Set(this.featChoices.map((f) => f.uuid));
-    this.state.selectedFeatUuids = this.state.selectedFeatUuids.filter((uuid) => allFeatUuids.has(uuid));
+    const visibleBaseFeats = epicUnlocked
+      ? this.featChoices
+      : this.featChoices.filter((f) => !isEpicFeat(f));
+    const allowedFeatUuids = new Set(visibleBaseFeats.map((f) => f.uuid));
+    this.state.selectedFeatUuids = this.state.selectedFeatUuids.filter((uuid) => allowedFeatUuids.has(uuid));
+    if (!epicUnlocked && isEpicFeatType(this.state.featTypeFilter)) {
+      this.state.featTypeFilter = "all";
+    }
     const onFeatStep = this.state.step === 7;
     context.featChoices = onFeatStep
       ? this._filteredFeatsList(context.finalAbilities, knownFeatNames, showUnavailable)
@@ -450,7 +469,7 @@ export class CharacterWizard extends BaseApplication {
     }
     context.showUnavailableOptions = showUnavailable;
     context.featTypes = onFeatStep
-      ? Array.from(new Set(this.featChoices.map((f) => f.type).filter(Boolean))).sort()
+      ? Array.from(new Set(visibleBaseFeats.map((f) => f.type).filter(Boolean))).sort()
       : [];
     context.selectedFeats = this.state.selectedFeatUuids
       .map((uuid) => this.featChoices.find((f) => f.uuid === uuid))
@@ -501,8 +520,15 @@ export class CharacterWizard extends BaseApplication {
       return Boolean(type && type !== "none");
     });
     const activeCastingNames = activeCastingDocs.map((doc) => String(doc.name || "").trim()).filter(Boolean);
+    const visibleBaseSpells = epicUnlocked
+      ? this.spellChoices
+      : this.spellChoices.filter((spell) => !isEpicSpell(spell));
+    if (this.spellChoices.length) {
+      const allowedSpellUuids = new Set(visibleBaseSpells.map((spell) => spell.uuid));
+      this.state.selectedSpellUuids = this.state.selectedSpellUuids.filter((uuid) => allowedSpellUuids.has(uuid));
+    }
     const annotatedSpells = onSpellStep
-      ? this.spellChoices.map((spell) => {
+      ? visibleBaseSpells.map((spell) => {
           const check = this._spellAvailability(spell, castingDocs);
           const casterClasses = [];
           const casterClassLevels = {};
@@ -692,6 +718,7 @@ export class CharacterWizard extends BaseApplication {
         uuid: doc.uuid,
         name: doc.name,
         source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
+        rawSource: doc.system?.source || "",
         type: doc.system?.featType || "General",
         description: this._descriptionText(doc.system?.description),
         prerequisites: doc.system?.prerequisites || ""
@@ -714,6 +741,8 @@ export class CharacterWizard extends BaseApplication {
         uuid: doc.uuid,
         name: doc.name,
         source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
+        rawSource: doc.system?.source || "",
+        classType: doc.system?.classType || "",
         description: this._descriptionText(doc.system?.description),
         skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
         classSkills: normalizeClassSkillKeys(doc.system?.classSkills, CTSDND35.skills),
@@ -738,6 +767,7 @@ export class CharacterWizard extends BaseApplication {
         uuid: doc.uuid,
         name: doc.name,
         source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
+        rawSource: doc.system?.source || "",
         spellLevel: Number(doc.system?.spellLevel) || 0,
         classLevels: String(doc.system?.classLevels || ""),
         description: this._descriptionText(doc.system?.description)
@@ -990,6 +1020,10 @@ export class CharacterWizard extends BaseApplication {
     return Math.max(1, chosen.reduce((sum, c) => sum + c.level, 0));
   }
 
+  _isEpicUnlocked(allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
+    return isEpicLevelUnlocked(this._getTotalCharacterLevel(allowGestalt));
+  }
+
   _getLevelForClassUuid(uuid, allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
     if (!uuid) return 0;
     const hit = this._getChosenClasses(allowGestalt).find((c) => c.uuid === uuid);
@@ -1106,7 +1140,10 @@ export class CharacterWizard extends BaseApplication {
         items: this.actor.items
       },
       knownFeatNames,
-      skillCatalog: CTSDND35.skills
+      skillCatalog: CTSDND35.skills,
+      totalLevel: this._getTotalCharacterLevel(),
+      source: classChoice?.rawSource ?? classChoice?.source ?? "",
+      classType: classChoice?.classType ?? ""
     });
   }
 
@@ -1229,7 +1266,11 @@ export class CharacterWizard extends BaseApplication {
 
   _filteredClassesList() {
     const showUnavailable = this.state.showUnavailable === true;
-    let list = this.classChoices.map((c) => {
+    const epicUnlocked = this._isEpicUnlocked();
+    const baseClasses = epicUnlocked
+      ? this.classChoices
+      : this.classChoices.filter((c) => !isEpicClass(c));
+    let list = baseClasses.map((c) => {
       const check = this._isClassAvailable(c);
       return { ...c, available: check.ok };
     });
@@ -1240,7 +1281,11 @@ export class CharacterWizard extends BaseApplication {
 
   _filteredFeatsList(finalAbilities, knownFeatNames, showUnavailable) {
     const featSearch = this.state.featSearch.trim().toLowerCase();
-    let list = this.featChoices.filter((feat) => {
+    const epicUnlocked = this._isEpicUnlocked();
+    const baseFeats = epicUnlocked
+      ? this.featChoices
+      : this.featChoices.filter((feat) => !isEpicFeat(feat));
+    let list = baseFeats.filter((feat) => {
       const searchOk = !featSearch || feat.name.toLowerCase().includes(featSearch);
       const typeOk = this.state.featTypeFilter === "all" || feat.type === this.state.featTypeFilter;
       return searchOk && typeOk;
@@ -1248,7 +1293,7 @@ export class CharacterWizard extends BaseApplication {
     const abilitiesObj = Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }]));
     const bab = this.actor.system?.attributes?.bab?.total || 0;
     const allFeatNames = this._allFeatNames ??= this.featChoices.map((f) => f.name);
-    const checkLevel = this.state.level0Mode ? 0 : 1;
+    const checkLevel = this._getTotalCharacterLevel();
     list = list.map((feat) => {
       const check = evaluateFeatPrerequisites({
         prereqText: feat.prerequisites,
@@ -1258,6 +1303,7 @@ export class CharacterWizard extends BaseApplication {
         knownFeatNames,
         allFeatNames,
         featName: feat.name,
+        featType: feat.type,
         actor: this.actor,
         skillCatalog: CTSDND35.skills
       });
@@ -1543,15 +1589,17 @@ export class CharacterWizard extends BaseApplication {
       if (!uuid || this.state.selectedFeatUuids.includes(uuid)) return;
       const feat = this.featChoices.find((f) => f.uuid === uuid);
       if (feat) {
+        if (isEpicFeat(feat) && !this._isEpicUnlocked()) return;
         const finalAbilities = this._finalAbilitiesPlain();
         const check = evaluateFeatPrerequisites({
           prereqText: feat.prerequisites,
           abilities: Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }])),
           bab: this.actor.system?.attributes?.bab?.total || 0,
-          totalLevel: this.state.level0Mode ? 0 : 1,
+          totalLevel: this._getTotalCharacterLevel(),
           knownFeatNames: getKnownFeatNames(this.actor),
           allFeatNames: this.featChoices.map((f) => f.name),
           featName: feat.name,
+          featType: feat.type,
           actor: this.actor,
           skillCatalog: CTSDND35.skills
         });
