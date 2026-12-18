@@ -142,12 +142,26 @@ export class AbilityGridApp extends BaseApplication {
 
   _assignSlot(abilityKey, slotIndexRaw) {
     if (!ABILITY_KEYS.includes(abilityKey)) return;
-    const slotIndex = slotIndexRaw === "" || slotIndexRaw == null ? null : Number(slotIndexRaw);
+    let slotIndex = slotIndexRaw === "" || slotIndexRaw == null ? null : Number(slotIndexRaw);
     if (slotIndex !== null && (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= GRID_SIZE)) return;
 
     const prevForAbility = this.gridState.assignments[abilityKey];
     if (slotIndex !== null) {
-      // Swap if another ability already holds this slot
+      const holder = ABILITY_KEYS.find((other) => other !== abilityKey && this.gridState.assignments[other] === slotIndex);
+      if (holder && (prevForAbility === null || prevForAbility === undefined) && this.gridState.selectedLineId) {
+        // When filling an empty ability with a duplicate score that is already assigned elsewhere,
+        // prefer an unused slot with the same total instead of silently clearing the other ability.
+        const lineVals = getLineValues(this.gridState.cells, this.gridState.selectedLineId);
+        const pickedTotal = lineVals?.[slotIndex]?.total;
+        if (pickedTotal !== undefined) {
+          const used = new Set(ABILITY_KEYS.map((k) => this.gridState.assignments[k]));
+          const freeSameSlot = lineVals.findIndex((c, i) => !used.has(i) && c.total === pickedTotal);
+          if (freeSameSlot !== -1) {
+            slotIndex = freeSameSlot;
+          }
+        }
+      }
+      // Swap if another ability still holds the chosen slot
       for (const other of ABILITY_KEYS) {
         if (other !== abilityKey && this.gridState.assignments[other] === slotIndex) {
           this.gridState.assignments[other] = prevForAbility;
@@ -171,16 +185,31 @@ export class AbilityGridApp extends BaseApplication {
     this.render(false);
   }
 
+  _missingAbilityKeys() {
+    return ABILITY_KEYS.filter((k) => {
+      const v = this.gridState.assignments[k];
+      return !Number.isInteger(v) || v < 0 || v >= GRID_SIZE;
+    });
+  }
+
   _allAssigned() {
     if (!this.gridState.selectedLineId) return false;
-    const vals = Object.values(this.gridState.assignments);
-    if (vals.some((v) => v === null || v === undefined)) return false;
+    const vals = ABILITY_KEYS.map((k) => this.gridState.assignments[k]);
+    if (vals.some((v) => !Number.isInteger(v) || v < 0 || v >= GRID_SIZE)) return false;
     return new Set(vals).size === GRID_SIZE;
   }
 
   async _apply() {
     if (!this._allAssigned()) {
-      ui.notifications?.warn("Assign all 6 scores from your chosen line before applying.");
+      if (this._rolledCount() < GRID_CELL_COUNT) {
+        ui.notifications?.warn("Roll all 36 squares in the grid before applying.");
+      } else if (!this.gridState.selectedLineId) {
+        ui.notifications?.warn("Pick a row, column, or diagonal before applying.");
+      } else {
+        const missing = this._missingAbilityKeys().map((k) => CTSDND35.abilityAbbreviations[k]);
+        const detail = missing.length ? ` (still missing: ${missing.join(", ")})` : "";
+        ui.notifications?.warn(`Assign all 6 scores from your chosen line before applying${detail}.`);
+      }
       return;
     }
     const line = getGridLine(this.gridState.selectedLineId);
@@ -324,6 +353,7 @@ export class AbilityGridApp extends BaseApplication {
         abbr: CTSDND35.abilityAbbreviations[key],
         label: CTSDND35.abilities[key],
         assignedSlot,
+        isUnassigned: assignedSlot === null || assignedSlot === undefined,
         base,
         raceMod,
         hasRaceMod: raceMod !== 0,
@@ -338,6 +368,18 @@ export class AbilityGridApp extends BaseApplication {
         })),
       };
     });
+
+    const canApply = this._allAssigned();
+    const missingAbbrs = selectedLine ? this._missingAbilityKeys().map((k) => CTSDND35.abilityAbbreviations[k]) : [];
+    const missingAbilitiesLabel = missingAbbrs.join(", ");
+    const assignedCount = selectedLine ? GRID_SIZE - missingAbbrs.length : 0;
+    const applyTitle = canApply
+      ? "Apply the 6 assigned scores to your character"
+      : !isComplete
+        ? "Roll all 36 squares first"
+        : !selectedLine
+          ? "Pick a row, column, or diagonal first"
+          : `Assign all 6 scores first (missing: ${missingAbilitiesLabel})`;
 
     return foundry.utils.mergeObject(context, {
       rolledCount,
@@ -355,7 +397,10 @@ export class AbilityGridApp extends BaseApplication {
       selectedLineBonusLabel: selectedLine ? _formatSigned(getLineBonusTotal(this.gridState.cells, selectedLine.id)) : "",
       lineSlots,
       abilityRows,
-      canApply: this._allAssigned(),
+      assignedCount,
+      missingAbilitiesLabel,
+      canApply,
+      applyTitle,
       postToChat: this.postToChat,
     });
   }

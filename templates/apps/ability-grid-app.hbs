@@ -66,7 +66,12 @@
         {{else unless hasSelectedLine}}
           Step 2: Click any <strong>R1–R6</strong>, <strong>C1–C6</strong>, <strong>↘</strong>, or <strong>↙</strong> button to choose your line.
         {{else}}
-          Selected <strong>{{selectedLineLabel}}</strong> (Bonus total: <strong>{{selectedLineBonusLabel}}</strong> · Sum: <strong>{{selectedLineSum}}</strong>). Step 3: Assign each score to an ability.
+          Selected <strong>{{selectedLineLabel}}</strong> (Bonus total: <strong>{{selectedLineBonusLabel}}</strong> · Sum: <strong>{{selectedLineSum}}</strong>).
+          {{#if canApply}}
+            All 6 scores assigned — click <strong>Apply Scores</strong>.
+          {{else}}
+            Step 3: Still unassigned ({{assignedCount}}/6): <strong>{{missingAbilitiesLabel}}</strong>.
+          {{/if}}
         {{/unless}}
       </div>
     </div>
@@ -93,7 +98,7 @@
             <strong>{{ab.abbr}}</strong>
             {{#if ab.hasRaceMod}}<small class="cts-ag-race-mod">({{ab.raceModLabel}})</small>{{/if}}
           </span>
-          <select class="cts-ag-assign-select" data-ability="{{ab.key}}">
+          <select class="cts-ag-assign-select {{#if ab.isUnassigned}}is-unassigned{{/if}}" data-ability="{{ab.key}}">
             <option value="">— Pick —</option>
             {{#each ab.options as |opt|}}
             <option value="{{opt.slot}}" {{#if opt.selected}}selected{{/if}}>{{opt.label}}</option>
@@ -124,7 +129,7 @@
     </label>
     <div class="cts-ag-footer-btns">
       <button type="button" class="cts-btn secondary cts-ag-cancel">Cancel</button>
-      <button type="button" class="cts-btn cts-ag-apply" {{#unless canApply}}disabled{{/unless}}>
+      <button type="button" class="cts-btn cts-ag-apply {{#unless canApply}}is-disabled{{/unless}}" aria-disabled="{{#if canApply}}false{{else}}true{{/if}}" title="{{applyTitle}}">
         <i class="fas fa-check"></i> Apply Scores
       </button>
     </div>
