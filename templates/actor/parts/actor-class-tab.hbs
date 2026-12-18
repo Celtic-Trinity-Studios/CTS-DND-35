@@ -191,10 +191,13 @@
         {{#if this.spellcasting.perDay.length}}
         <div class="cts-class-slots-list">
           {{#each this.spellcasting.perDay}}
-          <div class="cts-class-slot-row">
+          <div class="cts-class-slot-row {{#if this.overPrepared}}is-over{{/if}}">
             <span class="cts-class-slot-lvl">Lvl {{this.level}}</span>
             <span class="cts-class-slot-dc" title="10 + spell level + ability mod">DC {{this.dc}}</span>
             {{#if this.total}}
+            {{#if ../spellcasting.isPrepared}}
+            <span class="cts-class-slot-count {{#if this.overPrepared}}is-over{{/if}}" title="{{this.preparedCount}} prepared of {{this.total}} daily slots (Base {{this.base}} + bonus {{this.bonus}})">{{this.preparedCount}} / {{this.total}} prep</span>
+            {{else}}
             <span class="cts-class-slot-count" title="Base {{this.base}} + bonus {{this.bonus}}">{{this.remaining}} / {{this.total}}</span>
             {{#if @root.editable}}
             {{#unless (cts-eq ../spellcasting.key "combined")}}
@@ -203,6 +206,7 @@
               <button type="button" class="cts-slot-recover" data-class-key="{{../spellcasting.key}}" data-level="{{this.level}}" title="Restore a slot">+</button>
             </span>
             {{/unless}}
+            {{/if}}
             {{/if}}
             {{else}}
             <span class="cts-class-slot-empty">—</span>
@@ -215,6 +219,79 @@
       {{/if}}
     </div>
   </div>
+
+  {{#if this.spellcasting}}
+  <section class="cts-class-spellbook">
+    <header class="cts-class-spellbook-header">
+      <h4><i class="fas fa-book-open"></i> {{this.spellcasting.spellsHeading}}</h4>
+      <div class="cts-class-spellbook-actions">
+        {{#if this.spellcasting.isPrepared}}
+        {{#if @root.editable}}
+        {{#if this.spellcasting.totalPrepared}}
+        <button type="button" class="cts-btn secondary cts-prepare-clear" data-class-key="{{this.spellcasting.key}}" title="Unprepare all spells for {{this.name}}">Clear Prepared</button>
+        {{/if}}
+        {{/if}}
+        {{/if}}
+        <button type="button" class="cts-btn secondary cts-open-spellcasting-window" title="Open Spellcasting Window"><i class="fas fa-hat-wizard"></i> Cast Window</button>
+      </div>
+    </header>
+    {{#if this.spellcasting.isPrepared}}
+    <p class="cts-tab-hint cts-class-spellbook-hint">Use <strong>− / +</strong> to memorize spells into your daily slots. Click a spell name to cast it (spends 1 prepared copy).</p>
+    {{else if this.spellcasting.isSpontaneous}}
+    <p class="cts-tab-hint cts-class-spellbook-hint">Click a spell name to cast it (spends 1 slot of that level).</p>
+    {{/if}}
+    {{#if this.spellcasting.hasSpells}}
+    <div class="cts-class-spellbook-groups">
+      {{#each this.spellcasting.spellGroups}}
+      <div class="cts-class-spell-group">
+        <div class="cts-class-spell-group-head {{#if this.overPrepared}}is-over{{/if}}">
+          <span class="cts-class-spell-group-title">{{this.label}}</span>
+          <span class="cts-class-spell-group-meta">
+            {{#if this.dc}}<span>DC {{this.dc}}</span>{{/if}}
+            {{#if ../spellcasting.isPrepared}}
+            <span class="cts-class-spell-prep-tally {{#if this.overPrepared}}is-over{{/if}}" title="Prepared copies vs. daily slots at level {{this.level}}">
+              {{#if this.hasSlots}}{{this.preparedTotal}} / {{this.slotTotal}} prepared{{#if this.overPrepared}} (over){{/if}}{{else}}{{this.preparedTotal}} prepared{{/if}}
+            </span>
+            {{/if}}
+          </span>
+        </div>
+        <ol class="cts-class-spell-list">
+          {{#each this.spells}}
+          <li class="cts-class-spell-row item {{#if this.hasPrepared}}is-prepared{{/if}}" data-item-id="{{this._id}}">
+            <img class="cts-class-spell-img" src="{{this.img}}" alt="" />
+            <span class="cts-class-spell-name item-roll" title="Click to cast {{this.name}}">{{this.name}}</span>
+            {{#if this.hasMetamagicSlot}}<span class="cts-class-spell-badge" title="Uses a level {{this.slotLevel}} slot">Slot L{{this.slotLevel}}</span>{{/if}}
+            {{#if this.forbiddenSchool}}<span class="cts-class-spell-badge is-warn">Forbidden</span>{{/if}}
+            {{#if this.school}}<span class="cts-class-spell-school">{{this.school}}</span>{{/if}}
+            {{#if ../../spellcasting.isPrepared}}
+            <div class="cts-class-prep-ctl {{#if this.hasPrepared}}has-prep{{/if}}" title="Prepared (memorized) copies">
+              <span class="cts-class-prep-label">Prep</span>
+              {{#if @root.editable}}
+              <button type="button" class="cts-prepare-minus" data-item-id="{{this._id}}" title="Prepare one fewer copy" aria-label="Unprepare one copy of {{this.name}}" {{#unless this.hasPrepared}}disabled{{/unless}}>−</button>
+              {{/if}}
+              <span class="cts-class-prep-count">{{this.prepared}}</span>
+              {{#if @root.editable}}
+              <button type="button" class="cts-prepare-plus" data-item-id="{{this._id}}" title="Prepare (memorize) one copy" aria-label="Prepare one copy of {{this.name}}">+</button>
+              {{/if}}
+            </div>
+            {{/if}}
+            {{#if @root.editable}}
+            <span class="cts-line-controls">
+              <a class="item-edit" title="Edit spell"><i class="fas fa-edit"></i></a>
+              <a class="item-delete" title="Remove spell"><i class="fas fa-trash"></i></a>
+            </span>
+            {{/if}}
+          </li>
+          {{/each}}
+        </ol>
+      </div>
+      {{/each}}
+    </div>
+    {{else}}
+    <p class="cts-tab-hint">No spells for {{this.name}} yet. Drag <strong>Spell</strong> items from the <strong>3.5e SRD Spells</strong> compendium or Compendium Search onto this sheet.</p>
+    {{/if}}
+  </section>
+  {{/if}}
 
   {{#if this.hasDescription}}
   <details class="cts-class-description" {{#if this.openDescriptionByDefault}}open{{/if}}>

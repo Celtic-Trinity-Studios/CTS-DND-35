@@ -91,9 +91,15 @@
       <strong class="cts-sw-slot-class" title="CL {{this.casterLevel}} ({{this.preparation}})">{{this.className}}</strong>
       <div class="cts-sw-slot-pills">
         {{#each this.slots}}
+        {{#if ../isPrepared}}
+        <span class="cts-sw-slot-pill {{#if this.empty}}is-empty{{/if}} {{#if this.overPrepared}}is-over{{/if}}" title="Level {{this.level}} — {{this.preparedCount}} of {{this.total}} prepared (DC {{this.dc}})">
+          L{{this.level}}: <strong>{{this.preparedCount}}</strong>/{{this.total}} prep
+        </span>
+        {{else}}
         <span class="cts-sw-slot-pill {{#if this.empty}}is-empty{{/if}}" title="Level {{this.level}} — {{this.remaining}} of {{this.total}} remaining (DC {{this.dc}})">
           L{{this.level}}: <strong>{{this.remaining}}</strong>/{{this.total}}
         </span>
+        {{/if}}
         {{/each}}
       </div>
     </div>
@@ -224,10 +230,11 @@
               </div>
               <div class="cts-cw-atk-actions">
                 {{#if this.isPrepared}}
-                <div class="cts-sw-prep-ctl" title="Prepared count">
-                  <button type="button" class="cts-icon-btn cts-sw-prep-adj" data-spell-id="{{this.id}}" data-delta="-1" {{#unless ../../canCast}}disabled{{/unless}}>−</button>
+                <div class="cts-sw-prep-ctl {{#if this.preparedCount}}has-prep{{/if}}" title="Prepared (memorized) copies">
+                  <span class="cts-sw-prep-label">Prep</span>
+                  <button type="button" class="cts-icon-btn cts-sw-prep-adj" data-spell-id="{{this.id}}" data-delta="-1" title="Prepare one fewer copy" {{#unless ../../canCast}}disabled{{/unless}}>−</button>
                   <span class="cts-sw-prep-num">{{this.preparedCount}}</span>
-                  <button type="button" class="cts-icon-btn cts-sw-prep-adj" data-spell-id="{{this.id}}" data-delta="1" {{#unless ../../canCast}}disabled{{/unless}}>+</button>
+                  <button type="button" class="cts-icon-btn cts-sw-prep-adj" data-spell-id="{{this.id}}" data-delta="1" title="Prepare (memorize) one copy" {{#unless ../../canCast}}disabled{{/unless}}>+</button>
                 </div>
                 {{else if this.hasSpontSlots}}
                 <span class="cts-sw-spont-count" title="Remaining level {{this.slotLevel}} slots">{{this.spontRemaining}}/{{this.spontTotal}}</span>

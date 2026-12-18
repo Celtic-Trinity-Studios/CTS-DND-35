@@ -218,3 +218,107 @@ test("NPC sheet uses card layout with classes, level up, skills, and NPC-only se
   assert.match(actorJs, /_prepareNpcData\(actorData, systemData\)[\s\S]{0,300}systemData\.details\.level\.value = totalLevel/);
   assert.match(actorJs, /const racialBase = isNpc \? Math\.floor\(Number\(save\.base\) \|\| 0\) : 0/);
 });
+
+test("buildClassTabEntries groups spells, tracks prepared totals per slot level, and routes multiclass spells", () => {
+  const tabs = buildClassTabEntries({
+    classes: [
+      { _id: "w1", name: "Wizard", system: { level: 3, hitDie: "d4", spellcasting: { type: "arcane", ability: "int" } } },
+      { _id: "c1", name: "Cleric", system: { level: 1, hitDie: "d8", spellcasting: { type: "divine", ability: "wis" } } },
+    ],
+    spells: [
+      {
+        _id: "s1",
+        name: "Magic Missile",
+        system: { spellLevel: 1, school: "evocation", prepared: 2, derived: { classKey: "wizard", prepared: 2, slotLevel: 1, dc: 14 } },
+      },
+      {
+        _id: "s2",
+        name: "Grease",
+        system: { spellLevel: 1, school: "conjuration", prepared: 1, derived: { classKey: "wizard", prepared: 1, slotLevel: 2, dc: 14 } },
+      },
+      {
+        _id: "s3",
+        name: "Detect Magic",
+        system: { spellLevel: 0, school: "divination", prepared: 0, derived: { classKey: "wizard", prepared: 0, slotLevel: 0, dc: 13 } },
+      },
+      {
+        _id: "s4",
+        name: "Cure Light Wounds",
+        system: { spellLevel: 1, school: "conjuration", prepared: 1, derived: { classKey: "cleric", prepared: 1, slotLevel: 1, dc: 13 } },
+      },
+    ],
+    spellcastingSummary: [
+      {
+        key: "wizard",
+        className: "Wizard",
+        type: "arcane",
+        ability: "int",
+        casterLevel: 3,
+        preparation: "prepared",
+        perDay: [
+          { level: 0, dc: 13, total: 4, remaining: 4, base: 4, bonus: 0 },
+          { level: 1, dc: 14, total: 1, remaining: 1, base: 1, bonus: 0 },
+          { level: 2, dc: 15, total: 2, remaining: 2, base: 2, bonus: 0 },
+        ],
+      },
+      {
+        key: "cleric",
+        className: "Cleric",
+        type: "divine",
+        ability: "wis",
+        casterLevel: 1,
+        preparation: "prepared",
+        perDay: [{ level: 1, dc: 13, total: 2, remaining: 2, base: 2, bonus: 0 }],
+      },
+    ],
+  });
+
+  const wizard = tabs.find((t) => t.id === "w1");
+  const cleric = tabs.find((t) => t.id === "c1");
+  assert.equal(wizard.spellcasting.isPrepared, true);
+  assert.equal(wizard.spellcasting.spellsHeading, "Spellbook & Preparation");
+  assert.equal(wizard.spellcasting.spellCount, 3);
+  assert.equal(wizard.spellcasting.totalPrepared, 3);
+  assert.equal(wizard.spellcasting.perDay[0].preparedCount, 0);
+  assert.equal(wizard.spellcasting.perDay[1].preparedCount, 2);
+  assert.equal(wizard.spellcasting.perDay[1].overPrepared, true);
+  // Metamagic slot level 2 counted against level 2 slots, while grouped under spell level 1
+  assert.equal(wizard.spellcasting.perDay[2].preparedCount, 1);
+  assert.equal(wizard.spellcasting.perDay[2].overPrepared, false);
+  const lvl1 = wizard.spellcasting.spellGroups.find((g) => g.level === 1);
+  assert.deepEqual(lvl1.spells.map((s) => s.name), ["Grease", "Magic Missile"]);
+  assert.equal(lvl1.spells[0].hasMetamagicSlot, true);
+  assert.equal(lvl1.spells[0].slotLevel, 2);
+  assert.equal(lvl1.overPrepared, true);
+
+  assert.equal(cleric.spellcasting.spellsHeading, "Prepared Spells");
+  assert.equal(cleric.spellcasting.spellCount, 1);
+  assert.equal(cleric.spellcasting.totalPrepared, 1);
+});
+
+test("buildClassTabEntries labels spontaneous casters as Spells Known", () => {
+  const [sorc] = buildClassTabEntries({
+    classes: [{ _id: "so1", name: "Sorcerer", system: { level: 1, hitDie: "d4", spellcasting: { type: "arcane", ability: "cha" } } }],
+    spells: [{ _id: "s1", name: "Magic Missile", system: { spellLevel: 1 } }],
+    spellcastingSummary: [{ key: "sorcerer", className: "Sorcerer", type: "arcane", preparation: "spontaneous", perDay: [] }],
+  });
+  assert.equal(sorc.spellcasting.isPrepared, false);
+  assert.equal(sorc.spellcasting.isSpontaneous, true);
+  assert.equal(sorc.spellcasting.spellsHeading, "Spells Known");
+  assert.equal(sorc.spellcasting.spellCount, 1);
+});
+
+test("class tab spellbook and status spells sub-tab persistence are wired", () => {
+  const classTabHbs = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-class-tab.hbs"), "utf8");
+  const statusHbs = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-status.hbs"), "utf8");
+  const actorSheetJs = fs.readFileSync(path.join(rootDir, "module/sheets/actor-sheet.mjs"), "utf8");
+  assert.match(classTabHbs, /cts-class-spellbook/);
+  assert.match(classTabHbs, /cts-prepare-plus/);
+  assert.match(classTabHbs, /cts-prepare-minus/);
+  assert.match(classTabHbs, /cts-prepare-clear/);
+  assert.match(classTabHbs, /\{\{#if \.\.\/spellcasting\.isPrepared\}\}/);
+  assert.match(classTabHbs, /\{\{#if \.\.\/\.\.\/spellcasting\.isPrepared\}\}/);
+  assert.match(statusHbs, /isStatusSpellsTab/);
+  assert.match(actorSheetJs, /this\._statusSubTab/);
+  assert.match(actorSheetJs, /cts-prepare-clear/);
+});

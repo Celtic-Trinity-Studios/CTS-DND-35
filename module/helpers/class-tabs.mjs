@@ -10,6 +10,7 @@ import {
 } from "./combat-rules.mjs";
 import { CTSDND35 } from "./config.mjs";
 import { getClassFeatureGrants, normalizeClassSkillKeys } from "./progression-rules.mjs";
+import { preparationForClass } from "./table-combat.mjs";
 
 const BAB_RATE_LABELS = {
   high: "High (1/lvl)",
@@ -88,6 +89,7 @@ function findSpellcastingSummary(summaryRows, className, classKey) {
  * @param {{
  *   classes?: object[],
  *   features?: object[],
+ *   spells?: object[],
  *   spellcastingSummary?: object[],
  *   config?: typeof CTSDND35,
  * }} [options]
@@ -96,14 +98,26 @@ function findSpellcastingSummary(summaryRows, className, classKey) {
 export function buildClassTabEntries({
   classes = [],
   features = [],
+  spells = [],
   spellcastingSummary = [],
   config = CTSDND35,
 } = {}) {
   const safeClasses = Array.isArray(classes) ? classes : [];
   const safeFeatures = Array.isArray(features) ? features : [];
+  const safeSpells = Array.isArray(spells) ? spells : [];
   const skillsCatalog = config?.skills || CTSDND35.skills;
+  const schoolsCatalog = config?.spellSchools || CTSDND35.spellSchools || {};
   const babTables = config?.babProgression || CTSDND35.babProgression;
   const saveTables = config?.saveProgression || CTSDND35.saveProgression;
+
+  const casterClassCount = safeClasses.reduce((count, cls) => {
+    const raw = String(cls?.system?.spellcasting?.type || "").trim();
+    const clsName = String(cls?.name || "").trim();
+    const clsKey = slugifyClassKey(clsName) || "class";
+    const hasType = raw.length > 0 && raw.toLowerCase() !== "none";
+    const hasRow = Boolean(findSpellcastingSummary(spellcastingSummary, clsName, clsKey));
+    return count + (hasType || hasRow ? 1 : 0);
+  }, 0);
 
   const entries = safeClasses.map((cls) => {
     const sys = cls?.system || {};
@@ -162,20 +176,120 @@ export function buildClassTabEntries({
     const hasSpellType = rawSpellType.length > 0 && rawSpellType.toLowerCase() !== "none";
     let spellcasting = null;
     if (hasSpellType || summaryRow) {
+      const resolvedKey = summaryRow?.key || classKey;
       const ability = summaryRow?.ability || normalizeAbilityKey(sys.spellcasting?.ability) || progression.ability || "";
       const type = summaryRow?.type || (hasSpellType ? rawSpellType : "") || "spellcaster";
+      const preparation = summaryRow?.preparation || preparationForClass(name, type) || "";
+      const isPrepared = preparation === "prepared";
+      const isSpontaneous = preparation === "spontaneous";
       const customSpells = Array.isArray(sys.spellcasting?.customSpells) ? sys.spellcasting.customSpells : [];
+      const rawPerDay = Array.isArray(summaryRow?.perDay) ? summaryRow.perDay : [];
+
+      const matchingSpells = safeSpells.filter((spell) => {
+        const sSys = spell?.system || {};
+        const derived = sSys.derived || {};
+        const dKey = String(derived.classKey || "").trim();
+        if (dKey && dKey !== "combined") return dKey === resolvedKey;
+        const explicit = String(sSys.casterClass || "").trim();
+        if (explicit) {
+          return slugifyClassKey(explicit) === resolvedKey || explicit.toLowerCase() === lowerName;
+        }
+        return casterClassCount <= 1;
+      });
+
+      const preparedByLevel = new Map();
+      const grouped = new Map();
+      let totalPrepared = 0;
+
+      for (const spell of matchingSpells) {
+        const sSys = spell?.system || {};
+        const derived = sSys.derived || {};
+        const spellLevel = Math.max(0, Math.floor(Number(sSys.spellLevel) || 0));
+        const slotLevel = Math.max(0, Math.floor(Number(derived.slotLevel ?? spellLevel) || 0));
+        const rawPrep = derived.prepared ?? sSys.prepared;
+        const prepared = rawPrep === true || rawPrep === "true"
+          ? 1
+          : Math.max(0, Math.floor(Number(rawPrep) || 0));
+        if (prepared > 0) {
+          preparedByLevel.set(slotLevel, (preparedByLevel.get(slotLevel) || 0) + prepared);
+          totalPrepared += prepared;
+        }
+        const schoolRaw = String(sSys.school || "").trim();
+        const school = schoolsCatalog[schoolRaw.toLowerCase()] || schoolRaw;
+        const dc = derived.dc != null ? Math.floor(Number(derived.dc)) : null;
+        const entry = {
+          _id: String(spell?._id ?? spell?.id ?? ""),
+          name: String(spell?.name || "Spell").trim() || "Spell",
+          img: spell?.img || "icons/svg/daze.svg",
+          level: spellLevel,
+          slotLevel,
+          hasMetamagicSlot: slotLevel !== spellLevel,
+          school,
+          dc,
+          prepared,
+          hasPrepared: prepared > 0,
+          forbiddenSchool: Boolean(derived.forbiddenSchool),
+        };
+        if (!grouped.has(spellLevel)) grouped.set(spellLevel, []);
+        grouped.get(spellLevel).push(entry);
+      }
+
+      const perDay = rawPerDay.map((slot) => {
+        const lvl = Math.max(0, Math.floor(Number(slot?.level) || 0));
+        const total = Math.max(0, Math.floor(Number(slot?.total) || 0));
+        const preparedCount = preparedByLevel.get(lvl) || 0;
+        return {
+          ...slot,
+          preparedCount,
+          overPrepared: isPrepared && total > 0 && preparedCount > total,
+        };
+      });
+
+      const slotMap = new Map(perDay.map((s) => [Math.max(0, Math.floor(Number(s.level) || 0)), s]));
+      const spellGroups = [...grouped.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([lvl, list]) => {
+          list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+          const slotRow = slotMap.get(lvl);
+          const slotTotal = Math.max(0, Math.floor(Number(slotRow?.total) || 0));
+          const preparedTotal = preparedByLevel.get(lvl) || 0;
+          return {
+            level: lvl,
+            label: lvl === 0 ? "Level 0 (Cantrips / Orisons)" : `Level ${lvl}`,
+            preparedTotal,
+            slotTotal,
+            hasSlots: slotTotal > 0,
+            overPrepared: isPrepared && slotTotal > 0 && preparedTotal > slotTotal,
+            dc: slotRow?.dc ?? null,
+            spells: list,
+          };
+        });
+
+      const isWizard = lowerName === "wizard" || lowerName.startsWith("wizard ");
+      const spellsHeading = isPrepared
+        ? (isWizard ? "Spellbook & Preparation" : "Prepared Spells")
+        : isSpontaneous
+          ? "Spells Known"
+          : "Spells";
+
       spellcasting = {
-        key: summaryRow?.key || classKey,
+        key: resolvedKey,
         type,
         ability,
         abilityLabel: ability ? ability.toUpperCase() : "",
         abilityMod: summaryRow?.abilityMod ?? null,
         casterLevel: summaryRow?.casterLevel ?? level,
-        preparation: summaryRow?.preparation || "",
-        perDay: Array.isArray(summaryRow?.perDay) ? summaryRow.perDay : [],
+        preparation,
+        isPrepared,
+        isSpontaneous,
+        perDay,
         spellLists: String(sys.spellcasting?.spellLists || "").trim(),
         customSpellCount: customSpells.length,
+        spellsHeading,
+        spellGroups,
+        spellCount: matchingSpells.length,
+        hasSpells: matchingSpells.length > 0,
+        totalPrepared,
       };
     }
 

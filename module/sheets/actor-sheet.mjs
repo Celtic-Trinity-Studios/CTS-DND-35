@@ -39,6 +39,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         tabs: [{ navSelector: ".sheet-tabs", contentSelector: ".sheet-body", initial: tabInitial }],
       }),
     );
+    this._statusSubTab = "conditions";
   }
 
   /** @override */
@@ -141,12 +142,15 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.canPlaceOnMap = canOfferPlaceOnMap({ actor: this.actor });
 
     const spellBuckets = context.items?.spells ?? {};
-    context.hasActorSpells = Object.keys(spellBuckets).some((lvl) => (spellBuckets[lvl]?.length ?? 0) > 0);
+    const flatSpells = Object.values(spellBuckets).flat();
+    context.hasActorSpells = flatSpells.length > 0;
+    context.isStatusSpellsTab = this._statusSubTab === "spells";
 
     if (this.actor.type === "character" || this.actor.type === "npc") {
       const classTabs = buildClassTabEntries({
         classes: context.items.classes,
         features: context.items.features,
+        spells: flatSpells,
         spellcastingSummary: context.system.spellcasting?.summary ?? [],
         config: CTSDND35,
       });
@@ -491,6 +495,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ev.preventDefault();
       const sub = ev.currentTarget.dataset.ctsStatusSub;
       if (!sub) return;
+      this._statusSubTab = sub;
       const root = ev.currentTarget.closest(".cts-status-panel");
       if (!root) return;
       root.querySelectorAll(".cts-status-subtabs [data-cts-status-sub]").forEach((el) => {
@@ -786,6 +791,21 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const current = Math.max(0, Math.floor(Number(item.system.derived?.prepared) || 0));
       const next = ev.currentTarget.classList.contains("cts-prepare-plus") ? current + 1 : Math.max(0, current - 1);
       await item.update({ "system.prepared": next });
+    });
+
+    html.on("click", ".cts-prepare-clear", async (ev) => {
+      ev.preventDefault();
+      const classKey = String(ev.currentTarget.dataset.classKey || "").trim();
+      const updates = [];
+      for (const item of this.actor.items) {
+        if (item.type !== "spell") continue;
+        const prep = Math.max(0, Math.floor(Number(item.system.derived?.prepared ?? item.system.prepared) || 0));
+        if (prep <= 0) continue;
+        const dKey = String(item.system.derived?.classKey || "").trim();
+        if (classKey && dKey && dKey !== "combined" && dKey !== classKey) continue;
+        updates.push({ _id: item.id, "system.prepared": 0 });
+      }
+      if (updates.length) await this.actor.updateEmbeddedDocuments("Item", updates);
     });
 
     html.on("change", "input[type='checkbox'][data-condition-key]", async (ev) => {

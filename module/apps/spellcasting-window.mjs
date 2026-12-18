@@ -329,25 +329,54 @@ export class SpellcastingWindow extends BaseApplication {
         .map(({ key, label, img, summary }) => ({ key, label, img, summary }));
     };
 
+    const preparedByClassLevel = new Map();
+    const preparedByLevelFallback = new Map();
+    for (const sp of caster.items) {
+      if (sp.type !== "spell") continue;
+      const d = sp.system?.derived || {};
+      if (d.preparation !== "prepared") continue;
+      const cnt = Math.max(0, Math.floor(Number(d.prepared) || 0));
+      if (cnt <= 0) continue;
+      const sLvl = Math.max(0, Math.floor(Number(d.slotLevel ?? sp.system?.spellLevel) || 0));
+      if (d.classKey) {
+        const k = `${d.classKey}:${sLvl}`;
+        preparedByClassLevel.set(k, (preparedByClassLevel.get(k) || 0) + cnt);
+      } else {
+        preparedByLevelFallback.set(sLvl, (preparedByLevelFallback.get(sLvl) || 0) + cnt);
+      }
+    }
+
     const summary = Array.isArray(caster.system?.spellcasting?.summary)
       ? caster.system.spellcasting.summary
       : [];
     const primaryCl = summary.length ? Math.max(...summary.map((r) => Number(r.casterLevel) || 0)) : 0;
-    const slotClasses = summary.map((row) => ({
-      key: row.key,
-      className: row.className,
-      casterLevel: row.casterLevel,
-      preparation: row.preparation,
-      slots: (row.perDay || [])
-        .filter((s) => Number(s.total) > 0)
-        .map((s) => ({
-          level: s.level,
-          remaining: s.remaining,
-          total: s.total,
-          dc: s.dc,
-          empty: s.remaining <= 0,
-        })),
-    })).filter((r) => r.slots.length > 0);
+    const slotClasses = summary.map((row) => {
+      const isPrepared = row.preparation === "prepared";
+      return {
+        key: row.key,
+        className: row.className,
+        casterLevel: row.casterLevel,
+        preparation: row.preparation,
+        isPrepared,
+        slots: (row.perDay || [])
+          .filter((s) => Number(s.total) > 0)
+          .map((s) => {
+            const preparedCount =
+              (preparedByClassLevel.get(`${row.key}:${s.level}`) || 0) +
+              (summary.length === 1 ? (preparedByLevelFallback.get(s.level) || 0) : 0);
+            const overPrepared = isPrepared && preparedCount > s.total;
+            return {
+              level: s.level,
+              remaining: s.remaining,
+              total: s.total,
+              preparedCount,
+              overPrepared,
+              dc: s.dc,
+              empty: isPrepared ? preparedCount <= 0 : s.remaining <= 0,
+            };
+          }),
+      };
+    }).filter((r) => r.slots.length > 0);
 
     const powerPointsMax = Math.max(0, Math.floor(Number(caster.system?.spellcasting?.powerPoints) || 0));
     const powerPointsCur = Math.max(0, Math.floor(Number(caster.system?.spellcasting?.powerPointsCurrent) || 0));

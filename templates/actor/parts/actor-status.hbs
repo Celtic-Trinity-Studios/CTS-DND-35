@@ -4,12 +4,12 @@
   <p class="cts-tab-hint cts-status-hint">Tick conditions on <strong>Conditions</strong> (synced with the Token HUD). Staggered, Unconscious, Disabled, Dying, and Dead apply automatically from HP and nonlethal damage, and <strong>Level Up</strong> turns on when a character has enough XP for the next level. Dragging from the <strong>SRD Spells</strong> compendium adds <strong>Spell</strong> items — open the <strong>Spells</strong> sub-tab to see slots and DCs. Use <strong>Buff</strong> items only below for ongoing item-based effects.</p>
 
   <nav class="cts-status-subtabs" aria-label="Status sections">
-    <button type="button" class="item active" data-cts-status-sub="conditions">Conditions</button>
-    <button type="button" class="item" data-cts-status-sub="spells">Spells</button>
+    <button type="button" class="item {{#unless isStatusSpellsTab}}active{{/unless}}" data-cts-status-sub="conditions">Conditions</button>
+    <button type="button" class="item {{#if isStatusSpellsTab}}active{{/if}}" data-cts-status-sub="spells">Spells</button>
   </nav>
 
   <div class="cts-status-subpanes">
-    <div class="cts-status-subpane is-active" data-cts-status-sub="conditions">
+    <div class="cts-status-subpane {{#unless isStatusSpellsTab}}is-active{{/unless}}" data-cts-status-sub="conditions">
       <fieldset class="cts-condition-fieldset">
         <legend class="cts-sr-only">Condition toggles</legend>
         <div class="cts-condition-grid">
@@ -41,7 +41,7 @@
       </label>
     </div>
 
-    <div class="cts-status-subpane" data-cts-status-sub="spells">
+    <div class="cts-status-subpane {{#if isStatusSpellsTab}}is-active{{/if}}" data-cts-status-sub="spells">
       <div class="cts-status-spells-wrap">
         {{#if hasActorSpells}}
         {{> "systems/cts-dnd-35/templates/actor/parts/actor-spells.hbs"}}
