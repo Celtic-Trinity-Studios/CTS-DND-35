@@ -27,6 +27,9 @@ export const DEFAULT_HOUSE_RULES = Object.freeze({
   massiveDamageRule: "50", // "50" | "halfMaxHp" | "disabled"
   potionsAsSwiftAction: false,
 
+  // --- Spellcasting & Automation ---
+  autoApplySpellEffects: true,
+
   // --- Character & Skills ---
   noMulticlassXpPenalty: false,
   fractionalBabSaves: false,
@@ -156,6 +159,8 @@ export function normalizeHouseRules(raw = {}) {
     crittingUndeadConstructs: asBool(src.crittingUndeadConstructs, DEFAULT_HOUSE_RULES.crittingUndeadConstructs),
     massiveDamageRule: asEnum(src.massiveDamageRule, MASSIVE_DAMAGE_RULES, DEFAULT_HOUSE_RULES.massiveDamageRule),
     potionsAsSwiftAction: asBool(src.potionsAsSwiftAction, DEFAULT_HOUSE_RULES.potionsAsSwiftAction),
+
+    autoApplySpellEffects: asBool(src.autoApplySpellEffects, DEFAULT_HOUSE_RULES.autoApplySpellEffects),
 
     noMulticlassXpPenalty: asBool(src.noMulticlassXpPenalty, DEFAULT_HOUSE_RULES.noMulticlassXpPenalty),
     fractionalBabSaves: asBool(src.fractionalBabSaves, DEFAULT_HOUSE_RULES.fractionalBabSaves),

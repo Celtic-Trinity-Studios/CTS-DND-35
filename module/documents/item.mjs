@@ -26,6 +26,7 @@ import {
   pickSpellSquare,
   resolveTokenSquare,
 } from "../hooks/spell-areas.mjs";
+import { applySpellAutomation } from "../hooks/spell-automation.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
@@ -672,11 +673,28 @@ export class CTSDND35Item extends Item {
         }
       }
     }
+    if (!castFailed) {
+      const userTargets = [...(globalThis.game?.user?.targets ?? [])]
+        .filter((t) => t?.actor)
+        .map((t) => ({ actor: t.actor, token: t }));
+      const autoRes = await applySpellAutomation({
+        spell: this,
+        caster: actor,
+        casterToken,
+        targets: userTargets,
+        casterLevel: casterLevel || 1,
+        saveDc: derived.dc != null ? Math.floor(Number(derived.dc)) : null,
+        rangeKind: parsedRange.kind,
+      });
+      if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
+      if (autoRes.lines?.length) lines.push(...autoRes.lines);
+    }
+    const rendered = lines.map((line) => (/^<(div|ul|button)\b/i.test(String(line).trim()) ? line : `<p>${line}</p>`)).join("");
     return ChatMessageDoc.create({
       speaker,
       rolls,
       flavor: esc(this.name),
-      content: `<div class="cts-dnd-35 chat-card"><h3>${esc(this.name)}</h3>${lines.map((line) => `<p>${line}</p>`).join("")}</div>`,
+      content: `<div class="cts-dnd-35 chat-card"><h3>${esc(this.name)}</h3>${rendered}</div>`,
     });
   }
 }

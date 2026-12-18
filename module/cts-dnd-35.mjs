@@ -39,6 +39,10 @@ import {
   registerSpellAreaSockets,
   removeSpellArea,
 } from "./hooks/spell-areas.mjs";
+import {
+  registerSpellAutomationHooks,
+  registerSpellAutomationSockets,
+} from "./hooks/spell-automation.mjs";
 import { refreshAllTargetRings } from "./hooks/token-target-ring.mjs";
 import { CombatXpDialog } from "./apps/combat-xp-dialog.mjs";
 import { LootApp } from "./apps/loot-app.mjs";
@@ -182,6 +186,7 @@ Hooks.once("init", function () {
   registerLootSockets();
   registerCritFumbleSockets();
   registerSpellAreaSockets();
+  registerSpellAutomationSockets();
   registerUserConfigSockets();
   registerCritFumbleChatHooks();
   try {
@@ -500,6 +505,7 @@ Hooks.once("init", function () {
   registerCombatWindowHooks();
   registerSpellcastingWindowHooks();
   registerSpellAreaHooks();
+  registerSpellAutomationHooks();
 
   if (game.keybindings?.register) {
     const priority =

@@ -340,7 +340,7 @@ function buildUnarmedDerived(actor) {
   const feats = attrs.featProfile || analyzeFeats(items);
   const bab = Math.floor(Number(attrs.bab?.total) || 0);
   const round = resolveRoundModifiers(attrs.combat || {}, feats, bab);
-  const sizeKey = systemData.traits?.size || "med";
+  const sizeKey = systemData.traits?.effectiveSize || systemData.traits?.size || "med";
   const monkLevel = items.reduce(
     (sum, item) => sum + (item.type === "class" && /^monk\b/i.test(item.name || "") ? Math.floor(Number(item.system?.level) || 0) : 0),
     0,

@@ -5675,5 +5675,67 @@ button.cts-open-system-help {
   gap: 6px;
 }
 
+/* Spell automation chat cards & effective size badge */
+.cts-size-eff-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.78em;
+  font-weight: 600;
+  background: rgba(82, 183, 136, 0.22);
+  border: 1px solid rgba(82, 183, 136, 0.55);
+  color: #b7f0d2;
+  white-space: nowrap;
+}
+
+.cts-buff-toggle {
+  cursor: pointer;
+  user-select: none;
+  padding: 0 4px;
+}
+
+.cts-spell-auto-box {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(82, 183, 136, 0.1);
+  border-left: 3px solid #52b788;
+  font-size: 0.9em;
+}
+
+.cts-spell-auto-list {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.cts-spell-auto-list li {
+  margin: 2px 0;
+}
+
+.cts-spell-auto-btn {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 1px 6px;
+  font-size: 0.8em;
+  line-height: 1.4;
+  border-radius: 3px;
+  cursor: pointer;
+  width: auto !important;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: inherit;
+}
+
+.cts-spell-auto-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.cts-spell-auto-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 
 

@@ -24,7 +24,7 @@ import {
 } from "../helpers/open-rules.mjs";
 import { critImmuneType, flurryPenalty, monkUnarmedDamage, skillTypedBonus, weaponSizePenalty } from "../helpers/phb-rest.mjs";
 import { getClassFeatureGrants, normalizeClassSkillKeys } from "../helpers/progression-rules.mjs";
-import { getSizeMods, getSizeReachFt } from "../helpers/size-rules.mjs";
+import { getSizeIndex, getSizeKey, getSizeLabel, getSizeMods, getSizeReachFt } from "../helpers/size-rules.mjs";
 import {
   bonusSpellsForScore,
   buildSpellDerived,
@@ -251,6 +251,7 @@ export class CTSDND35Actor extends Actor {
     const systemData = actorData.system;
     this._ensureSystemData(systemData);
 
+    this._applyBuffPrePass(systemData);
     this._prepareAbilities(systemData);
 
     if (actorData.type === "character") this._prepareCharacterData(actorData, systemData);
@@ -430,6 +431,49 @@ export class CTSDND35Actor extends Actor {
   }
 
   /**
+   * Pre-pass over active Buff items for ability score bonuses and size steps,
+   * so derived modifiers, AC, reach, grapple, Hide, encumbrance, and weapon dice
+   * all reflect active buffs (e.g. Enlarge Person, Bull's Strength) without
+   * mutating persisted base ability scores or `system.traits.size`.
+   */
+  _applyBuffPrePass(systemData) {
+    const nz = (x) => Math.trunc(Number(x) || 0);
+    const stackAll = Boolean(getHouseRules().stackAllBonuses);
+    const seenBuffs = new Set();
+    const abilityTotals = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
+    let sizeSteps = 0;
+
+    for (const item of this.items) {
+      if (item.type !== "buff") continue;
+      const active = item.system.active === true || item.system.active === "true";
+      if (!active) continue;
+      const buffName = String(item.name || "").trim().toLowerCase();
+      if (!stackAll && buffName && seenBuffs.has(buffName)) continue;
+      if (buffName) seenBuffs.add(buffName);
+      const m = item.system.modifiers || {};
+      for (const k of Object.keys(abilityTotals)) {
+        abilityTotals[k] += nz(m[k]);
+      }
+      sizeSteps += nz(m.sizeSteps);
+    }
+
+    for (const [k, ability] of Object.entries(systemData.abilities ?? {})) {
+      if (ability && typeof ability === "object") {
+        ability.buffBonus = abilityTotals[k] || 0;
+      }
+    }
+
+    const baseSize = String(this._source?.system?.traits?.size ?? systemData.traits?.size ?? "med").trim() || "med";
+    const baseIdx = getSizeIndex(baseSize);
+    const effectiveSize = sizeSteps !== 0 && baseIdx >= 0 ? getSizeKey(baseIdx + sizeSteps) : baseSize;
+    systemData.traits.size = baseSize;
+    systemData.traits.baseSize = baseSize;
+    systemData.traits.sizeSteps = sizeSteps;
+    systemData.traits.effectiveSize = effectiveSize;
+    systemData.traits.effectiveSizeLabel = getSizeLabel(effectiveSize);
+  }
+
+  /**
    * Sum numeric modifiers from Buff items marked active (parallel to Active Effects).
    */
   _applyBuffItemModifiers(systemData) {
@@ -437,6 +481,10 @@ export class CTSDND35Actor extends Actor {
     const nz = (x) => Math.floor(Number(x) || 0);
     const stackAll = Boolean(getHouseRules().stackAllBonuses);
     const seenBuffs = new Set();
+    let buffAttack = 0;
+    let buffMeleeAttack = 0;
+    let buffRangedAttack = 0;
+    let buffDamage = 0;
     for (const item of this.items) {
       if (item.type !== "buff") continue;
       const active = item.system.active === true || item.system.active === "true";
@@ -449,6 +497,9 @@ export class CTSDND35Actor extends Actor {
         acb[key] = combineTypedBonus(acb[key], val, { stackAll });
       };
       acb.dodge += nz(m.dodge);
+      stackTyped("armor", nz(m.armor));
+      stackTyped("shield", nz(m.shield));
+      stackTyped("naturalArmor", nz(m.naturalArmor));
       stackTyped("deflection", nz(m.deflection));
       stackTyped("insight", nz(m.insight));
       stackTyped("luck", nz(m.luck));
@@ -457,6 +508,10 @@ export class CTSDND35Actor extends Actor {
       acb.circumstance += nz(m.circumstance);
       stackTyped("morale", nz(m.morale));
       acb.misc += nz(m.ac) + nz(m.acMisc);
+      buffAttack += nz(m.attack);
+      buffMeleeAttack += nz(m.meleeAttack);
+      buffRangedAttack += nz(m.rangedAttack);
+      buffDamage += nz(m.damage);
       systemData.attributes.savingThrows.fort.effectBonus += nz(m.fort);
       systemData.attributes.savingThrows.ref.effectBonus += nz(m.ref);
       systemData.attributes.savingThrows.will.effectBonus += nz(m.will);
@@ -477,6 +532,10 @@ export class CTSDND35Actor extends Actor {
         }
       }
     }
+    systemData.attributes.buffAttackBonus = buffAttack;
+    systemData.attributes.buffMeleeAttackBonus = buffMeleeAttack;
+    systemData.attributes.buffRangedAttackBonus = buffRangedAttack;
+    systemData.attributes.buffDamageBonus = buffDamage;
   }
 
   _inventoryWeightLb() {
@@ -574,7 +633,7 @@ export class CTSDND35Actor extends Actor {
 
   _prepareEncumbrance(systemData) {
     const strScore = systemData.abilities?.str?.effective ?? systemData.abilities?.str?.value ?? 10;
-    const sizeKey = systemData.traits?.size || "med";
+    const sizeKey = systemData.traits?.effectiveSize || systemData.traits?.size || "med";
     const limits = getAdjustedCarryingLimits(strScore, sizeKey);
     const weightLb = this._inventoryWeightLb();
     const weightBand = getLoadBandFromWeight(weightLb, limits);
@@ -695,13 +754,17 @@ export class CTSDND35Actor extends Actor {
     if (usePoly) {
       const rawPoly = poly[key];
       const baseScore = rawPoly == null || rawPoly === "" ? 10 : Math.max(0, Math.floor(Number(rawPoly) || 0));
-      return Math.max(0, baseScore - penal);
+      const buff = Math.trunc(Number(ability.buffBonus) || 0);
+      const result = Math.floor(baseScore + buff - penal);
+      return buff < 0 && baseScore - penal >= 1 ? Math.max(1, result) : Math.max(0, result);
     }
     const rawVal = ability.value;
     const parsedVal = rawVal == null || rawVal === "" ? 10 : Number(rawVal);
     const baseVal = Number.isFinite(parsedVal) ? parsedVal : 10;
-    const combined = baseVal + (Number(ability.bonus) || 0) + racial;
-    return Math.max(0, Math.floor(combined - penal));
+    const buff = Math.trunc(Number(ability.buffBonus) || 0);
+    const beforeBuff = baseVal + (Number(ability.bonus) || 0) + racial - penal;
+    const result = Math.floor(beforeBuff + buff);
+    return buff < 0 && beforeBuff >= 1 ? Math.max(1, result) : Math.max(0, result);
   }
 
   _racialAdjustment(systemData, key) {
@@ -826,7 +889,7 @@ export class CTSDND35Actor extends Actor {
     mode("climb");
     mode("burrow");
 
-    const sizeKey = systemData.traits?.size || "med";
+    const sizeKey = systemData.traits?.effectiveSize || systemData.traits?.size || "med";
     const defaultReach = getSizeReachFt(sizeKey);
     const ro = systemData.traits.reachOverride;
     systemData.traits.reachFt =
@@ -917,11 +980,12 @@ export class CTSDND35Actor extends Actor {
     systemData.attributes.bab.total = totalBAB;
     systemData.attributes.bab.attackPenalty = nl;
 
-    const sizeKey = systemData.traits?.size || "med";
+    const sizeKey = systemData.traits?.effectiveSize || systemData.traits?.size || "med";
     const sizeMods = getSizeMods(sizeKey);
 
     const dexMod = systemData.abilities.dex?.mod || 0;
-    const naturalArmor = systemData.attributes.ac.naturalArmor || 0;
+    const bon = systemData.attributes.ac.bonuses || {};
+    const naturalArmor = (systemData.attributes.ac.naturalArmor || 0) + Math.floor(Number(bon.naturalArmor) || 0);
 
     let armorBonus = 0;
     let shieldBonus = 0;
@@ -936,6 +1000,8 @@ export class CTSDND35Actor extends Actor {
         armorBonus = combineTypedBonus(armorBonus, bonus, { stackAll });
       }
     }
+    if (bon.armor) armorBonus = combineTypedBonus(armorBonus, Math.floor(Number(bon.armor) || 0), { stackAll });
+    if (bon.shield) shieldBonus = combineTypedBonus(shieldBonus, Math.floor(Number(bon.shield) || 0), { stackAll });
     if (systemData.attributes.combat?.shieldSpell) {
       shieldBonus = combineTypedBonus(shieldBonus, 4, { stackAll });
     }
@@ -952,7 +1018,6 @@ export class CTSDND35Actor extends Actor {
       effCap != null && Number.isFinite(effCap) ? Math.min(dexForAc, effCap) : dexForAc;
     const acCondition = Math.floor(Number(systemData.attributes.ac.conditionPenalty) || 0);
 
-    const bon = systemData.attributes.ac.bonuses || {};
     const dodgeBonus = Math.floor(Number(bon.dodge) || 0);
     const bonusAcSum =
       dodgeBonus +
@@ -1039,7 +1104,7 @@ export class CTSDND35Actor extends Actor {
       skill.synergy = synergy.bonus;
       const typed = skillTypedBonus(skill, { stackAll });
       skill.typedBonus = typed.total;
-      const sizeHide = key === "hid" ? getSizeMods(systemData.traits?.size || "med").hide || 0 : 0;
+      const sizeHide = key === "hid" ? getSizeMods(systemData.traits?.effectiveSize || systemData.traits?.size || "med").hide || 0 : 0;
       skill.sizeBonus = sizeHide;
       skill.untrainedBlocked = skillDef.untrained === false && Math.floor(Number(skill.ranks) || 0) < 1;
       skill.total =
@@ -1200,22 +1265,28 @@ export class CTSDND35Actor extends Actor {
   }
 
   _prepareAttacksAndSpells(systemData) {
-    const sizeKey = systemData.traits?.size || "med";
+    const baseSizeKey = systemData.traits?.baseSize || systemData.traits?.size || "med";
+    const sizeKey = systemData.traits?.effectiveSize || baseSizeKey;
+    const sizeSteps = Math.trunc(Number(systemData.traits?.sizeSteps) || 0);
     const sizeMods = getSizeMods(sizeKey);
     const mods = {};
     for (const [key, ability] of Object.entries(systemData.abilities || {})) mods[key] = ability.mod || 0;
     const feats = systemData.attributes.featProfile || {};
     const round = systemData.attributes.round || {};
+    const buffAttack = Math.trunc(Number(systemData.attributes.buffAttackBonus) || 0);
+    const buffMeleeAttack = Math.trunc(Number(systemData.attributes.buffMeleeAttackBonus) || 0);
+    const buffRangedAttack = Math.trunc(Number(systemData.attributes.buffRangedAttackBonus) || 0);
+    const buffDamage = Math.trunc(Number(systemData.attributes.buffDamageBonus) || 0);
     const ctx = {
       bab: systemData.attributes.bab.total || 0,
       strMod: mods.str || 0,
       dexMod: mods.dex || 0,
       mods,
       sizeAttack: sizeMods.attack || 0,
-      attackPenalty: systemData.attributes.attackRollPenalty || 0,
-      meleeAttackPenalty: feats.flawNoncombatant ? 2 : 0,
-      rangedAttackPenalty: feats.flawShaky ? 2 : 0,
-      damagePenalty: systemData.attributes.damageRollPenalty || 0,
+      attackPenalty: (systemData.attributes.attackRollPenalty || 0) - buffAttack,
+      meleeAttackPenalty: (feats.flawNoncombatant ? 2 : 0) - buffMeleeAttack,
+      rangedAttackPenalty: (feats.flawShaky ? 2 : 0) - buffRangedAttack,
+      damagePenalty: (systemData.attributes.damageRollPenalty || 0) - buffDamage,
       cannotAttack: !!systemData.attributes.conditionFlags?.cannotAttack,
       weaponFinesse: !!feats.weaponFinesse || Boolean(getHouseRules().freeWeaponFinesse),
       flanking: !!round.flanking,
@@ -1234,7 +1305,8 @@ export class CTSDND35Actor extends Actor {
       monkLevel: this.items.reduce((sum, item) => sum + (item.type === "class" && /^monk\b/i.test(item.name || "") ? Math.floor(Number(item.system?.level) || 0) : 0), 0),
       flurry: !!systemData.attributes.combat?.flurry,
       underwater: !!systemData.attributes.combat?.underwater,
-      sizeKey,
+      sizeKey: baseSizeKey,
+      sizeSteps,
       critImmune:
         (critImmuneType(systemData.details?.creatureType || systemData.traits?.type) &&
           !(

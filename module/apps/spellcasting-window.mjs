@@ -34,6 +34,7 @@ import {
   removeSpellArea,
   resolveTokenSquare,
 } from "../hooks/spell-areas.mjs";
+import { applySpellAutomation } from "../hooks/spell-automation.mjs";
 import {
   resolveDefaultAttacker,
   resolveDefaultTarget,
@@ -307,7 +308,7 @@ export class SpellcastingWindow extends BaseApplication {
     const concentration = Math.floor(Number(caster.system?.skills?.con?.total) || 0);
     const asf = Math.max(0, Math.floor(Number(caster.system?.spellcasting?.arcaneSpellFailureTotal) || 0));
 
-    const sizeKey = caster.system?.traits?.size || "med";
+    const sizeKey = caster.system?.traits?.effectiveSize || caster.system?.traits?.size || "med";
     const sizeAttack = CTSDND35.sizeMods[sizeKey]?.attack || 0;
     const bab = Math.floor(Number(caster.system?.attributes?.bab?.total) || 0);
     const strMod = Math.floor(Number(caster.system?.abilities?.str?.mod) || 0);
@@ -857,7 +858,7 @@ export class SpellcastingWindow extends BaseApplication {
       const targetToken = this._getTargetToken();
       const target = targetToken?.actor ?? null;
 
-      const sizeKey = caster.system?.traits?.size || "med";
+      const sizeKey = caster.system?.traits?.effectiveSize || caster.system?.traits?.size || "med";
       const sizeAttack = CTSDND35.sizeMods[sizeKey]?.attack || 0;
       const bab = Math.floor(Number(caster.system?.attributes?.bab?.total) || 0);
       const abil = Math.floor(Number(caster.system?.abilities?.[mode === "ranged" ? "dex" : "str"]?.mod) || 0);
@@ -1095,6 +1096,7 @@ export class SpellcastingWindow extends BaseApplication {
 
       const penetration = Math.floor(Number(derived.spellPenetration) || 0);
       const targetSr = target ? Math.max(0, Math.floor(Number(target.system?.attributes?.sr?.value) || 0)) : 0;
+      let srResisted = false;
       if ((effCl || penetration) && (!target || targetSr > 0)) {
         const srBonus = effCl + penetration;
         const srRoll = new foundry.dice.Roll(`1d20 ${srBonus >= 0 ? "+" : "-"} ${Math.abs(srBonus)}`);
@@ -1102,6 +1104,7 @@ export class SpellcastingWindow extends BaseApplication {
         rolls.push(srRoll);
         if (targetSr > 0) {
           const beat = srRoll.total >= targetSr;
+          if (!beat && sys.spellResistance !== false) srResisted = true;
           const srText = _canSeeExactStats(target) ? ` vs SR ${targetSr}` : " vs SR";
           lines.push(`Spell resistance check: <strong>${srRoll.total}</strong>${srText} — ${beat ? "penetrated" : "resisted"}`);
           notes.push(`SR ${srRoll.total}${srText} ${beat ? "OK" : "RESIST"}`);
@@ -1135,6 +1138,30 @@ export class SpellcastingWindow extends BaseApplication {
         }
       }
 
+      if (!failed && !srResisted) {
+        const userTargets = [...(game.user?.targets ?? [])].filter((t) => t?.actor);
+        let autoTargets = [];
+        if (targetToken && target) {
+          autoTargets = userTargets.length > 1 && userTargets.some((t) => t.id === targetToken.id)
+            ? userTargets.map((t) => ({ actor: t.actor, token: t }))
+            : [{ actor: target, token: targetToken }];
+        } else if (userTargets.length) {
+          autoTargets = userTargets.map((t) => ({ actor: t.actor, token: t }));
+        }
+        const autoRes = await applySpellAutomation({
+          spell,
+          caster,
+          casterToken,
+          targets: autoTargets,
+          casterLevel: effCl || 1,
+          saveDc: effDc,
+          rangeKind: parsedRange.kind,
+        });
+        if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
+        if (autoRes.lines?.length) lines.push(...autoRes.lines);
+        if (autoRes.notes?.length) notes.push(...autoRes.notes);
+      }
+
       const snippet = spellSummarySnippet(_rawDescription(spell), 220);
       if (snippet) {
         lines.push(`<span class="notes">${_escapeHtml(snippet)}</span>`);
@@ -1153,7 +1180,8 @@ export class SpellcastingWindow extends BaseApplication {
       const flavor = targetName
         ? `${_escapeHtml(casterName)} casts ${_escapeHtml(spell.name)} at ${_escapeHtml(targetName)}`
         : `${_escapeHtml(casterName)} casts ${_escapeHtml(spell.name)}`;
-      const content = `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(spell.name)}</h3>${lines.map((l) => `<p>${l}</p>`).join("")}</div>`;
+      const rendered = lines.map((l) => (/^<(div|ul|button)\b/i.test(String(l).trim()) ? l : `<p>${l}</p>`)).join("");
+      const content = `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(spell.name)}</h3>${rendered}</div>`;
 
       await this._postChat(caster, casterToken, { flavor, content, rolls });
     } finally {

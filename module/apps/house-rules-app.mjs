@@ -175,6 +175,7 @@ export class HouseRulesApp extends foundry.appv1.api.FormApplication {
       crittingUndeadConstructs: Boolean(formData.crittingUndeadConstructs),
       massiveDamageRule: String(formData.massiveDamageRule || "50"),
       potionsAsSwiftAction: Boolean(formData.potionsAsSwiftAction),
+      autoApplySpellEffects: Boolean(formData.autoApplySpellEffects),
 
       noMulticlassXpPenalty: Boolean(formData.noMulticlassXpPenalty),
       fractionalBabSaves: Boolean(formData.fractionalBabSaves),

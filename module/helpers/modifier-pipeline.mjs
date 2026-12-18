@@ -33,7 +33,7 @@ export function resetActorEffectBuckets(systemData) {
   if (!systemData.attributes.ac) systemData.attributes.ac = {};
   systemData.attributes.ac.bonuses ??= {};
   const acb = systemData.attributes.ac.bonuses;
-  for (const k of ["dodge", "deflection", "insight", "luck", "sacred", "profane", "circumstance", "morale", "misc"]) {
+  for (const k of ["dodge", "deflection", "insight", "luck", "sacred", "profane", "circumstance", "morale", "misc", "armor", "shield", "naturalArmor"]) {
     acb[k] = 0;
   }
 

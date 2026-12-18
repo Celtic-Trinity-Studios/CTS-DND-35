@@ -1,0 +1,1061 @@
+/**
+ * Pure D&D 3.5 spell automation resolver & mechanical helpers.
+ * Maps spells to structured buffs, size changes, status conditions, damage,
+ * healing, and temporary HP using a curated SRD registry plus a conservative
+ * fallback parser for SRD descriptions and explicit `system.damage.parts`.
+ *
+ * Zero Foundry runtime globals so everything can be unit-tested directly with Node.
+ */
+
+import { extractSpellHeaderFields, parseSpellDuration } from "./spell-area.mjs";
+import { getSizeIndex } from "./size-rules.mjs";
+
+const NAME_ALIASES = Object.freeze({
+  enlarge: "enlarge person",
+  reduce: "reduce person",
+  "melf's acid arrow": "acid arrow",
+  "improved invisibility": "invisibility, greater",
+  "protection from chaos": "protection from evil",
+  "protection from good": "protection from evil",
+  "protection from law": "protection from evil",
+  "magic circle against chaos": "magic circle against evil",
+  "magic circle against good": "magic circle against evil",
+  "magic circle against law": "magic circle against evil",
+  "hold animal": "hold person",
+  "hold monster": "hold person",
+  "hold person, mass": "hold person",
+  "hold monster, mass": "hold person",
+  "charm monster": "charm person",
+  "charm animal": "charm person",
+  "daze monster": "daze",
+  "deep slumber": "sleep",
+  "confusion, lesser": "confusion",
+  "enlarge person, mass": "enlarge person",
+  "reduce person, mass": "reduce person",
+  "bull's strength, mass": "bull's strength",
+  "cat's grace, mass": "cat's grace",
+  "bear's endurance, mass": "bear's endurance",
+  "fox's cunning, mass": "fox's cunning",
+  "owl's wisdom, mass": "owl's wisdom",
+  "eagle's splendor, mass": "eagle's splendor",
+  "invisibility, greater": "invisibility",
+  "invisibility sphere": "invisibility",
+  "invisibility, mass": "invisibility",
+  "waves of fatigue": "touch of fatigue",
+  "waves of exhaustion": "ray of exhaustion",
+});
+
+const WORD_NUMBERS = Object.freeze({
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  fifteen: 15,
+  twenty: 20,
+  twentyfive: 25,
+  thirty: 30,
+});
+
+/**
+ * Normalize a spell name for registry lookup.
+ * Handles curly quotes, whitespace, parenthetical suffixes, and
+ * "Mass X" / "Greater X" / "Lesser X" -> "X, mass/greater/lesser".
+ * @param {string} name
+ * @returns {string}
+ */
+export function normalizeSpellName(name) {
+  let s = String(name ?? "")
+    .replace(/[\u2018\u2019\u02BC]/g, "'")
+    .replace(/[\u201C\u201D]/g, "\"")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+  if (!s) return "";
+
+  // Strip trailing parenthetical tag like "(3.5)" or "(Heightened)"
+  const stripped = s.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  if (stripped) s = stripped;
+
+  const prefixMatch = s.match(/^(mass|greater|lesser|communal)\s+(.+)$/);
+  if (prefixMatch) {
+    s = `${prefixMatch[2]}, ${prefixMatch[1]}`;
+  }
+  return NAME_ALIASES[s] ?? s;
+}
+
+function decodeHtml(html) {
+  return String(html ?? "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&minus;/gi, "-")
+    .replace(/&ndash;/gi, "-")
+    .replace(/&mdash;/gi, "-")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, "\"")
+    .replace(/&#39;/gi, "'");
+}
+
+function stripStatBlockHeader(html) {
+  const withoutTables = String(html ?? "").replace(/<table[\s\S]*?<\/table>/gi, " ");
+  return decodeHtml(withoutTables.replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function clamp(n, min, max) {
+  return Math.max(min, Math.min(max, n));
+}
+
+function parseIntWord(tok) {
+  if (tok == null) return null;
+  const raw = String(tok).trim().toLowerCase().replace(/[-\s]/g, "");
+  if (Object.prototype.hasOwnProperty.call(WORD_NUMBERS, raw)) return WORD_NUMBERS[raw];
+  const n = parseInt(raw, 10);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Curated D&D 3.5 SRD spell definitions.
+ * Each factory receives clamped caster level `cl >= 1` and returns a partial effect spec:
+ * - `harmless?: boolean`
+ * - `hostile?: boolean`
+ * - `modifiers?: Record<string, number | Record<string, number>>`
+ * - `dynamicModifiers?: Record<string, { formula: string, sign: 1 | -1 }>`
+ * - `conditions?: string[]`
+ * - `damage?: { formula: string, damageType?: string, nonlethal?: boolean, halfOnSave?: boolean }`
+ * - `heal?: { formula: string }`
+ * - `tempHp?: { formula: string }`
+ * - `defaultDurationRounds?: number | null`
+ * - `notes?: string[]`
+ * - `buffOnly?: boolean` (create buff item even if no numeric modifiers, e.g. for tracking)
+ */
+const SPELL_REGISTRY = {
+  // --- Size & Transmutation Buffs ---
+  "enlarge person": () => ({
+    harmless: true,
+    modifiers: { sizeSteps: 1, str: 2, dex: -2 },
+    notes: [
+      "Size increases 1 category (+2 size Str, −2 size Dex).",
+      "Attack/AC (−1), grapple (+4), Hide (−4), reach, and weapon damage scale automatically.",
+      "Affects humanoid creatures only (unwilling targets get a Fortitude save).",
+    ],
+  }),
+  "reduce person": () => ({
+    harmless: true,
+    modifiers: { sizeSteps: -1, dex: 2, str: -2 },
+    notes: [
+      "Size decreases 1 category (+2 size Dex, −2 size Str).",
+      "Attack/AC (+1), grapple (−4), Hide (+4), reach, and weapon damage scale automatically.",
+      "Affects humanoid creatures only (unwilling targets get a Fortitude save).",
+    ],
+  }),
+  "righteous might": (cl) => ({
+    harmless: true,
+    modifiers: { sizeSteps: 1, str: 4, con: 2, naturalArmor: 2 },
+    notes: [
+      "Size increases 1 category (+4 size Str, +2 size Con, +2 enhancement natural armor).",
+      `Also grants DR ${cl >= 15 ? 9 : cl >= 12 ? 6 : 3}/evil or good (not auto-tracked).`,
+    ],
+  }),
+  expansion: () => ({
+    harmless: true,
+    modifiers: { sizeSteps: 1, str: 2, dex: -2 },
+    notes: ["Size increases 1 category (+2 size Str, −2 size Dex)."],
+  }),
+  compression: () => ({
+    harmless: true,
+    modifiers: { sizeSteps: -1, dex: 2, str: -2 },
+    notes: ["Size decreases 1 category (+2 size Dex, −2 size Str)."],
+  }),
+
+  // --- Ability Score Buffs ---
+  "bull's strength": () => ({
+    harmless: true,
+    modifiers: { str: 4 },
+    notes: ["+4 enhancement bonus to Strength."],
+  }),
+  "cat's grace": () => ({
+    harmless: true,
+    modifiers: { dex: 4 },
+    notes: ["+4 enhancement bonus to Dexterity."],
+  }),
+  "bear's endurance": () => ({
+    harmless: true,
+    modifiers: { con: 4 },
+    notes: ["+4 enhancement bonus to Constitution (+2 HP per HD while active)."],
+  }),
+  "fox's cunning": () => ({
+    harmless: true,
+    modifiers: { int: 4 },
+    notes: ["+4 enhancement bonus to Intelligence (does not grant bonus skill points or spells)."],
+  }),
+  "owl's wisdom": () => ({
+    harmless: true,
+    modifiers: { wis: 4 },
+    notes: ["+4 enhancement bonus to Wisdom (does not grant bonus spells)."],
+  }),
+  "eagle's splendor": () => ({
+    harmless: true,
+    modifiers: { cha: 4 },
+    notes: ["+4 enhancement bonus to Charisma."],
+  }),
+  rage: () => ({
+    harmless: true,
+    modifiers: { str: 2, con: 2, will: 1, ac: -2 },
+    notes: ["+2 morale Str, +2 morale Con, +1 morale Will, −2 AC."],
+  }),
+
+  // --- AC & Protection Buffs ---
+  "mage armor": () => ({
+    harmless: true,
+    modifiers: { armor: 4 },
+    notes: ["+4 armor bonus to AC (does not stack with worn armor unless All Bonuses Stack is enabled)."],
+  }),
+  "mage armor, greater": () => ({
+    harmless: true,
+    modifiers: { armor: 6 },
+    notes: ["+6 armor bonus to AC."],
+  }),
+  shield: () => ({
+    harmless: true,
+    modifiers: { shield: 4 },
+    notes: ["+4 shield bonus to AC; negates Magic Missile directed at you."],
+  }),
+  "shield of faith": (cl) => {
+    const b = clamp(2 + Math.floor(cl / 6), 2, 5);
+    return {
+      harmless: true,
+      modifiers: { deflection: b },
+      notes: [`+${b} deflection bonus to AC.`],
+    };
+  },
+  barkskin: (cl) => {
+    const b = clamp(2 + Math.floor(Math.max(0, cl - 3) / 3), 2, 5);
+    return {
+      harmless: true,
+      modifiers: { naturalArmor: b },
+      notes: [`+${b} enhancement bonus to natural armor.`],
+    };
+  },
+  "protection from evil": () => ({
+    harmless: true,
+    modifiers: { deflection: 2, fort: 2, ref: 2, will: 2 },
+    notes: ["+2 deflection AC & +2 resistance saves (RAW: against attacks/effects from chosen alignment)."],
+  }),
+  "magic circle against evil": () => ({
+    harmless: true,
+    modifiers: { deflection: 2, fort: 2, ref: 2, will: 2 },
+    notes: ["+2 deflection AC & +2 resistance saves (10-ft radius; RAW: vs chosen alignment)."],
+  }),
+  "shield other": () => ({
+    harmless: true,
+    modifiers: { deflection: 1, fort: 1, ref: 1, will: 1 },
+    notes: ["+1 deflection AC & +1 resistance saves; half damage redirected to caster."],
+  }),
+  blur: () => ({
+    harmless: true,
+    buffOnly: true,
+    notes: ["20% concealment miss chance against attacks."],
+  }),
+  displacement: () => ({
+    harmless: true,
+    buffOnly: true,
+    notes: ["50% concealment miss chance against attacks."],
+  }),
+  "mirror image": (cl) => ({
+    harmless: true,
+    buffOnly: true,
+    notes: [`Creates 1d4 + ${Math.min(8, Math.floor(cl / 3))} illusory figments.`],
+  }),
+  stoneskin: (cl) => ({
+    harmless: true,
+    buffOnly: true,
+    notes: [`DR 10/adamantine until ${Math.min(150, cl * 10)} points of damage absorbed.`],
+  }),
+
+  // --- Combat & Morale Buffs ---
+  haste: () => ({
+    harmless: true,
+    modifiers: { attack: 1, dodge: 1, ref: 1, landSpeed: 30 },
+    notes: [
+      "+1 attack, +1 dodge AC, +1 Reflex, +30 ft land speed (max double base speed).",
+      "Grants 1 extra attack at highest BAB during a full attack.",
+    ],
+  }),
+  bless: () => ({
+    harmless: true,
+    modifiers: { attack: 1 },
+    notes: ["+1 morale bonus on attack rolls (and on saves against fear)."],
+  }),
+  aid: (cl) => ({
+    harmless: true,
+    modifiers: { attack: 1 },
+    tempHp: { formula: `1d8 + ${Math.min(10, cl)}` },
+    notes: ["+1 morale bonus on attack rolls (and saves vs fear) plus temporary HP."],
+  }),
+  prayer: () => ({
+    harmless: true,
+    modifiers: { attack: 1, damage: 1, fort: 1, ref: 1, will: 1, allSkills: 1 },
+    notes: ["+1 luck bonus on attacks, weapon damage, saves, and skills (foes take −1)."],
+  }),
+  heroism: () => ({
+    harmless: true,
+    modifiers: { attack: 2, fort: 2, ref: 2, will: 2, allSkills: 2 },
+    notes: ["+2 morale bonus on attack rolls, saves, and skill checks."],
+  }),
+  "heroism, greater": (cl) => ({
+    harmless: true,
+    modifiers: { attack: 4, fort: 4, ref: 4, will: 4, allSkills: 4 },
+    tempHp: { formula: String(Math.min(20, cl)) },
+    notes: ["+4 morale bonus on attacks, saves, and skills; immunity to fear; temporary HP."],
+  }),
+  "good hope": () => ({
+    harmless: true,
+    modifiers: { attack: 2, damage: 2, fort: 2, ref: 2, will: 2, allSkills: 2 },
+    notes: ["+2 morale bonus on attacks, weapon damage, saves, and skill checks."],
+  }),
+  "divine favor": (cl) => {
+    const b = clamp(Math.floor(cl / 3), 1, 3);
+    return {
+      harmless: true,
+      modifiers: { attack: b, damage: b },
+      notes: [`+${b} luck bonus on attack and weapon damage rolls.`],
+    };
+  },
+  "divine power": (cl) => ({
+    harmless: true,
+    modifiers: { str: 6 },
+    tempHp: { formula: String(cl) },
+    notes: ["+6 enhancement Str & +1 temp HP/CL; BAB becomes equal to character level (adjust manually if lower)."],
+  }),
+  "true strike": () => ({
+    harmless: true,
+    modifiers: { attack: 20 },
+    notes: ["+20 insight bonus on your next single attack roll; ignores concealment."],
+  }),
+  "expeditious retreat": () => ({
+    harmless: true,
+    modifiers: { landSpeed: 30 },
+    notes: ["+30 ft enhancement bonus to base land speed."],
+  }),
+  longstrider: () => ({
+    harmless: true,
+    modifiers: { landSpeed: 10 },
+    notes: ["+10 ft enhancement bonus to base land speed."],
+  }),
+  jump: (cl) => {
+    const b = cl >= 9 ? 30 : cl >= 5 ? 20 : 10;
+    return {
+      harmless: true,
+      modifiers: { skills: { jmp: b } },
+      notes: [`+${b} enhancement bonus on Jump checks.`],
+    };
+  },
+  guidance: () => ({
+    harmless: true,
+    modifiers: { attack: 1 },
+    notes: ["+1 competence bonus on one attack roll, saving throw, or skill check."],
+  }),
+  resistance: () => ({
+    harmless: true,
+    modifiers: { fort: 1, ref: 1, will: 1 },
+    notes: ["+1 resistance bonus on saving throws."],
+  }),
+  foresight: () => ({
+    harmless: true,
+    modifiers: { insight: 2, ref: 2 },
+    notes: ["+2 insight bonus to AC and Reflex saves; never surprised or flat-footed."],
+  }),
+  nerveskitter: () => ({
+    harmless: true,
+    modifiers: { init: 5 },
+    notes: ["+5 bonus on initiative check."],
+  }),
+  invisibility: () => ({
+    harmless: true,
+    conditions: ["invisible"],
+    notes: ["Target becomes invisible."],
+  }),
+
+  // --- Temporary HP Only ---
+  virtue: () => ({
+    harmless: true,
+    tempHp: { formula: "1" },
+  }),
+  "false life": (cl) => ({
+    harmless: true,
+    tempHp: { formula: `1d10 + ${Math.min(10, cl)}` },
+  }),
+
+  // --- Debuffs & Status Conditions ---
+  slow: () => ({
+    hostile: true,
+    modifiers: { attack: -1, ac: -1, ref: -1 },
+    conditions: ["slowed"],
+    notes: ["−1 attack, −1 AC, −1 Reflex; staggered (single move or standard action) and half speed."],
+  }),
+  bane: () => ({
+    hostile: true,
+    modifiers: { attack: -1 },
+    notes: ["−1 penalty on attack rolls (and saves vs fear)."],
+  }),
+  "crushing despair": () => ({
+    hostile: true,
+    modifiers: { attack: -2, damage: -2, fort: -2, ref: -2, will: -2, allSkills: -2 },
+    notes: ["−2 penalty on attacks, weapon damage, saves, and skill checks."],
+  }),
+  "ray of enfeeblement": (cl) => ({
+    hostile: true,
+    dynamicModifiers: { str: { formula: `1d6 + ${Math.min(5, Math.floor(cl / 2))}`, sign: -1 } },
+    notes: ["Strength penalty (cannot reduce Str below 1)."],
+  }),
+  "bestow curse": () => ({
+    hostile: true,
+    modifiers: { attack: -4, fort: -4, ref: -4, will: -4, allSkills: -4 },
+    notes: ["Applied −4 penalty variant (alternate options: −6 to one ability or 50% no action)."],
+  }),
+  "blindness/deafness": () => ({
+    hostile: true,
+    conditions: ["blinded"],
+    notes: ["Applied Blinded (swap to Deafened on the target if deafness was chosen)."],
+  }),
+  glitterdust: () => ({
+    hostile: true,
+    conditions: ["blinded"],
+    notes: ["Blinded; also outlines invisible creatures and applies −40 Hide."],
+  }),
+  "power word blind": () => ({
+    hostile: true,
+    conditions: ["blinded"],
+  }),
+  "power word stun": () => ({
+    hostile: true,
+    conditions: ["stunned"],
+  }),
+  daze: () => ({
+    hostile: true,
+    conditions: ["dazed"],
+  }),
+  flare: () => ({
+    hostile: true,
+    conditions: ["dazzled"],
+  }),
+  "hold person": () => ({
+    hostile: true,
+    conditions: ["paralyzed"],
+    notes: ["Target is paralyzed (new Will save each round as a full-round action)."],
+  }),
+  sleep: () => ({
+    hostile: true,
+    conditions: ["unconscious"],
+    notes: ["Affects up to 4 HD of creatures (lowest HD first)."],
+  }),
+  entangle: () => ({
+    hostile: true,
+    conditions: ["entangled"],
+  }),
+  doom: () => ({
+    hostile: true,
+    conditions: ["shaken"],
+  }),
+  scare: () => ({
+    hostile: true,
+    conditions: ["shaken"],
+    notes: ["Frightened on failed save, shaken for 1 round on successful save (up to 5 HD)."],
+  }),
+  "cause fear": () => ({
+    hostile: true,
+    conditions: ["frightened"],
+    notes: ["Frightened 1d4 rounds on failed save (shaken 1 round on save)."],
+  }),
+  fear: () => ({
+    hostile: true,
+    conditions: ["panicked"],
+    notes: ["Panicked on failed save (shaken 1 round on save)."],
+  }),
+  confusion: () => ({
+    hostile: true,
+    conditions: ["confused"],
+  }),
+  "charm person": () => ({
+    hostile: true,
+    conditions: ["charmed"],
+  }),
+  "touch of fatigue": () => ({
+    hostile: true,
+    conditions: ["fatigued"],
+  }),
+  "ray of exhaustion": () => ({
+    hostile: true,
+    conditions: ["exhausted"],
+  }),
+  "stinking cloud": () => ({
+    hostile: true,
+    conditions: ["nauseated"],
+  }),
+  "ghoul touch": () => ({
+    hostile: true,
+    conditions: ["paralyzed"],
+  }),
+  "flesh to stone": () => ({
+    hostile: true,
+    conditions: ["petrified"],
+  }),
+
+  // --- Healing ---
+  "cure minor wounds": () => ({ harmless: true, heal: { formula: "1" } }),
+  "cure light wounds": (cl) => ({ harmless: true, heal: { formula: `1d8 + ${Math.min(5, cl)}` } }),
+  "cure moderate wounds": (cl) => ({ harmless: true, heal: { formula: `2d8 + ${Math.min(10, cl)}` } }),
+  "cure serious wounds": (cl) => ({ harmless: true, heal: { formula: `3d8 + ${Math.min(15, cl)}` } }),
+  "cure critical wounds": (cl) => ({ harmless: true, heal: { formula: `4d8 + ${Math.min(20, cl)}` } }),
+  "cure light wounds, mass": (cl) => ({ harmless: true, heal: { formula: `1d8 + ${Math.min(25, cl)}` } }),
+  "cure moderate wounds, mass": (cl) => ({ harmless: true, heal: { formula: `2d8 + ${Math.min(30, cl)}` } }),
+  "cure serious wounds, mass": (cl) => ({ harmless: true, heal: { formula: `3d8 + ${Math.min(35, cl)}` } }),
+  "cure critical wounds, mass": (cl) => ({ harmless: true, heal: { formula: `4d8 + ${Math.min(40, cl)}` } }),
+  heal: (cl) => ({ harmless: true, heal: { formula: String(Math.min(150, cl * 10)) } }),
+  "heal, mass": (cl) => ({ harmless: true, heal: { formula: String(Math.min(250, cl * 10)) } }),
+
+  // --- Damage ---
+  "magic missile": (cl) => {
+    const missiles = clamp(1 + Math.floor((cl - 1) / 2), 1, 5);
+    return {
+      hostile: true,
+      damage: { formula: `${missiles}d4 + ${missiles}`, damageType: "force" },
+      notes: [`${missiles} missile${missiles === 1 ? "" : "s"} (1d4+1 force each, auto-hit, no save).`],
+    };
+  },
+  "burning hands": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(5, cl)}d4`, damageType: "fire", halfOnSave: true },
+  }),
+  "shocking grasp": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(5, cl)}d6`, damageType: "electricity" },
+  }),
+  "acid splash": () => ({
+    hostile: true,
+    damage: { formula: "1d3", damageType: "acid" },
+  }),
+  "ray of frost": () => ({
+    hostile: true,
+    damage: { formula: "1d3", damageType: "cold" },
+  }),
+  "disrupt undead": () => ({
+    hostile: true,
+    damage: { formula: "1d6", damageType: "positive" },
+  }),
+  "inflict minor wounds": () => ({
+    hostile: true,
+    damage: { formula: "1", damageType: "negative" },
+  }),
+  "inflict light wounds": (cl) => ({
+    hostile: true,
+    damage: { formula: `1d8 + ${Math.min(5, cl)}`, damageType: "negative", halfOnSave: true },
+  }),
+  "inflict moderate wounds": (cl) => ({
+    hostile: true,
+    damage: { formula: `2d8 + ${Math.min(10, cl)}`, damageType: "negative", halfOnSave: true },
+  }),
+  "inflict serious wounds": (cl) => ({
+    hostile: true,
+    damage: { formula: `3d8 + ${Math.min(15, cl)}`, damageType: "negative", halfOnSave: true },
+  }),
+  "inflict critical wounds": (cl) => ({
+    hostile: true,
+    damage: { formula: `4d8 + ${Math.min(20, cl)}`, damageType: "negative", halfOnSave: true },
+  }),
+  "inflict light wounds, mass": (cl) => ({
+    hostile: true,
+    damage: { formula: `1d8 + ${Math.min(25, cl)}`, damageType: "negative", halfOnSave: true },
+  }),
+  "inflict moderate wounds, mass": (cl) => ({
+    hostile: true,
+    damage: { formula: `2d8 + ${Math.min(30, cl)}`, damageType: "negative", halfOnSave: true },
+  }),
+  "inflict serious wounds, mass": (cl) => ({
+    hostile: true,
+    damage: { formula: `3d8 + ${Math.min(35, cl)}`, damageType: "negative", halfOnSave: true },
+  }),
+  "inflict critical wounds, mass": (cl) => ({
+    hostile: true,
+    damage: { formula: `4d8 + ${Math.min(40, cl)}`, damageType: "negative", halfOnSave: true },
+  }),
+  harm: (cl) => ({
+    hostile: true,
+    damage: { formula: String(Math.min(150, cl * 10)), damageType: "negative", halfOnSave: true },
+    notes: ["Cannot reduce target below 1 HP (adjust manually if it would)."],
+  }),
+  fireball: (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(10, cl)}d6`, damageType: "fire", halfOnSave: true },
+  }),
+  "delayed blast fireball": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(20, cl)}d6`, damageType: "fire", halfOnSave: true },
+  }),
+  "lightning bolt": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(10, cl)}d6`, damageType: "electricity", halfOnSave: true },
+  }),
+  "scorching ray": (cl) => {
+    const rays = cl >= 11 ? 3 : cl >= 7 ? 2 : 1;
+    return {
+      hostile: true,
+      damage: { formula: `${rays * 4}d6`, damageType: "fire" },
+      notes: [`${rays} ray${rays === 1 ? "" : "s"} of 4d6 fire (combined total; requires ranged touch).`],
+    };
+  },
+  "acid arrow": (cl) => {
+    const rds = 1 + Math.floor(cl / 3);
+    return {
+      hostile: true,
+      damage: { formula: "2d4", damageType: "acid" },
+      notes: [`Deals 2d4 acid immediately; repeats for ${rds} total round${rds === 1 ? "" : "s"}.`],
+    };
+  },
+  "sound burst": () => ({
+    hostile: true,
+    damage: { formula: "1d8", damageType: "sonic" },
+    conditions: ["stunned"],
+    notes: ["1d8 sonic damage; Fortitude negates 1-round stun."],
+  }),
+  "flaming sphere": () => ({
+    hostile: true,
+    damage: { formula: "2d6", damageType: "fire" },
+  }),
+  "searing light": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.max(1, Math.min(5, Math.floor(cl / 2)))}d8`, damageType: "radiant" },
+    notes: ["1d8 per 2 CL (1d6/CL vs undead, 1d8/CL vs sunlight-vulnerable undead)."],
+  }),
+  "ice storm": () => ({
+    hostile: true,
+    damage: { formula: "3d6 + 2d6", damageType: "cold" },
+    notes: ["3d6 bludgeoning + 2d6 cold damage (no save)."],
+  }),
+  "cone of cold": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(15, cl)}d6`, damageType: "cold", halfOnSave: true },
+  }),
+  "flame strike": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(15, cl)}d6`, damageType: "fire", halfOnSave: true },
+    notes: ["Half fire damage, half divine power (not subject to fire resistance)."],
+  }),
+  "chain lightning": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(20, cl)}d6`, damageType: "electricity", halfOnSave: true },
+  }),
+  "fire storm": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(20, cl)}d6`, damageType: "fire", halfOnSave: true },
+  }),
+  "polar ray": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(25, cl)}d6`, damageType: "cold" },
+  }),
+  disintegrate: (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(40, cl * 2)}d6`, damageType: "force" },
+    notes: ["On a successful Fortitude save, deals 5d6 damage instead."],
+  }),
+  "horrid wilting": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(20, cl)}d6`, damageType: "negative", halfOnSave: true },
+  }),
+  "blade barrier": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.min(15, cl)}d6`, damageType: "slashing", halfOnSave: true },
+  }),
+  "call lightning": () => ({
+    hostile: true,
+    damage: { formula: "3d6", damageType: "electricity", halfOnSave: true },
+    notes: ["3d10 electricity if cast outdoors in a stormy area."],
+  }),
+  "call lightning storm": () => ({
+    hostile: true,
+    damage: { formula: "5d6", damageType: "electricity", halfOnSave: true },
+  }),
+  "chill touch": () => ({
+    hostile: true,
+    damage: { formula: "1d6", damageType: "negative" },
+    notes: ["Plus 1 point of Strength damage on failed Fortitude save."],
+  }),
+  "produce flame": (cl) => ({
+    hostile: true,
+    damage: { formula: `1d6 + ${Math.min(5, cl)}`, damageType: "fire" },
+  }),
+  "vampiric touch": (cl) => ({
+    hostile: true,
+    damage: { formula: `${Math.max(1, Math.min(10, Math.floor(cl / 2)))}d6`, damageType: "negative" },
+    notes: ["Caster gains temporary HP equal to damage dealt."],
+  }),
+  "meteor swarm": () => ({
+    hostile: true,
+    damage: { formula: "24d6", damageType: "fire", halfOnSave: true },
+    notes: ["4 spheres × 6d6 fire (plus 2d6 bludgeoning on direct ranged touch hits)."],
+  }),
+  sunburst: () => ({
+    hostile: true,
+    damage: { formula: "6d6", damageType: "radiant", halfOnSave: true },
+    conditions: ["blinded"],
+  }),
+};
+
+/**
+ * Parse a spell's saving throw header/derived info.
+ * @param {string} saveHeader
+ * @param {object} [derived]
+ */
+export function parseSpellSaveInfo(saveHeader = "", derived = {}) {
+  const raw = String(saveHeader ?? "").trim();
+  const lower = raw.toLowerCase();
+  const none = /^none\b/.test(lower) || String(derived?.saveAbility || "").toLowerCase() === "none";
+  let ability = String(derived?.saveAbility || "").trim().toLowerCase();
+  if (!ability || ability === "none") {
+    if (/\bfortitude\b|\bfort\b/.test(lower)) ability = "fort";
+    else if (/\breflex\b|\bref\b/.test(lower)) ability = "ref";
+    else if (/\bwill\b/.test(lower)) ability = "will";
+    else ability = "";
+  }
+  if (none) ability = "";
+  const harmless = /\(harmless\)/.test(lower);
+  const half = Boolean(derived?.halfOnSave) || /\bhalf\b/.test(lower);
+  const negates = !half && /\bnegates\b/.test(lower);
+  const partial = !half && !negates && /\bpartial\b/.test(lower);
+  return { ability, harmless, half, negates, partial, raw };
+}
+
+function parseDamageTypeNear(snippet) {
+  const s = String(snippet ?? "").toLowerCase();
+  for (const t of ["fire", "cold", "acid", "electricity", "sonic", "force", "nonlethal", "positive", "negative", "bludgeoning", "piercing", "slashing", "divine"]) {
+    if (new RegExp(`\\b${t}\\b`).test(s)) return t;
+  }
+  return "";
+}
+
+function parseGenericDamageOrHeal(bodyText, cl) {
+  const text = String(bodyText ?? "");
+  if (!text) return null;
+
+  // 1. Healing: "cures 1d8 points of damage +1 point per caster level (maximum +5)"
+  const healRe = /\b(?:cures?|heals?)\s+(\d+d\d+|\d+)(?:\s*\+\s*(\d+))?\s*(?:points?\s+of\s+(?:damage|hit points?)|hit points?)(?:\s*(?:\+|plus)\s*(\d+)\s*(?:points?)?\s*(?:\/|per)\s*(?:caster\s+)?level(?:\s*\((?:max(?:imum)?\.?\s*\+?\s*(\d+))\))?)?/i;
+  const hm = text.match(healRe);
+  if (hm) {
+    let formula = hm[1];
+    if (hm[2]) formula += ` + ${hm[2]}`;
+    if (hm[3]) {
+      const per = parseInt(hm[3], 10) || 1;
+      const cap = hm[4] ? parseInt(hm[4], 10) : Infinity;
+      const bonus = Math.min(cap, per * cl);
+      if (bonus > 0) formula += ` + ${bonus}`;
+    }
+    return { harmless: true, heal: { formula } };
+  }
+
+  // 2. Temporary HP: "gains 1d10 temporary hit points +1 point per caster level (maximum +10)"
+  const tempRe = /\bgains?\s+(\d+d\d+|\d+)(?:\s*\+\s*(\d+))?\s*temporary\s+hit\s+points?(?:\s*(?:\+|plus)\s*(\d+)\s*(?:points?)?\s*(?:\/|per)\s*(?:caster\s+)?level(?:\s*\((?:max(?:imum)?\.?\s*\+?\s*(\d+))\))?)?/i;
+  const tm = text.match(tempRe);
+  if (tm) {
+    let formula = tm[1];
+    if (tm[2]) formula += ` + ${tm[2]}`;
+    if (tm[3]) {
+      const per = parseInt(tm[3], 10) || 1;
+      const cap = tm[4] ? parseInt(tm[4], 10) : Infinity;
+      const bonus = Math.min(cap, per * cl);
+      if (bonus > 0) formula += ` + ${bonus}`;
+    }
+    return { harmless: true, tempHp: { formula } };
+  }
+
+  // 3. Scaling damage: "deals 1d6 points of fire damage per caster level (maximum 10d6)"
+  const scaleDmgRe = /\b(?:deals?|inflicts?|takes?|suffers?)\s+(\d+)d(\d+)\s+points?\s+of\s+(?:([a-z]+)\s+)?damage\s+per\s+(?:(\d+|two|three|four|five)\s+)?(?:caster\s+)?levels?(?:\s*\((?:max(?:imum)?\.?\s*(\d+)d\d+)\))?/i;
+  const sm = text.match(scaleDmgRe);
+  if (sm) {
+    const baseDice = parseInt(sm[1], 10) || 1;
+    const sides = parseInt(sm[2], 10) || 6;
+    const dtype = parseDamageTypeNear(sm[3] || "");
+    const step = parseIntWord(sm[4]) || 1;
+    const capDice = sm[5] ? parseInt(sm[5], 10) : Infinity;
+    const totalDice = Math.max(baseDice, Math.min(capDice, baseDice * Math.floor(cl / step)));
+    return {
+      hostile: true,
+      damage: {
+        formula: `${totalDice}d${sides}`,
+        damageType: dtype === "nonlethal" ? "" : dtype,
+        nonlethal: dtype === "nonlethal",
+      },
+    };
+  }
+
+  // 4. Flat damage: "deals 2d6 points of acid damage" or "deals 1d4+1 points of force damage"
+  const flatDmgRe = /\b(?:deals?|inflicts?|takes?|suffers?)\s+(\d+d\d+(?:\s*[+-]\s*\d+)?)\s+points?\s+of\s+(?:([a-z]+)\s+)?damage\b/i;
+  const fm = text.match(flatDmgRe);
+  if (fm) {
+    const dtype = parseDamageTypeNear(fm[2] || "");
+    return {
+      hostile: true,
+      damage: {
+        formula: fm[1].replace(/\s+/g, " ").trim(),
+        damageType: dtype === "nonlethal" ? "" : dtype,
+        nonlethal: dtype === "nonlethal",
+      },
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Resolve a spell's automated effect plan.
+ * Returns `null` if the spell has no recognized automated effect.
+ *
+ * @param {object} spell - Spell Item document or plain object `{ name, img, system }`
+ * @param {number} [casterLevel=1]
+ * @param {{ extended?: boolean }} [opts]
+ */
+export function resolveSpellAutomation(spell, casterLevel = 1, { extended = false } = {}) {
+  if (!spell) return null;
+  const sys = spell.system || {};
+  const derived = sys.derived || {};
+  const cl = Math.max(1, Math.floor(Number(casterLevel) || Number(derived.casterLevel) || 1));
+  const descRaw = typeof sys.description === "object" ? String(sys.description?.value ?? "") : String(sys.description ?? "");
+  const headers = extractSpellHeaderFields(descRaw);
+  const mm = sys.metamagic || {};
+  const isExtended = extended || mm.extend === true || mm.extend === "true";
+  const isEmpowered = Boolean(derived.empower) || mm.empower === true || mm.empower === "true";
+
+  const durationRaw = String(sys.duration?.value ?? sys.duration ?? headers.duration ?? "").trim();
+  const duration = parseSpellDuration(durationRaw, cl, { extended: isExtended });
+  const saveHeader = String(headers["saving throw"] ?? "").trim();
+  const save = parseSpellSaveInfo(saveHeader, derived);
+
+  // 1. Custom spell-item override (`system.automation`)
+  let spec = null;
+  if (sys.automation && typeof sys.automation === "object" && Object.keys(sys.automation).length > 0) {
+    spec = sys.automation;
+  }
+
+  // 2. Curated SRD registry
+  const normName = normalizeSpellName(spell.name);
+  if (!spec && normName && Object.prototype.hasOwnProperty.call(SPELL_REGISTRY, normName)) {
+    spec = SPELL_REGISTRY[normName](cl);
+  }
+
+  // 3. Explicit `system.damage.parts`
+  if (!spec && Array.isArray(sys.damage?.parts) && sys.damage.parts.length > 0) {
+    const valid = sys.damage.parts
+      .filter((p) => Array.isArray(p) && String(p[0] ?? "").trim())
+      .map((p) => [String(p[0]).trim(), String(p[1] ?? "").trim()]);
+    if (valid.length) {
+      const firstType = valid[0][1].toLowerCase();
+      spec = {
+        hostile: firstType !== "healing",
+        harmless: firstType === "healing",
+        ...(firstType === "healing"
+          ? { heal: { formula: valid.map((p) => p[0]).join(" + ") } }
+          : {
+              damage: {
+                formula: valid.map((p) => p[0]).join(" + "),
+                damageType: firstType === "nonlethal" ? "" : firstType,
+                nonlethal: firstType === "nonlethal",
+              },
+            }),
+      };
+    }
+  }
+
+  // 4. Generic description fallback parser
+  if (!spec && descRaw) {
+    spec = parseGenericDamageOrHeal(stripStatBlockHeader(descRaw), cl);
+  }
+
+  if (!spec) return null;
+
+  const hasModifiers = Boolean(spec.modifiers && Object.keys(spec.modifiers).length > 0);
+  const hasDynamicModifiers = Boolean(spec.dynamicModifiers && Object.keys(spec.dynamicModifiers).length > 0);
+  const conditions = Array.isArray(spec.conditions) ? [...spec.conditions].filter(Boolean) : [];
+  const hasBuff = hasModifiers || hasDynamicModifiers || Boolean(spec.buffOnly);
+  const damage = spec.damage
+    ? {
+        formula: String(spec.damage.formula || "").trim(),
+        damageType: String(spec.damage.damageType || "").trim().toLowerCase(),
+        nonlethal: Boolean(spec.damage.nonlethal),
+        halfOnSave: spec.damage.halfOnSave ?? save.half,
+        empowered: isEmpowered,
+      }
+    : null;
+  const heal = spec.heal
+    ? {
+        formula: String(spec.heal.formula || "").trim(),
+        empowered: isEmpowered,
+      }
+    : null;
+  const tempHp = spec.tempHp
+    ? {
+        formula: String(spec.tempHp.formula || "").trim(),
+        label: String(spell.name || "Spell"),
+      }
+    : null;
+
+  if (!hasBuff && !conditions.length && !damage?.formula && !heal?.formula && !tempHp?.formula) {
+    return null;
+  }
+
+  const isHostile = Boolean(spec.hostile) && !spec.harmless;
+  const isHarmless = Boolean(spec.harmless) || (save.harmless && !isHostile);
+  const durationRounds = duration.rounds != null && duration.rounds > 0 ? duration.rounds : null;
+  const durationLabel = duration.label || durationRaw || "";
+
+  let kind = "mixed";
+  if (damage && !heal && !hasBuff && !conditions.length) kind = "damage";
+  else if (heal && !damage && !hasBuff && !conditions.length) kind = "heal";
+  else if (conditions.length && !hasBuff && !damage && !heal) kind = "condition";
+  else if ((hasBuff || tempHp) && !damage && !heal) kind = isHostile ? "debuff" : "buff";
+
+  return {
+    spellName: String(spell.name || "Spell"),
+    spellKey: normName,
+    casterLevel: cl,
+    kind,
+    isHarmless,
+    isHostile,
+    save: {
+      ...save,
+      half: damage ? Boolean(damage.halfOnSave) : save.half,
+    },
+    buff: hasBuff
+      ? {
+          name: String(spell.name || "Spell"),
+          img: String(spell.img || "icons/svg/aura.svg"),
+          modifiers: spec.modifiers ? structuredClone(spec.modifiers) : {},
+          dynamicModifiers: spec.dynamicModifiers ? structuredClone(spec.dynamicModifiers) : null,
+          durationRounds,
+          durationLabel,
+          isDebuff: isHostile,
+          sizeSteps: Math.trunc(Number(spec.modifiers?.sizeSteps) || 0),
+        }
+      : null,
+    conditions,
+    damage: damage?.formula ? damage : null,
+    heal: heal?.formula ? heal : null,
+    tempHp: tempHp?.formula ? tempHp : null,
+    durationRounds,
+    durationLabel,
+    notes: Array.isArray(spec.notes) ? [...spec.notes] : [],
+  };
+}
+
+/**
+ * Compute HP patch for magical healing (D&D 3.5 PHB p. 146:
+ * healing restores HP up to max AND removes an equal amount of nonlethal damage).
+ * @param {{ hp: object, amount: number }} params
+ */
+export function computeHealingApplication({ hp = {}, amount = 0 }) {
+  const heal = Math.max(0, Math.floor(Number(amount) || 0));
+  const curHp = Math.floor(Number(hp.value) || 0);
+  const maxHp = Math.floor(Number(hp.max) || 0);
+  const curNonlethal = Math.max(0, Math.floor(Number(hp.nonlethal) || 0));
+
+  if (heal === 0) {
+    return { previousHp: curHp, nextHp: curHp, healed: 0, nonlethalRemoved: 0, patch: {} };
+  }
+
+  const nextHp = maxHp > 0 ? Math.min(maxHp, curHp + heal) : curHp + heal;
+  const healed = Math.max(0, nextHp - curHp);
+  const nextNonlethal = Math.max(0, curNonlethal - heal);
+  const nonlethalRemoved = curNonlethal - nextNonlethal;
+
+  const patch = {};
+  if (nextHp !== curHp) patch["system.attributes.hp.value"] = nextHp;
+  if (nextNonlethal !== curNonlethal) patch["system.attributes.hp.nonlethal"] = nextNonlethal;
+
+  return { previousHp: curHp, nextHp, healed, nonlethalRemoved, patch };
+}
+
+/**
+ * Return standard D&D 3.5 token grid footprint `{ width, height }` for a size key.
+ * Fine through Medium occupy 1×1, Large 2×2, Huge 3×3, Gargantuan 4×4, Colossal+ 6×6.
+ * @param {string|number} sizeKey
+ * @returns {{ width: number, height: number }}
+ */
+export function gridSizeForSizeKey(sizeKey) {
+  const idx = getSizeIndex(sizeKey);
+  if (idx <= 4) return { width: 1, height: 1 };
+  if (idx === 5) return { width: 2, height: 2 };
+  if (idx === 6) return { width: 3, height: 3 };
+  if (idx === 7) return { width: 4, height: 4 };
+  return { width: 6, height: 6 };
+}
+
+const MOD_LABELS = Object.freeze({
+  sizeSteps: "size",
+  str: "Str",
+  dex: "Dex",
+  con: "Con",
+  int: "Int",
+  wis: "Wis",
+  cha: "Cha",
+  armor: "armor AC",
+  shield: "shield AC",
+  naturalArmor: "nat AC",
+  deflection: "deflection AC",
+  dodge: "dodge AC",
+  insight: "insight AC",
+  luck: "luck AC",
+  sacred: "sacred AC",
+  profane: "profane AC",
+  circumstance: "circ AC",
+  morale: "morale AC",
+  ac: "AC",
+  attack: "attack",
+  meleeAttack: "melee atk",
+  rangedAttack: "ranged atk",
+  damage: "damage",
+  fort: "Fort",
+  ref: "Ref",
+  will: "Will",
+  init: "Init",
+  bab: "BAB",
+  grapple: "grapple",
+  landSpeed: "ft speed",
+  allSkills: "skills",
+});
+
+/**
+ * Format a buff's `modifiers` object into a compact list of human-readable chips.
+ * @param {object} modifiers
+ * @returns {string[]}
+ */
+export function formatModifierSummary(modifiers = {}) {
+  const out = [];
+  if (!modifiers || typeof modifiers !== "object") return out;
+  for (const [key, label] of Object.entries(MOD_LABELS)) {
+    const val = Math.trunc(Number(modifiers[key]) || 0);
+    if (!val) continue;
+    const sign = val > 0 ? `+${val}` : `−${Math.abs(val)}`;
+    if (key === "sizeSteps") {
+      out.push(`${sign} ${label} step${Math.abs(val) === 1 ? "" : "s"}`);
+    } else if (key === "landSpeed") {
+      out.push(`${sign} ${label}`);
+    } else {
+      out.push(`${sign} ${label}`);
+    }
+  }
+  if (modifiers.skills && typeof modifiers.skills === "object") {
+    for (const [sk, raw] of Object.entries(modifiers.skills)) {
+      const val = Math.trunc(Number(raw) || 0);
+      if (!val) continue;
+      const sign = val > 0 ? `+${val}` : `−${Math.abs(val)}`;
+      out.push(`${sign} ${sk.toUpperCase()}`);
+    }
+  }
+  return out;
+}

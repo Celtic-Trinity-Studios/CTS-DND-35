@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import {
+  computeHealingApplication,
+  formatModifierSummary,
+  gridSizeForSizeKey,
+  normalizeSpellName,
+  resolveSpellAutomation,
+} from "../module/helpers/spell-automation.mjs";
+import { DEFAULT_HOUSE_RULES, RAW_D35_RULES, normalizeHouseRules } from "../module/helpers/house-rules.mjs";
+
+// --- House rule toggle ---
+assert.equal(DEFAULT_HOUSE_RULES.autoApplySpellEffects, true);
+assert.equal(RAW_D35_RULES.autoApplySpellEffects, true);
+assert.equal(normalizeHouseRules({}).autoApplySpellEffects, true);
+assert.equal(normalizeHouseRules({ autoApplySpellEffects: false }).autoApplySpellEffects, false);
+assert.equal(normalizeHouseRules({ autoApplySpellEffects: "false" }).autoApplySpellEffects, false);
+assert.equal(normalizeHouseRules({ autoApplySpellEffects: "true" }).autoApplySpellEffects, true);
+
+// --- Name normalization & aliases ---
+assert.equal(normalizeSpellName("Enlarge"), "enlarge person");
+assert.equal(normalizeSpellName("Enlarge Person"), "enlarge person");
+assert.equal(normalizeSpellName("Mass Enlarge Person"), "enlarge person");
+assert.equal(normalizeSpellName("Enlarge Person, Mass"), "enlarge person");
+assert.equal(normalizeSpellName("Melf\u2019s Acid Arrow"), "acid arrow");
+assert.equal(normalizeSpellName("Greater Invisibility"), "invisibility");
+assert.equal(normalizeSpellName("Mass Cure Light Wounds"), "cure light wounds, mass");
+assert.equal(normalizeSpellName("Bull\u2019s Strength"), "bull's strength");
+
+// --- Enlarge Person ---
+{
+  const plan = resolveSpellAutomation(
+    {
+      name: "Enlarge Person",
+      system: {
+        duration: { value: "1 min./level" },
+        description: "<table><tr><td><b>Saving Throw:</b></td><td>Fortitude negates</td></tr></table>",
+      },
+    },
+    3,
+  );
+  assert.ok(plan);
+  assert.equal(plan.kind, "buff");
+  assert.equal(plan.isHarmless, true);
+  assert.equal(plan.isHostile, false);
+  assert.deepEqual(plan.buff.modifiers, { sizeSteps: 1, str: 2, dex: -2 });
+  assert.equal(plan.buff.sizeSteps, 1);
+  assert.equal(plan.durationRounds, 30);
+}
+
+// --- Enlarge alias + Extend metamagic ---
+{
+  const plan = resolveSpellAutomation(
+    {
+      name: "Enlarge",
+      system: {
+        duration: { value: "1 min./level" },
+        metamagic: { extend: "true" },
+      },
+    },
+    2,
+  );
+  assert.ok(plan);
+  assert.equal(plan.durationRounds, 40);
+  assert.deepEqual(plan.buff.modifiers, { sizeSteps: 1, str: 2, dex: -2 });
+}
+
+// --- Reduce Person ---
+{
+  const plan = resolveSpellAutomation({ name: "Reduce Person", system: { duration: "1 min./level" } }, 4);
+  assert.deepEqual(plan.buff.modifiers, { sizeSteps: -1, dex: 2, str: -2 });
+}
+
+// --- Scaling AC buffs ---
+assert.equal(resolveSpellAutomation({ name: "Shield of Faith", system: {} }, 1).buff.modifiers.deflection, 2);
+assert.equal(resolveSpellAutomation({ name: "Shield of Faith", system: {} }, 6).buff.modifiers.deflection, 3);
+assert.equal(resolveSpellAutomation({ name: "Shield of Faith", system: {} }, 18).buff.modifiers.deflection, 5);
+assert.equal(resolveSpellAutomation({ name: "Shield of Faith", system: {} }, 30).buff.modifiers.deflection, 5);
+
+assert.equal(resolveSpellAutomation({ name: "Barkskin", system: {} }, 3).buff.modifiers.naturalArmor, 2);
+assert.equal(resolveSpellAutomation({ name: "Barkskin", system: {} }, 6).buff.modifiers.naturalArmor, 3);
+assert.equal(resolveSpellAutomation({ name: "Barkskin", system: {} }, 12).buff.modifiers.naturalArmor, 5);
+
+// --- Mage Armor, Shield, Haste, Aid ---
+assert.equal(resolveSpellAutomation({ name: "Mage Armor", system: {} }, 1).buff.modifiers.armor, 4);
+assert.equal(resolveSpellAutomation({ name: "Shield", system: {} }, 1).buff.modifiers.shield, 4);
+{
+  const haste = resolveSpellAutomation({ name: "Haste", system: { duration: "1 round/level" } }, 5);
+  assert.deepEqual(haste.buff.modifiers, { attack: 1, dodge: 1, ref: 1, landSpeed: 30 });
+  assert.equal(haste.durationRounds, 5);
+}
+{
+  const aid = resolveSpellAutomation({ name: "Aid", system: {} }, 7);
+  assert.equal(aid.buff.modifiers.attack, 1);
+  assert.equal(aid.tempHp.formula, "1d8 + 7");
+}
+
+// --- Damage spells ---
+assert.equal(resolveSpellAutomation({ name: "Magic Missile", system: {} }, 1).damage.formula, "1d4 + 1");
+assert.equal(resolveSpellAutomation({ name: "Magic Missile", system: {} }, 5).damage.formula, "3d4 + 3");
+assert.equal(resolveSpellAutomation({ name: "Magic Missile", system: {} }, 15).damage.formula, "5d4 + 5");
+
+{
+  const fb = resolveSpellAutomation(
+    {
+      name: "Fireball",
+      system: {
+        description: "<table><tr><td><b>Saving Throw:</b></td><td>Reflex half</td></tr></table>",
+      },
+    },
+    8,
+  );
+  assert.equal(fb.kind, "damage");
+  assert.equal(fb.isHostile, true);
+  assert.equal(fb.damage.formula, "8d6");
+  assert.equal(fb.damage.damageType, "fire");
+  assert.equal(fb.save.ability, "ref");
+  assert.equal(fb.save.half, true);
+}
+assert.equal(resolveSpellAutomation({ name: "Fireball", system: {} }, 20).damage.formula, "10d6");
+
+// --- Healing spells ---
+assert.equal(resolveSpellAutomation({ name: "Cure Light Wounds", system: {} }, 3).heal.formula, "1d8 + 3");
+assert.equal(resolveSpellAutomation({ name: "Cure Light Wounds", system: {} }, 12).heal.formula, "1d8 + 5");
+assert.equal(resolveSpellAutomation({ name: "Heal", system: {} }, 11).heal.formula, "110");
+assert.equal(resolveSpellAutomation({ name: "Heal", system: {} }, 20).heal.formula, "150");
+
+// --- Conditions & debuffs ---
+{
+  const hold = resolveSpellAutomation(
+    {
+      name: "Hold Person",
+      system: {
+        description: "<table><tr><td><b>Saving Throw:</b></td><td>Will negates</td></tr></table>",
+        duration: "1 round/level",
+      },
+    },
+    4,
+  );
+  assert.equal(hold.isHostile, true);
+  assert.deepEqual(hold.conditions, ["paralyzed"]);
+  assert.equal(hold.save.ability, "will");
+  assert.equal(hold.save.negates, true);
+}
+{
+  const roe = resolveSpellAutomation({ name: "Ray of Enfeeblement", system: {} }, 6);
+  assert.equal(roe.buff.dynamicModifiers.str.formula, "1d6 + 3");
+  assert.equal(roe.buff.dynamicModifiers.str.sign, -1);
+}
+
+// --- Generic description fallback parser ---
+{
+  const custom = resolveSpellAutomation(
+    {
+      name: "Frost Nova",
+      system: {
+        description: "<p>A burst of ice deals 1d6 points of cold damage per caster level (maximum 5d6).</p>",
+      },
+    },
+    7,
+  );
+  assert.equal(custom.damage.formula, "5d6");
+  assert.equal(custom.damage.damageType, "cold");
+}
+{
+  const customHeal = resolveSpellAutomation(
+    {
+      name: "Mend Flesh",
+      system: {
+        description: "<p>Restores vitality and cures 2d6 points of damage +1 point per caster level (maximum +10).</p>",
+      },
+    },
+    4,
+  );
+  assert.equal(customHeal.heal.formula, "2d6 + 4");
+}
+{
+  const utility = resolveSpellAutomation(
+    { name: "Prestidigitation", system: { description: "<p>Minor tricks for novice spellcasters.</p>" } },
+    1,
+  );
+  assert.equal(utility, null);
+}
+
+// --- Healing application (PHB p. 146: removes equal nonlethal) ---
+{
+  const res = computeHealingApplication({ hp: { value: 12, max: 20, nonlethal: 7 }, amount: 10 });
+  assert.equal(res.nextHp, 20);
+  assert.equal(res.healed, 8);
+  assert.equal(res.nonlethalRemoved, 7);
+  assert.equal(res.patch["system.attributes.hp.nonlethal"], 0);
+}
+
+// --- Grid size mapping ---
+assert.deepEqual(gridSizeForSizeKey("med"), { width: 1, height: 1 });
+assert.deepEqual(gridSizeForSizeKey("sm"), { width: 1, height: 1 });
+assert.deepEqual(gridSizeForSizeKey("lg"), { width: 2, height: 2 });
+assert.deepEqual(gridSizeForSizeKey("huge"), { width: 3, height: 3 });
+assert.deepEqual(gridSizeForSizeKey("grg"), { width: 4, height: 4 });
+assert.deepEqual(gridSizeForSizeKey("col"), { width: 6, height: 6 });
+
+// --- Modifier summary ---
+assert.deepEqual(formatModifierSummary({ sizeSteps: 1, str: 2, dex: -2 }), ["+1 size step", "+2 Str", "−2 Dex"]);
+
+console.log("spell-automation tests passed");

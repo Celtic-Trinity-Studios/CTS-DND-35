@@ -235,6 +235,16 @@
           <span>Table rule reminder: drinking a potion for yourself takes a swift action instead of a standard action (administering to another still takes a standard action).</span>
         </div>
       </label>
+
+      <h3 class="cts-hr-section">Spellcasting &amp; Automation</h3>
+
+      <label class="cts-hr-row {{#if diff.autoApplySpellEffects}}is-modified{{/if}}">
+        <input type="checkbox" name="autoApplySpellEffects" {{checked rules.autoApplySpellEffects}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Auto-apply spell buffs, changes &amp; damage</strong>
+          <span>Automatically apply buffs (including size changes and token resizing), status conditions, damage, healing, and temporary HP to targeted actors when casting spells. Turn off to post spell cards without modifying targets.</span>
+        </div>
+      </label>
     </div>
 
     <!-- TAB 3: CHARACTER & SKILLS -->
