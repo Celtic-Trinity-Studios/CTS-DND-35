@@ -6,7 +6,7 @@
     <span class="skill-col">Mod</span>
     <span class="skill-col">Ranks</span>
     <span class="skill-col" title="Circumstance, including masterwork tools">Circ</span>
-    <span class="skill-col" title="Competence, does not stack with itself">Comp</span>
+    <span class="skill-col" title="{{#if stackAllBonuses}}Competence (all bonuses stack house rule active){{else}}Competence, does not stack with itself{{/if}}">Comp</span>
     <span class="skill-col" title="Insight">Ins</span>
     <span class="skill-col">Misc</span>
     <span class="skill-col" title="Buffs / Active Effects">{{localize "CTSDND35.SkillFx"}}</span>
@@ -21,7 +21,7 @@
     <span class="skill-col skill-ability">{{this.ability}}</span>
     <span class="skill-col">{{cts-sign this.abilityMod}}</span>
     <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.ranks" value="{{this.ranks}}" data-dtype="Number" />
-    <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.circumstance" value="{{this.circumstance}}" data-dtype="Number" title="Masterwork tools: enter 2. Circumstance does not stack; the higher one is used." />
+    <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.circumstance" value="{{this.circumstance}}" data-dtype="Number" title="{{#if ../stackAllBonuses}}Masterwork tools: enter 2. All bonuses stack (house rule active).{{else}}Masterwork tools: enter 2. Circumstance does not stack; the higher one is used.{{/if}}" />
     <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.competence" value="{{this.competence}}" data-dtype="Number" />
     <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.insight" value="{{this.insight}}" data-dtype="Number" />
     <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.misc" value="{{this.misc}}" data-dtype="Number" />

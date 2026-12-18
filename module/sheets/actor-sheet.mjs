@@ -130,6 +130,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.hasActorSpells = Object.keys(spellBuckets).some((lvl) => (spellBuckets[lvl]?.length ?? 0) > 0);
 
     context.sheetVisualTheme = game.settings.get("cts-dnd-35", "actorSheetVisualTheme") || "angled";
+    context.stackAllBonuses = Boolean(getHouseRules().stackAllBonuses);
     context.procedures = PROCEDURES;
 
     context.editable = this.isEditable;

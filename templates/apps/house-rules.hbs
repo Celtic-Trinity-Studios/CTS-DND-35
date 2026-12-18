@@ -417,6 +417,16 @@
           <option value="1d10" {{#if (cts-eq rules.initiativeDie "1d10")}}selected{{/if}}>1d10 (Classic / tighter spread)</option>
         </select>
       </div>
+
+      <h3 class="cts-hr-section">Bonuses &amp; Stacking</h3>
+
+      <label class="cts-hr-row {{#if diff.stackAllBonuses}}is-modified{{/if}}">
+        <input type="checkbox" name="stackAllBonuses" {{checked rules.stackAllBonuses}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>All bonuses stack (ignore bonus types)</strong>
+          <span>Stack bonuses of the same type instead of taking only the highest (typed AC buff bonuses, same-named active buffs, multiple armor/shield bonuses including <em>Shield</em> spell, masterwork + enhancement on weapons, and masterwork + circumstance on skills). RAW 3.5e: only the highest bonus of each type applies.</span>
+        </div>
+      </label>
     </div>
   </section>
 

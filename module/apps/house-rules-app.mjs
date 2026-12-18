@@ -194,6 +194,7 @@ export class HouseRulesApp extends foundry.appv1.api.FormApplication {
       nat20Nat1Skills: String(formData.nat20Nat1Skills || "none"),
       nat20Nat1SavesBadge: Boolean(formData.nat20Nat1SavesBadge),
       initiativeDie: String(formData.initiativeDie || "1d20"),
+      stackAllBonuses: Boolean(formData.stackAllBonuses),
     };
 
     await saveHouseRules(next, {

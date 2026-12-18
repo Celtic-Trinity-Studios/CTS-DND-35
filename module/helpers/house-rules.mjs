@@ -48,6 +48,7 @@ export const DEFAULT_HOUSE_RULES = Object.freeze({
   nat20Nat1Skills: "none", // "none" | "auto" | "plusMinus10"
   nat20Nat1SavesBadge: true,
   initiativeDie: "1d20", // "1d20" | "2d10" | "1d10"
+  stackAllBonuses: false,
 });
 
 /**
@@ -177,6 +178,7 @@ export function normalizeHouseRules(raw = {}) {
     nat20Nat1Skills: asEnum(src.nat20Nat1Skills, SKILL_NAT_RULES, DEFAULT_HOUSE_RULES.nat20Nat1Skills),
     nat20Nat1SavesBadge: asBool(src.nat20Nat1SavesBadge, DEFAULT_HOUSE_RULES.nat20Nat1SavesBadge),
     initiativeDie: asEnum(src.initiativeDie, INIT_DICE, DEFAULT_HOUSE_RULES.initiativeDie),
+    stackAllBonuses: asBool(src.stackAllBonuses, DEFAULT_HOUSE_RULES.stackAllBonuses),
   };
 }
 
@@ -364,4 +366,21 @@ export function buildHouseRuleInitiativeFormula(initTotal = 0, die = "1d20") {
   const mod = Math.trunc(Number(initTotal) || 0);
   if (mod === 0) return baseDie;
   return mod > 0 ? `${baseDie} + ${mod}` : `${baseDie} - ${Math.abs(mod)}`;
+}
+
+/**
+ * Combine a typed numeric bonus with an existing bucket value.
+ * In RAW 3.5e, positive typed bonuses do not stack (keep the highest) while penalties always stack.
+ * When `stackAll` is true, all positive and negative modifiers stack additively.
+ * @param {number} current
+ * @param {number} incoming
+ * @param {{ stackAll?: boolean }} [opts]
+ * @returns {number}
+ */
+export function combineTypedBonus(current, incoming, { stackAll = false } = {}) {
+  const cur = Math.trunc(Number(current) || 0);
+  const val = Math.trunc(Number(incoming) || 0);
+  if (!val) return cur;
+  if (stackAll || val < 0) return cur + val;
+  return cur > 0 ? Math.max(cur, val) : cur + val;
 }

@@ -6,6 +6,7 @@ import {
   applyLevelUpHpRollFloor,
   buildCriticalDamageFormula,
   buildHouseRuleInitiativeFormula,
+  combineTypedBonus,
   computeDeathThreshold,
   computeMulticlassXpPenalty,
   computeNaturalRestHealing,
@@ -19,7 +20,8 @@ import {
 } from "../module/helpers/house-rules.mjs";
 import { computeVitalityFromHp } from "../module/helpers/status-effects.mjs";
 import { getSkillPointCost, getSkillRankCap } from "../module/helpers/progression-rules.mjs";
-import { itemCreation, naturalHealing } from "../module/helpers/phb-rest.mjs";
+import { itemCreation, naturalHealing, skillTypedBonus } from "../module/helpers/phb-rest.mjs";
+import { buildWeaponDerived } from "../module/helpers/combat-rules.mjs";
 import { resolveTargetDefenseForAttack } from "../module/helpers/crit-fumble.mjs";
 
 // --- Normalization & presets ---
@@ -124,5 +126,27 @@ assert.equal(evaluateSkillNaturalRoll(1, "plusMinus10").bonus, -10);
 assert.equal(buildHouseRuleInitiativeFormula(3, "1d20"), "1d20 + 3");
 assert.equal(buildHouseRuleInitiativeFormula(3, "2d10"), "2d10 + 3");
 assert.equal(buildHouseRuleInitiativeFormula(-2, "1d10"), "1d10 - 2");
+
+// --- All bonuses stack ---
+assert.equal(DEFAULT_HOUSE_RULES.stackAllBonuses, false);
+assert.equal(RAW_D35_RULES.stackAllBonuses, false);
+assert.equal(normalizeHouseRules({ stackAllBonuses: "true" }).stackAllBonuses, true);
+assert.equal(normalizeHouseRules({ stackAllBonuses: "false" }).stackAllBonuses, false);
+assert.equal(countActiveHouseRules({ ...RAW_D35_RULES, stackAllBonuses: true }), 1);
+
+assert.equal(combineTypedBonus(2, 3, { stackAll: false }), 3);
+assert.equal(combineTypedBonus(3, 2, { stackAll: false }), 3);
+assert.equal(combineTypedBonus(2, -1, { stackAll: false }), 1);
+assert.equal(combineTypedBonus(-2, 3, { stackAll: false }), 1);
+assert.equal(combineTypedBonus(2, 0, { stackAll: false }), 2);
+assert.equal(combineTypedBonus(2, 3, { stackAll: true }), 5);
+assert.equal(combineTypedBonus(3, 2, { stackAll: true }), 5);
+assert.equal(combineTypedBonus(2, -1, { stackAll: true }), 1);
+assert.equal(combineTypedBonus(-2, -3, { stackAll: true }), -5);
+
+assert.equal(skillTypedBonus({ circumstance: 1, masterwork: true }, { stackAll: false }).total, 2);
+assert.equal(skillTypedBonus({ circumstance: 1, masterwork: true }, { stackAll: true }).total, 3);
+assert.equal(buildWeaponDerived({ masterwork: true, enhancement: 1, proficient: true }, { bab: 0, stackAllBonuses: false }).attackBonuses[0], 1);
+assert.equal(buildWeaponDerived({ masterwork: true, enhancement: 1, proficient: true }, { bab: 0, stackAllBonuses: true }).attackBonuses[0], 2);
 
 console.log("house-rules tests passed");

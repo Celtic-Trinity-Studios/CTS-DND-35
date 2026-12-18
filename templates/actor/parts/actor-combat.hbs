@@ -488,7 +488,7 @@
 {{/if}}
 
 <h3>Typed saves</h3>
-<p class="notes">Each bonus type is one number, so two morale bonuses do not stack. Circumstance is the amount you already added together. Dodge and circumstance are the types that stack.</p>
+<p class="notes">{{#if stackAllBonuses}}House rule active: all bonuses stack, including bonuses of the same type.{{else}}Each bonus type is one number, so two morale bonuses do not stack. Circumstance is the amount you already added together. Dodge and circumstance are the types that stack.{{/if}}</p>
 <div class="flexrow" style="gap:8px; flex-wrap:wrap;">
   {{#each system.attributes.savingThrows as |save key|}}
   <div class="form-group">
