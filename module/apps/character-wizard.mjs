@@ -374,6 +374,11 @@ export class CharacterWizard extends BaseApplication {
     context.activeClass = classPreviewUuid ? visibleBaseClasses.find((c) => c.uuid === classPreviewUuid) : null;
     context.classListActiveUuid = classPreviewUuid || "";
     context.activeClassSelectedLevel = chosenLevelMap.get(classPreviewUuid) || 0;
+    const hasOtherClassSelected = !allowGestalt && chosenClasses.length >= 1 && !context.activeClassSelectedLevel;
+    context.addClassDisabled = hasOtherClassSelected;
+    context.addClassDisabledReason = hasOtherClassSelected
+      ? "Only one class can be selected unless Gestalt is enabled. Remove the current class to choose another."
+      : "";
     context.selectedClassesList = chosenClasses.map((entry) => ({
       uuid: entry.uuid,
       name: this._classLabel(entry.uuid),
@@ -1408,6 +1413,10 @@ export class CharacterWizard extends BaseApplication {
     if (existing) {
       existing.level = Math.max(1, (Number(existing.level) || 1) + 1);
     } else {
+      if (!game.settings.get("cts-dnd-35", "enableGestalt") && this.state.selectedClasses.length >= 1) {
+        ui.notifications?.warn("Only one class can be selected unless Gestalt is enabled. Remove the current class to choose another.");
+        return;
+      }
       this.state.selectedClasses.push({ uuid, level: 1 });
     }
     this._syncPrimaryFromSelected();
@@ -1608,7 +1617,7 @@ export class CharacterWizard extends BaseApplication {
 
     html.find(".add-class").click((ev) => {
       ev.preventDefault();
-      this._addClass(this.state.activeClassUuid);
+      this._addClass(this.state.activeClassUuid || (this.state.selectedClasses || [])[0]?.uuid || "");
     });
 
     html.find(".class-level-inc").click((ev) => {

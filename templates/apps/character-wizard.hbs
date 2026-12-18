@@ -210,15 +210,18 @@
             <button type="button" class="cts-btn set-primary-class">Set as Primary</button>
             <button type="button" class="cts-btn secondary set-secondary-class" style="margin-top:6px;">Set as Secondary</button>
             {{else}}
-            <button type="button" class="cts-btn add-class">
+            <button type="button" class="cts-btn add-class"{{#if addClassDisabled}} disabled title="{{addClassDisabledReason}}"{{/if}}>
               <i class="fas fa-plus"></i> {{#if activeClassSelectedLevel}}Add Level ({{activeClassSelectedLevel}} → +1){{else}}Add Class{{/if}}
             </button>
+            {{#if addClassDisabled}}
+            <div class="notes wizard-class-limit-note">{{addClassDisabledReason}}</div>
+            {{/if}}
             {{/if}}
           </div>
           {{#unless allowGestalt}}
           <div class="wizard-selected-classes">
             <div class="wizard-selected-classes-head">
-              <strong>Selected Classes</strong>
+              <strong>Selected Class</strong>
               {{#if selectedClassesList.length}}<span class="notes">Total Level: <strong>{{totalCharacterLevel}}</strong></span>{{/if}}
             </div>
             {{#if selectedClassesList.length}}
@@ -234,7 +237,7 @@
               </div>
               {{/each}}
             {{else}}
-              <div class="notes">No classes added yet. Select a class and click Add Class.</div>
+              <div class="notes">No class added yet. Select a class and click Add Class.</div>
             {{/if}}
           </div>
           {{/unless}}

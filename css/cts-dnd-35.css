@@ -1403,7 +1403,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   font-size: 13px;
+}
+.cts-dnd-35.wizard-classic .wizard-class-limit-note {
+  margin-top: 4px;
+  font-size: 12px;
 }
 .cts-dnd-35.wizard-classic .wizard-selected-class-row {
   display: flex;
