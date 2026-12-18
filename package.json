@@ -25,6 +25,7 @@
   "devDependencies": {
     "@foundryvtt/foundryvtt-cli": "^3.0.3",
     "archiver": "^7.0.1",
-    "classic-level": "^3.0.0"
+    "classic-level": "^3.0.0",
+    "pdfjs-dist": "^4.10.38"
   }
 }

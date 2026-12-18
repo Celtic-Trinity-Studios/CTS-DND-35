@@ -8058,5 +8058,319 @@ button.cts-open-system-help {
   opacity: 0.8;
 }
 
+/* -------------------------------------------- */
+/*  MythWeaver PDF Character Importer           */
+/* -------------------------------------------- */
+.cts-pdf-import-app .window-content {
+  padding: 12px 14px;
+}
+
+.cts-pdf-import-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cts-pdf-intro p {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.88;
+}
+
+.cts-pdf-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cts-pdf-label {
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cts-pdf-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.cts-pdf-dropzone {
+  position: relative;
+  border: 2px dashed rgba(128, 128, 128, 0.55);
+  border-radius: 6px;
+  padding: 14px 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cts-pdf-dropzone:hover,
+.cts-pdf-dropzone.is-dragover {
+  border-color: var(--cts-accent, #8b5a2b);
+  background: rgba(139, 90, 43, 0.08);
+}
+
+.cts-pdf-file-input {
+  display: none;
+}
+
+.cts-pdf-drop-icon {
+  font-size: 22px;
+  margin-bottom: 4px;
+  opacity: 0.85;
+}
+
+.cts-pdf-drop-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.cts-pdf-drop-sub {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.cts-pdf-status {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+}
+
+.cts-pdf-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: rgba(180, 35, 24, 0.14);
+  border: 1px solid rgba(180, 35, 24, 0.45);
+  font-size: 12px;
+}
+
+.cts-pdf-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 6px;
+  padding: 10px;
+  background: rgba(128, 128, 128, 0.05);
+}
+
+.cts-pdf-preview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.cts-pdf-char-name {
+  margin: 0;
+  font-size: 16px;
+  border: none;
+}
+
+.cts-pdf-char-sub {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.cts-pdf-hp-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  min-width: 68px;
+}
+
+.cts-pdf-badge-lbl {
+  font-size: 10px;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.cts-pdf-badge-val {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.cts-pdf-abilities {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.cts-pdf-ab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+}
+
+.cts-pdf-ab-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.cts-pdf-ab-val {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.cts-pdf-ab-mod {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.cts-pdf-stats-strip {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 4px;
+  text-align: center;
+  font-size: 11px;
+}
+
+.cts-pdf-stats-strip > div {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 2px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.cts-pdf-stats-strip span {
+  font-size: 9px;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.cts-pdf-meta-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 11px;
+}
+
+.cts-pdf-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.cts-pdf-box {
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 4px;
+  padding: 6px 8px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.cts-pdf-box h4 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+  padding-bottom: 2px;
+}
+
+.cts-pdf-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+
+.cts-pdf-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.cts-pdf-tag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.16);
+  white-space: nowrap;
+}
+
+.cts-pdf-tag.is-match {
+  background: rgba(46, 125, 50, 0.2);
+}
+
+.cts-pdf-tag.is-custom {
+  background: rgba(180, 120, 20, 0.2);
+}
+
+.cts-pdf-muted {
+  margin: 0;
+  font-size: 11px;
+  opacity: 0.7;
+  font-style: italic;
+}
+
+.cts-pdf-warnings {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(180, 130, 20, 0.12);
+  border: 1px solid rgba(180, 130, 20, 0.35);
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cts-pdf-options {
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 6px;
+  padding: 6px 10px 8px;
+  margin: 0;
+}
+
+.cts-pdf-options legend {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 4px;
+}
+
+.cts-pdf-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 10px;
+  font-size: 11px;
+}
+
+.cts-pdf-options-grid label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.cts-pdf-opt-wide {
+  grid-column: 1 / -1;
+}
+
+.cts-pdf-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
 
 

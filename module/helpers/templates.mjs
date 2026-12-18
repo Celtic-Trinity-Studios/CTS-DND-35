@@ -34,5 +34,6 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/apps/house-rules-wiki.hbs",
     "systems/cts-dnd-35/templates/apps/teleport-pads-app.hbs",
     "systems/cts-dnd-35/templates/apps/rest-dialog.hbs",
+    "systems/cts-dnd-35/templates/apps/pdf-import-dialog.hbs",
   ]);
 };

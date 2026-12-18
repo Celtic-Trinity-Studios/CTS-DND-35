@@ -58,6 +58,8 @@ import { HouseRulesWikiApp } from "./apps/house-rules-wiki-app.mjs";
 import { registerHouseRulesSetting } from "./utils/house-rules.mjs";
 import { ItemWizard } from "./apps/item-wizard.mjs";
 import { registerItemWizardHooks } from "./hooks/item-wizard-ui.mjs";
+import { PdfImportDialog } from "./apps/pdf-import-dialog.mjs";
+import { registerPdfImportHooks } from "./hooks/pdf-import-ui.mjs";
 import {
   createCharacterForUser,
   ensurePlayerActorCreatePermission,
@@ -192,6 +194,7 @@ Hooks.once("init", function () {
     openHouseRules: () => HouseRulesApp.open(),
     openHouseRulesWiki: (options) => HouseRulesWikiApp.open(options),
     openItemWizard: (options) => ItemWizard.open(options),
+    openPdfImport: (options) => PdfImportDialog.open(options),
     createCharacter: (user) => createCharacterForUser(user),
     placeCharacterOnMap: (actor, options) => startPlaceActorOnMap(actor, options),
     openCompendiumSearch: (options) => CompendiumSearchApp.open(options),
@@ -670,6 +673,7 @@ Hooks.once("init", function () {
   registerSceneLighting();
   registerTeleportPadHooks();
   registerItemWizardHooks();
+  registerPdfImportHooks();
   registerUserConfigHooks();
   registerTokenPlacementHooks();
   registerCompendiumSearchHooks();

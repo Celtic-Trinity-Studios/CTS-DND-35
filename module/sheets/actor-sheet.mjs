@@ -11,6 +11,7 @@ import { LevelUpWizard } from "../apps/level-up-wizard.mjs";
 import { CombatWindow } from "../apps/combat-window.mjs";
 import { SpellcastingWindow } from "../apps/spellcasting-window.mjs";
 import { RestDialog } from "../apps/rest-dialog.mjs";
+import { PdfImportDialog } from "../apps/pdf-import-dialog.mjs";
 import { LootApp } from "../apps/loot-app.mjs";
 import { MerchantApp } from "../apps/merchant-app.mjs";
 import { buildClassTabEntries, formatClassLevelSummary } from "../helpers/class-tabs.mjs";
@@ -535,6 +536,11 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     html.find(".open-wizard").click(ev => {
       ev.preventDefault();
       new CharacterWizard(this.actor).render(true);
+    });
+
+    html.find(".cts-open-pdf-import").click(ev => {
+      ev.preventDefault();
+      PdfImportDialog.open({ actor: this.actor });
     });
 
     html.on("click", ".open-levelup", ev => {

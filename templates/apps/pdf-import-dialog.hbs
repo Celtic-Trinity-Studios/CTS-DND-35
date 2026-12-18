@@ -1,0 +1,179 @@
+<form class="cts-pdf-import-form" autocomplete="off">
+  <div class="cts-pdf-intro">
+    <p>{{localize "CTSDND35.PdfImport.Intro"}}</p>
+  </div>
+
+  <div class="cts-pdf-row">
+    <label class="cts-pdf-label" for="cts-pdf-target">{{localize "CTSDND35.PdfImport.TargetLabel"}}</label>
+    <select id="cts-pdf-target" name="targetActorId" class="cts-pdf-select">
+      {{#if canCreate}}
+      <option value="__new__" {{#if isNewTarget}}selected{{/if}}>{{localize "CTSDND35.PdfImport.CreateNew"}}</option>
+      {{/if}}
+      {{#each editableActors}}
+      <option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.name}} (Lvl {{this.level}})</option>
+      {{/each}}
+    </select>
+  </div>
+
+  <div class="cts-pdf-dropzone" role="button" tabindex="0" title="{{localize "CTSDND35.PdfImport.DropHint"}}">
+    <input type="file" accept=".pdf,application/pdf" class="cts-pdf-file-input" />
+    <i class="fas fa-file-pdf cts-pdf-drop-icon" aria-hidden="true"></i>
+    {{#if fileName}}
+    <div class="cts-pdf-drop-title">{{fileName}}</div>
+    <div class="cts-pdf-drop-sub">{{localize "CTSDND35.PdfImport.ClickToReplace"}}</div>
+    {{else}}
+    <div class="cts-pdf-drop-title">{{localize "CTSDND35.PdfImport.DropTitle"}}</div>
+    <div class="cts-pdf-drop-sub">{{localize "CTSDND35.PdfImport.DropHint"}}</div>
+    {{/if}}
+  </div>
+
+  {{#if loading}}
+  <div class="cts-pdf-status">
+    <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
+    {{localize "CTSDND35.PdfImport.Reading"}}
+  </div>
+  {{/if}}
+
+  {{#if error}}
+  <div class="cts-pdf-error">
+    <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+    <span>{{error}}</span>
+  </div>
+  {{/if}}
+
+  {{#if preview}}
+  <section class="cts-pdf-preview">
+    <header class="cts-pdf-preview-head">
+      <div>
+        <h3 class="cts-pdf-char-name">{{preview.name}}</h3>
+        <div class="cts-pdf-char-sub">
+          {{preview.race}} · {{preview.sizeLabel}} · Level {{preview.totalLevel}} · Speed {{preview.speedLand}} ft.
+        </div>
+      </div>
+      <div class="cts-pdf-hp-badge" title="Hit Points">
+        <span class="cts-pdf-badge-lbl">HP</span>
+        <span class="cts-pdf-badge-val">{{preview.hpText}}</span>
+      </div>
+    </header>
+
+    <div class="cts-pdf-abilities">
+      {{#each preview.abilities}}
+      <div class="cts-pdf-ab">
+        <span class="cts-pdf-ab-lbl">{{this.abbr}}</span>
+        <span class="cts-pdf-ab-val">{{this.value}}</span>
+        <span class="cts-pdf-ab-mod">{{this.mod}}</span>
+      </div>
+      {{/each}}
+    </div>
+
+    <div class="cts-pdf-stats-strip">
+      <div><span>AC</span><strong>{{preview.acNormal}}</strong></div>
+      <div><span>Touch</span><strong>{{preview.acTouch}}</strong></div>
+      <div><span>FF</span><strong>{{preview.acFlat}}</strong></div>
+      <div><span>Init</span><strong>{{preview.initiative}}</strong></div>
+      <div><span>Fort</span><strong>{{preview.fort}}</strong></div>
+      <div><span>Ref</span><strong>{{preview.ref}}</strong></div>
+      <div><span>Will</span><strong>{{preview.will}}</strong></div>
+      <div><span>BAB</span><strong>{{preview.bab}}</strong></div>
+      <div><span>Grapple</span><strong>{{preview.grapple}}</strong></div>
+    </div>
+
+    <div class="cts-pdf-meta-lines">
+      {{#if preview.sensesText}}<div><strong>Senses:</strong> {{preview.sensesText}}</div>{{/if}}
+      {{#if preview.languages}}<div><strong>Languages:</strong> {{preview.languages}}</div>{{/if}}
+      {{#if preview.favoredClass}}<div><strong>Favored Class:</strong> {{preview.favoredClass}}</div>{{/if}}
+    </div>
+
+    <div class="cts-pdf-details-grid">
+      <div class="cts-pdf-box">
+        <h4>Classes ({{preview.classes.length}})</h4>
+        {{#if preview.classes.length}}
+        <ul class="cts-pdf-list">
+          {{#each preview.classes}}
+          <li>
+            <span>{{this.name}} {{this.level}}</span>
+            <span class="cts-pdf-tag {{#if this.matched}}is-match{{else}}is-custom{{/if}}" title="{{this.sourceLabel}}">{{#if this.matched}}SRD/Pack{{else}}Custom{{/if}}</span>
+          </li>
+          {{/each}}
+        </ul>
+        {{else}}<p class="cts-pdf-muted">None detected</p>{{/if}}
+      </div>
+
+      <div class="cts-pdf-box">
+        <h4>Trained Skills ({{preview.trainedSkills.length}}) <small class="cts-pdf-muted">/ {{preview.classSkillCount}} class</small></h4>
+        {{#if preview.trainedSkills.length}}
+        <ul class="cts-pdf-list">
+          {{#each preview.trainedSkills}}
+          <li>
+            <span>{{#if this.classSkill}}★ {{/if}}{{this.name}}</span>
+            <span class="cts-pdf-tag">{{this.ranks}} rk ({{this.total}})</span>
+          </li>
+          {{/each}}
+        </ul>
+        {{else}}<p class="cts-pdf-muted">No skill ranks</p>{{/if}}
+      </div>
+
+      <div class="cts-pdf-box">
+        <h4>Feats ({{preview.feats.length}})</h4>
+        {{#if preview.feats.length}}
+        <ul class="cts-pdf-list">
+          {{#each preview.feats}}
+          <li>
+            <span>{{this.name}}</span>
+            <span class="cts-pdf-tag {{#if this.matched}}is-match{{else}}is-custom{{/if}}" title="{{this.sourceLabel}}">{{#if this.matched}}SRD/Pack{{else}}Custom{{/if}}</span>
+          </li>
+          {{/each}}
+        </ul>
+        {{else}}<p class="cts-pdf-muted">None detected</p>{{/if}}
+      </div>
+
+      <div class="cts-pdf-box">
+        <h4>Features ({{preview.classFeatures.length}} class, {{preview.racialFeatures.length}} racial)</h4>
+        <ul class="cts-pdf-list">
+          {{#each preview.classFeatures}}
+          <li><span>{{this.name}}{{#if this.count}} <small>(×{{this.count}})</small>{{/if}}</span><span class="cts-pdf-tag">Class</span></li>
+          {{/each}}
+          {{#each preview.racialFeatures}}
+          <li><span>{{this.name}}</span><span class="cts-pdf-tag">Racial</span></li>
+          {{/each}}
+        </ul>
+      </div>
+    </div>
+
+    {{#if preview.warnings.length}}
+    <ul class="cts-pdf-warnings">
+      {{#each preview.warnings}}
+      <li><i class="fas fa-circle-info" aria-hidden="true"></i> {{this}}</li>
+      {{/each}}
+    </ul>
+    {{/if}}
+  </section>
+
+  <fieldset class="cts-pdf-options">
+    <legend>{{localize "CTSDND35.PdfImport.OptionsLegend"}}</legend>
+    <div class="cts-pdf-options-grid">
+      <label><input type="checkbox" data-opt="importStats" {{#if opts.importStats}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptStats"}}</label>
+      <label><input type="checkbox" data-opt="importSkills" {{#if opts.importSkills}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptSkills"}}</label>
+      <label><input type="checkbox" data-opt="importClasses" {{#if opts.importClasses}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptClasses"}}</label>
+      <label><input type="checkbox" data-opt="importFeats" {{#if opts.importFeats}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptFeats"}}</label>
+      <label><input type="checkbox" data-opt="importFeatures" {{#if opts.importFeatures}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptFeatures"}}</label>
+      <label><input type="checkbox" data-opt="setMinXp" {{#if opts.setMinXp}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptMinXp"}} ({{preview.minXp}})</label>
+      <label class="cts-pdf-opt-wide"><input type="checkbox" data-opt="syncCombatDeltas" {{#if opts.syncCombatDeltas}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptSyncDeltas"}}</label>
+      {{#unless isNewTarget}}
+      <label class="cts-pdf-opt-wide"><input type="checkbox" data-opt="replaceExisting" {{#if opts.replaceExisting}}checked{{/if}} /> {{localize "CTSDND35.PdfImport.OptReplace"}}</label>
+      {{/unless}}
+    </div>
+  </fieldset>
+  {{/if}}
+
+  <footer class="cts-pdf-footer">
+    <button type="button" class="cts-btn secondary cts-pdf-import-cancel">{{localize "CTSDND35.PdfImport.Cancel"}}</button>
+    <button type="button" class="cts-btn cts-pdf-import-submit" {{#unless canImport}}disabled{{/unless}}>
+      {{#if importing}}
+      <i class="fas fa-spinner fa-spin" aria-hidden="true"></i> {{localize "CTSDND35.PdfImport.Importing"}}
+      {{else}}
+      <i class="fas fa-file-import" aria-hidden="true"></i> {{localize "CTSDND35.PdfImport.Confirm"}}
+      {{/if}}
+    </button>
+  </footer>
+</form>

@@ -477,6 +477,31 @@
     "Rest.DeadWarning": "{name} is dead and cannot rest.",
     "Rest.NoActor": "Select a token or assign a character before resting.",
     "Rest.NoPermission": "You do not have permission to rest this actor.",
-    "Rest.CompletedNotice": "{name} completed a {rest}."
+    "Rest.CompletedNotice": "{name} completed a {rest}.",
+
+    "PdfImport.Title": "Import Character from PDF",
+    "PdfImport.Button": "Import PDF",
+    "PdfImport.ButtonHint": "Import a MythWeaver 3.5e character sheet PDF into an actor",
+    "PdfImport.ContextOption": "Import from PDF",
+    "PdfImport.Intro": "Upload a MythWeaver 3.5e character sheet PDF (printed from app.mythweaver.co). Classes and feats are automatically matched against your compendiums.",
+    "PdfImport.TargetLabel": "Target actor",
+    "PdfImport.CreateNew": "Create new character actor",
+    "PdfImport.DropTitle": "Choose a PDF file or drop it here",
+    "PdfImport.DropHint": "Supports MythWeaver 3.5e printed character sheet PDFs (.pdf)",
+    "PdfImport.ClickToReplace": "Click or drop another PDF to replace",
+    "PdfImport.Reading": "Reading PDF and matching compendiums…",
+    "PdfImport.OptionsLegend": "Import options",
+    "PdfImport.OptStats": "Identity, abilities, HP, speed & senses",
+    "PdfImport.OptSkills": "Skill ranks & class skills",
+    "PdfImport.OptClasses": "Classes & levels",
+    "PdfImport.OptFeats": "Feats & flaws",
+    "PdfImport.OptFeatures": "Class features & racial traits",
+    "PdfImport.OptMinXp": "Set minimum XP for level if 0",
+    "PdfImport.OptSyncDeltas": "Add bonus deltas if PDF saves, initiative, or AC differ from computed totals",
+    "PdfImport.OptReplace": "Replace existing classes, feats & features on target actor",
+    "PdfImport.Confirm": "Import Character",
+    "PdfImport.Importing": "Importing…",
+    "PdfImport.Cancel": "Cancel",
+    "PdfImport.NoPermission": "You do not have permission to create or edit a character actor."
   }
 }
