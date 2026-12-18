@@ -1,3 +1,5 @@
+import { getSizeIndex } from "./size-rules.mjs";
+
 /**
  * D&D 3.5 carrying capacity (Medium biped), per SRD Table: Carrying Capacity.
  * Str 30+ uses Tremendous Strength rule (same ones digit row × 4 per +10).
@@ -77,7 +79,11 @@ export const BIPED_CARRYING_SIZE_MULT = {
  * @param {string} sizeKey traits.size
  */
 export function getAdjustedCarryingLimits(str, sizeKey) {
-  const mult = BIPED_CARRYING_SIZE_MULT[sizeKey] ?? BIPED_CARRYING_SIZE_MULT.med;
+  let mult = BIPED_CARRYING_SIZE_MULT[sizeKey];
+  if (mult === undefined) {
+    const idx = getSizeIndex(sizeKey);
+    mult = idx > 8 ? 16 * 2 ** Math.min(idx - 8, 30) : BIPED_CARRYING_SIZE_MULT.med;
+  }
   const base = getCarryingLimitsForStrength(str);
   const scale = (n) => Math.max(1, Math.floor(n * mult));
   return {

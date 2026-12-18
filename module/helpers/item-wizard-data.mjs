@@ -208,6 +208,8 @@ export function createDefaultSystem(type) {
         ability: "",
         rangeIncrements: 1,
         weaponSize: "med",
+        damageSize: "med",
+        sizeSteps: 0,
         material: "",
         alignment: "",
         properties: "",
@@ -400,6 +402,8 @@ export function hydrateDraftFromItem(itemData, { folder = "", isTemplate = false
     system.ability = String(rawSys.ability ?? "");
     system.rangeIncrements = Math.max(1, Math.floor(toNum(rawSys.rangeIncrements, 1)));
     system.weaponSize = String(rawSys.weaponSize ?? "med");
+    system.damageSize = String(rawSys.damageSize ?? (system.weaponSize || "med"));
+    system.sizeSteps = Math.trunc(toNum(rawSys.sizeSteps, 0));
     system.material = String(rawSys.material ?? "");
     system.alignment = String(rawSys.alignment ?? "");
     system.properties = String(rawSys.properties ?? "");

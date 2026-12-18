@@ -1,3 +1,5 @@
+import { getSizeIndex } from "./size-rules.mjs";
+
 export function getSkillRankCap(totalLevel, isClassSkill, { crossClassFullCap = false } = {}) {
   if (isClassSkill || crossClassFullCap) return totalLevel + 3;
   return Math.floor((totalLevel + 3) / 2);
@@ -492,9 +494,8 @@ function checkExtraVariableClause(clause, { actor, actorFeatures, knownFeatNames
     const wantKey = SIZE_WORD_TO_KEY[sizeMatch[1].toLowerCase()];
     const dir = (sizeMatch[2] || "").toLowerCase();
     const actorSizeRaw = String(actor?.system?.traits?.size || actor?.system?.details?.size || "med").toLowerCase();
-    const haveKey = SIZE_WORD_TO_KEY[actorSizeRaw] || "med";
-    const wantIdx = SIZE_ORDER.indexOf(wantKey);
-    const haveIdx = SIZE_ORDER.indexOf(haveKey);
+    const wantIdx = getSizeIndex(wantKey);
+    const haveIdx = getSizeIndex(SIZE_WORD_TO_KEY[actorSizeRaw] || actorSizeRaw);
     if (wantIdx >= 0 && haveIdx >= 0) {
       const ok = dir === "larger" ? haveIdx >= wantIdx : dir === "smaller" ? haveIdx <= wantIdx : haveIdx === wantIdx;
       return { matched: true, ok, reason: ok ? "" : `Size ${clause} required` };

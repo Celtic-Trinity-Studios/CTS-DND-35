@@ -3,7 +3,9 @@
  * Pure functions. The Combat tab Rules panel calls runProcedure.
  */
 
-const SIZE_ORDER = ["fine", "dim", "tiny", "sm", "med", "lg", "huge", "grg", "col"];
+import { BASE_SIZE_ORDER, getSizeIndex, getSizeKey, scaleDamageDie } from "./size-rules.mjs";
+
+const SIZE_ORDER = BASE_SIZE_ORDER;
 
 const WBL = [
   0, 900, 2700, 5400, 9000, 13000, 19000, 27000, 36000, 49000,
@@ -30,24 +32,25 @@ export function classLevel(classes = [], pattern) {
   }, 0);
 }
 
-export function skillTypedBonus(skill = {}) {
+export function skillTypedBonus(skill = {}, { stackAll = false } = {}) {
   const circumstance = n(skill.circumstance);
   const masterwork = skill.masterwork === true || skill.masterwork === "true" ? 2 : 0;
   const competence = n(skill.competence);
   const insight = n(skill.insight);
+  const combinedCircumstance = stackAll ? circumstance + masterwork : Math.max(circumstance, masterwork);
   return {
-    circumstance: Math.max(circumstance, masterwork),
+    circumstance: combinedCircumstance,
     competence,
     insight,
-    total: Math.max(circumstance, masterwork) + competence + insight,
+    total: combinedCircumstance + competence + insight,
   };
 }
 
 export function monkUnarmedDamage(level, size = "med") {
   const rank = Math.max(0, n(level));
-  if (!rank) return "1d3";
-  const table = ["sm", "tiny", "dim", "fine"].includes(size) ? MONK_DAMAGE.sm : MONK_DAMAGE.med;
-  return table[Math.min(rank, 20) - 1];
+  if (!rank) return scaleDamageDie("1d3", "med", size);
+  const medDie = MONK_DAMAGE.med[Math.min(rank, 20) - 1];
+  return scaleDamageDie(medDie, "med", size);
 }
 
 export function flurryPenalty(level) {
@@ -58,8 +61,8 @@ export function flurryPenalty(level) {
 }
 
 export function weaponSizePenalty(wielderSize = "med", weaponSize = "med") {
-  const wielder = SIZE_ORDER.indexOf(String(wielderSize || "med"));
-  const weapon = SIZE_ORDER.indexOf(String(weaponSize || "med"));
+  const wielder = getSizeIndex(wielderSize || "med");
+  const weapon = getSizeIndex(weaponSize || "med");
   if (wielder < 0 || weapon < 0) return { penalty: 0, note: "" };
   const steps = Math.abs(weapon - wielder);
   if (steps === 0) return { penalty: 0, note: "" };
@@ -274,8 +277,8 @@ const RUNNERS = {
   nonlethal: (ctx, amount) => linesOf(`Nonlethal dealt ${amount || 0}. Current nonlethal ${n(ctx.nonlethal)}. At nonlethal equal to current HP (${n(ctx.hp)}) the creature is staggered. Past that, it falls unconscious.`),
   splash: (_ctx, amount) => linesOf(`Splash weapon: direct hit takes ${amount || 1} plus the splash die. Creatures within 5 feet take the splash damage (often 1 point) and can save for none.`),
   "weapon-size": (ctx, amount) => {
-    const sizes = SIZE_ORDER;
-    const weapon = sizes[Math.min(SIZE_ORDER.length - 1, Math.max(0, SIZE_ORDER.indexOf(ctx.size) + (amount || 0)))] || ctx.size;
+    const baseIdx = getSizeIndex(ctx.size || "med");
+    const weapon = baseIdx >= 0 ? getSizeKey(Math.max(0, baseIdx + (amount || 0))) : ctx.size;
     const result = weaponSizePenalty(ctx.size, amount ? weapon : ctx.size);
     return linesOf(result.note || "Weapon size matches the wielder.");
   },

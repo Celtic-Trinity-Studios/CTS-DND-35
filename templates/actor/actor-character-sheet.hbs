@@ -4,6 +4,11 @@
       <input class="cts-name-input" name="name" type="text" value="{{actor.name}}" placeholder="Character Name" />
       <div class="cts-header-subline">
         <input type="text" name="system.details.race" value="{{system.details.race}}" placeholder="Race" />
+        <select name="system.traits.size" title="Creature size category">
+          {{#each config.sizes as |label key|}}
+          <option value="{{key}}" {{#if (cts-eq key ../system.traits.size)}}selected{{/if}}>{{label}}</option>
+          {{/each}}
+        </select>
         <select name="system.details.alignment">
           <option value="">Alignment</option>
           {{#each config.alignments as |label key|}}

@@ -6,6 +6,7 @@
 import { computeThreatRange } from "./house-rules.mjs";
 import { expandedThreat, rangeIncrementPenalty } from "./open-rules.mjs";
 import { flurryPenalty, monkUnarmedDamage, weaponSizePenalty } from "./phb-rest.mjs";
+import { getSizeLabel, resolveWeaponDamageSizes, scaleDamageFormula } from "./size-rules.mjs";
 import { isFinesseWeapon, metamagicProfile, schoolBonus, weaponChosen } from "./table-combat.mjs";
 
 /** Core classes whose compendium rows were imported as BAB medium / all saves low. */
@@ -306,7 +307,7 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   const rangeAttackPenalty = ranged ? rangedAttackPenalty : meleeAttackPenalty;
   const nonprof = proficient ? 0 : 4;
   const sizeFit = weaponSizePenalty(ctx.sizeKey || "med", system.weaponSize || ctx.sizeKey || "med");
-  const masterwork = (system.masterwork === true || system.masterwork === "true") && enhancement <= 0 ? 1 : 0;
+  const masterwork = (system.masterwork === true || system.masterwork === "true") && (enhancement <= 0 || ctx.stackAllBonuses) ? 1 : 0;
   const full = bab + atkAbility + sizeAttack + enhancement + masterwork + misc - attackPenalty - rangeAttackPenalty - nonprof - sizeFit.penalty;
 
   let attackBonuses;
@@ -417,9 +418,14 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   }
 
   const sneakDice = Math.max(0, Math.floor(Number(ctx.sneakDice) || 0));
-  const monkFormula = unarmed && ctx.monkLevel ? monkUnarmedDamage(ctx.monkLevel, ctx.sizeKey || "med") : "";
+  const { baseDamageSize, targetSize } = resolveWeaponDamageSizes(system, ctx, { isAttackItem: ctx.itemType === "attack" });
+  const monkFormula = unarmed && ctx.monkLevel ? monkUnarmedDamage(ctx.monkLevel, targetSize) : "";
   if (monkFormula) notes.push(`Monk unarmed ${monkFormula}`);
-  const baseFormula = monkFormula || damageFormulaFromItem(system);
+  const rawBaseFormula = monkFormula || damageFormulaFromItem(system);
+  const baseFormula = monkFormula ? monkFormula : scaleDamageFormula(rawBaseFormula, baseDamageSize, targetSize);
+  if (!monkFormula && baseFormula && rawBaseFormula && baseFormula !== rawBaseFormula) {
+    notes.push(`Size damage: ${rawBaseFormula} → ${baseFormula} (${getSizeLabel(baseDamageSize)} → ${getSizeLabel(targetSize)})`);
+  }
   let damageFormulaNoSneak = baseFormula;
   if (damageAbility) damageFormulaNoSneak = baseFormula ? `${baseFormula} + ${damageAbility}` : String(damageAbility);
   if (!damageFormulaNoSneak) damageFormulaNoSneak = "0";

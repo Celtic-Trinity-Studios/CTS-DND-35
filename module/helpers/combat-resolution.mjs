@@ -7,6 +7,7 @@ import { applyEnergyToDamage, buildWeaponDerived } from "./combat-rules.mjs";
 import { CTSDND35 } from "./config.mjs";
 import { applyDamageReduction, sneakDiceForClasses } from "./open-rules.mjs";
 import { critImmuneType } from "./phb-rest.mjs";
+import { getSizeMods } from "./size-rules.mjs";
 import { computeVitalityFromHp } from "./status-effects.mjs";
 import { buildCriticalDamageFormula } from "./house-rules.mjs";
 import { analyzeFeats, resolveRoundModifiers, resolveTwf } from "./table-combat.mjs";
@@ -357,6 +358,7 @@ function buildUnarmedDerived(actor) {
     weaponSubtype: "melee",
     weaponType: "unarmed",
     damageFormula: monkLevel > 0 ? "" : "1d3",
+    damageSize: "med",
     damageType: "bludgeoning",
     nonlethal: monkLevel <= 0,
     proficient: true,
@@ -371,7 +373,7 @@ function buildUnarmedDerived(actor) {
     strMod: mods.str,
     dexMod: mods.dex,
     mods,
-    sizeAttack: CTSDND35.sizeMods[sizeKey]?.attack || 0,
+    sizeAttack: getSizeMods(sizeKey).attack || 0,
     attackPenalty: attrs.attackRollPenalty || 0,
     meleeAttackPenalty: feats.flawNoncombatant ? 2 : 0,
     rangedAttackPenalty: feats.flawShaky ? 2 : 0,

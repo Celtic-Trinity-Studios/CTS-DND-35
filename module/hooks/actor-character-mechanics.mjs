@@ -1,12 +1,25 @@
 /**
- * Con permanent increase → retroactive HP (PHB): +ΔCon modifier × character level to max & current HP.
- * Runs only on the client that submitted the actor update.
+ * Actor & item automatic mechanics hooks:
+ * 1. Con permanent increase → retroactive HP (PHB): +ΔCon modifier × character level.
+ * 2. Actor size change → preserve each weapon/attack's base `damageSize` and shift
+ *    explicit `weaponSize` so carried gear and natural attacks scale with size
+ *    (without double-scaling pre-sized monster weapons).
+ * 3. Weapon/attack `weaponSize` edit → preserve prior size as `damageSize` when
+ *    `damageFormula` was not overwritten in the same update.
  */
 
+import { getSizeIndex, getSizeKey } from "../helpers/size-rules.mjs";
+
 const _pendingConValue = new Map();
+const _pendingActorSize = new Map();
 
 export function registerActorCharacterMechanicsHooks() {
   Hooks.on("preUpdateActor", (actor, update) => {
+    const nextSize = foundry.utils.getProperty(update, "system.traits.size");
+    if (nextSize !== undefined) {
+      _pendingActorSize.set(actor.uuid, String(actor.system?.traits?.size || "med"));
+    }
+
     if (actor.type !== "character") return;
     const nextCon = foundry.utils.getProperty(update, "system.abilities.con.value");
     if (nextCon === undefined) return;
@@ -14,8 +27,60 @@ export function registerActorCharacterMechanicsHooks() {
   });
 
   Hooks.on("updateActor", async (actor, changed, _opts, userId) => {
-    if (actor.type !== "character") return;
     if (userId && userId !== game.user.id) return;
+
+    // 1. Actor size change → keep weapon/attack damage scaling accurately
+    if (foundry.utils.hasProperty(changed, "system.traits.size")) {
+      const oldSize = _pendingActorSize.get(actor.uuid);
+      _pendingActorSize.delete(actor.uuid);
+      const newSize = String(actor.system?.traits?.size || "med");
+      const oldIdx = getSizeIndex(oldSize);
+      const newIdx = getSizeIndex(newSize);
+      if (oldSize && oldIdx >= 0 && newIdx >= 0 && newIdx !== oldIdx) {
+        const delta = newIdx - oldIdx;
+        const updates = [];
+        for (const item of actor.items || []) {
+          if (item.type !== "weapon" && item.type !== "attack") continue;
+          const sys = item.system || {};
+          const oldWeaponSize = String(sys.weaponSize || "").trim();
+          const hasDamageSize = Boolean(String(sys.damageSize || "").trim());
+          const patch = { _id: item.id };
+          let dirty = false;
+
+          if (!hasDamageSize) {
+            const isUnarmed = sys.weaponType === "unarmed" || /unarmed/i.test(String(item.name || ""));
+            const isNaturalOrAttack =
+              item.type === "attack" || sys.weaponType === "natural" || sys.natural === true || sys.natural === "true";
+            const baseSize =
+              oldWeaponSize ||
+              String(sys.size || "").trim() ||
+              (isNaturalOrAttack && !isUnarmed ? oldSize : "med");
+            patch["system.damageSize"] = baseSize;
+            dirty = true;
+          }
+
+          if (oldWeaponSize) {
+            const oldWIdx = getSizeIndex(oldWeaponSize);
+            if (oldWIdx >= 0) {
+              patch["system.weaponSize"] = getSizeKey(oldWIdx + delta);
+              dirty = true;
+            }
+          }
+
+          if (dirty) updates.push(patch);
+        }
+        if (updates.length) {
+          try {
+            await actor.updateEmbeddedDocuments("Item", updates);
+          } catch (err) {
+            console.warn("CTS DND 3.5 | Could not sync weapon sizes after actor size change:", err);
+          }
+        }
+      }
+    }
+
+    // 2. Con permanent increase → retroactive HP
+    if (actor.type !== "character") return;
 
     const oldVal = _pendingConValue.get(actor.uuid);
     _pendingConValue.delete(actor.uuid);
@@ -40,5 +105,25 @@ export function registerActorCharacterMechanicsHooks() {
     } catch (err) {
       console.warn("CTS DND 3.5 | Could not apply Con-based HP adjustment:", err);
     }
+  });
+
+  // 3. Weapon/attack weaponSize edited directly → lock in prior damageSize so damage scales
+  Hooks.on("preUpdateItem", (item, update) => {
+    if (item.type !== "weapon" && item.type !== "attack") return;
+    if (!foundry.utils.hasProperty(update, "system.weaponSize")) return;
+    if (foundry.utils.hasProperty(update, "system.damageFormula")) return;
+    if (foundry.utils.hasProperty(update, "system.damageSize")) return;
+    if (String(item.system?.damageSize || "").trim()) return;
+
+    const nextSize = String(foundry.utils.getProperty(update, "system.weaponSize") || "").trim();
+    const prevSize = String(item.system?.weaponSize || "").trim();
+    if (nextSize === prevSize) return;
+
+    const baseSize =
+      prevSize ||
+      String(item.system?.size || "").trim() ||
+      String(item.actor?.system?.traits?.size || "").trim() ||
+      "med";
+    foundry.utils.setProperty(update, "system.damageSize", baseSize);
   });
 }

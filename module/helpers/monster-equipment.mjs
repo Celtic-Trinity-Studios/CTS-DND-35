@@ -4,6 +4,8 @@
  * Zero Foundry globals — safe to use from packLocal.js and Node unit tests.
  */
 
+import { scaleDamageFormula } from "./size-rules.mjs";
+
 export const SIZE_NAME_TO_CODE = Object.freeze({
   fine: "fine",
   diminutive: "dim",
@@ -522,6 +524,9 @@ function _buildWeaponItem(parsed, quantity, damageOverride, index) {
 
   let dmgFormula = damageOverride || (parsed.sizeCode === "sm" && row.dmg_s ? row.dmg_s : row.dmg_m) || row.dmg_m || "";
   if (dmgFormula === "-" || dmgFormula === "—") dmgFormula = "";
+  if (dmgFormula && !damageOverride && parsed.sizeCode !== "sm" && parsed.sizeCode !== "med") {
+    dmgFormula = scaleDamageFormula(dmgFormula, "med", parsed.sizeCode);
+  }
 
   const critStr = String(row.critical || "");
   const critRangeMatch = critStr.match(/(\d+)\s*-\s*20/);
@@ -562,6 +567,7 @@ function _buildWeaponItem(parsed, quantity, damageOverride, index) {
       material: parsed.material,
       size: parsed.sizeCode,
       weaponSize: parsed.sizeCode,
+      damageSize: parsed.sizeCode,
       damageFormula: dmgFormula,
       damageType: String(row.type || "").toLowerCase(),
       properties: propsStr,

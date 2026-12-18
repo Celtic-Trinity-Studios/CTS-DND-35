@@ -53,6 +53,10 @@ CTSDND35.sizes = {
   huge: "Huge",
   grg: "Gargantuan",
   col: "Colossal",
+  "col+": "Colossal+",
+  "col+2": "Colossal+2",
+  "col+3": "Colossal+3",
+  "col+4": "Colossal+4",
 };
 
 /**
@@ -68,6 +72,10 @@ CTSDND35.sizeMods = {
   huge: { attack: -2, grapple: 8,  hide: -8 },
   grg:  { attack: -4, grapple: 12, hide: -12},
   col:  { attack: -8, grapple: 16, hide: -16},
+  "col+":  { attack: -8, grapple: 16, hide: -16},
+  "col+2": { attack: -8, grapple: 16, hide: -16},
+  "col+3": { attack: -8, grapple: 16, hide: -16},
+  "col+4": { attack: -8, grapple: 16, hide: -16},
 };
 
 /** Default melee reach (feet) when not overridden — PHB combat grid assumptions. */
@@ -81,6 +89,10 @@ CTSDND35.sizeReachFt = {
   huge: 15,
   grg: 20,
   col: 30,
+  "col+": 30,
+  "col+2": 30,
+  "col+3": 30,
+  "col+4": 30,
 };
 
 /**

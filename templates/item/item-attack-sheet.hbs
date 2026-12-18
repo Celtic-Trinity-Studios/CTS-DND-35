@@ -48,6 +48,21 @@
           <input type="number" name="system.enhancement" value="{{system.enhancement}}" step="1" />
         </div>
       </div>
+      <div class="flexrow" style="gap:8px;">
+        <div class="form-group flex-grow">
+          <label>Base dmg size</label>
+          <select name="system.damageSize" title="Size category the written Damage formula corresponds to (Auto = current actor size)">
+            <option value="" {{#unless system.damageSize}}selected{{/unless}}>Auto</option>
+            {{#each config.sizes as |label key|}}
+            <option value="{{key}}" {{#if (cts-eq ../system.damageSize key)}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
+        </div>
+        <div class="form-group flex-grow">
+          <label>Eff. size steps</label>
+          <input type="number" name="system.sizeSteps" value="{{system.sizeSteps}}" step="1" placeholder="0" title="Effective size shift for damage (e.g. +1 Improved Natural Attack, or steps past Colossal)" />
+        </div>
+      </div>
       <p class="notes">Uses the same attack pipeline as weapons: BAB, ability, size, enhancement, and condition penalties. Click the name on the Combat tab to roll.</p>
     </div>
   </section>

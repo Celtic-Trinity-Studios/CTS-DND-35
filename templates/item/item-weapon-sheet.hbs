@@ -75,7 +75,25 @@
         </div>
         <div class="form-group flex-grow">
           <label>Weapon size</label>
-          <input type="text" name="system.weaponSize" value="{{system.weaponSize}}" placeholder="med, lg" title="fine dim tiny sm med lg huge grg col" />
+          <select name="system.weaponSize" title="Physical weapon size; damage scales from Base dmg size using Pathfinder/3.5 progression">
+            <option value="" {{#unless system.weaponSize}}selected{{/unless}}>Match wielder</option>
+            {{#each config.sizes as |label key|}}
+            <option value="{{key}}" {{#if (cts-eq ../system.weaponSize key)}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
+        </div>
+        <div class="form-group flex-grow">
+          <label>Base dmg size</label>
+          <select name="system.damageSize" title="Size category the written Damage formula corresponds to (Auto avoids double-scaling)">
+            <option value="" {{#unless system.damageSize}}selected{{/unless}}>Auto</option>
+            {{#each config.sizes as |label key|}}
+            <option value="{{key}}" {{#if (cts-eq ../system.damageSize key)}}selected{{/if}}>{{label}}</option>
+            {{/each}}
+          </select>
+        </div>
+        <div class="form-group flex-grow">
+          <label>Eff. size steps</label>
+          <input type="number" name="system.sizeSteps" value="{{system.sizeSteps}}" step="1" placeholder="0" title="Effective size shift for damage (e.g. +1 Impact / Improved Natural Attack, or steps past Colossal)" />
         </div>
         <div class="form-group flex-grow">
           <label>Material</label>

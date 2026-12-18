@@ -7,7 +7,7 @@ import { CTSDND35 } from "../helpers/config.mjs";
 import { getAdjustedCarryingLimits, getLoadBandFromWeight } from "../helpers/carrying-capacity.mjs";
 import { slowFlawSpeed } from "../helpers/flaws.mjs";
 import { summarizeCritFumbleModifiers } from "../helpers/crit-fumble.mjs";
-import { computeMulticlassXpPenalty } from "../helpers/house-rules.mjs";
+import { combineTypedBonus, computeMulticlassXpPenalty } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { resetActorEffectBuckets } from "../helpers/modifier-pipeline.mjs";
 import {
@@ -24,6 +24,7 @@ import {
 } from "../helpers/open-rules.mjs";
 import { critImmuneType, flurryPenalty, monkUnarmedDamage, skillTypedBonus, weaponSizePenalty } from "../helpers/phb-rest.mjs";
 import { getClassFeatureGrants, normalizeClassSkillKeys } from "../helpers/progression-rules.mjs";
+import { getSizeMods, getSizeReachFt } from "../helpers/size-rules.mjs";
 import {
   bonusSpellsForScore,
   buildSpellDerived,
@@ -434,19 +435,18 @@ export class CTSDND35Actor extends Actor {
   _applyBuffItemModifiers(systemData) {
     const acb = systemData.attributes.ac.bonuses;
     const nz = (x) => Math.floor(Number(x) || 0);
+    const stackAll = Boolean(getHouseRules().stackAllBonuses);
     const seenBuffs = new Set();
     for (const item of this.items) {
       if (item.type !== "buff") continue;
       const active = item.system.active === true || item.system.active === "true";
       if (!active) continue;
       const buffName = String(item.name || "").trim().toLowerCase();
-      if (buffName && seenBuffs.has(buffName)) continue;
+      if (!stackAll && buffName && seenBuffs.has(buffName)) continue;
       if (buffName) seenBuffs.add(buffName);
       const m = item.system.modifiers || {};
       const stackTyped = (key, val) => {
-        if (!val) return;
-        if (val > 0) acb[key] = acb[key] > 0 ? Math.max(acb[key], val) : acb[key] + val;
-        else acb[key] += val;
+        acb[key] = combineTypedBonus(acb[key], val, { stackAll });
       };
       acb.dodge += nz(m.dodge);
       stackTyped("deflection", nz(m.deflection));
@@ -827,7 +827,7 @@ export class CTSDND35Actor extends Actor {
     mode("burrow");
 
     const sizeKey = systemData.traits?.size || "med";
-    const defaultReach = CTSDND35.sizeReachFt[sizeKey] ?? CTSDND35.sizeReachFt.med;
+    const defaultReach = getSizeReachFt(sizeKey);
     const ro = systemData.traits.reachOverride;
     systemData.traits.reachFt =
       ro != null && ro !== "" ? Math.max(0, Number(ro) || 0) : defaultReach;
@@ -918,24 +918,27 @@ export class CTSDND35Actor extends Actor {
     systemData.attributes.bab.attackPenalty = nl;
 
     const sizeKey = systemData.traits?.size || "med";
-    const sizeMods = CTSDND35.sizeMods[sizeKey] || CTSDND35.sizeMods.med;
+    const sizeMods = getSizeMods(sizeKey);
 
     const dexMod = systemData.abilities.dex?.mod || 0;
     const naturalArmor = systemData.attributes.ac.naturalArmor || 0;
 
     let armorBonus = 0;
     let shieldBonus = 0;
+    const stackAll = Boolean(hr.stackAllBonuses);
     const armorItems = this.items.filter((i) => i.type === "armor");
     for (const armor of armorItems) {
       if (!armor.system.equipped) continue;
       const bonus = (armor.system.acBonus || 0) + (armor.system.enhancement || 0);
       if (armor.system.armorType === "shield") {
-        shieldBonus = bonus >= 0 ? Math.max(shieldBonus, bonus) : shieldBonus + bonus;
+        shieldBonus = combineTypedBonus(shieldBonus, bonus, { stackAll });
       } else {
-        armorBonus = bonus >= 0 ? Math.max(armorBonus, bonus) : armorBonus + bonus;
+        armorBonus = combineTypedBonus(armorBonus, bonus, { stackAll });
       }
     }
-    if (systemData.attributes.combat?.shieldSpell) shieldBonus = Math.max(shieldBonus, 4);
+    if (systemData.attributes.combat?.shieldSpell) {
+      shieldBonus = combineTypedBonus(shieldBonus, 4, { stackAll });
+    }
 
     if (systemData.attributes.combat?.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal") {
       systemData.attributes.ac.dexMode = "loseBonus";
@@ -1012,6 +1015,7 @@ export class CTSDND35Actor extends Actor {
 
     const penMag = Math.floor(Number(systemData.attributes.skillsCheckPenaltyMag) || 0);
     const conditionPen = Math.floor(Number(systemData.attributes.conditionFlags?.checkPenalty) || 0);
+    const stackAll = Boolean(getHouseRules().stackAllBonuses);
     const classSkillSet = new Set();
     for (const item of this.items) {
       if (item.type !== "class") continue;
@@ -1033,9 +1037,9 @@ export class CTSDND35Actor extends Actor {
       }
       const synergy = synergyForSkill(key, systemData.skills);
       skill.synergy = synergy.bonus;
-      const typed = skillTypedBonus(skill);
+      const typed = skillTypedBonus(skill, { stackAll });
       skill.typedBonus = typed.total;
-      const sizeHide = key === "hid" ? (CTSDND35.sizeMods[systemData.traits?.size || "med"] || CTSDND35.sizeMods.med).hide || 0 : 0;
+      const sizeHide = key === "hid" ? getSizeMods(systemData.traits?.size || "med").hide || 0 : 0;
       skill.sizeBonus = sizeHide;
       skill.untrainedBlocked = skillDef.untrained === false && Math.floor(Number(skill.ranks) || 0) < 1;
       skill.total =
@@ -1197,7 +1201,7 @@ export class CTSDND35Actor extends Actor {
 
   _prepareAttacksAndSpells(systemData) {
     const sizeKey = systemData.traits?.size || "med";
-    const sizeMods = CTSDND35.sizeMods[sizeKey] || CTSDND35.sizeMods.med;
+    const sizeMods = getSizeMods(sizeKey);
     const mods = {};
     for (const [key, ability] of Object.entries(systemData.abilities || {})) mods[key] = ability.mod || 0;
     const feats = systemData.attributes.featProfile || {};
@@ -1239,12 +1243,13 @@ export class CTSDND35Actor extends Actor {
           )) ||
         !!systemData.attributes.critImmune,
       stackKeenAndImprovedCrit: Boolean(getHouseRules().stackKeenAndImprovedCrit),
+      stackAllBonuses: Boolean(getHouseRules().stackAllBonuses),
       twf: resolveTwf(this.items, feats),
     };
     const summary = (systemData.spellcasting.summary || []).filter((row) => row.key !== "combined");
     for (const item of this.items) {
       if (item.type === "weapon" || item.type === "attack") {
-        item.system.derived = buildWeaponDerived(item.system, { ...ctx, itemName: item.name });
+        item.system.derived = buildWeaponDerived(item.system, { ...ctx, itemName: item.name, itemType: item.type });
       } else if (item.type === "spell") {
         item.system.derived = buildSpellDerived(item.system, summary, systemData);
       }
