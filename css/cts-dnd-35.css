@@ -2862,7 +2862,8 @@ select.cts-actor-group-filter {
   flex-direction: column;
 }
 
-.cts-card-sheet .cts-npc-root-pane--trade.active {
+.cts-card-sheet .cts-npc-root-pane--trade.active,
+.cts-card-sheet .cts-npc-root-pane--merchant.active {
   display: block;
   overflow-y: auto;
   overflow-x: hidden;
@@ -3526,7 +3527,11 @@ select.cts-actor-group-filter {
 .cts-card-sheet .cts-npc-root-pane--trade input[type="text"],
 .cts-card-sheet .cts-npc-root-pane--trade input[type="number"],
 .cts-card-sheet .cts-npc-root-pane--trade select,
-.cts-card-sheet .cts-npc-root-pane--trade textarea {
+.cts-card-sheet .cts-npc-root-pane--trade textarea,
+.cts-card-sheet .cts-npc-root-pane--merchant input[type="text"],
+.cts-card-sheet .cts-npc-root-pane--merchant input[type="number"],
+.cts-card-sheet .cts-npc-root-pane--merchant select,
+.cts-card-sheet .cts-npc-root-pane--merchant textarea {
   color: #f2ead2;
   background: rgba(10, 14, 28, 0.95);
   border: 1px solid rgba(107, 92, 50, 0.85);
@@ -3534,7 +3539,8 @@ select.cts-actor-group-filter {
 }
 
 .cts-card-sheet .sheet-body select option,
-.cts-card-sheet .cts-npc-root-pane--trade select option {
+.cts-card-sheet .cts-npc-root-pane--trade select option,
+.cts-card-sheet .cts-npc-root-pane--merchant select option {
   background: #151d30;
   color: #f2ead2;
 }
@@ -3542,7 +3548,9 @@ select.cts-actor-group-filter {
 .cts-card-sheet .sheet-body input::placeholder,
 .cts-card-sheet .sheet-body textarea::placeholder,
 .cts-card-sheet .cts-npc-root-pane--trade input::placeholder,
-.cts-card-sheet .cts-npc-root-pane--trade textarea::placeholder {
+.cts-card-sheet .cts-npc-root-pane--trade textarea::placeholder,
+.cts-card-sheet .cts-npc-root-pane--merchant input::placeholder,
+.cts-card-sheet .cts-npc-root-pane--merchant textarea::placeholder {
   color: rgba(242, 234, 210, 0.48);
 }
 
@@ -3570,11 +3578,15 @@ select.cts-actor-group-filter {
   margin-top: 4px;
 }
 
-.cts-status-buffs {
+.cts-status-buffs,
+.cts-factions-column,
+.cts-merchant-stock {
   transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
 }
 
-.cts-status-buffs.is-drag-over {
+.cts-status-buffs.is-drag-over,
+.cts-factions-column.is-drag-over,
+.cts-merchant-stock.is-drag-over {
   border-color: #c9a84c;
   box-shadow: 0 0 0 2px rgba(201, 168, 76, 0.35) inset;
   background-color: rgba(201, 168, 76, 0.08);
@@ -3940,18 +3952,232 @@ select.cts-actor-group-filter {
   overflow-y: auto;
 }
 
+.cts-merchant-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+
 .cts-merchant-block {
-  margin-bottom: 16px;
-  padding: 10px 12px;
-  border: 1px solid var(--cts-border-dark);
-  border-radius: var(--cts-radius);
-  background: var(--cts-bg-dark);
+  padding: 12px;
+  border: 1px solid #6c5a2f;
+  border-radius: 10px;
+  background: rgba(20, 26, 44, 0.55);
+  color: #e7dcc0;
+}
+
+.cts-card-sheet.sheet-theme--angled .cts-merchant-block {
+  border-radius: 0;
 }
 
 .cts-merchant-block h3 {
   margin: 0 0 8px 0;
+  font-size: 14px;
   font-family: var(--cts-font-heading);
-  color: var(--cts-secondary);
+  color: #efdfb7;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cts-merchant-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(188, 161, 88, 0.25);
+}
+
+.cts-merchant-block-head h3 {
+  margin: 0;
+}
+
+.cts-merchant-check-row {
+  justify-content: flex-start;
+  padding: 4px 0;
+}
+
+.cts-merchant-check-row .cts-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #f2ead2;
+  cursor: pointer;
+}
+
+.cts-merchant-mult-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  align-items: center;
+  margin: 10px 0;
+}
+
+.cts-merchant-mult-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #e7dcc0;
+}
+
+.cts-merchant-mult-field input[type="number"] {
+  width: 78px;
+  padding: 3px 6px;
+  text-align: right;
+}
+
+.cts-merchant-block .cts-hint-block {
+  color: #d7ccb0;
+  margin: 4px 0 8px;
+}
+
+.cts-merchant-coin-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cts-merchant-coin-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid rgba(125, 106, 53, 0.55);
+  border-radius: 6px;
+  background: rgba(12, 16, 30, 0.65);
+  text-align: center;
+}
+
+.cts-merchant-coin-box span {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.06em;
+  color: #d9c78f;
+}
+
+.cts-merchant-coin-box input[type="number"] {
+  width: 100%;
+  text-align: center;
+  padding: 4px;
+}
+
+.cts-merchant-add-row,
+.cts-faction-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.cts-merchant-add-item-select,
+.cts-faction-add-select {
+  flex: 1 1 200px;
+  min-width: 140px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.cts-faction-all-added {
+  font-style: italic;
+  color: #bfae79;
+}
+
+.cts-merchant-stock-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: #e7dcc0;
+}
+
+.cts-merchant-stock-table th,
+.cts-merchant-stock-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(188, 161, 88, 0.2);
+  vertical-align: middle;
+}
+
+.cts-merchant-stock-table th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #d9c78f;
+}
+
+.cts-merchant-stock-table .cts-col-icon {
+  width: 30px;
+  padding-right: 2px;
+}
+
+.cts-merchant-stock-table .cts-col-icon img {
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+  border: 1px solid rgba(188, 161, 88, 0.45);
+  border-radius: 3px;
+  display: block;
+}
+
+.cts-merchant-stock-table .cts-col-type {
+  color: #bfae79;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.cts-merchant-stock-table .cts-col-num {
+  width: 82px;
+  text-align: right;
+}
+
+.cts-merchant-stock-table .cts-col-num input[type="number"] {
+  width: 72px;
+  padding: 2px 5px;
+  text-align: right;
+}
+
+.cts-merchant-stock-table .cts-col-actions {
+  width: 52px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cts-merchant-stock-table .cts-col-actions a {
+  color: #d9c78f;
+  margin-left: 6px;
+}
+
+.cts-merchant-stock-table .cts-col-actions a:hover {
+  color: #fff2c6;
+}
+
+.cts-merchant-stock-table .item-name {
+  color: #f2ead2;
+  cursor: pointer;
+}
+
+.cts-merchant-stock-table .item-name:hover {
+  color: #fff2c6;
+  text-decoration: underline;
+}
+
+.cts-merchant-empty-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px 12px;
+  border: 1px dashed rgba(201, 168, 76, 0.45);
+  border-radius: 6px;
+  background: rgba(12, 16, 30, 0.35);
+  color: #d7ccb0;
+  font-size: 12px;
+  text-align: center;
 }
 
 .cts-merchant-header {

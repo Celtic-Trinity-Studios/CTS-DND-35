@@ -13,7 +13,8 @@ import { SpellcastingWindow } from "../apps/spellcasting-window.mjs";
 import { RestDialog } from "../apps/rest-dialog.mjs";
 import { PdfImportDialog } from "../apps/pdf-import-dialog.mjs";
 import { LootApp } from "../apps/loot-app.mjs";
-import { MerchantApp } from "../apps/merchant-app.mjs";
+import { MerchantApp, resolveDefaultMerchantBuyer } from "../apps/merchant-app.mjs";
+import { CompendiumSearchApp } from "../apps/compendium-search-app.mjs";
 import { buildClassTabEntries, formatClassLevelSummary } from "../helpers/class-tabs.mjs";
 import {
   clampPreparedSpellCount,
@@ -21,7 +22,8 @@ import {
   getPreparedSpellAllowance,
 } from "../helpers/combat-rules.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
-import { isActorLootable } from "../helpers/loot.mjs";
+import { findStackableTargetItem, isActorLootable } from "../helpers/loot.mjs";
+import { isMerchantTradableItem } from "../utils/merchant-trade.mjs";
 import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placement.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
 import { canConvertActorType, promptConvertActorType } from "../helpers/actor-type.mjs";
@@ -112,6 +114,70 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     // Organize items by type
     context.items = this._organizeItems(context);
+
+    // Available world factions for one-click add picker (excluding already-attached factions)
+    const existingFactionSourceIds = new Set();
+    const existingFactionNames = new Set();
+    for (const f of context.items.factions) {
+      const src = f.flags?.core?.sourceId || f._stats?.compendiumSource;
+      if (src) existingFactionSourceIds.add(String(src));
+      const nm = String(f.name ?? "").trim().toLowerCase();
+      if (nm) existingFactionNames.add(nm);
+    }
+    const allWorldFactions = (game.items ?? []).filter((i) => i.type === "faction");
+    context.hasWorldFactions = allWorldFactions.length > 0;
+    context.availableWorldFactions = allWorldFactions
+      .filter((f) => {
+        if (existingFactionSourceIds.has(f.uuid)) return false;
+        const nm = String(f.name ?? "").trim().toLowerCase();
+        if (nm && existingFactionNames.has(nm)) return false;
+        return true;
+      })
+      .map((f) => {
+        const gearPct = Number(f.system?.gearPct) || 0;
+        return { id: f.id, name: f.name, gearPct, hasPct: gearPct !== 0 };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+
+    if (this.actor.type === "npc") {
+      const typeLabels = {
+        weapon: "Weapon",
+        armor: "Armor",
+        equipment: "Equipment",
+        consumable: "Consumable",
+      };
+      const stock = [];
+      for (const item of this.actor.items) {
+        if (!isMerchantTradableItem(item)) continue;
+        const rawQty = item.system?.quantity;
+        const qty = rawQty === undefined || rawQty === null || rawQty === "" ? 1 : Math.max(0, Math.floor(Number(rawQty) || 0));
+        const price = Math.max(0, Number(item.system?.price) || 0);
+        stock.push({
+          id: item.id,
+          name: item.name,
+          img: item.img || "icons/svg/item-bag.svg",
+          type: item.type,
+          typeLabel: typeLabels[item.type] ?? item.type,
+          qty,
+          price,
+        });
+      }
+      stock.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+      context.merchantStock = stock;
+
+      context.availableMerchantWorldItems = (game.items ?? [])
+        .filter((i) => isMerchantTradableItem(i))
+        .map((i) => {
+          const p = Number(i.system?.price) || 0;
+          return {
+            id: i.id,
+            name: i.name,
+            typeLabel: typeLabels[i.type] ?? i.type,
+            priceLabel: `${p} gp`,
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    }
 
     // Enrich biography HTML
     const enricher = foundry.applications.ux.TextEditor.implementation;
@@ -389,14 +455,9 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     }
   }
 
-  /** Buyer for shop UI: controlled token character, else user's assigned character. */
+  /** Buyer for shop UI: controlled token character, assigned character, or first owned PC. */
   _resolveMerchantBuyerActor() {
-    const controlled = canvas.tokens?.controlled?.[0];
-    const fromTok = controlled?.actor;
-    if (fromTok?.type === "character") return fromTok;
-    const ch = game.user?.character;
-    if (ch?.type === "character") return ch;
-    return null;
+    return resolveDefaultMerchantBuyer(this.actor?.uuid);
   }
 
   /* -------------------------------------------- */
@@ -423,26 +484,30 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       );
     }
 
-    const buffDropZone = form?.querySelector(".cts-status-buffs");
-    if (buffDropZone && !buffDropZone.dataset.ctsBuffDropBound) {
-      buffDropZone.dataset.ctsBuffDropBound = "1";
+    const bindDropHighlight = (selector) => {
+      const zone = form?.querySelector(selector);
+      if (!zone || zone.dataset.ctsDropHighlightBound) return;
+      zone.dataset.ctsDropHighlightBound = "1";
       let dragDepth = 0;
       const clearHighlight = () => {
         dragDepth = 0;
-        buffDropZone.classList.remove("is-drag-over");
+        zone.classList.remove("is-drag-over");
       };
-      buffDropZone.addEventListener("dragenter", () => {
+      zone.addEventListener("dragenter", () => {
         if (!this.isEditable) return;
         dragDepth += 1;
-        buffDropZone.classList.add("is-drag-over");
+        zone.classList.add("is-drag-over");
       });
-      buffDropZone.addEventListener("dragleave", () => {
+      zone.addEventListener("dragleave", () => {
         dragDepth = Math.max(0, dragDepth - 1);
-        if (dragDepth === 0) buffDropZone.classList.remove("is-drag-over");
+        if (dragDepth === 0) zone.classList.remove("is-drag-over");
       });
-      buffDropZone.addEventListener("drop", clearHighlight);
-      buffDropZone.addEventListener("dragend", clearHighlight);
-    }
+      zone.addEventListener("drop", clearHighlight);
+      zone.addEventListener("dragend", clearHighlight);
+    };
+    bindDropHighlight(".cts-status-buffs");
+    bindDropHighlight(".cts-factions-column");
+    bindDropHighlight(".cts-merchant-stock");
 
     // Rollable ability checks
     html.on("click", ".ability-roll", this._onAbilityRoll.bind(this));
@@ -674,6 +739,82 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ev.preventDefault();
       const token = this.token?.object ?? this.actor.getActiveTokens?.()?.[0] ?? null;
       SpellcastingWindow.open({ caster: this.actor, casterToken: token });
+    });
+
+    html.on("change", ".cts-faction-add-select, .cts-merchant-add-item-select", (ev) => {
+      ev.stopPropagation();
+    });
+
+    html.on("click", ".cts-faction-add-btn", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const row = ev.currentTarget.closest(".cts-faction-add-row");
+      const sel = row?.querySelector(".cts-faction-add-select");
+      const itemId = sel?.value;
+      if (!itemId) return;
+      const master = game.items?.get(itemId);
+      if (!master || master.type !== "faction") return;
+      const normName = String(master.name ?? "").trim().toLowerCase();
+      const already = this.actor.items.some((i) => {
+        if (i.type !== "faction") return false;
+        const src = i.getFlag?.("core", "sourceId") || i._stats?.compendiumSource;
+        if (src && src === master.uuid) return true;
+        return normName && String(i.name ?? "").trim().toLowerCase() === normName;
+      });
+      if (already) return;
+      const data = master.toObject();
+      delete data._id;
+      data.flags = foundry.utils.mergeObject(data.flags ?? {}, { core: { sourceId: master.uuid } });
+      await this.actor.createEmbeddedDocuments("Item", [data]);
+    });
+
+    html.on("click", ".cts-merchant-add-item-btn", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable || this.actor.type !== "npc") return;
+      const row = ev.currentTarget.closest(".cts-merchant-add-row");
+      const sel = row?.querySelector(".cts-merchant-add-item-select");
+      const itemId = sel?.value;
+      if (!itemId) return;
+      const src = game.items?.get(itemId);
+      if (!src || !isMerchantTradableItem(src)) return;
+      const data = src.toObject();
+      delete data._id;
+      const existing = findStackableTargetItem(this.actor.items, data);
+      if (existing) {
+        const curQty = Math.max(0, Math.floor(Number(existing.system?.quantity) || 0));
+        await existing.update({ "system.quantity": curQty + 1 });
+      } else {
+        data.system = data.system && typeof data.system === "object" ? data.system : {};
+        if (data.system.quantity === undefined || data.system.quantity === null || data.system.quantity === "") {
+          data.system.quantity = 1;
+        }
+        await this.actor.createEmbeddedDocuments("Item", [data]);
+      }
+      if (sel) sel.value = "";
+    });
+
+    html.on("change", ".cts-merchant-stock-qty", async (ev) => {
+      ev.stopPropagation();
+      if (!this.isEditable) return;
+      const item = this.actor.items.get(ev.currentTarget.dataset.itemId);
+      if (!item) return;
+      const val = Math.max(0, Math.floor(Number(ev.currentTarget.value) || 0));
+      await item.update({ "system.quantity": val });
+    });
+
+    html.on("change", ".cts-merchant-stock-price", async (ev) => {
+      ev.stopPropagation();
+      if (!this.isEditable) return;
+      const item = this.actor.items.get(ev.currentTarget.dataset.itemId);
+      if (!item) return;
+      const raw = Number(ev.currentTarget.value);
+      const val = Number.isFinite(raw) ? Math.max(0, raw) : 0;
+      await item.update({ "system.price": val });
+    });
+
+    html.on("click", ".cts-open-compendium-search", (ev) => {
+      ev.preventDefault();
+      CompendiumSearchApp.open();
     });
 
     html.find(".cts-add-race-trade-row").click(async (ev) => {

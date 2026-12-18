@@ -47,6 +47,37 @@ async function _resolveActor(ref) {
   return game.actors?.get?.(ref) ?? null;
 }
 
+/**
+ * Resolve the default PC buyer actor for a merchant shop:
+ * 1. Controlled PC token (owned, or any PC token for GM)
+ * 2. User's assigned character
+ * 3. First owned PC actor in the world
+ * @param {string} [excludeUuid]
+ * @returns {Actor | null}
+ */
+export function resolveDefaultMerchantBuyer(excludeUuid) {
+  const controlled = canvas?.tokens?.controlled ?? [];
+  const ownedToken = controlled.find(
+    (t) =>
+      t?.actor &&
+      t.actor.type === "character" &&
+      t.actor.uuid !== excludeUuid &&
+      (t.actor.isOwner || game.user?.isGM),
+  );
+  if (ownedToken?.actor) return ownedToken.actor;
+
+  const assigned = game.user?.character;
+  if (assigned?.type === "character" && assigned.uuid !== excludeUuid) {
+    return assigned;
+  }
+
+  return (
+    (game.actors ?? []).find(
+      (a) => a.type === "character" && a.uuid !== excludeUuid && a.isOwner,
+    ) ?? null
+  );
+}
+
 export class MerchantApp extends BaseApplication {
   /** @type {Map<string, (r: object) => void>} */
   static _pending = new Map();
@@ -93,7 +124,9 @@ export class MerchantApp extends BaseApplication {
    */
   static async open(merchantRef, buyerRef) {
     const merchant = typeof merchantRef === "string" ? await _resolveActor(merchantRef) : merchantRef;
-    const buyer = typeof buyerRef === "string" ? await _resolveActor(buyerRef) : buyerRef;
+    const buyer = buyerRef
+      ? (typeof buyerRef === "string" ? await _resolveActor(buyerRef) : buyerRef)
+      : resolveDefaultMerchantBuyer(merchant?.uuid);
     const settings = getMerchantSettings(merchant);
     if (!merchant || merchant.type !== "npc" || !settings.enabled) {
       ui.notifications.warn(game.i18n.localize("CTSDND35.MerchantErrorNotEnabled"));

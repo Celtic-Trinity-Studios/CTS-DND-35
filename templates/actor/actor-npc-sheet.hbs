@@ -2,6 +2,7 @@
   <nav class="cts-npc-root-tabs tabs" data-group="root">
     <a class="item active" data-tab="character"><i class="fas fa-user-shield"></i> Character</a>
     <a class="item" data-tab="trade"><i class="fas fa-coins"></i> Trade &amp; Factions</a>
+    <a class="item" data-tab="merchant"><i class="fas fa-store"></i> Merchant</a>
   </nav>
 
   <section class="cts-npc-root-body">
@@ -89,6 +90,9 @@
         {{/if}}
         {{#if isLootable}}
         <button type="button" class="cts-btn cts-open-loot" title="{{localize "CTSDND35.Loot.OpenHud"}}"><i class="fas fa-box-open"></i> {{localize "CTSDND35.Loot.Button"}}</button>
+        {{/if}}
+        {{#if system.merchant.enabled}}
+        <button type="button" class="cts-btn cts-open-merchant-shop" title="{{localize "CTSDND35.MerchantOpenShop"}}"><i class="fas fa-store"></i> {{localize "CTSDND35.MerchantShop"}}</button>
         {{/if}}
       </div>
       {{#if activeConditions.length}}
@@ -192,7 +196,7 @@
           </div>
         </div>
       </section>
-      <p class="cts-tab-hint">Use the <strong>Combat</strong> tab for Hit Dice, temp HP, negative levels, save bases, speed, DR, and reach override. Use <strong>Inventory</strong> for shop / merchant controls.</p>
+      <p class="cts-tab-hint">Use the <strong>Combat</strong> tab for Hit Dice, temp HP, negative levels, save bases, speed, DR, and reach override. Use the <strong>Merchant</strong> tab at the top for shop / merchant controls.</p>
     </div>
 
     <div class="tab" data-group="primary" data-tab="combat">
@@ -208,7 +212,6 @@
     </div>
 
     <div class="tab" data-group="primary" data-tab="inventory">
-      {{> "systems/cts-dnd-35/templates/actor/parts/actor-merchant.hbs"}}
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-inventory.hbs"}}
     </div>
 
@@ -241,6 +244,10 @@
     <div class="tab cts-npc-root-pane cts-npc-root-pane--trade" data-group="root" data-tab="trade">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-faction-items-block.hbs"}}
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-factions-relations.hbs"}}
+    </div>
+
+    <div class="tab cts-npc-root-pane cts-npc-root-pane--merchant" data-group="root" data-tab="merchant">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-merchant.hbs"}}
     </div>
   </section>
 </form>
