@@ -380,6 +380,18 @@
     "CompendiumSearch.HideSettingHint": "Hide system and companion-module compendium packs in the Compendium tab so users search with the unified Compendium Search instead. Packs remain accessible to wizards and search.",
     "CompendiumSearch.HideAll": "Hide for everyone (GM can toggle)",
     "CompendiumSearch.HidePlayers": "Hide for players only",
-    "CompendiumSearch.HideNone": "Show all packs"
+    "CompendiumSearch.HideNone": "Show all packs",
+
+    "UserConfig.AllowPlayerCreateName": "Allow players to create characters",
+    "UserConfig.AllowPlayerCreateHint": "Automatically grants Players and Trusted Players permission to create Actor documents and adds a Create Character button to User Configuration.",
+    "UserConfig.CreateCharacter": "Create Character",
+    "UserConfig.CreatingCharacter": "Creating Character...",
+    "UserConfig.CreateCharacterHint": "Create a new character, assign it to this player, and open the Character Wizard.",
+    "UserConfig.DefaultCharacterName": "{name}'s Character",
+    "UserConfig.ErrorDisabled": "Player character creation is disabled by the GM.",
+    "UserConfig.ErrorNoPermission": "You do not have permission to create a character.",
+    "UserConfig.ErrorNoGm": "An active GM is required to create a character right now.",
+    "UserConfig.ErrorTimeout": "Timed out waiting for the GM to create your character.",
+    "UserConfig.ErrorGeneric": "Could not create character."
   }
 }

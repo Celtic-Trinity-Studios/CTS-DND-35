@@ -5643,5 +5643,25 @@ button.cts-open-system-help {
   border: 1px solid #524736 !important;
 }
 
+/* User Configuration: hide Player Pronouns & style Create Character button */
+.user-config .form-group:has([name="pronouns"]),
+.user-config .form-group:has([id$="-pronouns"]),
+[id^="UserConfig"] .form-group:has([name="pronouns"]),
+[id^="UserConfig"] .form-group:has([id$="-pronouns"]) {
+  display: none !important;
+}
+
+.cts-user-create-character-row {
+  margin-top: 8px;
+}
+
+.cts-user-create-character {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
 
 

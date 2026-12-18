@@ -50,6 +50,12 @@ import { HouseRulesApp } from "./apps/house-rules-app.mjs";
 import { registerHouseRulesSetting } from "./utils/house-rules.mjs";
 import { ItemWizard } from "./apps/item-wizard.mjs";
 import { registerItemWizardHooks } from "./hooks/item-wizard-ui.mjs";
+import {
+  createCharacterForUser,
+  ensurePlayerActorCreatePermission,
+  registerUserConfigHooks,
+  registerUserConfigSockets,
+} from "./hooks/user-config.mjs";
 import { CompendiumSearchApp } from "./apps/compendium-search-app.mjs";
 import {
   refreshCompendiumDirectory,
@@ -151,6 +157,7 @@ Hooks.once("init", function () {
     openHelp: () => CTSDND35HelpApp.open(),
     openHouseRules: () => HouseRulesApp.open(),
     openItemWizard: (options) => ItemWizard.open(options),
+    createCharacter: (user) => createCharacterForUser(user),
     openCompendiumSearch: (options) => CompendiumSearchApp.open(options),
     /** Documented Active Effect attribute keys for this system */
     activeEffectAttributeKeys: ACTIVE_EFFECT_ATTRIBUTE_KEYS,
@@ -174,6 +181,7 @@ Hooks.once("init", function () {
   registerLootSockets();
   registerCritFumbleSockets();
   registerSpellAreaSockets();
+  registerUserConfigSockets();
   registerCritFumbleChatHooks();
   try {
     registerInGameHelpHooks();
@@ -217,6 +225,18 @@ Hooks.once("init", function () {
   registerCtsSidebarTabs();
 
   // System settings
+  game.settings.register("cts-dnd-35", "allowPlayerCharacterCreation", {
+    name: game.i18n.localize("CTSDND35.UserConfig.AllowPlayerCreateName"),
+    hint: game.i18n.localize("CTSDND35.UserConfig.AllowPlayerCreateHint"),
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: (enabled) => {
+      if (enabled) ensurePlayerActorCreatePermission();
+    },
+  });
+
   game.settings.register("cts-dnd-35", "enableGestalt", {
     name: "Enable Gestalt Character Creation",
     hint: "Allow selecting and allocating a secondary class in the Character Wizard.",
@@ -534,6 +554,7 @@ Hooks.once("init", function () {
   registerLootHooks();
   registerSceneLighting();
   registerItemWizardHooks();
+  registerUserConfigHooks();
   registerCompendiumSearchHooks();
 
   try {
@@ -609,6 +630,8 @@ Hooks.once("ready", async function () {
   });
 
   if (!game.user?.isGM) return;
+
+  await ensurePlayerActorCreatePermission();
 
   if (game.settings.get("cts-dnd-35", "enforceD35Diagonals")) {
     try {
