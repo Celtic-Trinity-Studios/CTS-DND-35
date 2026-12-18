@@ -205,6 +205,14 @@ export class LevelUpWizard extends BaseApplication {
     return getLevel0AbilityPointsForLevel(this._nextLevel(), { isLevel0Origin: this._isLevel0Origin() });
   }
 
+  _abilityPointsSpent() {
+    return ABILITY_KEYS.reduce((sum, key) => sum + Math.max(0, Math.floor(Number(this.state?.abilityIncreases?.[key]) || 0)), 0);
+  }
+
+  _resetAbilityIncreases() {
+    this.state.abilityIncreases = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
+  }
+
   _projectedAbilityScore(key) {
     const ab = this.actor.system?.abilities?.[key] || {};
     const base = Number(ab.effective ?? ab.value) || 10;
@@ -491,18 +499,40 @@ export class LevelUpWizard extends BaseApplication {
       : ["class", "skills", "feats", "spells"];
     if (!validSteps.includes(this.state.step)) this.state.step = "class";
 
-    const abilityCheck = validateLevel0AbilityAllocations(this.state.abilityIncreases, abilityCfg);
+    const classDoc = await this._classDocument();
+    const pendingFeatures = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
+    const isFeatLevel = this._isFeatLevel();
+    const requiresFeatChoice = this._requiresFeatSelection(pendingFeatures);
+    this._lastRequiresFeatChoice = requiresFeatChoice;
+
+    const isOptionalFeatTradeLevel = hasAbilityStep && !requiresFeatChoice;
+    if (isOptionalFeatTradeLevel && this.state.selectedFeatUuid && this._abilityPointsSpent() > 0) {
+      this.state.selectedFeatUuid = "";
+    }
+    const tradedPointsForFeat = isOptionalFeatTradeLevel && Boolean(this.state.selectedFeatUuid);
+    const effectiveAbilityCfg = tradedPointsForFeat ? { budget: 0, maxPerStat: 0 } : abilityCfg;
+    const abilityCheck = validateLevel0AbilityAllocations(this.state.abilityIncreases, effectiveAbilityCfg);
+    const featBlockedByAbilities = isOptionalFeatTradeLevel && abilityCheck.spent > 0;
 
     context.actor = this.actor;
     context.state = this.state;
     context.isLevel0Origin = isLevel0Origin;
     context.isFreeLevel1 = isFreeLevel1;
     context.hasAbilityStep = hasAbilityStep;
+    context.tradedPointsForFeat = tradedPointsForFeat;
+    context.featBlockedByAbilities = featBlockedByAbilities;
+    context.featSummaryLabel = this.state.selectedFeatUuid
+      ? "Chosen"
+      : requiresFeatChoice
+        ? "Required"
+        : featBlockedByAbilities
+          ? "None"
+          : "Optional";
     context.abilityPointsBudget = abilityCfg.budget;
     context.abilityMaxPerStat = abilityCfg.maxPerStat;
     context.abilityPointsSpent = abilityCheck.spent;
-    context.abilityPointsRemaining = abilityCheck.remaining;
-    context.abilityPointsComplete = abilityCheck.complete;
+    context.abilityPointsRemaining = tradedPointsForFeat ? 0 : abilityCheck.remaining;
+    context.abilityPointsComplete = tradedPointsForFeat || abilityCheck.complete;
     context.abilityIncreaseRows = ABILITY_KEYS.map((key) => {
       const ab = this.actor.system?.abilities?.[key] || {};
       const current = Number(ab.value) || 10;
@@ -518,8 +548,8 @@ export class LevelUpWizard extends BaseApplication {
         nextVal,
         nextMod,
         nextModLabel: nextMod >= 0 ? `+${nextMod}` : `${nextMod}`,
-        canInc: add < abilityCfg.maxPerStat && abilityCheck.remaining > 0,
-        canDec: add > 0
+        canInc: !tradedPointsForFeat && add < abilityCfg.maxPerStat && abilityCheck.remaining > 0,
+        canDec: !tradedPointsForFeat && add > 0
       };
     });
 
@@ -568,14 +598,13 @@ export class LevelUpWizard extends BaseApplication {
     context.skillPointSpent = spent;
     context.skillPointRemaining = budget - spent;
 
-    const classDoc = await this._classDocument();
     const spellcastingMode = this._spellcastingModeForClass(classDoc);
     context.spellcastingMode = spellcastingMode;
     context.isPreparedCaster = spellcastingMode === "prepared";
     context.isSpontaneousCaster = spellcastingMode === "spontaneous";
-    context.pendingFeatures = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
-    context.isFeatLevel = this._isFeatLevel();
-    context.requiresFeatChoice = this._requiresFeatSelection(context.pendingFeatures);
+    context.pendingFeatures = pendingFeatures;
+    context.isFeatLevel = isFeatLevel;
+    context.requiresFeatChoice = requiresFeatChoice;
 
     const onFeatStep = context.isStep3;
     const visibleBaseFeats = epicUnlocked
@@ -808,6 +837,7 @@ export class LevelUpWizard extends BaseApplication {
       if (!key || !ABILITY_KEYS.includes(key)) return;
       const cfg = this._abilityPointsConfig();
       if (cfg.budget <= 0) return;
+      if (!this._lastRequiresFeatChoice && this.state.selectedFeatUuid) return;
       const cur = Math.max(0, Math.floor(Number(this.state.abilityIncreases?.[key]) || 0));
       if (cur >= cfg.maxPerStat) return;
       const check = validateLevel0AbilityAllocations(this.state.abilityIncreases, cfg);
@@ -949,7 +979,7 @@ export class LevelUpWizard extends BaseApplication {
       this.render();
     });
 
-    html.find(".add-feat").click((ev) => {
+    html.find(".add-feat").click(async (ev) => {
       ev.preventDefault();
       const uuid = this.state.activeFeatUuid;
       if (!uuid || this.state.selectedFeatUuid === uuid) return;
@@ -958,6 +988,19 @@ export class LevelUpWizard extends BaseApplication {
       const check = this._evaluateFeatPrerequisites(feat);
       if (!check.ok) return;
       if (this.state.selectedFeatUuid) return;
+      const abilityCfg = this._abilityPointsConfig();
+      if (abilityCfg.budget > 0) {
+        const classDoc = await this._classDocument();
+        const pending = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
+        const requiresFeat = this._requiresFeatSelection(pending);
+        if (!requiresFeat) {
+          if (this._abilityPointsSpent() > 0) {
+            ui.notifications.warn("Remove your allocated ability points first to trade them for a feat.");
+            return;
+          }
+          this._resetAbilityIncreases();
+        }
+      }
       this.state.selectedFeatUuid = uuid;
       this.render();
     });
@@ -1039,13 +1082,6 @@ export class LevelUpWizard extends BaseApplication {
       return;
     }
     const abilityCfg = this._abilityPointsConfig();
-    if (abilityCfg.budget > 0) {
-      const abilityCheck = validateLevel0AbilityAllocations(this.state.abilityIncreases, abilityCfg);
-      if (!abilityCheck.ok || !abilityCheck.complete) {
-        ui.notifications.warn(abilityCheck.reason || `Allocate all ${abilityCfg.budget} ability points before applying.`);
-        return;
-      }
-    }
     if (this._skillSpent() > this._skillPointBudget()) {
       ui.notifications.warn("You have spent more skill points than available.");
       return;
@@ -1065,7 +1101,21 @@ export class LevelUpWizard extends BaseApplication {
     }
     const classDoc = await fromUuid(this.state.selectedClassUuid);
     const pendingFeaturePreview = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
-    if (this._requiresFeatSelection(pendingFeaturePreview) && !this.state.selectedFeatUuid) {
+    const requiresFeatChoice = this._requiresFeatSelection(pendingFeaturePreview);
+    const tradedPointsForFeat = abilityCfg.budget > 0 && !requiresFeatChoice && Boolean(this.state.selectedFeatUuid);
+    if (abilityCfg.budget > 0) {
+      const effectiveCfg = tradedPointsForFeat ? { budget: 0, maxPerStat: 0 } : abilityCfg;
+      const abilityCheck = validateLevel0AbilityAllocations(this.state.abilityIncreases, effectiveCfg);
+      if (!abilityCheck.ok || !abilityCheck.complete) {
+        ui.notifications.warn(
+          tradedPointsForFeat
+            ? "Cannot allocate ability points and also trade them for an optional feat."
+            : (abilityCheck.reason || `Allocate all ${abilityCfg.budget} ability points (or pick an optional feat) before applying.`)
+        );
+        return;
+      }
+    }
+    if (requiresFeatChoice && !this.state.selectedFeatUuid) {
       ui.notifications.warn("This level grants a feat choice. Please choose one.");
       return;
     }
@@ -1159,7 +1209,7 @@ export class LevelUpWizard extends BaseApplication {
     if (isFreeLevel1) {
       updates["flags.cts-dnd-35.level0PendingFreeLevel1"] = false;
     }
-    if (abilityCfg.budget > 0) {
+    if (abilityCfg.budget > 0 && !tradedPointsForFeat) {
       for (const key of ABILITY_KEYS) {
         const add = Math.max(0, Math.floor(Number(this.state.abilityIncreases?.[key]) || 0));
         if (add > 0) {

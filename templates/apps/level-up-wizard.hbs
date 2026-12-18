@@ -27,7 +27,7 @@
     </button>
     <button type="button" class="wizard-summary-chip{{#if isStep3}} active{{/if}}" data-step="feats" title="Go to Feats">
       <span class="wizard-summary-chip-label">Feats</span>
-      <span class="wizard-summary-chip-value">{{#if state.selectedFeatUuid}}Chosen{{else if requiresFeatChoice}}Required{{else}}Optional{{/if}}</span>
+      <span class="wizard-summary-chip-value">{{featSummaryLabel}}</span>
     </button>
     <button type="button" class="wizard-summary-chip{{#if isStep4}} active{{/if}}" data-step="spells" title="Go to Spells">
       <span class="wizard-summary-chip-label">Spells</span>
@@ -174,9 +174,15 @@
       <div class="wizard-step-head">
         <h3>Ability Score Increases — Zero to Hero</h3>
       </div>
+      {{#if tradedPointsForFeat}}
+      <div class="wizard-level0-banner wizard-level0-banner--compact">
+        Your <strong>{{abilityPointsBudget}} ability points</strong> are being used for your chosen feat. Remove that feat on the <strong>Feats</strong> tab to allocate ability points instead.
+      </div>
+      {{else}}
       <p class="notes" style="margin:0 0 8px 0;">
-        Up to Level 12, Zero to Hero characters gain <strong>{{abilityPointsBudget}} stat points</strong> per level. Only <strong>{{abilityMaxPerStat}} point</strong> may be allocated to any single ability per level.
+        Up to Level 12, Zero to Hero characters gain <strong>{{abilityPointsBudget}} stat points</strong> per level. Only <strong>{{abilityMaxPerStat}} point</strong> may be allocated to any single ability per level.{{#unless requiresFeatChoice}} You may also trade all {{abilityPointsBudget}} points for <strong>1 feat</strong> on the Feats tab instead.{{/unless}}
       </p>
+      {{/if}}
       <div class="wizard-scroll-list wizard-ability-list">
         <div class="wizard-ability-row wizard-ability-head is-levelup">
           <span class="wizard-ab-col-name">Ability</span>
@@ -200,7 +206,7 @@
         {{/each}}
         <div class="wizard-pointbuy-bar {{#unless abilityPointsComplete}}is-pending{{/unless}}">
           Points Remaining: <strong>{{abilityPointsRemaining}}</strong> / {{abilityPointsBudget}}
-          {{#unless abilityPointsComplete}}<span style="margin-left:8px;">(Allocate all points before applying)</span>{{/unless}}
+          {{#if tradedPointsForFeat}}<span style="margin-left:8px;">(Traded for feat)</span>{{else unless abilityPointsComplete}}<span style="margin-left:8px;">(Allocate all points before applying)</span>{{/if}}
         </div>
       </div>
       {{/if}}
@@ -260,6 +266,12 @@
           {{else}}
           No more feats may be added. Remaining: <strong>0</strong> / 1.
           {{/if}}
+        {{else if tradedPointsForFeat}}
+          Using your <strong>{{abilityPointsBudget}} ability points</strong> for this feat. Remove it to allocate ability points instead.
+        {{else if featBlockedByAbilities}}
+          No feat available — you are spending your ability points on the <strong>Abilities</strong> tab. Remove them to pick a feat instead.
+        {{else if hasAbilityStep}}
+          Optional: trade your <strong>{{abilityPointsBudget}} ability points</strong> to choose <strong>1 feat</strong> instead.
         {{else}}
           No general feat gained at this level. Feat choice is optional.
         {{/if}}
@@ -313,7 +325,7 @@
             {{/if}}
           </div>
           <div class="wizard-inline-actions" style="margin-top:8px;">
-            <button type="button" class="cts-btn add-feat">Add</button>
+            <button type="button" class="cts-btn add-feat" {{#if featBlockedByAbilities}}disabled{{/if}}>Add</button>
           </div>
           <div style="margin-top:12px;">
             <strong>Selected Feats:</strong>
