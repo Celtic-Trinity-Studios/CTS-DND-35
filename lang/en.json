@@ -504,6 +504,21 @@
     "PdfImport.Importing": "Importing…",
     "PdfImport.Cancel": "Cancel",
     "PdfImport.NoPermission": "You do not have permission to create or edit a character actor.",
-    "PdfImport.PortraitUploadFailed": "Character imported, but uploading the portrait image failed (check file upload permissions)."
+    "PdfImport.PortraitUploadFailed": "Character imported, but uploading the portrait image failed (check file upload permissions).",
+
+    "ActorType.CharacterLabel": "Character",
+    "ActorType.NpcLabel": "NPC",
+    "ActorType.ConvertToNpc": "Convert to NPC",
+    "ActorType.ConvertToCharacter": "Convert to Character",
+    "ActorType.HeaderToNpc": "To NPC",
+    "ActorType.HeaderToCharacter": "To Character",
+    "ActorType.ConfirmPrompt": "Convert {name} to {type}?",
+    "ActorType.PreserveHint": "All stats, classes, items, spells, active effects, portrait, and token references are kept.",
+    "ActorType.OptCharacterToken": "Update prototype token (link actor data & enable vision)",
+    "ActorType.OptUnlinkToken": "Unlink prototype token from actor (treat as independent instances)",
+    "ActorType.ConvertedNotice": "{name} converted to {type}.",
+    "ActorType.CannotConvertToken": "Open the base actor from the Actors sidebar to convert its type.",
+    "ActorType.NoPermission": "Only the GM can convert an actor between Character and NPC.",
+    "ActorType.Failed": "Could not convert actor type. See console for details."
   }
 }

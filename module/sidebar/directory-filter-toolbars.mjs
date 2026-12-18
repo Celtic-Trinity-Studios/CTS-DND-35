@@ -520,6 +520,18 @@ export function registerDirectoryFilterToolbars() {
     });
   });
 
+  /* Keep world-actor row tags and active type filter in sync when an actor's type changes */
+  Hooks.on("updateActor", (actor, changes) => {
+    if (!actor || actor.isToken || changes?.type === undefined) return;
+    queueMicrotask(() => {
+      const def = TOOLBAR_DEFS[1];
+      const root = findDirectoryRoot(def);
+      if (!(root instanceof HTMLElement)) return;
+      tagWorldActorDirectoryRows(root);
+      applyTypedFilter(def, root, readStored(def.storageKey));
+    });
+  });
+
   /* 2) Generic ApplicationV2 fallback for v14 */
   Hooks.on("renderApplicationV2", (app) => {
     const name = app?.constructor?.name;

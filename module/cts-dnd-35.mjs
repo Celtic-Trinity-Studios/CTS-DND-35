@@ -60,6 +60,8 @@ import { ItemWizard } from "./apps/item-wizard.mjs";
 import { registerItemWizardHooks } from "./hooks/item-wizard-ui.mjs";
 import { PdfImportDialog } from "./apps/pdf-import-dialog.mjs";
 import { registerPdfImportHooks } from "./hooks/pdf-import-ui.mjs";
+import { convertActorType, promptConvertActorType } from "./helpers/actor-type.mjs";
+import { registerActorTypeHooks } from "./hooks/actor-type-ui.mjs";
 import {
   createCharacterForUser,
   ensurePlayerActorCreatePermission,
@@ -195,6 +197,8 @@ Hooks.once("init", function () {
     openHouseRulesWiki: (options) => HouseRulesWikiApp.open(options),
     openItemWizard: (options) => ItemWizard.open(options),
     openPdfImport: (options) => PdfImportDialog.open(options),
+    convertActorType: (actor, targetType, options) => convertActorType(actor, targetType, options),
+    promptConvertActorType: (actor) => promptConvertActorType(actor),
     createCharacter: (user) => createCharacterForUser(user),
     placeCharacterOnMap: (actor, options) => startPlaceActorOnMap(actor, options),
     openCompendiumSearch: (options) => CompendiumSearchApp.open(options),
@@ -674,6 +678,7 @@ Hooks.once("init", function () {
   registerTeleportPadHooks();
   registerItemWizardHooks();
   registerPdfImportHooks();
+  registerActorTypeHooks();
   registerUserConfigHooks();
   registerTokenPlacementHooks();
   registerCompendiumSearchHooks();

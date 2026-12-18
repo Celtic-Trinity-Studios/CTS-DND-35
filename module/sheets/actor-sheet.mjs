@@ -24,6 +24,7 @@ import { isFlawItem } from "../helpers/flaws.mjs";
 import { isActorLootable } from "../helpers/loot.mjs";
 import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placement.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
+import { canConvertActorType, promptConvertActorType } from "../helpers/actor-type.mjs";
 import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
 import { buildClassXpTable, buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
@@ -62,6 +63,23 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
        */
       dragDrop: [{ dragSelector: ".item-list .item", dropSelector: "form" }],
     });
+  }
+
+  /** @override */
+  _getHeaderButtons() {
+    const buttons = super._getHeaderButtons();
+    if (this.isEditable && canConvertActorType(this.actor)) {
+      const toNpc = this.actor.type === "character";
+      buttons.unshift({
+        label: toNpc
+          ? (game.i18n?.localize?.("CTSDND35.ActorType.HeaderToNpc") || "To NPC")
+          : (game.i18n?.localize?.("CTSDND35.ActorType.HeaderToCharacter") || "To Character"),
+        class: "cts-convert-actor-type",
+        icon: "fas fa-right-left",
+        onclick: () => promptConvertActorType(this.actor),
+      });
+    }
+    return buttons;
   }
 
   /** @override */
