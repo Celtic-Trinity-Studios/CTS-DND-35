@@ -44,6 +44,7 @@ import {
   registerSpellAutomationSockets,
 } from "./hooks/spell-automation.mjs";
 import { refreshAllTargetRings } from "./hooks/token-target-ring.mjs";
+import { refreshCursorDistance } from "./hooks/token-cursor-distance.mjs";
 import { CombatXpDialog } from "./apps/combat-xp-dialog.mjs";
 import { LootApp } from "./apps/loot-app.mjs";
 import { MerchantApp } from "./apps/merchant-app.mjs";
@@ -385,6 +386,16 @@ Hooks.once("init", function () {
     type: Boolean,
     default: true,
     onChange: () => refreshAllTargetRings(),
+  });
+
+  game.settings.register("cts-dnd-35", "showCursorDistance", {
+    name: "Show distance under cursor",
+    hint: "Displays the distance from your selected token directly beneath the mouse cursor as you move across the canvas.",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => refreshCursorDistance(),
   });
 
   game.settings.register("cts-dnd-35", "openCombatWindowOnTarget", {

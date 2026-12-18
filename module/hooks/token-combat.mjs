@@ -9,6 +9,7 @@ import { parseSrdHitDiceFormula } from "../helpers/progression-rules.mjs";
 import { processCritFumbleTurnStart } from "../utils/crit-fumble-effects.mjs";
 import { registerMoveRangeHooks } from "./token-movement-range.mjs";
 import { registerTargetRingHooks } from "./token-target-ring.mjs";
+import { registerCursorDistanceHooks } from "./token-cursor-distance.mjs";
 
 function drawThreat(token) {
   let show = true;
@@ -202,6 +203,7 @@ export function registerTokenCombatHooks() {
   Hooks.on("controlToken", safeDrawThreat);
   registerMoveRangeHooks();
   registerTargetRingHooks();
+  registerCursorDistanceHooks();
 
   Hooks.on("createToken", async (tokenDoc, _options, userId) => {
     if (userId !== game.user?.id) return;
