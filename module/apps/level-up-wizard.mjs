@@ -633,6 +633,7 @@ export class LevelUpWizard extends BaseApplication {
       : [];
     const featTypeFilter = this.state.featTypeFilter || "all";
     context.featChoices = availabilityFilteredFeats.filter((f) => {
+      if (f.uuid === this.state.selectedFeatUuid) return false;
       const searchOk = !featSearch || f.name.toLowerCase().includes(featSearch);
       const typeOk = featTypeFilter === "all" || f.type === featTypeFilter;
       return searchOk && typeOk;
@@ -768,6 +769,7 @@ export class LevelUpWizard extends BaseApplication {
       : [];
     const annotatedByUuid = new Map(annotatedSpells.map((s) => [s.uuid, s]));
     const visibleSpells = annotatedSpells
+      .filter((s) => !s.selected)
       .filter((s) => {
         if (showUnavailable || s.available) return true;
         if (browsingOtherCasterClass && s.casterClasses.some((c) => c.toLowerCase() === activeClassFilterKey)) {
@@ -815,6 +817,84 @@ export class LevelUpWizard extends BaseApplication {
       .map((uuid) => annotatedByUuid.get(uuid) || this.spellChoices.find((s) => s.uuid === uuid))
       .filter(Boolean);
     return context;
+  }
+
+  _isDoubleClick(kind, key) {
+    if (!key) return false;
+    const now = performance.now();
+    const prev = this._lastChoiceClick;
+    if (prev && prev.kind === kind && prev.key === key && now - prev.at <= 400) {
+      this._lastChoiceClick = null;
+      return true;
+    }
+    this._lastChoiceClick = { kind, key, at: now };
+    return false;
+  }
+
+  _setLevelUpClass(uuid) {
+    if (!uuid) return;
+    const choice = this.classChoices.find((c) => c.uuid === uuid);
+    if (!choice || !this._isClassAvailable(choice).ok) return;
+    if (this.state.selectedClassUuid !== uuid) {
+      this.state.selectedSpellUuids = [];
+      this.state.activeSpellUuid = "";
+      this.state.spellLevelFilter = "all";
+      this.state.spellClassFilter = "all";
+      this.state.spellGroupCollapsed = {};
+    }
+    this.state.selectedClassUuid = uuid;
+    this.render();
+  }
+
+  async _addFeat(uuid) {
+    if (!uuid || this.state.selectedFeatUuid === uuid) return;
+    const feat = this.featChoices.find((f) => f.uuid === uuid);
+    if (!feat) return;
+    const check = this._evaluateFeatPrerequisites(feat);
+    if (!check.ok) return;
+    if (this.state.selectedFeatUuid) return;
+    const abilityCfg = this._abilityPointsConfig();
+    if (abilityCfg.budget > 0) {
+      const classDoc = await this._classDocument();
+      const pending = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
+      const requiresFeat = this._requiresFeatSelection(pending);
+      if (!requiresFeat) {
+        if (this._abilityPointsSpent() > 0) {
+          ui.notifications.warn("Remove your allocated ability points first to trade them for a feat.");
+          return;
+        }
+        this._resetAbilityIncreases();
+      }
+    }
+    this.state.selectedFeatUuid = uuid;
+    this.render();
+  }
+
+  async _addSpell(uuid) {
+    if (!uuid || !this.state.selectedClassUuid) return;
+    if (this.state.selectedSpellUuids.includes(uuid)) return;
+    const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
+    const existingClass = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === (cls?.name || "").toLowerCase());
+    const oldClassLevel = Number(existingClass?.system?.level) || 0;
+    const newClassLevel = oldClassLevel + 1;
+    const classDoc = await fromUuid(this.state.selectedClassUuid);
+    if (!classDoc || this.state.selectedSpellUuids.includes(uuid)) return;
+    const mode = this._spellcastingModeForClass(classDoc);
+    const cap = mode === "spontaneous" ? this._spellPickCapForLevel(classDoc, oldClassLevel, newClassLevel) : 0;
+    const capsByLevel = mode === "spontaneous" ? this._spellPickCapsByLevelForGain(classDoc, oldClassLevel, newClassLevel) : {};
+    const spell = this.spellChoices.find((s) => s.uuid === uuid);
+    const maxSpellLevel = this._maxSpellLevelAfterGain(classDoc);
+    const availability = this._spellAvailability(spell, classDoc || cls?.name || "", maxSpellLevel);
+    if (!availability.available) return;
+    const lvlKey = String(Number(availability.spellLevel) || 0);
+    const currentByLevel = this._selectedSpellCountsByLevel(classDoc);
+    if (mode === "spontaneous") {
+      if ((Number(capsByLevel[lvlKey]) || 0) <= 0) return;
+      if ((currentByLevel[lvlKey] || 0) >= (Number(capsByLevel[lvlKey]) || 0)) return;
+      if (this.state.selectedSpellUuids.length >= cap) return;
+    }
+    this.state.selectedSpellUuids.push(uuid);
+    this.render();
   }
 
   activateListeners(html) {
@@ -934,25 +1014,19 @@ export class LevelUpWizard extends BaseApplication {
 
     html.find(".class-choice").click((ev) => {
       ev.preventDefault();
-      this.state.activeClassUuid = ev.currentTarget.dataset.uuid || "";
-      this.render();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const wasActive = this.state.activeClassUuid === uuid;
+      this.state.activeClassUuid = uuid;
+      if (this._isDoubleClick("class", uuid)) {
+        this._setLevelUpClass(uuid);
+        return;
+      }
+      if (!wasActive) this.render();
     });
 
     html.find(".set-levelup-class").click((ev) => {
       ev.preventDefault();
-      const uuid = this.state.activeClassUuid;
-      if (!uuid) return;
-      const choice = this.classChoices.find((c) => c.uuid === uuid);
-      if (!choice || !this._isClassAvailable(choice).ok) return;
-      if (this.state.selectedClassUuid !== uuid) {
-        this.state.selectedSpellUuids = [];
-        this.state.activeSpellUuid = "";
-        this.state.spellLevelFilter = "all";
-        this.state.spellClassFilter = "all";
-        this.state.spellGroupCollapsed = {};
-      }
-      this.state.selectedClassUuid = uuid;
-      this.render();
+      this._setLevelUpClass(this.state.activeClassUuid);
     });
 
     html.find(".set-availability-view").click((ev) => {
@@ -973,36 +1047,21 @@ export class LevelUpWizard extends BaseApplication {
       this.render();
     });
 
-    html.find(".feat-choice").click((ev) => {
+    html.find(".feat-choice").click(async (ev) => {
       ev.preventDefault();
-      this.state.activeFeatUuid = ev.currentTarget.dataset.uuid || "";
-      this.render();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const wasActive = this.state.activeFeatUuid === uuid;
+      this.state.activeFeatUuid = uuid;
+      if (this._isDoubleClick("feat", uuid)) {
+        await this._addFeat(uuid);
+        return;
+      }
+      if (!wasActive) this.render();
     });
 
     html.find(".add-feat").click(async (ev) => {
       ev.preventDefault();
-      const uuid = this.state.activeFeatUuid;
-      if (!uuid || this.state.selectedFeatUuid === uuid) return;
-      const feat = this.featChoices.find((f) => f.uuid === uuid);
-      if (!feat) return;
-      const check = this._evaluateFeatPrerequisites(feat);
-      if (!check.ok) return;
-      if (this.state.selectedFeatUuid) return;
-      const abilityCfg = this._abilityPointsConfig();
-      if (abilityCfg.budget > 0) {
-        const classDoc = await this._classDocument();
-        const pending = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
-        const requiresFeat = this._requiresFeatSelection(pending);
-        if (!requiresFeat) {
-          if (this._abilityPointsSpent() > 0) {
-            ui.notifications.warn("Remove your allocated ability points first to trade them for a feat.");
-            return;
-          }
-          this._resetAbilityIncreases();
-        }
-      }
-      this.state.selectedFeatUuid = uuid;
-      this.render();
+      await this._addFeat(this.state.activeFeatUuid);
     });
 
     html.find(".remove-feat").click((ev) => {
@@ -1023,39 +1082,21 @@ export class LevelUpWizard extends BaseApplication {
       this.render();
     });
 
-    html.find(".spell-choice").click((ev) => {
+    html.find(".spell-choice").click(async (ev) => {
       ev.preventDefault();
-      this.state.activeSpellUuid = ev.currentTarget.dataset.uuid || "";
-      this.render();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const wasActive = this.state.activeSpellUuid === uuid;
+      this.state.activeSpellUuid = uuid;
+      if (this._isDoubleClick("spell", uuid)) {
+        await this._addSpell(uuid);
+        return;
+      }
+      if (!wasActive) this.render();
     });
 
     html.find(".add-spell").click(async (ev) => {
       ev.preventDefault();
-      const uuid = this.state.activeSpellUuid;
-      if (!uuid || !this.state.selectedClassUuid) return;
-      if (this.state.selectedSpellUuids.includes(uuid)) return;
-      const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
-      const existingClass = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === (cls?.name || "").toLowerCase());
-      const oldClassLevel = Number(existingClass?.system?.level) || 0;
-      const newClassLevel = oldClassLevel + 1;
-      const classDoc = await fromUuid(this.state.selectedClassUuid);
-      if (!classDoc || this.state.selectedSpellUuids.includes(uuid)) return;
-      const mode = this._spellcastingModeForClass(classDoc);
-      const cap = mode === "spontaneous" ? this._spellPickCapForLevel(classDoc, oldClassLevel, newClassLevel) : 0;
-      const capsByLevel = mode === "spontaneous" ? this._spellPickCapsByLevelForGain(classDoc, oldClassLevel, newClassLevel) : {};
-      const spell = this.spellChoices.find((s) => s.uuid === uuid);
-      const maxSpellLevel = this._maxSpellLevelAfterGain(classDoc);
-      const availability = this._spellAvailability(spell, classDoc || cls?.name || "", maxSpellLevel);
-      if (!availability.available) return;
-      const lvlKey = String(Number(availability.spellLevel) || 0);
-      const currentByLevel = this._selectedSpellCountsByLevel(classDoc);
-      if (mode === "spontaneous") {
-        if ((Number(capsByLevel[lvlKey]) || 0) <= 0) return;
-        if ((currentByLevel[lvlKey] || 0) >= (Number(capsByLevel[lvlKey]) || 0)) return;
-        if (this.state.selectedSpellUuids.length >= cap) return;
-      }
-      this.state.selectedSpellUuids.push(uuid);
-      this.render();
+      await this._addSpell(this.state.activeSpellUuid);
     });
 
     html.find(".remove-spell").click((ev) => {

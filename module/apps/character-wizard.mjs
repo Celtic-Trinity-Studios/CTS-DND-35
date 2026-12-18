@@ -561,7 +561,9 @@ export class CharacterWizard extends BaseApplication {
         Array.from(allowedSpellMap.values()).map((spell) => [spell.uuid, Number(spell.spellLevel) || 0])
       );
     }
+    const selectedSpellSet = new Set(this.state.selectedSpellUuids || []);
     const visibleSpells = annotatedSpells
+      .filter((spell) => !selectedSpellSet.has(spell.uuid))
       .filter((spell) => showUnavailable || spell.available)
       .filter((s) => !spellSearch || s.name.toLowerCase().includes(spellSearch));
     const organizedSpells = organizeWizardSpells(visibleSpells, {
@@ -1285,7 +1287,9 @@ export class CharacterWizard extends BaseApplication {
     const baseFeats = epicUnlocked
       ? this.featChoices
       : this.featChoices.filter((feat) => !isEpicFeat(feat));
+    const selectedFeatSet = new Set(this.state.selectedFeatUuids || []);
     let list = baseFeats.filter((feat) => {
+      if (selectedFeatSet.has(feat.uuid)) return false;
       const searchOk = !featSearch || feat.name.toLowerCase().includes(featSearch);
       const typeOk = this.state.featTypeFilter === "all" || feat.type === this.state.featTypeFilter;
       return searchOk && typeOk;
@@ -1334,7 +1338,10 @@ export class CharacterWizard extends BaseApplication {
 
   _filteredFlawsList(finalAbilities, baseSpeed, knownFeatNames, showUnavailable) {
     const q = (this.state.flawSearch || "").trim().toLowerCase();
-    let list = this.flawChoices.filter((flaw) => !q || flaw.name.toLowerCase().includes(q));
+    const selectedFlawSet = new Set(this.state.selectedFlawUuids || []);
+    let list = this.flawChoices.filter(
+      (flaw) => !selectedFlawSet.has(flaw.uuid) && (!q || flaw.name.toLowerCase().includes(q))
+    );
     list = list.map((flaw) => {
       const check = this._checkFlawEligibility(flaw, finalAbilities, baseSpeed, knownFeatNames);
       return { ...flaw, eligible: check.ok, ineligibleReason: check.reasons.join("; ") };
@@ -1350,6 +1357,119 @@ export class CharacterWizard extends BaseApplication {
       out[a] = (this.state.abilities[a] || 10) + (currentRace.abilities[a] || 0);
     }
     return out;
+  }
+
+  _isDoubleClick(kind, key) {
+    if (!key) return false;
+    const now = performance.now();
+    const prev = this._lastChoiceClick;
+    if (prev && prev.kind === kind && prev.key === key && now - prev.at <= 400) {
+      this._lastChoiceClick = null;
+      return true;
+    }
+    this._lastChoiceClick = { kind, key, at: now };
+    return false;
+  }
+
+  _setPrimaryClass(uuid) {
+    if (!uuid) return;
+    const choice = this.classChoices.find((c) => c.uuid === uuid);
+    if (!choice || !this._isClassAvailable(choice).ok) return;
+    if (this.state.classes.primary !== uuid) {
+      this.state.selectedSpellUuids = [];
+    }
+    if (this.state.classes.secondary === uuid) {
+      this.state.classes.secondary = "";
+    }
+    this.state.classes.primary = uuid;
+    this.state.classLevels.primary = 1;
+    this.render();
+  }
+
+  _setSecondaryClass(uuid) {
+    if (!game.settings.get("cts-dnd-35", "enableGestalt")) return;
+    if (!uuid || uuid === this.state.classes.primary) return;
+    const choice = this.classChoices.find((c) => c.uuid === uuid);
+    if (!choice || !this._isClassAvailable(choice).ok) return;
+    if (this.state.classes.secondary !== uuid) {
+      this.state.selectedSpellUuids = [];
+    }
+    this.state.classes.secondary = uuid;
+    this.state.classLevels.secondary = 1;
+    this.render();
+  }
+
+  _addClass(uuid) {
+    if (!uuid) return;
+    const choice = this.classChoices.find((c) => c.uuid === uuid);
+    if (!choice || !this._isClassAvailable(choice).ok) return;
+    this.state.selectedClasses = Array.isArray(this.state.selectedClasses) ? this.state.selectedClasses : [];
+    const existing = this.state.selectedClasses.find((c) => c.uuid === uuid);
+    if (existing) {
+      existing.level = Math.max(1, (Number(existing.level) || 1) + 1);
+    } else {
+      this.state.selectedClasses.push({ uuid, level: 1 });
+    }
+    this._syncPrimaryFromSelected();
+    this.render();
+  }
+
+  _addFlaw(uuid) {
+    const maxFlaws = normalizeMaxFlaws(game.settings.get("cts-dnd-35", "maxFlawsPerCharacter"));
+    if (maxFlaws <= 0) return;
+    if (!uuid || this.state.selectedFlawUuids.includes(uuid)) return;
+    if (this.state.selectedFlawUuids.length >= maxFlaws) return;
+    const flaw = this.flawChoices.find((f) => f.uuid === uuid);
+    if (!flaw) return;
+    const finalAbilities = this._finalAbilitiesPlain();
+    const baseSpeed = Number(this._getActiveRaceDef().speed) || 30;
+    const check = this._checkFlawEligibility(flaw, finalAbilities, baseSpeed, getKnownFeatNames(this.actor));
+    if (!check.ok) return;
+    this.state.selectedFlawUuids.push(uuid);
+    this.render();
+  }
+
+  _addFeat(uuid) {
+    if (!uuid || this.state.selectedFeatUuids.includes(uuid)) return;
+    const feat = this.featChoices.find((f) => f.uuid === uuid);
+    if (feat) {
+      if (isEpicFeat(feat) && !this._isEpicUnlocked()) return;
+      const finalAbilities = this._finalAbilitiesPlain();
+      const check = evaluateFeatPrerequisites({
+        prereqText: feat.prerequisites,
+        abilities: Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }])),
+        bab: this.actor.system?.attributes?.bab?.total || 0,
+        totalLevel: this._getTotalCharacterLevel(),
+        knownFeatNames: getKnownFeatNames(this.actor),
+        allFeatNames: this.featChoices.map((f) => f.name),
+        featName: feat.name,
+        featType: feat.type,
+        actor: this.actor,
+        skillCatalog: CTSDND35.skills
+      });
+      if (!check.ok) return;
+    }
+    const slotLimit = Math.max(1, Number(this.state.featSlots) || 1);
+    if (this.state.selectedFeatUuids.length >= slotLimit) return;
+    this.state.selectedFeatUuids.push(uuid);
+    this.render();
+  }
+
+  _addSpell(uuid) {
+    if (!uuid || this.state.selectedSpellUuids.includes(uuid)) return;
+    const spellLevel = this._availableSpellLevelsByUuid?.[uuid];
+    if (spellLevel === undefined) return;
+    const spell = this.spellChoices.find((s) => s.uuid === uuid);
+    const lvlKey = String(Number(spellLevel ?? spell?.spellLevel ?? 0) || 0);
+    if (this.state.spellPickCap > 0) {
+      const selectedByLevel = this._selectedSpellCountsByLevel();
+      const levelCap = Number(this.state.spellPickCapsByLevel?.[lvlKey]) || 0;
+      if (levelCap <= 0) return;
+      if ((selectedByLevel[lvlKey] || 0) >= levelCap) return;
+      if (this.state.selectedSpellUuids.length >= this.state.spellPickCap) return;
+    }
+    this.state.selectedSpellUuids.push(uuid);
+    this.render();
   }
 
   activateListeners(html) {
@@ -1463,42 +1583,32 @@ export class CharacterWizard extends BaseApplication {
 
     html.find(".class-choice").click((ev) => {
       ev.preventDefault();
-      this.state.activeClassUuid = ev.currentTarget.dataset.uuid || "";
-      this.render();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const wasActive = this.state.activeClassUuid === uuid;
+      this.state.activeClassUuid = uuid;
+      if (this._isDoubleClick("class", uuid)) {
+        if (game.settings.get("cts-dnd-35", "enableGestalt")) {
+          if (!this.state.classes.primary || this.state.classes.secondary || this.state.classes.primary === uuid) {
+            this._setPrimaryClass(uuid);
+          } else {
+            this._setSecondaryClass(uuid);
+          }
+        } else {
+          this._addClass(uuid);
+        }
+        return;
+      }
+      if (!wasActive) this.render();
     });
 
     html.find(".set-primary-class").click((ev) => {
       ev.preventDefault();
-      const uuid = this.state.activeClassUuid;
-      if (!uuid) return;
-      const choice = this.classChoices.find((c) => c.uuid === uuid);
-      if (!choice || !this._isClassAvailable(choice).ok) return;
-      if (this.state.classes.primary !== uuid) {
-        this.state.selectedSpellUuids = [];
-      }
-      if (this.state.classes.secondary === uuid) {
-        this.state.classes.secondary = "";
-      }
-      this.state.classes.primary = uuid;
-      this.state.classLevels.primary = 1;
-      this.render();
+      this._setPrimaryClass(this.state.activeClassUuid);
     });
 
     html.find(".add-class").click((ev) => {
       ev.preventDefault();
-      const uuid = this.state.activeClassUuid;
-      if (!uuid) return;
-      const choice = this.classChoices.find((c) => c.uuid === uuid);
-      if (!choice || !this._isClassAvailable(choice).ok) return;
-      this.state.selectedClasses = Array.isArray(this.state.selectedClasses) ? this.state.selectedClasses : [];
-      const existing = this.state.selectedClasses.find((c) => c.uuid === uuid);
-      if (existing) {
-        existing.level = Math.max(1, (Number(existing.level) || 1) + 1);
-      } else {
-        this.state.selectedClasses.push({ uuid, level: 1 });
-      }
-      this._syncPrimaryFromSelected();
-      this.render();
+      this._addClass(this.state.activeClassUuid);
     });
 
     html.find(".class-level-inc").click((ev) => {
@@ -1533,23 +1643,19 @@ export class CharacterWizard extends BaseApplication {
 
     html.find(".set-secondary-class").click((ev) => {
       ev.preventDefault();
-      if (!game.settings.get("cts-dnd-35", "enableGestalt")) return;
-      const uuid = this.state.activeClassUuid;
-      if (!uuid || uuid === this.state.classes.primary) return;
-      const choice = this.classChoices.find((c) => c.uuid === uuid);
-      if (!choice || !this._isClassAvailable(choice).ok) return;
-      if (this.state.classes.secondary !== uuid) {
-        this.state.selectedSpellUuids = [];
-      }
-      this.state.classes.secondary = uuid;
-      this.state.classLevels.secondary = 1;
-      this.render();
+      this._setSecondaryClass(this.state.activeClassUuid);
     });
 
     html.find(".feat-choice").click((ev) => {
       ev.preventDefault();
-      this.state.activeFeatUuid = ev.currentTarget.dataset.uuid || "";
-      this.render();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const wasActive = this.state.activeFeatUuid === uuid;
+      this.state.activeFeatUuid = uuid;
+      if (this._isDoubleClick("feat", uuid)) {
+        this._addFeat(uuid);
+        return;
+      }
+      if (!wasActive) this.render();
     });
 
     html.find(".set-feat-tab").click((ev) => {
@@ -1562,59 +1668,36 @@ export class CharacterWizard extends BaseApplication {
 
     html.find(".flaw-choice").click((ev) => {
       ev.preventDefault();
-      this.state.activeFlawUuid = ev.currentTarget.dataset.uuid || "";
-      this.render();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const wasActive = this.state.activeFlawUuid === uuid;
+      this.state.activeFlawUuid = uuid;
+      if (this._isDoubleClick("flaw", uuid)) {
+        this._addFlaw(uuid);
+        return;
+      }
+      if (!wasActive) this.render();
     });
 
     html.find(".add-flaw").click((ev) => {
       ev.preventDefault();
-      const maxFlaws = normalizeMaxFlaws(game.settings.get("cts-dnd-35", "maxFlawsPerCharacter"));
-      if (maxFlaws <= 0) return;
-      const uuid = this.state.activeFlawUuid;
-      if (!uuid || this.state.selectedFlawUuids.includes(uuid)) return;
-      if (this.state.selectedFlawUuids.length >= maxFlaws) return;
-      const flaw = this.flawChoices.find((f) => f.uuid === uuid);
-      if (!flaw) return;
-      const finalAbilities = this._finalAbilitiesPlain();
-      const baseSpeed = Number(this._getActiveRaceDef().speed) || 30;
-      const check = this._checkFlawEligibility(flaw, finalAbilities, baseSpeed, getKnownFeatNames(this.actor));
-      if (!check.ok) return;
-      this.state.selectedFlawUuids.push(uuid);
-      this.render();
+      this._addFlaw(this.state.activeFlawUuid);
     });
 
     html.find(".add-feat").click((ev) => {
       ev.preventDefault();
-      const uuid = this.state.activeFeatUuid;
-      if (!uuid || this.state.selectedFeatUuids.includes(uuid)) return;
-      const feat = this.featChoices.find((f) => f.uuid === uuid);
-      if (feat) {
-        if (isEpicFeat(feat) && !this._isEpicUnlocked()) return;
-        const finalAbilities = this._finalAbilitiesPlain();
-        const check = evaluateFeatPrerequisites({
-          prereqText: feat.prerequisites,
-          abilities: Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }])),
-          bab: this.actor.system?.attributes?.bab?.total || 0,
-          totalLevel: this._getTotalCharacterLevel(),
-          knownFeatNames: getKnownFeatNames(this.actor),
-          allFeatNames: this.featChoices.map((f) => f.name),
-          featName: feat.name,
-          featType: feat.type,
-          actor: this.actor,
-          skillCatalog: CTSDND35.skills
-        });
-        if (!check.ok) return;
-      }
-      const slotLimit = Math.max(1, Number(this.state.featSlots) || 1);
-      if (this.state.selectedFeatUuids.length >= slotLimit) return;
-      this.state.selectedFeatUuids.push(uuid);
-      this.render();
+      this._addFeat(this.state.activeFeatUuid);
     });
 
     html.find(".spell-choice").click((ev) => {
       ev.preventDefault();
-      this.state.activeSpellUuid = ev.currentTarget.dataset.uuid || "";
-      this.render();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const wasActive = this.state.activeSpellUuid === uuid;
+      this.state.activeSpellUuid = uuid;
+      if (this._isDoubleClick("spell", uuid)) {
+        this._addSpell(uuid);
+        return;
+      }
+      if (!wasActive) this.render();
     });
 
     html.find(".spell-level-toggle").click((ev) => {
@@ -1628,21 +1711,7 @@ export class CharacterWizard extends BaseApplication {
 
     html.find(".add-spell").click((ev) => {
       ev.preventDefault();
-      const uuid = this.state.activeSpellUuid;
-      if (!uuid || this.state.selectedSpellUuids.includes(uuid)) return;
-      const spellLevel = this._availableSpellLevelsByUuid?.[uuid];
-      if (spellLevel === undefined) return;
-      const spell = this.spellChoices.find((s) => s.uuid === uuid);
-      const lvlKey = String(Number(spellLevel ?? spell?.spellLevel ?? 0) || 0);
-      if (this.state.spellPickCap > 0) {
-        const selectedByLevel = this._selectedSpellCountsByLevel();
-        const levelCap = Number(this.state.spellPickCapsByLevel?.[lvlKey]) || 0;
-        if (levelCap <= 0) return;
-        if ((selectedByLevel[lvlKey] || 0) >= levelCap) return;
-        if (this.state.selectedSpellUuids.length >= this.state.spellPickCap) return;
-      }
-      this.state.selectedSpellUuids.push(uuid);
-      this.render();
+      this._addSpell(this.state.activeSpellUuid);
     });
 
     // Input syncing
