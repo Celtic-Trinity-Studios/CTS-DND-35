@@ -3,13 +3,22 @@
  * - Chat message "Loot" button on death announcements
  * - Token HUD "Loot" button for dead/lootable tokens
  * - Double-clicking a dead token on the canvas (works even for unowned tokens)
+ * - Right-clicking an unowned dead/lootable token on the canvas as a player
  */
 
 import { LootApp } from "../apps/loot-app.mjs";
-import { isActorLootable } from "../helpers/loot.mjs";
+import {
+  findUnownedLootableTokenAt,
+  isActorLootable,
+  isWithinClickDragThreshold,
+} from "../helpers/loot.mjs";
 
-let _canvasDblClickEl = null;
+let _canvasEl = null;
 let _canvasDblClickHandler = null;
+let _windowPointerDownHandler = null;
+let _windowPointerUpHandler = null;
+let _windowPointerCancelHandler = null;
+let _rightDown = null;
 let _tokenClickWrapped = false;
 
 function _shouldOpenLootOnTokenDblClick(token, event) {
@@ -50,47 +59,121 @@ function _wrapTokenDoubleClick() {
   _tokenClickWrapped = true;
 }
 
-function _bindUnownedCanvasDoubleClick() {
-  const view = canvas?.app?.canvas ?? canvas?.app?.view;
-  if (!view || view === _canvasDblClickEl) return;
+function _canvasPointFromEvent(ev) {
+  if (typeof canvas?.canvasCoordinatesFromClient === "function") {
+    return canvas.canvasCoordinatesFromClient({ x: ev.clientX, y: ev.clientY });
+  }
+  return canvas?.mousePosition ?? null;
+}
 
-  if (_canvasDblClickEl && _canvasDblClickHandler) {
-    _canvasDblClickEl.removeEventListener("dblclick", _canvasDblClickHandler);
+function _isPlayerTokenLayerReady() {
+  if (game.user?.isGM) return false;
+  if (!canvas?.ready || canvas.activeLayer?.name !== "TokenLayer") return false;
+  if (canvas.controls?.ruler?.active) return false;
+  return true;
+}
+
+function _hasModifierKey(ev) {
+  return Boolean(ev.shiftKey || ev.ctrlKey || ev.metaKey || ev.altKey);
+}
+
+function _suppressNextContextMenu() {
+  const suppressContext = (cev) => {
+    cev.preventDefault();
+    cev.stopPropagation();
+  };
+  window.addEventListener("contextmenu", suppressContext, { capture: true, once: true });
+  window.setTimeout(() => window.removeEventListener("contextmenu", suppressContext, true), 250);
+}
+
+function _bindUnownedCanvasInteractions() {
+  const view = canvas?.app?.canvas ?? canvas?.app?.view;
+  if (!view || view === _canvasEl) return;
+
+  if (_canvasEl && _canvasDblClickHandler) {
+    _canvasEl.removeEventListener("dblclick", _canvasDblClickHandler);
+  }
+  if (_windowPointerDownHandler) {
+    window.removeEventListener("pointerdown", _windowPointerDownHandler);
+  }
+  if (_windowPointerUpHandler) {
+    window.removeEventListener("pointerup", _windowPointerUpHandler);
+  }
+  if (_windowPointerCancelHandler) {
+    window.removeEventListener("pointercancel", _windowPointerCancelHandler);
   }
 
-  _canvasDblClickEl = view;
+  _canvasEl = view;
+  _rightDown = null;
+
   _canvasDblClickHandler = (ev) => {
     if (ev.button !== 0 || ev.shiftKey) return;
     if (!canvas?.ready || canvas.activeLayer?.name !== "TokenLayer") return;
     if (game.user?.isGM) return; // GM is handled cleanly by _onClickLeft2 wrapper.
 
-    const pos = canvas.mousePosition;
-    if (!pos) return;
-    const placeables = canvas.tokens?.placeables ?? [];
-    for (let i = placeables.length - 1; i >= 0; i--) {
-      const token = placeables[i];
-      if (!token?.visible || !token.actor) continue;
-      if (token.actor.isOwner) continue; // Owners are handled by _onClickLeft2 wrapper.
-      if (!isActorLootable(token.actor)) continue;
-      const b = token.bounds;
-      if (!b) continue;
-      if (pos.x >= b.x && pos.x <= b.x + b.width && pos.y >= b.y && pos.y <= b.y + b.height) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        LootApp.open(token.actor);
-        return;
-      }
-    }
+    const token = findUnownedLootableTokenAt(canvas.tokens?.placeables, _canvasPointFromEvent(ev));
+    if (!token) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    LootApp.open(token.actor);
   };
   view.addEventListener("dblclick", _canvasDblClickHandler);
+
+  // Track right-click on window (bubble phase) so capture-phase cancellations on the
+  // canvas (e.g. spell area picker calling stopPropagation) are naturally respected,
+  // and distinguish clicks from right-click canvas drags.
+  _windowPointerDownHandler = (ev) => {
+    if (ev.target !== view || ev.button !== 2 || _hasModifierKey(ev)) {
+      _rightDown = null;
+      return;
+    }
+    if (typeof ev.buttons === "number" && ev.buttons !== 2) {
+      _rightDown = null;
+      return;
+    }
+    if (!_isPlayerTokenLayerReady()) {
+      _rightDown = null;
+      return;
+    }
+    _rightDown = { x: ev.clientX, y: ev.clientY, pointerId: ev.pointerId };
+  };
+
+  _windowPointerUpHandler = (ev) => {
+    const down = _rightDown;
+    if (!down || down.pointerId !== ev.pointerId) return;
+    _rightDown = null;
+
+    if (ev.button !== 2 || ev.target !== view || _hasModifierKey(ev)) return;
+    if (!isWithinClickDragThreshold(down, { x: ev.clientX, y: ev.clientY })) return;
+    if (!_isPlayerTokenLayerReady()) return;
+
+    const token = findUnownedLootableTokenAt(canvas.tokens?.placeables, _canvasPointFromEvent(ev));
+    if (!token) return;
+
+    _suppressNextContextMenu();
+    ev.preventDefault();
+    ev.stopPropagation();
+    LootApp.open(token.actor);
+  };
+
+  _windowPointerCancelHandler = (ev) => {
+    if (_rightDown && _rightDown.pointerId === ev.pointerId) {
+      _rightDown = null;
+    }
+  };
+
+  window.addEventListener("pointerdown", _windowPointerDownHandler);
+  window.addEventListener("pointerup", _windowPointerUpHandler);
+  window.addEventListener("pointercancel", _windowPointerCancelHandler);
 }
 
 export function registerLootHooks() {
   _wrapTokenDoubleClick();
 
   Hooks.on("canvasReady", () => {
+    _rightDown = null;
     _wrapTokenDoubleClick();
-    _bindUnownedCanvasDoubleClick();
+    _bindUnownedCanvasInteractions();
   });
 
   // Token HUD button for GM / owners on any lootable (dead) token.

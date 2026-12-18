@@ -5,12 +5,14 @@ import {
   clampTransferQuantity,
   computeCurrencyTransfer,
   findStackableTargetItem,
+  findUnownedLootableTokenAt,
   getLootableCurrency,
   getLootableItems,
   isActorDead,
   isActorLootable,
   isItemLootable,
   isLootEmpty,
+  isWithinClickDragThreshold,
 } from "../module/helpers/loot.mjs";
 
 // Dead & lootable detection (NPCs and Characters)
@@ -111,6 +113,65 @@ assert.equal(clampTransferQuantity(3.9, 5), 3);
   assert.deepEqual(nextSource, { pp: 0, gp: 0, sp: 0, cp: 0 });
   const added = addCurrencyToWallet({ pp: 0, gp: 2, sp: 5, cp: 10 }, transfer);
   assert.deepEqual(added, { pp: 0, gp: 3, sp: 20, cp: 60 });
+}
+
+// Click vs drag threshold for right-click canvas panning
+assert.equal(isWithinClickDragThreshold({ x: 100, y: 100 }, { x: 100, y: 100 }), true);
+assert.equal(isWithinClickDragThreshold({ x: 100, y: 100 }, { x: 104, y: 105 }), true);
+assert.equal(isWithinClickDragThreshold({ x: 100, y: 100 }, { x: 108, y: 100 }), true);
+assert.equal(isWithinClickDragThreshold({ x: 100, y: 100 }, { x: 109, y: 100 }), false);
+assert.equal(isWithinClickDragThreshold({ x: 100, y: 100 }, { x: 106, y: 106 }), false);
+assert.equal(isWithinClickDragThreshold(null, { x: 0, y: 0 }), false);
+
+// Topmost unowned lootable token hit-testing
+{
+  const deadGoblin = {
+    id: "goblin",
+    visible: true,
+    isOwner: false,
+    bounds: { x: 100, y: 100, width: 100, height: 100 },
+    actor: { type: "npc", isOwner: false, statuses: new Set(["dead"]) },
+  };
+  const livingOrc = {
+    id: "orc",
+    visible: true,
+    isOwner: false,
+    bounds: { x: 100, y: 100, width: 100, height: 100 },
+    actor: { type: "npc", isOwner: false, statuses: new Set() },
+  };
+  const hiddenCorpse = {
+    id: "hidden",
+    visible: false,
+    isOwner: false,
+    bounds: { x: 100, y: 100, width: 100, height: 100 },
+    actor: { type: "npc", isOwner: false, statuses: new Set(["dead"]) },
+  };
+  const ownedHero = {
+    id: "hero",
+    visible: true,
+    isOwner: true,
+    bounds: { x: 100, y: 100, width: 100, height: 100 },
+    actor: { type: "character", isOwner: true, statuses: new Set() },
+  };
+  const flaggedChest = {
+    id: "chest",
+    visible: true,
+    isOwner: false,
+    bounds: { x: 300, y: 100, width: 100, height: 100 },
+    actor: { type: "npc", isOwner: false, flags: { "cts-dnd-35": { lootable: true } } },
+  };
+
+  assert.equal(findUnownedLootableTokenAt([deadGoblin], { x: 150, y: 150 })?.id, "goblin");
+  assert.equal(findUnownedLootableTokenAt([deadGoblin], { x: 50, y: 150 }), null);
+  assert.equal(findUnownedLootableTokenAt([livingOrc], { x: 150, y: 150 }), null);
+  assert.equal(findUnownedLootableTokenAt([hiddenCorpse], { x: 150, y: 150 }), null);
+  assert.equal(findUnownedLootableTokenAt([deadGoblin, hiddenCorpse], { x: 150, y: 150 })?.id, "goblin");
+  // Owned token on top prevents shadowing the owner's Token HUD / sheet
+  assert.equal(findUnownedLootableTokenAt([deadGoblin, ownedHero], { x: 150, y: 150 }), null);
+  // Dead corpse drawn above an owned token is still picked
+  assert.equal(findUnownedLootableTokenAt([ownedHero, deadGoblin], { x: 150, y: 150 })?.id, "goblin");
+  // Explicitly flagged lootable actor
+  assert.equal(findUnownedLootableTokenAt([flaggedChest], { x: 350, y: 120 })?.id, "chest");
 }
 
 console.log("loot.test.mjs passed");

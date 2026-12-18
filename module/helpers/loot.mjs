@@ -6,6 +6,7 @@
 export const LOOT_FLAG_SCOPE = "cts-dnd-35";
 export const LOOT_FLAG_KEY = "lootable";
 export const LOOT_FROM_DEATH_KEY = "lootableFromDeath";
+export const RIGHT_CLICK_DRAG_THRESHOLD_PX = 8;
 
 /** Item document types that represent physical, lootable gear. */
 export const LOOTABLE_ITEM_TYPES = new Set(["weapon", "armor", "equipment", "consumable"]);
@@ -240,4 +241,46 @@ export function addCurrencyToWallet(targetCurrency = {}, transfer = {}) {
       Math.max(0, Math.floor(Number(transfer?.[key]) || 0));
   }
   return out;
+}
+
+/**
+ * Return true if two client-space pointer positions are close enough to count as a click
+ * rather than a drag (e.g. right-click canvas panning).
+ * @param {{ x: number, y: number } | null} start
+ * @param {{ x: number, y: number } | null} end
+ * @param {number} [maxDistancePx]
+ * @returns {boolean}
+ */
+export function isWithinClickDragThreshold(start, end, maxDistancePx = RIGHT_CLICK_DRAG_THRESHOLD_PX) {
+  if (!start || !end) return false;
+  const dx = Number(end.x) - Number(start.x);
+  const dy = Number(end.y) - Number(start.y);
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+  return Math.hypot(dx, dy) <= maxDistancePx;
+}
+
+/**
+ * Find the topmost visible, unowned, lootable token at a canvas-space point.
+ * Returns `null` if an owned token covers the point above any lootable corpse so
+ * normal owner interactions (e.g. opening the Token HUD or sheet) are not shadowed.
+ * @param {Array<object>} [tokens]
+ * @param {{ x: number, y: number } | null} point
+ * @returns {object | null}
+ */
+export function findUnownedLootableTokenAt(tokens, point) {
+  if (!Array.isArray(tokens) || !point) return null;
+  const x = Number(point.x);
+  const y = Number(point.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    const token = tokens[i];
+    if (!token?.visible) continue;
+    const b = token.bounds;
+    if (!b) continue;
+    if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) continue;
+    const actor = token.actor;
+    if (token.isOwner || actor?.isOwner) return null;
+    if (actor && isActorLootable(actor)) return token;
+  }
+  return null;
 }
