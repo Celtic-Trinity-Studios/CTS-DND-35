@@ -42,15 +42,15 @@
           {{/if}}
         </div>
         {{#if classLevelXp}}
-        <span class="cts-class-xp-award-wrap cts-header-xp-split" title="Total XP across classes; enter XP to split by class percentages">
+        <span class="cts-class-xp-award-wrap cts-header-xp-split" title="{{#if canEditXp}}Total XP across classes; enter XP to split by class percentages{{else}}Total XP across classes (GM only to edit or add XP){{/if}}">
           XP <strong>{{classXp.totalXp}}</strong>
-          {{#if editable}}
+          {{#if canEditXp}}
           <input type="number" class="cts-class-xp-award-input" min="1" step="1" placeholder="+XP" aria-label="Add XP to split across classes" />
           <button type="button" class="cts-btn secondary cts-class-xp-award-btn" title="Split XP across classes by percentage">Add</button>
           {{/if}}
         </span>
         {{else}}
-        <label>XP <input type="number" name="system.details.level.xp" value="{{system.details.level.xp}}" min="0" step="1" /></label>
+        <label>XP <input type="number" name="system.details.level.xp" value="{{system.details.level.xp}}" min="0" step="1" {{#unless canEditXp}}disabled title="Only the GM can edit XP"{{/unless}} /></label>
         {{/if}}
         <span title="Derived land speed">SPD {{system.attributes.speed.land.total}} ft</span>
         <span title="Melee reach">Reach {{system.traits.reachFt}} ft</span>

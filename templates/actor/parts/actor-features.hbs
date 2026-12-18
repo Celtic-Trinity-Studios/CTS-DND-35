@@ -26,7 +26,7 @@
     <span style="width:44px;text-align:center;">{{this.system.hitDie}}</span>
     {{#if ../classLevelXp}}
     <span class="cts-class-xp-cell" style="width:130px;">
-      <input type="number" class="cts-class-xp-input" data-item-id="{{this._id}}" value="{{this.classXp.xp}}" min="0" step="1" {{#unless ../editable}}disabled{{/unless}} />
+      <input type="number" class="cts-class-xp-input" data-item-id="{{this._id}}" value="{{this.classXp.xp}}" min="0" step="1" {{#unless @root.canEditXp}}disabled title="Only the GM can edit XP"{{/unless}} />
       <span class="cts-class-xp-next">/ {{this.classXp.xpNext}}</span>
     </span>
     <span class="cts-class-xp-pct-cell" style="width:68px;">
@@ -48,10 +48,12 @@
   {{#if editable}}
   <div class="cts-class-xp-bar-actions">
     <button type="button" class="cts-btn secondary cts-class-xp-equal" title="Split XP percentages evenly across all classes">Split Evenly</button>
+    {{#if canEditXp}}
     <span class="cts-class-xp-award-wrap">
       <input type="number" class="cts-class-xp-award-input" min="1" step="1" placeholder="Gain XP" aria-label="Gain XP amount" />
       <button type="button" class="cts-btn cts-class-xp-award-btn" title="Distribute XP across classes by percentage">Add XP</button>
     </span>
+    {{/if}}
   </div>
   {{/if}}
 </div>

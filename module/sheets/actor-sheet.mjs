@@ -186,6 +186,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.procedures = PROCEDURES;
 
     context.editable = this.isEditable;
+    context.canEditXp = Boolean(this.isEditable && game.user?.isGM);
 
     return context;
   }
@@ -310,6 +311,14 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       formData && typeof formData === "object" && formData.system !== undefined
         ? foundry.utils.deepClone(formData)
         : foundry.utils.expandObject(formData);
+    if (!game.user?.isGM && updateData.system?.details) {
+      if (updateData.system.details.level && typeof updateData.system.details.level === "object") {
+        delete updateData.system.details.level.xp;
+      }
+      delete updateData.system.details.spellCraftingXpPool;
+      delete updateData.system.details.laBuyoffXp;
+      delete updateData.system.details.xpValue;
+    }
     if (updateData.system?.details) this._normalizeRaceTradeSubmitData(updateData.system.details);
     if (updateData.system?.merchant) this._normalizeMerchantSubmitData(updateData.system.merchant);
     this._normalizeIndexedArrays(updateData.system?.attributes);
@@ -530,13 +539,14 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       if (ev.key !== "Enter") return;
       ev.preventDefault();
       ev.stopPropagation();
+      if (!this.isEditable || !game.user?.isGM) return;
       const container = ev.currentTarget.closest(".cts-class-xp-award-wrap");
       container?.querySelector(".cts-class-xp-award-btn")?.click();
     });
 
     html.on("change", ".cts-class-xp-input", async (ev) => {
       ev.stopPropagation();
-      if (!this.isEditable) return;
+      if (!this.isEditable || !game.user?.isGM) return;
       const itemId = ev.currentTarget.dataset.itemId;
       const item = this.actor.items.get(itemId);
       if (!item || item.type !== "class") return;
@@ -572,7 +582,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     html.on("change", ".cts-spell-crafting-pool-input", async (ev) => {
       ev.stopPropagation();
-      if (!this.isEditable) return;
+      if (!this.isEditable || !game.user?.isGM) return;
       const val = Math.max(0, Math.floor(Number(ev.currentTarget.value) || 0));
       await setActorSpellCraftingPool(this.actor, val);
     });
@@ -585,7 +595,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     html.on("click", ".cts-class-xp-award-btn", async (ev) => {
       ev.preventDefault();
-      if (!this.isEditable) return;
+      if (!this.isEditable || !game.user?.isGM) return;
       const container = ev.currentTarget.closest(".cts-class-xp-award-wrap");
       const input = container?.querySelector(".cts-class-xp-award-input");
       const amount = Math.max(0, Math.floor(Number(input?.value) || 0));

@@ -56,7 +56,7 @@
           <td class="col-xp">
             <div class="cts-class-xp-track-cell">
               <div class="cts-class-xp-cell">
-                <input type="number" class="cts-class-xp-input" data-item-id="{{this.id}}" value="{{this.xp}}" min="0" step="1" aria-label="{{this.name}} XP" {{#unless @root.editable}}disabled{{/unless}} />
+                <input type="number" class="cts-class-xp-input" data-item-id="{{this.id}}" value="{{this.xp}}" min="0" step="1" aria-label="{{this.name}} XP" {{#unless @root.canEditXp}}disabled title="Only the GM can edit XP"{{/unless}} />
                 <span class="cts-class-xp-next">/ {{this.xpNextFormatted}}</span>
                 <span class="cts-class-xp-rem">
                   {{#if this.ready}}Ready!{{else}}({{this.xpRemainingFormatted}} left){{/if}}
@@ -91,7 +91,7 @@
           <td class="col-lvl" colspan="2"><span class="cts-class-xp-pool-tag">Reserve</span></td>
           <td class="col-xp">
             <div class="cts-class-xp-cell">
-              <input type="number" class="cts-class-xp-input cts-spell-crafting-pool-input" value="{{classXp.poolXp}}" min="0" step="1" aria-label="Spell and Crafting Pool XP" {{#unless editable}}disabled{{/unless}} />
+              <input type="number" class="cts-class-xp-input cts-spell-crafting-pool-input" value="{{classXp.poolXp}}" min="0" step="1" aria-label="Spell and Crafting Pool XP" {{#unless canEditXp}}disabled title="Only the GM can edit XP"{{/unless}} />
               <span class="cts-class-xp-next">XP</span>
               <span class="cts-class-xp-rem">Unallocated reserve</span>
             </div>
@@ -120,10 +120,12 @@
     {{#if editable}}
     <div class="cts-class-xp-bar-actions">
       <button type="button" class="cts-btn secondary cts-class-xp-equal" title="Split XP percentages evenly across all classes (100% total)">Split Evenly</button>
+      {{#if canEditXp}}
       <span class="cts-class-xp-award-wrap">
         <input type="number" class="cts-class-xp-award-input" min="1" step="1" placeholder="Gain XP" aria-label="Gain XP amount" />
         <button type="button" class="cts-btn cts-class-xp-award-btn" title="Distribute XP across classes and the Spell &amp; Crafting Pool">Add XP</button>
       </span>
+      {{/if}}
     </div>
     {{/if}}
   </div>

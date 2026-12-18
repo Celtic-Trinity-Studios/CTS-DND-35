@@ -79,7 +79,7 @@
     <div class="cts-class-tab-xp-controls">
       <label class="cts-class-xp-field">
         <span>XP</span>
-        <input type="number" class="cts-class-xp-input" data-item-id="{{this.id}}" value="{{this.classXp.xp}}" min="0" step="1" {{#unless @root.editable}}disabled{{/unless}} />
+        <input type="number" class="cts-class-xp-input" data-item-id="{{this.id}}" value="{{this.classXp.xp}}" min="0" step="1" {{#unless @root.canEditXp}}disabled title="Only the GM can edit XP"{{/unless}} />
         <span class="cts-class-xp-next">/ {{this.classXp.xpNextFormatted}}</span>
       </label>
       <button type="button" class="cts-class-xp-share-link" data-cts-jump-tab="xp-split" title="Manage XP splits on the XP Split tab">

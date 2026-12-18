@@ -10,7 +10,7 @@
         <label>CR:</label>
         <input type="number" name="system.details.cr" value="{{system.details.cr}}" step="any" min="0" style="width: 50px;" />
         <label title="Flat XP awarded for defeating this NPC. Leave blank to auto-fill from CR using the active XP curve.">XP:</label>
-        <input type="number" class="cts-npc-xp-input" name="system.details.xpValue" value="{{#if system.details.xpHasOverride}}{{system.details.xpValue}}{{/if}}" placeholder="{{system.details.xpDerived}}" min="0" step="1" style="width: 74px;" title="{{#if system.details.xpHasOverride}}Custom flat XP (clear to revert to {{system.details.xpDerived}} XP from CR){{else}}Auto-filled {{system.details.xpDerived}} XP from CR (type a number to override){{/if}}" />
+        <input type="number" class="cts-npc-xp-input" name="system.details.xpValue" value="{{#if system.details.xpHasOverride}}{{system.details.xpValue}}{{/if}}" placeholder="{{system.details.xpDerived}}" min="0" step="1" style="width: 74px;" {{#unless canEditXp}}disabled{{/unless}} title="{{#if canEditXp}}{{#if system.details.xpHasOverride}}Custom flat XP (clear to revert to {{system.details.xpDerived}} XP from CR){{else}}Auto-filled {{system.details.xpDerived}} XP from CR (type a number to override){{/if}}{{else}}Only the GM can edit XP{{/if}}" />
         <label>Size:</label>
         <select name="system.traits.size">
           {{#each config.sizes as |label key|}}

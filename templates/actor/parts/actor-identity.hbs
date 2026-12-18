@@ -21,7 +21,7 @@
   <div class="cts-identity-grid">
     <label>Favored class (player choice) <input type="text" name="system.details.favoredClass" value="{{system.details.favoredClass}}" placeholder="Class name" /></label>
     <label>Racial favored class <input type="text" name="system.details.racialFavoredClass" value="{{system.details.racialFavoredClass}}" /></label>
-    <label>LA buyoff XP spent <input type="number" name="system.details.laBuyoffXp" value="{{system.details.laBuyoffXp}}" min="0" step="1" title="Track XP spent to reduce level adjustment" /></label>
+    <label>LA buyoff XP spent <input type="number" name="system.details.laBuyoffXp" value="{{system.details.laBuyoffXp}}" min="0" step="1" title="{{#if canEditXp}}Track XP spent to reduce level adjustment{{else}}Only the GM can edit XP{{/if}}" {{#unless canEditXp}}disabled{{/unless}} /></label>
   </div>
   {{#if classLevelXp}}
   <p class="cts-hint-block">
