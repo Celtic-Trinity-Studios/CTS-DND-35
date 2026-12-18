@@ -15,6 +15,7 @@ import { MerchantApp } from "../apps/merchant-app.mjs";
 import { buildClassTabEntries, formatClassLevelSummary } from "../helpers/class-tabs.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
 import { isActorLootable } from "../helpers/loot.mjs";
+import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placement.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
 import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
@@ -136,6 +137,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     }));
     context.activeConditions = context.statusConditionRows.filter((row) => row.on);
     context.isLootable = isActorLootable(this.actor);
+    context.canPlaceOnMap = canOfferPlaceOnMap({ actor: this.actor });
 
     const spellBuckets = context.items?.spells ?? {};
     context.hasActorSpells = Object.keys(spellBuckets).some((lvl) => (spellBuckets[lvl]?.length ?? 0) > 0);
@@ -619,6 +621,11 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ev.preventDefault();
       const token = this.token?.object ?? this.actor.getActiveTokens?.()?.[0] ?? null;
       CombatWindow.open({ attacker: this.actor, attackerToken: token });
+    });
+
+    html.find(".cts-place-on-map").click((ev) => {
+      ev.preventDefault();
+      startPlaceActorOnMap(this.actor, { minimizeSheet: this });
     });
 
     html.on("click", ".cts-open-spellcasting-window", (ev) => {

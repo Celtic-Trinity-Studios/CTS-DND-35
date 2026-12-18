@@ -63,6 +63,11 @@ import {
   registerUserConfigHooks,
   registerUserConfigSockets,
 } from "./hooks/user-config.mjs";
+import {
+  registerTokenPlacementHooks,
+  registerTokenPlacementSockets,
+  startPlaceActorOnMap,
+} from "./hooks/token-placement.mjs";
 import { CompendiumSearchApp } from "./apps/compendium-search-app.mjs";
 import {
   refreshCompendiumDirectory,
@@ -178,6 +183,7 @@ Hooks.once("init", function () {
     openHouseRulesWiki: (options) => HouseRulesWikiApp.open(options),
     openItemWizard: (options) => ItemWizard.open(options),
     createCharacter: (user) => createCharacterForUser(user),
+    placeCharacterOnMap: (actor, options) => startPlaceActorOnMap(actor, options),
     openCompendiumSearch: (options) => CompendiumSearchApp.open(options),
     openTeleportPads: () => TeleportPadsApp.open(),
     getTeleportPads: (scene) => getTeleportPads(scene),
@@ -207,6 +213,7 @@ Hooks.once("init", function () {
   registerSpellAreaSockets();
   registerSpellAutomationSockets();
   registerUserConfigSockets();
+  registerTokenPlacementSockets();
   registerTeleportPadSockets();
   registerCritFumbleChatHooks();
   try {
@@ -260,6 +267,21 @@ Hooks.once("init", function () {
     default: true,
     onChange: (enabled) => {
       if (enabled) ensurePlayerActorCreatePermission();
+    },
+  });
+
+  game.settings.register("cts-dnd-35", "allowPlayerTokenPlacement", {
+    name: game.i18n.localize("CTSDND35.TokenPlacement.AllowName"),
+    hint: game.i18n.localize("CTSDND35.TokenPlacement.AllowHint"),
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => {
+      for (const actor of game.actors ?? []) {
+        if (actor?.type === "character" && actor.sheet?.rendered) actor.sheet.render(false);
+      }
+      ui.controls?.render?.();
     },
   });
 
@@ -611,6 +633,7 @@ Hooks.once("init", function () {
   registerTeleportPadHooks();
   registerItemWizardHooks();
   registerUserConfigHooks();
+  registerTokenPlacementHooks();
   registerCompendiumSearchHooks();
 
   try {
