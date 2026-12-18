@@ -9,10 +9,13 @@ import {
   computeGearPricePercentTotal,
 } from "../module/utils/trade-modifiers.mjs";
 import {
+  actorHasFaction,
+  addActorToFaction,
   collectAllWorldAndTokenActors,
   embeddedFactionMatchesMaster,
   propagateFactionSnapshotToAllActors,
   redrawOpenFactionSheets,
+  removeActorFromFaction,
 } from "../module/utils/faction-propagation.mjs";
 
 function makeItem({
@@ -296,13 +299,25 @@ function makeActor({ id = "a1", uuid = `Actor.${id}`, name = "Hero", items = [],
   }
 
   const prevUi = globalThis.ui;
+  class CTSDND35ItemSheet {
+    constructor(label, itemType, rendered = true) {
+      this.label = label;
+      this.item = { type: itemType };
+      this.rendered = rendered;
+    }
+    async render(force) {
+      renders.push({ label: this.label, force });
+    }
+  }
   globalThis.ui = {
     windows: {
       1: new CTSDND35ActorSheet("world-actor", true),
       2: new CTSDND35ActorSheet("token-actor", true),
       3: new CTSDND35ActorSheet("closed-actor", false),
       4: new MerchantApp("shop", true),
-      5: new UnrelatedApp(),
+      5: new CTSDND35ItemSheet("faction-sheet", "faction", true),
+      6: new CTSDND35ItemSheet("weapon-sheet", "weapon", true),
+      7: new UnrelatedApp(),
     },
   };
   try {
@@ -312,10 +327,75 @@ function makeActor({ id = "a1", uuid = `Actor.${id}`, name = "Hero", items = [],
       { label: "world-actor", force: false },
       { label: "token-actor", force: false },
       { label: "shop", force: false },
+      { label: "faction-sheet", force: false },
     ]);
   } finally {
     globalThis.ui = prevUi;
   }
+}
+
+// --- actorHasFaction, addActorToFaction, removeActorFromFaction ---
+{
+  let seq = 1;
+  const worldParty = makeItem({ id: "wParty", uuid: "Item.wParty", name: "Party", gearPct: -10 });
+  worldParty.toObject = () => ({
+    _id: worldParty.id,
+    name: worldParty.name,
+    type: "faction",
+    img: worldParty.img,
+    flags: { core: {} },
+    system: { ...worldParty.system },
+  });
+
+  const makeEditableActor = (id) => {
+    const actor = makeActor({ id, uuid: `Actor.${id}` });
+    actor.createEmbeddedDocuments = async (_docName, docs) => {
+      for (const d of docs) {
+        const created = makeItem({
+          id: `emb${seq++}`,
+          uuid: `${actor.uuid}.Item.emb${seq}`,
+          name: d.name,
+          type: d.type,
+          img: d.img,
+          gearPct: d.system?.gearPct ?? 0,
+          sourceId: d.flags?.core?.sourceId,
+          parent: actor,
+        });
+        actor.items.push(created);
+      }
+    };
+    actor.deleteEmbeddedDocuments = async (_docName, ids) => {
+      actor.items = actor.items.filter((i) => !ids.includes(i.id));
+    };
+    return actor;
+  };
+
+  const pc = makeEditableActor("pc1");
+  const pc2 = makeEditableActor("pc2");
+  const worldItems = [worldParty];
+
+  assert.equal(actorHasFaction(pc, worldParty, { worldItems }), false);
+  const addRes1 = await addActorToFaction(pc, worldParty, { worldItems });
+  assert.equal(addRes1.added, true);
+  assert.equal(pc.items.length, 1);
+  assert.equal(pc.items[0].flags.core.sourceId, "Item.wParty");
+  assert.equal(actorHasFaction(pc, worldParty, { worldItems }), true);
+
+  // Duplicate add is a no-op
+  const addResDup = await addActorToFaction(pc, worldParty, { worldItems });
+  assert.equal(addResDup.added, false);
+  assert.equal(pc.items.length, 1);
+
+  // Adding from an embedded copy links to the canonical world faction UUID
+  const addFromEmbed = await addActorToFaction(pc2, pc.items[0], { worldItems });
+  assert.equal(addFromEmbed.added, true);
+  assert.equal(pc2.items[0].flags.core.sourceId, "Item.wParty");
+
+  // Removing removes the matching embedded item
+  const remRes = await removeActorFromFaction(pc, worldParty, { worldItems });
+  assert.equal(remRes.removed, 1);
+  assert.equal(actorHasFaction(pc, worldParty, { worldItems }), false);
+  assert.equal((await removeActorFromFaction(pc, worldParty, { worldItems })).removed, 0);
 }
 
 console.log("faction-sync.test.mjs: all assertions passed");

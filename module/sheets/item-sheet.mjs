@@ -14,7 +14,15 @@ import {
   normalizeCustomClassSpells,
   upsertSpellLevelInDescription,
 } from "../helpers/spell-list.mjs";
-import { propagateFactionSnapshotToAllActors, redrawOpenFactionSheets } from "../utils/faction-propagation.mjs";
+import { findWorldMasterFaction } from "../utils/faction-groups.mjs";
+import {
+  actorHasFaction,
+  addActorToFaction,
+  collectAllWorldAndTokenActors,
+  propagateFactionSnapshotToAllActors,
+  redrawOpenFactionSheets,
+  removeActorFromFaction,
+} from "../utils/faction-propagation.mjs";
 
 export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
 
@@ -92,6 +100,49 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       context.availableSpellNames = await this._getAvailableSpellNames();
     } else if (this.item.type === "buff") {
       context.bonusTypeOptions = BONUS_TYPE_LABELS;
+    } else if (this.item.type === "faction") {
+      const canonical = this.item.parent ? (findWorldMasterFaction(this.item) ?? this.item) : this.item;
+      const allActors = collectAllWorldAndTokenActors();
+      const members = [];
+      for (const actor of allActors) {
+        if (!actorHasFaction(actor, canonical)) continue;
+        const isToken = Boolean(actor.isToken);
+        const sceneName = isToken ? (actor.token?.parent?.name ?? "") : "";
+        members.push({
+          uuid: actor.uuid,
+          name: actor.name,
+          img: actor.img || "icons/svg/mystery-man.svg",
+          isCharacter: actor.type === "character",
+          isToken,
+          sceneName,
+          typeLabel: actor.type === "character" ? "PC" : "NPC",
+          canRemove: Boolean(this.isEditable && (game.user?.isGM || actor.isOwner)),
+        });
+      }
+      members.sort((a, b) => {
+        if (a.isCharacter !== b.isCharacter) return a.isCharacter ? -1 : 1;
+        if (a.isToken !== b.isToken) return a.isToken ? 1 : -1;
+        return String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { sensitivity: "base" });
+      });
+
+      const availablePcs = [];
+      const availableNpcs = [];
+      for (const actor of game.actors ?? []) {
+        if (actorHasFaction(actor, canonical)) continue;
+        const entry = { uuid: actor.uuid, name: actor.name };
+        if (actor.type === "character") availablePcs.push(entry);
+        else availableNpcs.push(entry);
+      }
+      const byName = (a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { sensitivity: "base" });
+      availablePcs.sort(byName);
+      availableNpcs.sort(byName);
+
+      context.isGM = Boolean(game.user?.isGM);
+      context.canManageMembers = Boolean(this.isEditable && game.user?.isGM);
+      context.factionMembers = members;
+      context.factionAvailablePcs = availablePcs;
+      context.factionAvailableNpcs = availableNpcs;
+      context.hasAvailableFactionActors = availablePcs.length > 0 || availableNpcs.length > 0;
     }
 
     return context;
@@ -104,15 +155,22 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     super.activateListeners(html);
 
     html.on("click", ".cts-faction-refresh-actor-sheets", this._onFactionRefreshActorSheets.bind(this));
+    html.on("click", ".cts-faction-member-open", this._onFactionMemberOpen.bind(this));
+    html.on("change", ".cts-faction-member-select", (ev) => ev.stopPropagation());
     html.on("click", ".cts-class-spell-open", this._onClassSpellOpen.bind(this));
 
     // Everything below here is only for editable sheets
     if (!this.isEditable) return;
 
-    if (this.item.type === "faction" && !this.options?.submitOnChange) {
-      html.on("change", 'input[name="name"], input[name="system.gearPct"]', () => {
-        this.submit({ preventClose: true });
-      });
+    if (this.item.type === "faction") {
+      html.on("click", ".cts-faction-member-add", this._onFactionMemberAdd.bind(this));
+      html.on("click", ".cts-faction-member-add-all-pcs", this._onFactionMemberAddAllPcs.bind(this));
+      html.on("click", ".cts-faction-member-remove", this._onFactionMemberRemove.bind(this));
+      if (!this.options?.submitOnChange) {
+        html.on("change", 'input[name="name"], input[name="system.gearPct"]', () => {
+          this.submit({ preventClose: true });
+        });
+      }
     } else if (this.item.type === "spell") {
       html.on("click", ".cts-spell-class-add", this._onSpellClassAdd.bind(this));
       html.on("click", ".cts-spell-class-remove", this._onSpellClassRemove.bind(this));
@@ -330,6 +388,53 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     if (!uuid) return;
     const doc = await fromUuid(uuid);
     doc?.sheet?.render(true);
+  }
+
+  async _onFactionMemberOpen(event) {
+    event.preventDefault();
+    const uuid = event.currentTarget?.closest("[data-actor-uuid]")?.dataset?.actorUuid;
+    if (!uuid) return;
+    const doc = await fromUuid(uuid);
+    const actor = doc?.documentName === "Token" ? doc.actor : doc;
+    actor?.sheet?.render(true);
+  }
+
+  async _onFactionMemberAdd(event) {
+    event.preventDefault();
+    if (!this.isEditable || !game.user?.isGM || this.item.type !== "faction") return;
+    const sel = this.element?.[0]?.querySelector?.(".cts-faction-member-select");
+    const uuid = sel?.value;
+    if (!uuid) return;
+    const doc = await fromUuid(uuid);
+    const actor = doc?.documentName === "Token" ? doc.actor : doc;
+    if (!actor || actor.documentName !== "Actor") return;
+    const { added } = await addActorToFaction(actor, this.item);
+    if (added) await this.render(false);
+  }
+
+  async _onFactionMemberAddAllPcs(event) {
+    event.preventDefault();
+    if (!this.isEditable || !game.user?.isGM || this.item.type !== "faction") return;
+    let addedCount = 0;
+    for (const actor of game.actors ?? []) {
+      if (actor.type !== "character") continue;
+      const { added } = await addActorToFaction(actor, this.item);
+      if (added) addedCount++;
+    }
+    if (addedCount > 0) await this.render(false);
+  }
+
+  async _onFactionMemberRemove(event) {
+    event.preventDefault();
+    if (!this.isEditable || this.item.type !== "faction") return;
+    const uuid = event.currentTarget?.closest("[data-actor-uuid]")?.dataset?.actorUuid;
+    if (!uuid) return;
+    const doc = await fromUuid(uuid);
+    const actor = doc?.documentName === "Token" ? doc.actor : doc;
+    if (!actor || actor.documentName !== "Actor") return;
+    if (!game.user?.isGM && !actor.isOwner) return;
+    const { removed } = await removeActorFromFaction(actor, this.item);
+    if (removed > 0) await this.render(false);
   }
 
   /** Merge open sheet inputs into a plain snapshot (Gear % / name may be unsaved). */

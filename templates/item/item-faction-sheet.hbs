@@ -9,6 +9,7 @@
   <nav class="sheet-tabs tabs" data-group="primary">
     <a class="item" data-tab="description"><i class="fas fa-book"></i> Description</a>
     <a class="item" data-tab="details"><i class="fas fa-percent"></i> Trade</a>
+    <a class="item" data-tab="members"><i class="fas fa-users"></i> Members{{#if factionMembers.length}} ({{factionMembers.length}}){{/if}}</a>
   </nav>
   <section class="sheet-body">
     <div class="tab" data-group="primary" data-tab="description">
@@ -25,6 +26,62 @@
           <i class="fas fa-sync-alt"></i> {{localize "CTSDND35.FactionRefreshSheets"}}
         </button>
       </div>
+    </div>
+    <div class="tab" data-group="primary" data-tab="members">
+      <h3>{{localize "CTSDND35.FactionMembersTitle"}}</h3>
+      <p class="notes">{{localize "CTSDND35.FactionMembersHint"}}</p>
+      {{#if canManageMembers}}
+        {{#if hasAvailableFactionActors}}
+        <div class="cts-faction-member-controls">
+          <select class="cts-faction-member-select" aria-label="{{localize 'CTSDND35.FactionMemberSelectAria'}}">
+            <option value="">{{localize "CTSDND35.FactionMemberSelectPlaceholder"}}</option>
+            {{#if factionAvailablePcs.length}}
+            <optgroup label="{{localize 'CTSDND35.FactionMembersGroupPcs'}}">
+              {{#each factionAvailablePcs}}
+              <option value="{{this.uuid}}">{{this.name}}</option>
+              {{/each}}
+            </optgroup>
+            {{/if}}
+            {{#if factionAvailableNpcs.length}}
+            <optgroup label="{{localize 'CTSDND35.FactionMembersGroupNpcs'}}">
+              {{#each factionAvailableNpcs}}
+              <option value="{{this.uuid}}">{{this.name}}</option>
+              {{/each}}
+            </optgroup>
+            {{/if}}
+          </select>
+          <button type="button" class="cts-btn secondary cts-faction-member-add">
+            <i class="fas fa-plus"></i> {{localize "CTSDND35.FactionMemberAdd"}}
+          </button>
+          {{#if factionAvailablePcs.length}}
+          <button type="button" class="cts-btn secondary cts-faction-member-add-all-pcs" title="{{localize 'CTSDND35.FactionMemberAddAllPcsHint'}}">
+            <i class="fas fa-users"></i> {{localize "CTSDND35.FactionMemberAddAllPcs"}}
+          </button>
+          {{/if}}
+        </div>
+        {{else}}
+        <p class="notes"><em>{{localize "CTSDND35.FactionMembersAllAdded"}}</em></p>
+        {{/if}}
+      {{/if}}
+      {{#if factionMembers.length}}
+      <ul class="cts-faction-member-list">
+        {{#each factionMembers}}
+        <li class="cts-faction-member-row" data-actor-uuid="{{this.uuid}}">
+          <img class="cts-faction-member-img" src="{{this.img}}" alt="{{this.name}}" width="24" height="24" />
+          <a class="cts-faction-member-open">{{this.name}}</a>
+          <span class="cts-faction-member-badge {{#if this.isCharacter}}is-pc{{else}}is-npc{{/if}}">{{this.typeLabel}}</span>
+          {{#if this.isToken}}
+          <span class="cts-faction-member-badge is-token" {{#if this.sceneName}}title="{{this.sceneName}}"{{/if}}>Token</span>
+          {{/if}}
+          {{#if this.canRemove}}
+          <a class="cts-faction-member-remove" title="{{localize 'CTSDND35.FactionMemberRemove'}}"><i class="fas fa-trash"></i></a>
+          {{/if}}
+        </li>
+        {{/each}}
+      </ul>
+      {{else}}
+      <p class="notes"><em>{{localize "CTSDND35.FactionMembersEmpty"}}</em></p>
+      {{/if}}
     </div>
   </section>
 </form>

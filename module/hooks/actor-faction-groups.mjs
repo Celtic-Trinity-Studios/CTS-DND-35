@@ -219,10 +219,8 @@ export function registerActorFactionGroupHooks() {
     const { item, actor } = getItemAndActorFromHookArgs(args[0], args[1]);
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
     if (item?.type !== "faction") return;
-    if (!owner) {
-      _scheduleFactionSheetsRedraw();
-      return;
-    }
+    _scheduleFactionSheetsRedraw();
+    if (!owner) return;
     if (userId && userId !== game.user?.id) return;
     if (owner.isOwner || game.user?.isGM) _scheduleFactionGroupSync(owner);
   });
@@ -286,10 +284,8 @@ export function registerActorFactionGroupHooks() {
     const { item, actor } = getItemAndActorFromHookArgs(args[0], args[1]);
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
     if (item?.type !== "faction") return;
-    if (!owner) {
-      _scheduleFactionSheetsRedraw();
-      return;
-    }
+    _scheduleFactionSheetsRedraw();
+    if (!owner) return;
     if (userId && userId !== game.user?.id) return;
     if (owner.isOwner || game.user?.isGM) _scheduleFactionGroupSync(owner);
   });

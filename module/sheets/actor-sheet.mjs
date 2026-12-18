@@ -25,6 +25,7 @@ import { isFlawItem } from "../helpers/flaws.mjs";
 import { findStackableTargetItem, isActorLootable } from "../helpers/loot.mjs";
 import { isMerchantTradableItem } from "../utils/merchant-trade.mjs";
 import { findWorldMasterFaction, getFactionSourceUuids, resolveEffectiveFaction } from "../utils/faction-groups.mjs";
+import { addActorToFaction } from "../utils/faction-propagation.mjs";
 import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placement.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
 import { canConvertActorType, promptConvertActorType } from "../helpers/actor-type.mjs";
@@ -769,18 +770,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       if (!itemId) return;
       const master = game.items?.get(itemId);
       if (!master || master.type !== "faction") return;
-      const normName = String(master.name ?? "").trim().toLowerCase();
-      const already = this.actor.items.some((i) => {
-        if (i.type !== "faction") return false;
-        if (getFactionSourceUuids(i).includes(master.uuid)) return true;
-        if (resolveEffectiveFaction(i).master?.uuid === master.uuid) return true;
-        return normName && String(i.name ?? "").trim().toLowerCase() === normName;
-      });
-      if (already) return;
-      const data = master.toObject();
-      delete data._id;
-      data.flags = foundry.utils.mergeObject(data.flags ?? {}, { core: { sourceId: master.uuid } });
-      await this.actor.createEmbeddedDocuments("Item", [data]);
+      await addActorToFaction(this.actor, master);
     });
 
     html.on("click", ".cts-merchant-add-item-btn", async (ev) => {

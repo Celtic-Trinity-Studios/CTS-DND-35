@@ -87,7 +87,63 @@ function _factionFieldsMatch(item, { name, img, gearPct, description }) {
 }
 
 /**
- * Redraw every open CTS actor sheet (world actors and unlinked token actors) and open merchant shop.
+ * Check whether an actor already carries an embedded copy of `masterDoc` (or its canonical world faction).
+ */
+export function actorHasFaction(actor, masterDoc, { worldItems = globalThis.game?.items } = {}) {
+  if (!actor || !masterDoc || masterDoc.type !== "faction") return false;
+  const canonical = masterDoc.parent ? (findWorldMasterFaction(masterDoc, worldItems) ?? masterDoc) : masterDoc;
+  for (const it of actor.items ?? []) {
+    if (it.type !== "faction") continue;
+    if (it.uuid && canonical.uuid && it.uuid === canonical.uuid) return true;
+    if (embeddedFactionMatchesMaster(it, canonical)) return true;
+    if (canonical !== masterDoc && embeddedFactionMatchesMaster(it, masterDoc)) return true;
+  }
+  return false;
+}
+
+/**
+ * Add an actor to a faction by creating an embedded copy linked to the canonical world faction UUID.
+ * @returns {Promise<{ added: boolean }>}
+ */
+export async function addActorToFaction(actor, masterDoc, { worldItems = globalThis.game?.items } = {}) {
+  if (!actor || !masterDoc || masterDoc.type !== "faction") return { added: false };
+  const canonical = masterDoc.parent ? (findWorldMasterFaction(masterDoc, worldItems) ?? masterDoc) : masterDoc;
+  if (actorHasFaction(actor, canonical, { worldItems })) return { added: false };
+  const raw = typeof canonical.toObject === "function" ? canonical.toObject() : _mergeSystem(canonical, {});
+  delete raw._id;
+  if (canonical.uuid) {
+    raw.flags = _mergeSystem(raw.flags, {
+      core: _mergeSystem(raw.flags?.core, { sourceId: canonical.uuid }),
+    });
+  }
+  await actor.createEmbeddedDocuments("Item", [raw]);
+  return { added: true };
+}
+
+/**
+ * Remove all embedded copies matching `masterDoc` (or its canonical world faction) from an actor.
+ * @returns {Promise<{ removed: number }>}
+ */
+export async function removeActorFromFaction(actor, masterDoc, { worldItems = globalThis.game?.items } = {}) {
+  if (!actor || !masterDoc || masterDoc.type !== "faction") return { removed: 0 };
+  const canonical = masterDoc.parent ? (findWorldMasterFaction(masterDoc, worldItems) ?? masterDoc) : masterDoc;
+  const ids = [];
+  for (const it of actor.items ?? []) {
+    if (it.type !== "faction") continue;
+    const matches =
+      (it.uuid && canonical.uuid && it.uuid === canonical.uuid) ||
+      embeddedFactionMatchesMaster(it, canonical) ||
+      (canonical !== masterDoc && embeddedFactionMatchesMaster(it, masterDoc));
+    if (matches && it.id) ids.push(it.id);
+  }
+  if (!ids.length) return { removed: 0 };
+  await actor.deleteEmbeddedDocuments("Item", ids);
+  return { removed: ids.length };
+}
+
+/**
+ * Redraw every open CTS actor sheet (world actors and unlinked token actors), open faction item sheet,
+ * and open merchant shop.
  * @returns {Promise<number>} number of actor sheets redrawn
  */
 export async function redrawOpenFactionSheets() {
@@ -106,8 +162,11 @@ export async function redrawOpenFactionSheets() {
     const isActorSheet =
       ctorName === "CTSDND35ActorSheet" ||
       (app.document?.documentName === "Actor" && app.options?.classes?.includes?.("cts-dnd-35"));
+    const isFactionItemSheet =
+      (ctorName === "CTSDND35ItemSheet" || app.document?.documentName === "Item") &&
+      (app.item?.type === "faction" || app.document?.type === "faction");
     const isMerchantApp = ctorName === "MerchantApp";
-    if (!isActorSheet && !isMerchantApp) continue;
+    if (!isActorSheet && !isFactionItemSheet && !isMerchantApp) continue;
     try {
       await app.render(false);
       if (isActorSheet) sheetsRedrawn++;
