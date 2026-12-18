@@ -92,11 +92,11 @@ export function wizardBonusFeats(level) {
   return [1, 5, 10, 15, 20].filter((step) => rank >= step).length;
 }
 
-export function itemCreation(basePriceGp) {
+export function itemCreation(basePriceGp, { ignoreXp = false } = {}) {
   const price = Math.max(0, Number(basePriceGp) || 0);
   return {
     gold: Math.floor(price / 2),
-    xp: Math.floor(price / 25),
+    xp: ignoreXp ? 0 : Math.floor(price / 25),
     days: Math.max(1, Math.ceil(price / 1000)),
   };
 }
@@ -130,8 +130,13 @@ export function sameCrEncounter(cr, count) {
   return n(cr) + steps;
 }
 
-export function naturalHealing(level, care = false) {
-  const perDay = Math.max(1, n(level)) * (care ? 2 : 1);
+export function naturalHealing(level, care = false, { rule = "raw", conMod = 0, hpMax = 0 } = {}) {
+  const lvl = Math.max(1, n(level));
+  const mult = care ? 2 : 1;
+  let perDay = lvl * mult;
+  if (rule === "full") perDay = Math.max(1, n(hpMax) || lvl);
+  else if (rule === "double") perDay = lvl * 2 * mult;
+  else if (rule === "levelPlusCon") perDay = Math.max(1, lvl + Math.floor(Number(conMod) || 0)) * mult;
   return { hp: perDay, ability: care ? 2 : 1 };
 }
 

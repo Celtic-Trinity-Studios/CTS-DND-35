@@ -66,10 +66,12 @@ export function computeVitalityFromHp({
   creatureType = "",
   currentVitality = "normal",
   hpDecreased = false,
+  deathThreshold = -10,
 } = {}) {
   const hp = Math.floor(Number(hpValue) || 0);
   const max = Math.max(0, Math.floor(Number(hpMax) || 0));
   const nl = Math.max(0, Math.floor(Number(nonlethal) || 0));
+  const deadAt = Number.isFinite(Number(deathThreshold)) ? Math.floor(Number(deathThreshold)) : -10;
   const immune = isImmuneToNonlethal(creatureType);
 
   // Guard against newly created actors with uninitialized 0/0 HP.
@@ -84,7 +86,7 @@ export function computeVitalityFromHp({
     return { vitality: "normal", conditions: [], immuneToNonlethal: true };
   }
 
-  if (hp <= -10) {
+  if (hp <= deadAt) {
     return { vitality: "dead", conditions: ["dead"], immuneToNonlethal: false };
   }
 

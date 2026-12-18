@@ -10,6 +10,8 @@ import {
   compareCombatants,
 } from "../helpers/combat-xp.mjs";
 import { findNextActiveTurn } from "../helpers/combat-resolution.mjs";
+import { buildHouseRuleInitiativeFormula } from "../helpers/house-rules.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 import { CombatXpDialog } from "../apps/combat-xp-dialog.mjs";
 
 const SYSTEM_ID = "cts-dnd-35";
@@ -18,6 +20,10 @@ export class CTSDND35Combatant extends Combatant {
   /** @override */
   _getInitiativeFormula() {
     const initTotal = this.actor?.system?.attributes?.init?.total;
+    const hr = getHouseRules();
+    if (hr.initiativeDie && hr.initiativeDie !== "1d20") {
+      return buildHouseRuleInitiativeFormula(initTotal, hr.initiativeDie);
+    }
     return buildInitiativeFormula(initTotal, CONFIG.Combat?.initiative?.formula);
   }
 

@@ -12,6 +12,7 @@
  */
 
 import { critImmuneType } from "./phb-rest.mjs";
+import { buildCriticalDamageFormula } from "./house-rules.mjs";
 
 function truthy(value) {
   return value === true || value === "true";
@@ -48,7 +49,7 @@ export function classifyAttackTargeting(itemSystem = {}) {
  * @param {object} [itemSystem]
  * @returns {{ ac: number, acLabel: string, critImmune: boolean, fortification: number }}
  */
-export function resolveTargetDefenseForAttack(targetSystem = {}, itemSystem = {}) {
+export function resolveTargetDefenseForAttack(targetSystem = {}, itemSystem = {}, { crittingUndeadConstructs = false } = {}) {
   const finiteIntOr = (v, fb) => (v == null || v === "" || !Number.isFinite(Number(v)) ? fb : Math.floor(Number(v)));
   const attrs = targetSystem.attributes || {};
   const acData = attrs.ac || {};
@@ -84,7 +85,9 @@ export function resolveTargetDefenseForAttack(targetSystem = {}, itemSystem = {}
   }
 
   const creatureType = targetSystem.details?.creatureType || targetSystem.traits?.type || "";
-  const critImmune = critImmuneType(creatureType) || truthy(attrs.critImmune);
+  const isUndeadOrConstruct = /\b(undead|construct)\b/i.test(String(creatureType));
+  const typeImmune = critImmuneType(creatureType) && !(crittingUndeadConstructs && isUndeadOrConstruct);
+  const critImmune = typeImmune || truthy(attrs.critImmune);
   const fortification = Math.max(0, Math.min(100, Math.floor(Number(attrs.fortification) || 0)));
 
   return { ac, acLabel, critImmune, fortification };
@@ -280,12 +283,8 @@ export function pickBuiltinEffect(kind, rollIndex) {
  * @param {number} multiplier
  * @returns {string}
  */
-export function multiplyDamageFormula(baseFormula, multiplier = 2) {
-  const core = String(baseFormula || "").trim();
-  const mult = Math.max(1, Math.floor(Number(multiplier) || 1));
-  if (!core || core === "0") return "0";
-  if (mult <= 1) return core;
-  return Array.from({ length: mult }, () => `(${core})`).join(" + ");
+export function multiplyDamageFormula(baseFormula, multiplier = 2, critDamageMode = "standard") {
+  return buildCriticalDamageFormula(baseFormula, multiplier, critDamageMode);
 }
 
 export const RANDOM_DIRECTIONS = Object.freeze(["N", "NE", "E", "SE", "S", "SW", "W", "NW"]);

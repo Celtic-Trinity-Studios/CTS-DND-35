@@ -3,6 +3,7 @@
  * Pure functions so actor/item preparation and rolls share one path.
  */
 
+import { computeThreatRange } from "./house-rules.mjs";
 import { expandedThreat, rangeIncrementPenalty } from "./open-rules.mjs";
 import { flurryPenalty, monkUnarmedDamage, weaponSizePenalty } from "./phb-rest.mjs";
 import { isFinesseWeapon, metamagicProfile, schoolBonus, weaponChosen } from "./table-combat.mjs";
@@ -429,12 +430,14 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   const threatSource = system.critRange != null && system.critRange !== "" ? system.critRange : system.critical?.range;
   const multiplierSource = system.critMultiplier != null && system.critMultiplier !== "" ? system.critMultiplier : system.critical?.multiplier;
   const rawThreat = Math.min(20, Math.max(1, Math.floor(Number(threatSource) || 20)));
-  let critDoubles = 0;
   const keen = truthy(system.keen) || String(ctx.itemName || "").toLowerCase().includes("keen");
-  if (keen) critDoubles += 1;
-  if (weaponChosen(ctx.itemName, ctx.improvedCritical)) critDoubles += 1;
-  const threat = expandedThreat(rawThreat, critDoubles);
-  if (critDoubles) notes.push(`Threat ${threat}–20`);
+  const improvedCritical = weaponChosen(ctx.itemName, ctx.improvedCritical);
+  const threat = computeThreatRange(rawThreat, {
+    keen,
+    improvedCritical,
+    stack: Boolean(ctx.stackKeenAndImprovedCrit),
+  });
+  if (threat < rawThreat) notes.push(`Threat ${threat}–20`);
   const multiplier = Math.max(2, Math.floor(Number(multiplierSource) || 2));
   if (ctx.sneakAttack && sneakDice && !ranged) {
     notes.push(`Sneak attack +${sneakDice}d6`);

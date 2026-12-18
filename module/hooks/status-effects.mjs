@@ -4,6 +4,8 @@
  */
 
 import { CTSDND35 } from "../helpers/config.mjs";
+import { computeDeathThreshold } from "../helpers/house-rules.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 import {
   OVERLAY_STATUS_KEYS,
   buildStatusEffectsConfig,
@@ -247,6 +249,18 @@ export function registerStatusEffectHooks() {
       ? foundry.utils.getProperty(changed, "system.details.status.vitality")
       : actor.system?.details?.status?.vitality || "normal";
 
+    const hr = getHouseRules();
+    const conScore = Number(actor.system?.abilities?.con?.effective ?? actor.system?.abilities?.con?.value ?? 10);
+    const totalLevel = actor.items
+      ? actor.items.reduce((s, i) => s + (i.type === "class" ? Math.max(0, Math.floor(Number(i.system?.level) || 0)) : 0), 0) || 1
+      : 1;
+    const deathThreshold = computeDeathThreshold({
+      conScore,
+      level: totalLevel,
+      hpMax: nextHpMax,
+      rule: hr.deathThreshold,
+    });
+
     const result = computeVitalityFromHp({
       hpValue: nextHpValue,
       hpMax: nextHpMax,
@@ -254,6 +268,7 @@ export function registerStatusEffectHooks() {
       creatureType,
       currentVitality,
       hpDecreased: nextHpValue < prevHpValue,
+      deathThreshold,
     });
 
     const prevAuto = actor.getFlag?.(FLAG_SCOPE, FLAG_AUTO_KEY) ?? [];

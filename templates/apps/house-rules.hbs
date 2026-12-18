@@ -1,0 +1,429 @@
+<form class="cts-hr-form" autocomplete="off">
+  <header class="cts-hr-header">
+    <div class="cts-hr-title-row">
+      <h2><i class="fas fa-scale-balanced"></i> House Rules</h2>
+      <span class="cts-hr-badge {{#if activeCount}}is-active{{/if}}">
+        {{#if activeCount}}{{activeCount}} active vs RAW{{else}}Strict 3.5e RAW{{/if}}
+      </span>
+    </div>
+    {{#if readOnly}}
+    <p class="cts-hr-readonly">Viewing active world house rules (only the GM can edit).</p>
+    {{else}}
+    <div class="cts-hr-presets">
+      <span class="cts-hr-presets-label">Presets:</span>
+      {{#each presets}}
+      <button type="button" class="cts-hr-preset-btn" data-preset="{{this.id}}" title="{{this.description}}">
+        {{this.label}}
+      </button>
+      {{/each}}
+    </div>
+    {{/if}}
+  </header>
+
+  <nav class="cts-hr-tabs tabs" data-group="primary">
+    <a class="item" data-tab="crits"><i class="fas fa-dice-d20"></i> Crits &amp; Fumbles</a>
+    <a class="item" data-tab="combat"><i class="fas fa-swords"></i> Combat</a>
+    <a class="item" data-tab="character"><i class="fas fa-user-shield"></i> Character &amp; Skills</a>
+    <a class="item" data-tab="health"><i class="fas fa-heart-pulse"></i> Health &amp; Rest</a>
+    <a class="item" data-tab="rolls"><i class="fas fa-dice"></i> Rolls &amp; Checks</a>
+  </nav>
+
+  <section class="cts-hr-body">
+    <!-- TAB 1: CRITS & FUMBLES -->
+    <div class="tab cts-hr-tab" data-group="primary" data-tab="crits">
+      <h3 class="cts-hr-section">Critical Hits</h3>
+
+      <label class="cts-hr-row {{#if diff.critConfirmDrawsTable}}is-modified{{/if}}">
+        <input type="checkbox" name="critConfirmDrawsTable" {{checked rules.critConfirmDrawsTable}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Confirmed rolls draw on Critical Table / Deck</strong>
+          <span>When a critical confirmation roll hits the target's AC, roll/draw an extra effect from your configured Critical Hit table or card deck.</span>
+        </div>
+      </label>
+
+      <label class="cts-hr-row {{#if diff.expandedCritDrawsTable}}is-modified{{/if}}">
+        <input type="checkbox" name="expandedCritDrawsTable" {{checked rules.expandedCritDrawsTable}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Expanded threat ranges also draw on Critical Table</strong>
+          <span>Apply the Critical Table / Deck to confirmed expanded threats (e.g. 19–20, 18–20), not only natural 20s.</span>
+        </div>
+      </label>
+
+      <label class="cts-hr-row {{#if diff.nat20AutoCrit}}is-modified{{/if}}">
+        <input type="checkbox" name="nat20AutoCrit" {{checked rules.nat20AutoCrit}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Natural 20 is an automatic critical hit</strong>
+          <span>Natural 20 deals multiplied critical damage automatically; the 2nd die is only used for table draws / triple-20 checks (RAW: must confirm to multiply damage).</span>
+        </div>
+      </label>
+
+      <label class="cts-hr-row {{#if diff.autoConfirmCrits}}is-modified{{/if}}">
+        <input type="checkbox" name="autoConfirmCrits" {{checked rules.autoConfirmCrits}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Auto-confirm all critical threats (no confirmation roll)</strong>
+          <span>Any hit that lands inside your weapon's threat range is automatically confirmed as a critical hit without rolling a 2nd d20.</span>
+        </div>
+      </label>
+
+      <label class="cts-hr-row {{#if diff.triple20AutoKill}}is-modified{{/if}}">
+        <input type="checkbox" name="triple20AutoKill" {{checked rules.triple20AutoKill}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Triple natural 20 instant kill</strong>
+          <span>Rolling a natural 20 on the confirmation roll prompts a 3rd d20; a 3rd natural 20 instantly slays the target (HP set to −10).</span>
+        </div>
+      </label>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.critDamageMode}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Critical damage calculation</strong>
+          <span>How multiplied critical weapon damage is rolled (precision/sneak dice are never multiplied).</span>
+        </div>
+        <select name="critDamageMode" {{#if readOnly}}disabled{{/if}}>
+          <option value="standard" {{#if (cts-eq rules.critDamageMode "standard")}}selected{{/if}}>Standard 3.5e (roll all dice × mult)</option>
+          <option value="maxBase" {{#if (cts-eq rules.critDamageMode "maxBase")}}selected{{/if}}>Crunchy / Perkins (max base + roll extra)</option>
+          <option value="maxAll" {{#if (cts-eq rules.critDamageMode "maxAll")}}selected{{/if}}>Brutal (maximize all crit dice)</option>
+          <option value="doubleTotal" {{#if (cts-eq rules.critDamageMode "doubleTotal")}}selected{{/if}}>Multiply single roll × mult</option>
+        </select>
+      </div>
+
+      <label class="cts-hr-row {{#if diff.stackKeenAndImprovedCrit}}is-modified{{/if}}">
+        <input type="checkbox" name="stackKeenAndImprovedCrit" {{checked rules.stackKeenAndImprovedCrit}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Keen &amp; Improved Critical stack (3.0e rule)</strong>
+          <span>Allow <em>Keen</em> and <em>Improved Critical</em> to stack their threat-range doublings (RAW 3.5e: they do not stack).</span>
+        </div>
+      </label>
+
+      <h3 class="cts-hr-section">Critical Fumbles</h3>
+
+      <label class="cts-hr-row {{#if diff.nat1Fumble}}is-modified{{/if}}">
+        <input type="checkbox" name="nat1Fumble" {{checked rules.nat1Fumble}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Enable natural 1 critical fumbles</strong>
+          <span>Natural 1 triggers fumble rules instead of simply being an automatic miss.</span>
+        </div>
+      </label>
+
+      <label class="cts-hr-row {{#if diff.fumbleConfirmDrawsTable}}is-modified{{/if}}">
+        <input type="checkbox" name="fumbleConfirmDrawsTable" {{checked rules.fumbleConfirmDrawsTable}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Failed fumble check draws on Fumble Table / Deck</strong>
+          <span>On a natural 1, roll a 2nd d20; if strictly below target AC, roll/draw an effect from your configured Fumble table or card deck.</span>
+        </div>
+      </label>
+
+      <label class="cts-hr-row {{#if diff.fumbleLosesTurn}}is-modified{{/if}}">
+        <input type="checkbox" name="fumbleLosesTurn" {{checked rules.fumbleLosesTurn}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Fumble ends turn &amp; loses remaining iterative attacks</strong>
+          <span>Cancels any remaining attacks in a full-attack routine and advances the active combat tracker turn.</span>
+        </div>
+      </label>
+
+      <label class="cts-hr-row {{#if diff.autoApplyCritFumbleEffects}}is-modified{{/if}}">
+        <input type="checkbox" name="autoApplyCritFumbleEffects" {{checked rules.autoApplyCritFumbleEffects}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Auto-apply built-in crit &amp; fumble table effects</strong>
+          <span>Automatically rolls saves, damage (e.g. Self-Strike, Bleed, extra crit damage), conditions, and temporary AC/attack/speed penalties.</span>
+        </div>
+      </label>
+
+      <h3 class="cts-hr-section">Tables &amp; Card Decks</h3>
+
+      <div class="cts-hr-row cts-hr-row--select">
+        <div class="cts-hr-row-text"><strong>Critical Hit Table / Deck</strong></div>
+        <select name="critSourceSelect" {{#if readOnly}}disabled{{/if}}>
+          {{#each crit.options}}
+          <option value="{{this.value}}" {{#if (cts-eq this.value ../crit.selected)}}selected{{/if}}>{{this.label}}</option>
+          {{/each}}
+        </select>
+      </div>
+      <div class="cts-hr-row cts-hr-row--select cts-hr-crit-custom-wrap">
+        <div class="cts-hr-row-text"><strong>Custom Critical UUID</strong></div>
+        <input type="text" name="critSourceCustom" value="{{crit.customValue}}" placeholder="Compendium.pkg.pack.Cards.abc123" {{#if readOnly}}disabled{{/if}} />
+      </div>
+      <div class="cts-hr-row cts-hr-row--select">
+        <div class="cts-hr-row-text"><strong>Critical Discard Pile</strong></div>
+        <select name="critDiscardPile" {{#if readOnly}}disabled{{/if}}>
+          {{#each discardOptions}}
+          <option value="{{this.value}}" {{#if (cts-eq this.value ../critDiscardPile)}}selected{{/if}}>{{this.label}}</option>
+          {{/each}}
+        </select>
+      </div>
+
+      <div class="cts-hr-row cts-hr-row--select">
+        <div class="cts-hr-row-text"><strong>Critical Fumble Table / Deck</strong></div>
+        <select name="fumbleSourceSelect" {{#if readOnly}}disabled{{/if}}>
+          {{#each fumble.options}}
+          <option value="{{this.value}}" {{#if (cts-eq this.value ../fumble.selected)}}selected{{/if}}>{{this.label}}</option>
+          {{/each}}
+        </select>
+      </div>
+      <div class="cts-hr-row cts-hr-row--select cts-hr-fumble-custom-wrap">
+        <div class="cts-hr-row-text"><strong>Custom Fumble UUID</strong></div>
+        <input type="text" name="fumbleSourceCustom" value="{{fumble.customValue}}" placeholder="Compendium.pkg.pack.RollTable.xyz789" {{#if readOnly}}disabled{{/if}} />
+      </div>
+      <div class="cts-hr-row cts-hr-row--select">
+        <div class="cts-hr-row-text"><strong>Fumble Discard Pile</strong></div>
+        <select name="fumbleDiscardPile" {{#if readOnly}}disabled{{/if}}>
+          {{#each discardOptions}}
+          <option value="{{this.value}}" {{#if (cts-eq this.value ../fumbleDiscardPile)}}selected{{/if}}>{{this.label}}</option>
+          {{/each}}
+        </select>
+      </div>
+    </div>
+
+    <!-- TAB 2: COMBAT -->
+    <div class="tab cts-hr-tab" data-group="primary" data-tab="combat">
+      <h3 class="cts-hr-section">Combat Rules</h3>
+
+      <label class="cts-hr-row {{#if diff.freeWeaponFinesse}}is-modified{{/if}}">
+        <input type="checkbox" name="freeWeaponFinesse" {{checked rules.freeWeaponFinesse}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Free Weapon Finesse</strong>
+          <span>Light and finesse melee weapons automatically use Dex instead of Str when Dex is higher, without requiring the Weapon Finesse feat.</span>
+        </div>
+      </label>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.flankingBonus}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Flanking attack bonus</strong>
+          <span>Melee attack bonus granted when flanking a target (RAW: +2).</span>
+        </div>
+        <select name="flankingBonus" {{#if readOnly}}disabled{{/if}}>
+          <option value="2" {{#if (cts-eq rules.flankingBonus 2)}}selected{{/if}}>+2 (RAW 3.5e)</option>
+          <option value="4" {{#if (cts-eq rules.flankingBonus 4)}}selected{{/if}}>+4 (Strong flanking)</option>
+          <option value="0" {{#if (cts-eq rules.flankingBonus 0)}}selected{{/if}}>Disabled (+0)</option>
+        </select>
+      </div>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.diagonalRule}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Diagonal movement cost</strong>
+          <span>Alternating 5-10-5 ft (RAW 3.5e) or simplified 5-5-5 ft per square.</span>
+        </div>
+        <select name="diagonalRule" {{#if readOnly}}disabled{{/if}}>
+          <option value="5-10-5" {{#if (cts-eq rules.diagonalRule "5-10-5")}}selected{{/if}}>5-10-5 ft (RAW 3.5e)</option>
+          <option value="5-5-5" {{#if (cts-eq rules.diagonalRule "5-5-5")}}selected{{/if}}>5-5-5 ft (Simplified)</option>
+        </select>
+      </div>
+
+      <label class="cts-hr-row {{#if diff.crittingUndeadConstructs}}is-modified{{/if}}">
+        <input type="checkbox" name="crittingUndeadConstructs" {{checked rules.crittingUndeadConstructs}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Allow critical hits on undead &amp; constructs (PF-style)</strong>
+          <span>Undead and constructs are no longer automatically immune to critical hits (explicit <em>Crit Immune</em> and <em>Fortification</em> flags still apply).</span>
+        </div>
+      </label>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.massiveDamageRule}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Massive damage threshold</strong>
+          <span>Single-hit damage threshold that prompts a DC 15 Fortitude save or die (RAW: 50+ damage).</span>
+        </div>
+        <select name="massiveDamageRule" {{#if readOnly}}disabled{{/if}}>
+          <option value="50" {{#if (cts-eq rules.massiveDamageRule "50")}}selected{{/if}}>50+ damage (RAW 3.5e)</option>
+          <option value="halfMaxHp" {{#if (cts-eq rules.massiveDamageRule "halfMaxHp")}}selected{{/if}}>≥ Half Max HP (min 15)</option>
+          <option value="disabled" {{#if (cts-eq rules.massiveDamageRule "disabled")}}selected{{/if}}>Disabled</option>
+        </select>
+      </div>
+
+      <label class="cts-hr-row {{#if diff.potionsAsSwiftAction}}is-modified{{/if}}">
+        <input type="checkbox" name="potionsAsSwiftAction" {{checked rules.potionsAsSwiftAction}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Drink potion as a swift action</strong>
+          <span>Table rule reminder: drinking a potion for yourself takes a swift action instead of a standard action (administering to another still takes a standard action).</span>
+        </div>
+      </label>
+    </div>
+
+    <!-- TAB 3: CHARACTER & SKILLS -->
+    <div class="tab cts-hr-tab" data-group="primary" data-tab="character">
+      <h3 class="cts-hr-section">Classes &amp; Advancement</h3>
+
+      <label class="cts-hr-row {{#if diff.noMulticlassXpPenalty}}is-modified{{/if}}">
+        <input type="checkbox" name="noMulticlassXpPenalty" {{checked rules.noMulticlassXpPenalty}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Remove multiclass XP penalties</strong>
+          <span>Disable the −20% XP penalty for uneven multiclassing outside a favored class.</span>
+        </div>
+      </label>
+
+      <label class="cts-hr-row {{#if diff.fractionalBabSaves}}is-modified{{/if}}">
+        <input type="checkbox" name="fractionalBabSaves" {{checked rules.fractionalBabSaves}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Fractional BAB &amp; saves (Unearthed Arcana)</strong>
+          <span>Enable fractional Base Attack Bonus and saving throw progression globally for all multiclassed characters.</span>
+        </div>
+      </label>
+
+      <label class="cts-hr-row {{#if diff.gestaltCampaign}}is-modified{{/if}}">
+        <input type="checkbox" name="gestaltCampaign" {{checked rules.gestaltCampaign}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Gestalt characters (Unearthed Arcana)</strong>
+          <span>Enable gestalt BAB/save calculation globally (uses best class progression at each level).</span>
+        </div>
+      </label>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.featProgression}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>General feat progression</strong>
+          <span>Controls which levels grant a general feat in the Level Up Wizard (everyone still gets a feat at level 1).</span>
+        </div>
+        <select name="featProgression" {{#if readOnly}}disabled{{/if}}>
+          <option value="every3" {{#if (cts-eq rules.featProgression "every3")}}selected{{/if}}>Every 3 levels — 1, 3, 6, 9… (RAW)</option>
+          <option value="odd" {{#if (cts-eq rules.featProgression "odd")}}selected{{/if}}>Every odd level — 1, 3, 5, 7… (PF-style)</option>
+          <option value="every2" {{#if (cts-eq rules.featProgression "every2")}}selected{{/if}}>Every 2 levels — 1, 2, 4, 6…</option>
+        </select>
+      </div>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.maxFlaws}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Unearthed Arcana Flaws per character</strong>
+          <span>Maximum flaws a character may take at creation in exchange for bonus feats (RAW: 0).</span>
+        </div>
+        <select name="maxFlaws" {{#if readOnly}}disabled{{/if}}>
+          <option value="0" {{#if (cts-eq rules.maxFlaws 0)}}selected{{/if}}>0 (Disabled)</option>
+          <option value="1" {{#if (cts-eq rules.maxFlaws 1)}}selected{{/if}}>1 Flaw</option>
+          <option value="2" {{#if (cts-eq rules.maxFlaws 2)}}selected{{/if}}>2 Flaws (UA Default)</option>
+          <option value="3" {{#if (cts-eq rules.maxFlaws 3)}}selected{{/if}}>3 Flaws</option>
+          <option value="4" {{#if (cts-eq rules.maxFlaws 4)}}selected{{/if}}>4 Flaws</option>
+        </select>
+      </div>
+
+      <label class="cts-hr-row {{#if diff.ignoreAlignmentRestrictions}}is-modified{{/if}}">
+        <input type="checkbox" name="ignoreAlignmentRestrictions" {{checked rules.ignoreAlignmentRestrictions}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Ignore class alignment restrictions</strong>
+          <span>Allow characters to take any class regardless of alignment (e.g. non-lawful Monk/Paladin, lawful Barbarian).</span>
+        </div>
+      </label>
+
+      <label class="cts-hr-row {{#if diff.ignoreItemCreationXp}}is-modified{{/if}}">
+        <input type="checkbox" name="ignoreItemCreationXp" {{checked rules.ignoreItemCreationXp}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>No XP cost for crafting magic items</strong>
+          <span>Item creation only costs gold (half base price) and time, matching Pathfinder/popular 3.5e tables.</span>
+        </div>
+      </label>
+
+      <h3 class="cts-hr-section">Skills</h3>
+
+      <label class="cts-hr-row {{#if diff.crossClassCost1}}is-modified{{/if}}">
+        <input type="checkbox" name="crossClassCost1" {{checked rules.crossClassCost1}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Cross-class skills cost 1 point per rank</strong>
+          <span>Spend 1 skill point per rank in cross-class skills instead of 2 (RAW: 2 points per rank).</span>
+        </div>
+      </label>
+
+      <label class="cts-hr-row {{#if diff.crossClassFullCap}}is-modified{{/if}}">
+        <input type="checkbox" name="crossClassFullCap" {{checked rules.crossClassFullCap}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Cross-class skills use full max rank (level + 3)</strong>
+          <span>Removes the halved rank cap on cross-class skills.</span>
+        </div>
+      </label>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.extraSkillPointsPerLevel}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Bonus skill points per level</strong>
+          <span>Extra skill points granted to every character at each level (×4 at level 1).</span>
+        </div>
+        <select name="extraSkillPointsPerLevel" {{#if readOnly}}disabled{{/if}}>
+          <option value="0" {{#if (cts-eq rules.extraSkillPointsPerLevel 0)}}selected{{/if}}>+0 (RAW)</option>
+          <option value="2" {{#if (cts-eq rules.extraSkillPointsPerLevel 2)}}selected{{/if}}>+2 per level</option>
+          <option value="4" {{#if (cts-eq rules.extraSkillPointsPerLevel 4)}}selected{{/if}}>+4 per level</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- TAB 4: HEALTH & RESTING -->
+    <div class="tab cts-hr-tab" data-group="primary" data-tab="health">
+      <h3 class="cts-hr-section">Hit Points &amp; Dying</h3>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.levelUpHpRule}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Level-up Hit Die rolling</strong>
+          <span>Controls how Hit Dice behave in the Level Up Wizard (level 1 is always max HP).</span>
+        </div>
+        <select name="levelUpHpRule" {{#if readOnly}}disabled{{/if}}>
+          <option value="standard" {{#if (cts-eq rules.levelUpHpRule "standard")}}selected{{/if}}>Standard (Roll 1dHD or Fixed avg)</option>
+          <option value="max" {{#if (cts-eq rules.levelUpHpRule "max")}}selected{{/if}}>Max HP every level</option>
+          <option value="reroll1" {{#if (cts-eq rules.levelUpHpRule "reroll1")}}selected{{/if}}>Reroll 1s (1dHDr1)</option>
+          <option value="minHalf" {{#if (cts-eq rules.levelUpHpRule "minHalf")}}selected{{/if}}>Roll, minimum ⌊HD/2⌋ + 1</option>
+        </select>
+      </div>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.deathThreshold}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Death threshold (negative HP)</strong>
+          <span>Negative HP value at which a living creature dies (RAW 3.5e: −10 HP).</span>
+        </div>
+        <select name="deathThreshold" {{#if readOnly}}disabled{{/if}}>
+          <option value="neg10" {{#if (cts-eq rules.deathThreshold "neg10")}}selected{{/if}}>−10 HP (RAW 3.5e)</option>
+          <option value="negCon" {{#if (cts-eq rules.deathThreshold "negCon")}}selected{{/if}}>−Constitution score (PF-style)</option>
+          <option value="neg10MinusLevel" {{#if (cts-eq rules.deathThreshold "neg10MinusLevel")}}selected{{/if}}>−(10 + Character Level)</option>
+          <option value="negHalfMax" {{#if (cts-eq rules.deathThreshold "negHalfMax")}}selected{{/if}}>−½ Max HP (min −10)</option>
+        </select>
+      </div>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.restHealingRule}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Natural overnight healing</strong>
+          <span>HP recovered per 8-hour night of rest (doubled with long-term Heal care, except Full HP).</span>
+        </div>
+        <select name="restHealingRule" {{#if readOnly}}disabled{{/if}}>
+          <option value="raw" {{#if (cts-eq rules.restHealingRule "raw")}}selected{{/if}}>1 HP / level (RAW 3.5e)</option>
+          <option value="double" {{#if (cts-eq rules.restHealingRule "double")}}selected{{/if}}>2 HP / level (Fast healing)</option>
+          <option value="levelPlusCon" {{#if (cts-eq rules.restHealingRule "levelPlusCon")}}selected{{/if}}>Level + Con mod (min 1)</option>
+          <option value="full" {{#if (cts-eq rules.restHealingRule "full")}}selected{{/if}}>Full HP (5e-style long rest)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- TAB 5: ROLLS & CHECKS -->
+    <div class="tab cts-hr-tab" data-group="primary" data-tab="rolls">
+      <h3 class="cts-hr-section">Dice &amp; Checks</h3>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.nat20Nat1Skills}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Natural 20 / Natural 1 on skill &amp; ability checks</strong>
+          <span>RAW 3.5e treats 1 and 20 normally on skills and ability checks.</span>
+        </div>
+        <select name="nat20Nat1Skills" {{#if readOnly}}disabled{{/if}}>
+          <option value="none" {{#if (cts-eq rules.nat20Nat1Skills "none")}}selected{{/if}}>None (RAW 3.5e)</option>
+          <option value="auto" {{#if (cts-eq rules.nat20Nat1Skills "auto")}}selected{{/if}}>Automatic success / failure</option>
+          <option value="plusMinus10" {{#if (cts-eq rules.nat20Nat1Skills "plusMinus10")}}selected{{/if}}>+10 on Nat 20 / −10 on Nat 1</option>
+        </select>
+      </div>
+
+      <label class="cts-hr-row {{#if diff.nat20Nat1SavesBadge}}is-modified{{/if}}">
+        <input type="checkbox" name="nat20Nat1SavesBadge" {{checked rules.nat20Nat1SavesBadge}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Highlight Natural 20 / Natural 1 on saving throws</strong>
+          <span>Tag saving throw chat cards with Automatic Success on Nat 20 and Automatic Failure on Nat 1 (RAW 3.5e rule).</span>
+        </div>
+      </label>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.initiativeDie}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Initiative die</strong>
+          <span>Die rolled for combat initiative before adding Initiative modifier (RAW: 1d20).</span>
+        </div>
+        <select name="initiativeDie" {{#if readOnly}}disabled{{/if}}>
+          <option value="1d20" {{#if (cts-eq rules.initiativeDie "1d20")}}selected{{/if}}>1d20 (RAW 3.5e)</option>
+          <option value="2d10" {{#if (cts-eq rules.initiativeDie "2d10")}}selected{{/if}}>2d10 (Bell curve)</option>
+          <option value="1d10" {{#if (cts-eq rules.initiativeDie "1d10")}}selected{{/if}}>1d10 (Classic / tighter spread)</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <footer class="cts-hr-footer">
+    {{#unless readOnly}}
+    <button type="submit" class="cts-hr-save-btn"><i class="fas fa-save"></i> Save House Rules</button>
+    {{/unless}}
+    <button type="button" class="cts-hr-close-btn">Close</button>
+  </footer>
+</form>

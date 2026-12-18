@@ -8,6 +8,7 @@ import { CTSDND35 } from "./config.mjs";
 import { applyDamageReduction, sneakDiceForClasses } from "./open-rules.mjs";
 import { critImmuneType } from "./phb-rest.mjs";
 import { computeVitalityFromHp } from "./status-effects.mjs";
+import { buildCriticalDamageFormula } from "./house-rules.mjs";
 import { analyzeFeats, resolveRoundModifiers, resolveTwf } from "./table-combat.mjs";
 
 export const UNARMED_ATTACK_ID = "__unarmed__";
@@ -109,7 +110,9 @@ export function getTargetDefense(targetSystem = {}, opts = {}) {
   }
 
   const creatureType = targetSystem.details?.creatureType || targetSystem.traits?.type || "";
-  const critImmune = critImmuneType(creatureType) || truthy(attrs.critImmune);
+  const isUndeadOrConstruct = /\b(undead|construct)\b/i.test(String(creatureType));
+  const typeImmune = critImmuneType(creatureType) && !(opts.crittingUndeadConstructs && isUndeadOrConstruct);
+  const critImmune = typeImmune || truthy(attrs.critImmune);
   const fortification = Math.max(0, Math.min(100, Math.floor(Number(attrs.fortification) || 0)));
   const concealment = Math.max(0, Math.min(100, Math.floor(Number(attrs.combat?.concealment) || 0)));
 
@@ -195,7 +198,7 @@ export function evaluateAttackRoll({
  * @param {number} [multiplier]
  * @returns {string}
  */
-export function composeDamageFormula(baseFormula, bonusDamage = 0, multiplier = 1, extraFormula = "") {
+export function composeDamageFormula(baseFormula, bonusDamage = 0, multiplier = 1, extraFormula = "", critDamageMode = "standard") {
   const base = String(baseFormula || "").trim();
   const bonus = Math.floor(Number(bonusDamage) || 0);
   const mult = Math.max(1, Math.floor(Number(multiplier) || 1));
@@ -206,7 +209,7 @@ export function composeDamageFormula(baseFormula, bonusDamage = 0, multiplier = 
     if (core) core = `${core} ${bonus > 0 ? "+" : "-"} ${Math.abs(bonus)}`;
     else core = String(bonus);
   }
-  const scaled = !core ? "" : mult <= 1 ? core : Array.from({ length: mult }, () => `(${core})`).join(" + ");
+  const scaled = !core ? "" : mult <= 1 ? core : buildCriticalDamageFormula(core, mult, critDamageMode);
   if (scaled && extra && extra !== "0") return `${scaled} + ${extra}`;
   return scaled || (extra && extra !== "0" ? extra : "0");
 }

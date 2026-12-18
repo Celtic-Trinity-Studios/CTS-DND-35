@@ -25,6 +25,7 @@ import {
 import { concealmentNote } from "../helpers/lighting.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
 import { applyDamageToTarget, undoDamageOnTarget } from "../utils/combat-damage.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 import {
   applyAutoKill,
   applyBuiltinCritFumbleEffect,
@@ -334,7 +335,9 @@ export class CombatWindow extends BaseApplication {
     const tempDamage = Math.floor(Number(this.state.tempDamage) || 0);
     const attacks = collectAvailableAttacks(attacker).map((atk) => {
       const sheetFlanking = (atk.notes || []).some((n) => String(n).includes("Flanking"));
-      const flankBonus = !atk.mode.isRanged && flanking && !sheetFlanking ? 2 : 0;
+      const hr = getHouseRules();
+      const flankAmt = hr.flankingBonus ?? 2;
+      const flankBonus = !atk.mode.isRanged && flanking && !sheetFlanking ? flankAmt : 0;
       const totalModShift = tempAttack + flankBonus;
       const adjustedBonuses = atk.attackBonuses.map((b) => b + totalModShift);
       const outOfReach =
@@ -775,13 +778,16 @@ export class CombatWindow extends BaseApplication {
       const tempDamage = Math.floor(Number(this.state.tempDamage) || 0);
       const flanking = this._isFlanking(attacker);
       const sheetFlanking = (attack.notes || []).some((n) => String(n).includes("Flanking"));
-      const flankBonus = !attack.mode.isRanged && flanking && !sheetFlanking ? 2 : 0;
+      const hr = getHouseRules();
+      const flankAmt = hr.flankingBonus ?? 2;
+      const flankBonus = !attack.mode.isRanged && flanking && !sheetFlanking ? flankAmt : 0;
 
       const defense = target
         ? getTargetDefense(target.system, {
             isRanged: attack.mode.isRanged,
             isTouch: attack.mode.isTouch,
             acMode: this.state.acMode,
+            crittingUndeadConstructs: hr.crittingUndeadConstructs,
           })
         : null;
 
@@ -884,13 +890,13 @@ export class CombatWindow extends BaseApplication {
         const extraChatHtml = [];
         const notes = [];
         if (atkRes.manual) notes.push("Manual d20");
-        if (flankBonus) notes.push("Flanking +2");
+        if (flankBonus) notes.push(`Flanking +${flankBonus}`);
         if (tempAttack) notes.push(`Mod ${formatSigned(tempAttack)}`);
         if (defense?.concealment > 0 && concealmentRollVal != null) {
           notes.push(`Concealment ${defense.concealment}%: rolled ${concealmentRollVal}${concealmentManual ? " (manual)" : ""}`);
         }
 
-        if (cfSettings.enabled && evalRes.hit && evalRes.isNat20) {
+        if ((cfSettings.nat20AutoCrit || cfSettings.autoConfirmCrits || cfSettings.critConfirmDrawsTable || cfSettings.triple20AutoKill) && evalRes.hit && evalRes.isNat20) {
           if (defense?.critImmune) {
             notes.push("Target is immune to critical hits");
           } else {
@@ -914,58 +920,7 @@ export class CombatWindow extends BaseApplication {
               }
             }
             if (!negated) {
-              confirmedCrit = true;
-              const confRes = await this._resolveD20({
-                bonus,
-                rollData,
-                manualMode,
-                presetNatural: i === 0 ? presetConfirm : null,
-                title: `${attack.name}${swingTag} — Nat 20 Confirm`,
-                label: `Confirm d20 (1–20)`,
-                hint: `Bonus ${formatSigned(bonus)} will be added automatically.`,
-                rolls,
-              });
-              const confNat = confRes.natural;
-              if (confRes.manual) notes.push("Manual confirm");
-
-              let thirdNat = null;
-              if (confNat === 20) {
-                notes.push(`Confirm: ${confRes.total} (Nat 20!)`);
-                const thirdRes = await this._resolveD20({
-                  bonus: 0,
-                  manualMode,
-                  title: `${attack.name}${swingTag} — Triple Nat 20 Check`,
-                  label: `3rd d20 (1–20)`,
-                  hint: `A 3rd natural 20 triggers auto-kill!`,
-                  rolls,
-                });
-                thirdNat = thirdRes.natural;
-                notes.push(`3rd die: ${thirdNat}${thirdRes.manual ? " (manual)" : ""}`);
-              }
-
-              const seq = evaluateNat20Sequence({
-                confirmNatural: confNat,
-                confirmTotal: confRes.total,
-                targetAc: defense ? defense.ac : null,
-                thirdNatural: thirdNat,
-              });
-
-              if (seq.autoKill) {
-                autoKilled = true;
-                let killNote = "";
-                if (target && cfSettings.autoApplyKill) {
-                  const killRes = await applyAutoKill(target, targetToken);
-                  killNote = killRes.ok
-                    ? ` ${_escapeHtml(targetName)} is slain (HP set to −10).`
-                    : ` (${_escapeHtml(killRes.error || "Apply kill manually.")})`;
-                } else if (target) {
-                  killNote = ` ${_escapeHtml(targetName)} is slain!`;
-                }
-                notes.push("TRIPLE NAT 20 — AUTO-KILL!");
-                extraChatHtml.push(`<div class="cts-cf-banner cts-cf-banner--kill">TRIPLE NATURAL 20 — AUTO-KILL!${killNote}</div>`);
-              } else if (seq.drawEffect) {
-                if (confNat !== 20) notes.push(`Confirm: ${confRes.total} (hit — crit effect)`);
-                else notes.push("2nd Nat 20 confirms — crit effect");
+              const runCritTable = async () => {
                 const effect = await drawCritFumbleEffect("crit");
                 if (effect?.roll) rolls.push(effect.roll);
                 if (effect) {
@@ -992,63 +947,132 @@ export class CombatWindow extends BaseApplication {
                   }
                   extraChatHtml.push(await renderEffectHtml("crit", effect, autoRes));
                 }
-              } else if (seq.needsManualConfirm) {
-                notes.push(`Confirm: ${confRes.total} (draw crit effect if hits)`);
-                extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="crit" ${drawBtnAttrs}>Draw Critical Effect</button>`);
+              };
+
+              if (cfSettings.autoConfirmCrits && !cfSettings.triple20AutoKill) {
+                confirmedCrit = true;
+                notes.push(`Auto-confirmed crit ×${attack.multiplier}`);
+                if (cfSettings.critConfirmDrawsTable) await runCritTable();
+              } else if (cfSettings.nat20AutoCrit && !cfSettings.critConfirmDrawsTable && !cfSettings.triple20AutoKill) {
+                confirmedCrit = true;
+                notes.push(`Nat 20 auto-crit ×${attack.multiplier}`);
               } else {
-                notes.push(`Confirm: ${confRes.total} (missed — crit ×${attack.multiplier}, no extra effect)`);
+                const confRes = await this._resolveD20({
+                  bonus,
+                  rollData,
+                  manualMode,
+                  presetNatural: i === 0 ? presetConfirm : null,
+                  title: `${attack.name}${swingTag} — Nat 20 Confirm`,
+                  label: `Confirm d20 (1–20)`,
+                  hint: `Bonus ${formatSigned(bonus)} will be added automatically.`,
+                  rolls,
+                });
+                const confNat = confRes.natural;
+                if (confRes.manual) notes.push("Manual confirm");
+
+                let thirdNat = null;
+                if (cfSettings.triple20AutoKill && confNat === 20) {
+                  notes.push(`Confirm: ${confRes.total} (Nat 20!)`);
+                  const thirdRes = await this._resolveD20({
+                    bonus: 0,
+                    manualMode,
+                    title: `${attack.name}${swingTag} — Triple Nat 20 Check`,
+                    label: `3rd d20 (1–20)`,
+                    hint: `A 3rd natural 20 triggers auto-kill!`,
+                    rolls,
+                  });
+                  thirdNat = thirdRes.natural;
+                  notes.push(`3rd die: ${thirdNat}${thirdRes.manual ? " (manual)" : ""}`);
+                }
+
+                const seq = evaluateNat20Sequence({
+                  confirmNatural: cfSettings.triple20AutoKill ? confNat : (confNat === 20 ? 19 : confNat),
+                  confirmTotal: confRes.total,
+                  targetAc: defense ? defense.ac : null,
+                  thirdNatural: thirdNat,
+                });
+                const confHit = confNat !== 1 && (confNat === 20 || (defense ? confRes.total >= defense.ac : false));
+                confirmedCrit = Boolean(cfSettings.nat20AutoCrit || cfSettings.autoConfirmCrits || confHit);
+
+                if (cfSettings.triple20AutoKill && seq.autoKill) {
+                  autoKilled = true;
+                  let killNote = "";
+                  if (target) {
+                    const killRes = await applyAutoKill(target, targetToken);
+                    killNote = killRes.ok
+                      ? ` ${_escapeHtml(targetName)} is slain (HP set to −10).`
+                      : ` (${_escapeHtml(killRes.error || "Apply kill manually.")})`;
+                  }
+                  notes.push("TRIPLE NAT 20 — AUTO-KILL!");
+                  extraChatHtml.push(`<div class="cts-cf-banner cts-cf-banner--kill">TRIPLE NATURAL 20 — AUTO-KILL!${killNote}</div>`);
+                } else if (cfSettings.critConfirmDrawsTable && (confHit || (cfSettings.autoConfirmCrits && confNat !== 1))) {
+                  if (confNat !== 20) notes.push(`Confirm: ${confRes.total} (hit — crit effect)`);
+                  else notes.push("2nd Nat 20 confirms — crit effect");
+                  await runCritTable();
+                } else if (cfSettings.critConfirmDrawsTable && !defense && confNat !== 1) {
+                  notes.push(`Confirm: ${confRes.total} (draw crit effect if hits)`);
+                  extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="crit" ${drawBtnAttrs}>Draw Critical Effect</button>`);
+                } else if (confirmedCrit) {
+                  notes.push(`Confirm: ${confRes.total} (crit ×${attack.multiplier})`);
+                } else {
+                  notes.push(`Confirm: ${confRes.total} (not confirmed)`);
+                }
               }
             }
           }
-        } else if (cfSettings.enabled && evalRes.isNat1 && evalRes.missReason === "fumble") {
+        } else if (cfSettings.nat1Fumble && evalRes.isNat1 && evalRes.missReason === "fumble") {
           swingFumbled = true;
-          fumbleEndedTurn = true;
-          const confRes = await this._resolveD20({
-            bonus,
-            rollData,
-            manualMode,
-            presetNatural: i === 0 ? presetConfirm : null,
-            title: `${attack.name}${swingTag} — Fumble Check`,
-            label: `Fumble confirm d20 (1–20)`,
-            hint: `Bonus ${formatSigned(bonus)} will be added automatically.`,
-            rolls,
-          });
-          if (confRes.manual) notes.push("Manual confirm");
-          const seq = evaluateNat1Sequence({
-            confirmTotal: confRes.total,
-            targetAc: defense ? defense.ac : null,
-          });
-          if (seq.drawEffect) {
-            notes.push(`Fumble check: ${confRes.total} (below AC — fumble effect)`);
-            const effect = await drawCritFumbleEffect("fumble");
-            if (effect?.roll) rolls.push(effect.roll);
-            if (effect) {
-              const autoRes = await applyBuiltinCritFumbleEffect("fumble", effect, {
-                attacker,
-                attackerToken: attacker.getActiveTokens?.()?.[0] ?? null,
-                target,
-                targetToken,
-                item: attack.item ?? null,
-                itemSystem: attack.item?.system ?? { isUnarmedFallback: attack.isUnarmedFallback },
-                itemName: attack.name,
-                derived: attack.derived ?? null,
-                baseDamageFormula: attack.baseDamageFormula || "",
-                attackBonus: bonus,
-                nonlethal: Boolean(attack.nonlethal),
-              });
-              if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
-              extraChatHtml.push(await renderEffectHtml("fumble", effect, autoRes));
+          if (cfSettings.fumbleConfirmDrawsTable) {
+            const confRes = await this._resolveD20({
+              bonus,
+              rollData,
+              manualMode,
+              presetNatural: i === 0 ? presetConfirm : null,
+              title: `${attack.name}${swingTag} — Fumble Check`,
+              label: `Fumble confirm d20 (1–20)`,
+              hint: `Bonus ${formatSigned(bonus)} will be added automatically.`,
+              rolls,
+            });
+            if (confRes.manual) notes.push("Manual confirm");
+            const seq = evaluateNat1Sequence({
+              confirmTotal: confRes.total,
+              targetAc: defense ? defense.ac : null,
+            });
+            if (seq.drawEffect) {
+              notes.push(`Fumble check: ${confRes.total} (below AC — fumble effect)`);
+              const effect = await drawCritFumbleEffect("fumble");
+              if (effect?.roll) rolls.push(effect.roll);
+              if (effect) {
+                const autoRes = await applyBuiltinCritFumbleEffect("fumble", effect, {
+                  attacker,
+                  attackerToken: attacker.getActiveTokens?.()?.[0] ?? null,
+                  target,
+                  targetToken,
+                  item: attack.item ?? null,
+                  itemSystem: attack.item?.system ?? { isUnarmedFallback: attack.isUnarmedFallback },
+                  itemName: attack.name,
+                  derived: attack.derived ?? null,
+                  baseDamageFormula: attack.baseDamageFormula || "",
+                  attackBonus: bonus,
+                  nonlethal: Boolean(attack.nonlethal),
+                });
+                if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
+                extraChatHtml.push(await renderEffectHtml("fumble", effect, autoRes));
+              }
+            } else if (seq.needsManualConfirm) {
+              notes.push(`Fumble check: ${confRes.total} (draw fumble effect if below AC)`);
+              extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="fumble" ${drawBtnAttrs}>Draw Fumble Effect</button>`);
+            } else {
+              notes.push(`Fumble check: ${confRes.total} (saved — no extra effect)`);
             }
-          } else if (seq.needsManualConfirm) {
-            notes.push(`Fumble check: ${confRes.total} (draw fumble effect if below AC)`);
-            extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="fumble" ${drawBtnAttrs}>Draw Fumble Effect</button>`);
-          } else {
-            notes.push(`Fumble check: ${confRes.total} (saved — no extra effect)`);
           }
-          const remaining = bonuses.length - i - 1;
-          const lostNote = remaining > 0 ? ` (${remaining} remaining attack${remaining === 1 ? "" : "s"} lost)` : "";
-          notes.push(`Lost turn${lostNote}`);
-          extraChatHtml.push(`<div class="cts-cf-banner cts-cf-banner--fumble">You lose your turn!${lostNote}</div>`);
+          if (cfSettings.fumbleLosesTurn) {
+            fumbleEndedTurn = true;
+            const remaining = bonuses.length - i - 1;
+            const lostNote = remaining > 0 ? ` (${remaining} remaining attack${remaining === 1 ? "" : "s"} lost)` : "";
+            notes.push(`Lost turn${lostNote}`);
+            extraChatHtml.push(`<div class="cts-cf-banner cts-cf-banner--fumble">You lose your turn!${lostNote}</div>`);
+          }
         } else if (evalRes.isThreat) {
           let negated = false;
           if (defense?.fortification > 0) {
@@ -1070,25 +1094,61 @@ export class CombatWindow extends BaseApplication {
             }
           }
           if (!negated) {
-            const confRes = await this._resolveD20({
-              bonus,
-              rollData,
-              manualMode,
-              presetNatural: i === 0 ? presetConfirm : null,
-              title: `${attack.name}${swingTag} — Crit Confirm`,
-              label: `Confirm d20 (1–20)`,
-              hint: `Bonus ${formatSigned(bonus)} will be added automatically.`,
-              rolls,
-            });
-            const confNat = confRes.natural;
-            if (confRes.manual) notes.push("Manual confirm");
-            if (defense) {
-              confirmedCrit = confNat !== 1 && (confNat === 20 || confRes.total >= defense.ac);
-              notes.push(
-                `Crit confirm: ${confRes.total}${confirmedCrit ? ` (confirmed ×${attack.multiplier})` : " (not confirmed)"}`,
-              );
+            if (cfSettings.autoConfirmCrits) {
+              confirmedCrit = true;
+              notes.push(`Auto-confirmed crit ×${attack.multiplier}`);
             } else {
-              notes.push(`Crit confirm: ${confRes.total} (×${attack.multiplier} if hits)`);
+              const confRes = await this._resolveD20({
+                bonus,
+                rollData,
+                manualMode,
+                presetNatural: i === 0 ? presetConfirm : null,
+                title: `${attack.name}${swingTag} — Crit Confirm`,
+                label: `Confirm d20 (1–20)`,
+                hint: `Bonus ${formatSigned(bonus)} will be added automatically.`,
+                rolls,
+              });
+              const confNat = confRes.natural;
+              if (confRes.manual) notes.push("Manual confirm");
+              if (defense) {
+                confirmedCrit = confNat !== 1 && (confNat === 20 || confRes.total >= defense.ac);
+                notes.push(
+                  `Crit confirm: ${confRes.total}${confirmedCrit ? ` (confirmed ×${attack.multiplier})` : " (not confirmed)"}`,
+                );
+              } else {
+                notes.push(`Crit confirm: ${confRes.total} (×${attack.multiplier} if hits)`);
+                if (cfSettings.critConfirmDrawsTable && cfSettings.expandedCritDrawsTable && confNat !== 1) {
+                  extraChatHtml.push(`<button type="button" class="cts-cf-draw-btn" data-cts-cf-kind="crit" ${drawBtnAttrs}>Draw Critical Effect</button>`);
+                }
+              }
+            }
+            if (confirmedCrit && cfSettings.critConfirmDrawsTable && cfSettings.expandedCritDrawsTable) {
+              const effect = await drawCritFumbleEffect("crit");
+              if (effect?.roll) rolls.push(effect.roll);
+              if (effect) {
+                const autoRes = await applyBuiltinCritFumbleEffect("crit", effect, {
+                  attacker,
+                  attackerToken: attacker.getActiveTokens?.()?.[0] ?? null,
+                  target,
+                  targetToken,
+                  item: attack.item ?? null,
+                  itemSystem: attack.item?.system ?? { isUnarmedFallback: attack.isUnarmedFallback },
+                  itemName: attack.name,
+                  derived: attack.derived ?? null,
+                  baseDamageFormula: attack.baseDamageFormula || "",
+                  attackBonus: bonus,
+                  nonlethal: Boolean(attack.nonlethal),
+                  applyExtraDamageNow: false,
+                });
+                if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
+                if (autoRes.extraCritMult) critExtraMult += autoRes.extraCritMult;
+                if (autoRes.ignoreDr) critIgnoreDr = true;
+                if (autoRes.extraDamage) {
+                  critExtraDamage += autoRes.extraDamage;
+                  critExtraDamageLabel = autoRes.extraDamageLabel || "extra";
+                }
+                extraChatHtml.push(await renderEffectHtml("crit", effect, autoRes));
+              }
             }
           }
         } else if (evalRes.hit && natural >= attack.threat && defense?.critImmune) {
@@ -1110,7 +1170,7 @@ export class CombatWindow extends BaseApplication {
         if (evalRes.hit && !autoKilled) {
           const baseDmg = attack.derived?.damageFormulaNoSneak || attack.damageFormula;
           const sneakDmg = attack.derived?.sneakDamageFormula || "";
-          const dmgFormula = composeDamageFormula(baseDmg, tempDamage, dmgMult, sneakDmg);
+          const dmgFormula = composeDamageFormula(baseDmg, tempDamage, dmgMult, sneakDmg, cfSettings.critDamageMode);
           if (dmgFormula && dmgFormula !== "0") {
             try {
               const hitHeadline = confirmedCrit ? `CRIT ×${dmgMult}` : target ? "HIT" : "Damage";
@@ -1198,7 +1258,7 @@ export class CombatWindow extends BaseApplication {
           }
         } else if (evalRes.missReason === "fumble") {
           outcomeClass = "fumble";
-          outcomeLabel = swingFumbled ? "FUMBLE (LOST TURN)" : "NAT 1 MISS";
+          outcomeLabel = swingFumbled ? (cfSettings.fumbleLosesTurn ? "FUMBLE (LOST TURN)" : "FUMBLE") : "NAT 1 MISS";
         } else if (evalRes.missReason === "concealment") {
           outcomeClass = "miss";
           outcomeLabel = "CONCEALED";

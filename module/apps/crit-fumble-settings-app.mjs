@@ -3,6 +3,8 @@
  * including picking a built-in table, a world RollTable, a Cards deck, or a custom UUID.
  */
 
+import { saveHouseRules } from "../utils/house-rules.mjs";
+
 const SYSTEM_ID = "cts-dnd-35";
 
 function buildSourceOptions(currentValue) {
@@ -94,14 +96,24 @@ export class CritFumbleSettingsApp extends foundry.appv1.api.FormApplication {
         ? String(formData.fumbleSourceCustom || "").trim() || "builtin"
         : String(formData.fumbleSourceSelect || "builtin");
 
-    await game.settings.set(SYSTEM_ID, "enableCritFumbleRules", Boolean(formData.enabled));
-    await game.settings.set(SYSTEM_ID, "critFumbleAutoApplyKill", Boolean(formData.autoApplyKill));
-    await game.settings.set(SYSTEM_ID, "critFumbleAutoEndTurn", Boolean(formData.autoEndTurn));
-    await game.settings.set(SYSTEM_ID, "critFumbleAutoApplyEffects", Boolean(formData.autoApplyEffects));
-    await game.settings.set(SYSTEM_ID, "critEffectSource", critFinal);
-    await game.settings.set(SYSTEM_ID, "fumbleEffectSource", fumbleFinal);
-    await game.settings.set(SYSTEM_ID, "critDiscardPile", String(formData.critDiscardPile || "").trim());
-    await game.settings.set(SYSTEM_ID, "fumbleDiscardPile", String(formData.fumbleDiscardPile || "").trim());
+    const on = Boolean(formData.enabled);
+    await saveHouseRules(
+      {
+        nat20AutoCrit: on,
+        nat1Fumble: on,
+        critConfirmDrawsTable: on,
+        fumbleConfirmDrawsTable: on,
+        triple20AutoKill: Boolean(formData.autoApplyKill),
+        fumbleLosesTurn: Boolean(formData.autoEndTurn),
+        autoApplyCritFumbleEffects: Boolean(formData.autoApplyEffects),
+      },
+      {
+        critSource: critFinal,
+        fumbleSource: fumbleFinal,
+        critDiscardPile: String(formData.critDiscardPile || "").trim(),
+        fumbleDiscardPile: String(formData.fumbleDiscardPile || "").trim(),
+      }
+    );
     ui.notifications?.info("Critical Hit & Fumble settings saved.");
   }
 }

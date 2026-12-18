@@ -39,6 +39,8 @@ import { MerchantApp } from "./apps/merchant-app.mjs";
 import { CTSDND35HelpApp } from "./apps/help-app.mjs";
 import { CTSDND35HelpMenuApp } from "./apps/help-menu-app.mjs";
 import { CritFumbleSettingsApp } from "./apps/crit-fumble-settings-app.mjs";
+import { HouseRulesApp } from "./apps/house-rules-app.mjs";
+import { registerHouseRulesSetting } from "./utils/house-rules.mjs";
 import { ItemWizard } from "./apps/item-wizard.mjs";
 import { registerItemWizardHooks } from "./hooks/item-wizard-ui.mjs";
 import { CompendiumSearchApp } from "./apps/compendium-search-app.mjs";
@@ -137,6 +139,7 @@ Hooks.once("init", function () {
     openSpellcastingWindow: (options) => SpellcastingWindow.open(options),
     openCombatXpDialog: (combat, options) => CombatXpDialog.open(combat, options),
     openHelp: () => CTSDND35HelpApp.open(),
+    openHouseRules: () => HouseRulesApp.open(),
     openItemWizard: (options) => ItemWizard.open(options),
     openCompendiumSearch: (options) => CompendiumSearchApp.open(options),
     /** Documented Active Effect attribute keys for this system */
@@ -419,6 +422,17 @@ Hooks.once("init", function () {
     config: false,
     type: String,
     default: "",
+  });
+
+  registerHouseRulesSetting();
+
+  game.settings.registerMenu("cts-dnd-35", "houseRules", {
+    name: "House Rules",
+    label: "Configure House Rules",
+    hint: "Configure optional D&D 3.5 house rules: confirmed crit/fumble table draws, crit damage, combat, skills, feats, HP, dying, and dice rolls.",
+    icon: "fas fa-scale-balanced",
+    type: HouseRulesApp,
+    restricted: false,
   });
 
   game.settings.registerMenu("cts-dnd-35", "critFumbleSettings", {

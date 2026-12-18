@@ -7,6 +7,8 @@ import { CTSDND35 } from "../helpers/config.mjs";
 import { getAdjustedCarryingLimits, getLoadBandFromWeight } from "../helpers/carrying-capacity.mjs";
 import { slowFlawSpeed } from "../helpers/flaws.mjs";
 import { summarizeCritFumbleModifiers } from "../helpers/crit-fumble.mjs";
+import { computeMulticlassXpPenalty } from "../helpers/house-rules.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 import { resetActorEffectBuckets } from "../helpers/modifier-pipeline.mjs";
 import {
   agingAdjustments,
@@ -642,7 +644,10 @@ export class CTSDND35Actor extends Actor {
       .filter((item) => item.type === "class")
       .map((item) => ({ name: item.name, level: item.system?.level || 0 }));
     const favored = systemData.details?.favoredClass || systemData.details?.racialFavoredClass || "";
-    systemData.details.xpPenalty = multiclassXpPenalty(classes, favored);
+    const hr = getHouseRules();
+    systemData.details.xpPenalty = computeMulticlassXpPenalty(classes, favored, {
+      disabled: Boolean(hr.noMulticlassXpPenalty),
+    });
     systemData.attributes.classFeatures = classFeatureList(
       actorData.items.filter((item) => item.type === "class"),
       getClassFeatureGrants
@@ -838,7 +843,8 @@ export class CTSDND35Actor extends Actor {
     const classSave = { fort: 0, ref: 0, will: 0 };
     const bestSave = { fort: 0, ref: 0, will: 0 };
     const hasGoodSave = { fort: false, ref: false, will: false };
-    const useFractional = Boolean(systemData.details?.fractional);
+    const hr = getHouseRules();
+    const useFractional = Boolean(systemData.details?.fractional) || Boolean(hr.fractionalBabSaves);
     let anyClassSave = false;
     const classItems = this.items.filter((i) => i.type === "class");
     for (const cls of classItems) {
@@ -871,7 +877,7 @@ export class CTSDND35Actor extends Actor {
         classSave[key] = Math.floor(classSave[key]) + (hasGoodSave[key] ? 2 : 0);
       }
     }
-    if (systemData.details?.gestalt) {
+    if (systemData.details?.gestalt || hr.gestaltCampaign) {
       totalBAB = bestBab;
       for (const key of ["fort", "ref", "will"]) classSave[key] = bestSave[key];
     }
@@ -1207,7 +1213,7 @@ export class CTSDND35Actor extends Actor {
       rangedAttackPenalty: feats.flawShaky ? 2 : 0,
       damagePenalty: systemData.attributes.damageRollPenalty || 0,
       cannotAttack: !!systemData.attributes.conditionFlags?.cannotAttack,
-      weaponFinesse: !!feats.weaponFinesse,
+      weaponFinesse: !!feats.weaponFinesse || Boolean(getHouseRules().freeWeaponFinesse),
       flanking: !!round.flanking,
       higherGround: !!round.higherGround,
       pointBlank: !!round.pointBlank,
@@ -1225,7 +1231,14 @@ export class CTSDND35Actor extends Actor {
       flurry: !!systemData.attributes.combat?.flurry,
       underwater: !!systemData.attributes.combat?.underwater,
       sizeKey,
-      critImmune: critImmuneType(systemData.details?.creatureType || systemData.traits?.type) || !!systemData.attributes.critImmune,
+      critImmune:
+        (critImmuneType(systemData.details?.creatureType || systemData.traits?.type) &&
+          !(
+            getHouseRules().crittingUndeadConstructs &&
+            /\b(undead|construct)\b/i.test(String(systemData.details?.creatureType || systemData.traits?.type || ""))
+          )) ||
+        !!systemData.attributes.critImmune,
+      stackKeenAndImprovedCrit: Boolean(getHouseRules().stackKeenAndImprovedCrit),
       twf: resolveTwf(this.items, feats),
     };
     const summary = (systemData.spellcasting.summary || []).filter((row) => row.key !== "combined");

@@ -20,6 +20,7 @@ import {
   tickCritFumbleEffectsOnTurnStart,
 } from "../helpers/crit-fumble.mjs";
 import { executeApplyDamage } from "./combat-damage.mjs";
+import { getHouseRules } from "./house-rules.mjs";
 import { actorForPersist } from "./persist-actor.mjs";
 
 const SYSTEM_ID = "cts-dnd-35";
@@ -65,11 +66,24 @@ export function getCritFumbleSettings() {
       return fallback;
     }
   };
+  const hr = getHouseRules();
+  const enabled = Boolean(
+    hr.nat20AutoCrit || hr.nat1Fumble || hr.critConfirmDrawsTable || hr.fumbleConfirmDrawsTable
+  );
   return {
-    enabled: Boolean(get("enableCritFumbleRules", true)),
-    autoApplyKill: Boolean(get("critFumbleAutoApplyKill", true)),
-    autoEndTurn: Boolean(get("critFumbleAutoEndTurn", true)),
-    autoApplyEffects: Boolean(get("critFumbleAutoApplyEffects", true)),
+    enabled,
+    nat20AutoCrit: hr.nat20AutoCrit,
+    autoConfirmCrits: hr.autoConfirmCrits,
+    critConfirmDrawsTable: hr.critConfirmDrawsTable,
+    expandedCritDrawsTable: hr.expandedCritDrawsTable,
+    triple20AutoKill: hr.triple20AutoKill,
+    critDamageMode: hr.critDamageMode,
+    nat1Fumble: hr.nat1Fumble,
+    fumbleConfirmDrawsTable: hr.fumbleConfirmDrawsTable,
+    fumbleLosesTurn: hr.fumbleLosesTurn,
+    autoApplyKill: hr.triple20AutoKill,
+    autoEndTurn: hr.fumbleLosesTurn,
+    autoApplyEffects: hr.autoApplyCritFumbleEffects,
     critSource: String(get("critEffectSource", "builtin") || "builtin").trim(),
     fumbleSource: String(get("fumbleEffectSource", "builtin") || "builtin").trim(),
     critDiscardPile: String(get("critDiscardPile", "") || "").trim(),

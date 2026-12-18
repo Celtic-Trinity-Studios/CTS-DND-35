@@ -5286,5 +5286,286 @@ button.cts-open-system-help {
   padding: 6px 14px;
 }
 
+/* ============================================
+ * House Rules Window & Sidebar Button
+ * ============================================ */
+#cts-dnd-35-house-rules-sidebar .cts-hr-count {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 10px;
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 18px;
+  background: #b8860b;
+  color: #141210;
+}
+
+.cts-hr-app .window-content {
+  padding: 0;
+  background: #171614;
+  color: #ece6d8;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cts-hr-form {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cts-hr-header {
+  padding: 12px 16px 10px;
+  background: #201d19;
+  border-bottom: 1px solid #3c3429;
+  flex: 0 0 auto;
+}
+
+.cts-hr-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cts-hr-title-row h2 {
+  margin: 0;
+  border: 0;
+  font-size: 1.25em;
+  color: #f3dfb0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cts-hr-badge {
+  font-size: 0.8em;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 12px;
+  background: #2f2a22;
+  border: 1px solid #4c4234;
+  color: #c7bda8;
+}
+
+.cts-hr-badge.is-active {
+  background: rgba(184, 134, 11, 0.22);
+  border-color: #d4a024;
+  color: #f7d983;
+}
+
+.cts-hr-readonly {
+  margin: 6px 0 0;
+  font-size: 0.85em;
+  color: #bfb59e;
+  font-style: italic;
+}
+
+.cts-hr-presets {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cts-hr-presets-label {
+  font-size: 0.82em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #b7ac96;
+  margin-right: 2px;
+}
+
+.cts-hr-preset-btn {
+  width: auto !important;
+  flex: 0 0 auto;
+  padding: 3px 10px !important;
+  line-height: 20px !important;
+  font-size: 0.84em !important;
+  background: #2b261f !important;
+  color: #efe7d5 !important;
+  border: 1px solid #524736 !important;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cts-hr-preset-btn:hover {
+  background: #3a3228 !important;
+  border-color: #d4a024 !important;
+}
+
+.cts-hr-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  background: #1c1915;
+  border-bottom: 1px solid #3c3429;
+  padding: 0 8px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.cts-hr-tabs .item {
+  padding: 8px 11px;
+  font-size: 0.88em;
+  font-weight: 600;
+  color: #b8ae99;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-decoration: none;
+}
+
+.cts-hr-tabs .item:hover {
+  color: #f4ead3;
+  text-shadow: none;
+}
+
+.cts-hr-tabs .item.active {
+  color: #f7d983;
+  border-bottom-color: #d4a024;
+  text-shadow: none;
+}
+
+.cts-hr-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 12px 16px 16px;
+  min-height: 0;
+}
+
+.cts-hr-tab {
+  display: none;
+}
+
+.cts-hr-tab.active {
+  display: block;
+}
+
+.cts-hr-section {
+  margin: 12px 0 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #3a3226;
+  font-size: 0.92em;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #e2c579;
+}
+
+.cts-hr-tab > .cts-hr-section:first-child {
+  margin-top: 2px;
+}
+
+.cts-hr-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+  border-radius: 5px;
+  background: #211e19;
+  border: 1px solid #332c22;
+  cursor: pointer;
+}
+
+.cts-hr-row:hover {
+  border-color: #4f4434;
+}
+
+.cts-hr-row.is-modified {
+  border-left: 3px solid #d4a024;
+  background: rgba(212, 160, 36, 0.08);
+}
+
+.cts-hr-row input[type="checkbox"] {
+  margin-top: 2px;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  accent-color: #d4a024;
+}
+
+.cts-hr-row--select {
+  align-items: center;
+  justify-content: space-between;
+  cursor: default;
+}
+
+.cts-hr-row--select select,
+.cts-hr-row--select input[type="text"] {
+  flex: 0 0 230px;
+  max-width: 240px;
+  background: #141210;
+  color: #f3ecdc;
+  border: 1px solid #524736;
+  border-radius: 4px;
+  padding: 4px 7px;
+  height: 28px;
+  font-size: 0.88em;
+}
+
+.cts-hr-row--select select option {
+  background: #1b1814;
+  color: #f3ecdc;
+}
+
+.cts-hr-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+}
+
+.cts-hr-row-text strong {
+  font-size: 0.94em;
+  color: #f4ecda;
+}
+
+.cts-hr-row-text span {
+  font-size: 0.82em;
+  line-height: 1.32;
+  color: #b8ae99;
+}
+
+.cts-hr-footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  background: #201d19;
+  border-top: 1px solid #3c3429;
+}
+
+.cts-hr-footer button {
+  width: auto !important;
+  flex: 0 0 auto;
+  padding: 5px 16px !important;
+  line-height: 22px !important;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.cts-hr-save-btn {
+  background: #b8860b !important;
+  color: #141210 !important;
+  border: 1px solid #e0b13a !important;
+  font-weight: 700;
+}
+
+.cts-hr-save-btn:hover {
+  background: #d4a024 !important;
+}
+
+.cts-hr-close-btn {
+  background: #2b261f !important;
+  color: #efe7d5 !important;
+  border: 1px solid #524736 !important;
+}
+
 
 

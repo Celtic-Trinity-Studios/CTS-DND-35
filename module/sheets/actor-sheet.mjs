@@ -14,6 +14,8 @@ import { isFlawItem } from "../helpers/flaws.mjs";
 import { isActorLootable } from "../helpers/loot.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
+import { buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 
 export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
@@ -757,9 +759,29 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const label = CTSDND35.abilities[ability] ?? ability;
 
     const penalty = Math.floor(Number(this.actor.system.attributes?.abilityCheckPenalty) || 0);
-    return new foundry.dice.Roll("1d20 + @mod", { mod: (abilityData.mod || 0) - penalty }).toMessage({
+    const hr = getHouseRules();
+    const mod = (abilityData.mod || 0) - penalty;
+    const roll = new foundry.dice.Roll("1d20 + @mod", { mod });
+    await roll.evaluate();
+    const nat = roll.terms.find((t) => t.faces === 20)?.results?.[0]?.result ?? 0;
+    const natEval = evaluateSkillNaturalRoll(nat, hr.nat20Nat1Skills);
+    let finalRoll = roll;
+    let flavor = `${label} Check`;
+    if (natEval.bonus !== 0) {
+      finalRoll = new foundry.dice.Roll(`1d20 + @mod + @hr`, { mod, hr: natEval.bonus });
+      await finalRoll.evaluate();
+      const d20 = finalRoll.terms.find((t) => t.faces === 20);
+      if (d20?.results?.[0]) {
+        d20.results[0].result = nat;
+        finalRoll._total = nat + mod + natEval.bonus;
+      }
+    }
+    if (natEval.label) {
+      flavor += ` — <span class="cts-cf-tag ${natEval.cssClass}">${natEval.label}</span>`;
+    }
+    return finalRoll.toMessage({
       speaker: foundry.documents.ChatMessage.getSpeaker({ actor: this.actor }),
-      flavor: `${label} Check`,
+      flavor,
     });
   }
 
@@ -773,9 +795,18 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     if (!saveData) return;
     const label = CTSDND35.saves[save] ?? save;
 
-    return new foundry.dice.Roll("1d20 + @total", { total: saveData.total }).toMessage({
+    const hr = getHouseRules();
+    const roll = new foundry.dice.Roll("1d20 + @total", { total: saveData.total });
+    await roll.evaluate();
+    let flavor = `${label} Save`;
+    if (hr.nat20Nat1SavesBadge) {
+      const nat = roll.terms.find((t) => t.faces === 20)?.results?.[0]?.result ?? 0;
+      if (nat === 20) flavor += ` — <span class="cts-cf-tag cts-cf-tag--crit">Natural 20 — Automatic Success!</span>`;
+      else if (nat === 1) flavor += ` — <span class="cts-cf-tag cts-cf-tag--fumble">Natural 1 — Automatic Failure!</span>`;
+    }
+    return roll.toMessage({
       speaker: foundry.documents.ChatMessage.getSpeaker({ actor: this.actor }),
-      flavor: `${label} Save`,
+      flavor,
     });
   }
 
@@ -786,7 +817,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     event.preventDefault();
     if (!game.combat && !game.user?.isGM) {
       const total = Math.trunc(Number(this.actor.system?.attributes?.init?.total) || 0);
-      const formula = total === 0 ? "1d20" : total > 0 ? `1d20 + ${total}` : `1d20 - ${Math.abs(total)}`;
+      const hr = getHouseRules();
+      const formula = buildHouseRuleInitiativeFormula(total, hr.initiativeDie);
       return new foundry.dice.Roll(formula).toMessage({
         speaker: foundry.documents.ChatMessage.getSpeaker({ actor: this.actor }),
         flavor: "Initiative",
@@ -805,9 +837,29 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const skillData = this.actor.system.skills?.[skillKey];
     if (!skillDef || !skillData) return;
 
-    return new foundry.dice.Roll("1d20 + @total", { total: skillData.total }).toMessage({
+    const hr = getHouseRules();
+    const total = skillData.total;
+    const roll = new foundry.dice.Roll("1d20 + @total", { total });
+    await roll.evaluate();
+    const nat = roll.terms.find((t) => t.faces === 20)?.results?.[0]?.result ?? 0;
+    const natEval = evaluateSkillNaturalRoll(nat, hr.nat20Nat1Skills);
+    let finalRoll = roll;
+    let flavor = `${skillDef.label} Check`;
+    if (natEval.bonus !== 0) {
+      finalRoll = new foundry.dice.Roll("1d20 + @total + @hr", { total, hr: natEval.bonus });
+      await finalRoll.evaluate();
+      const d20 = finalRoll.terms.find((t) => t.faces === 20);
+      if (d20?.results?.[0]) {
+        d20.results[0].result = nat;
+        finalRoll._total = nat + total + natEval.bonus;
+      }
+    }
+    if (natEval.label) {
+      flavor += ` — <span class="cts-cf-tag ${natEval.cssClass}">${natEval.label}</span>`;
+    }
+    return finalRoll.toMessage({
       speaker: foundry.documents.ChatMessage.getSpeaker({ actor: this.actor }),
-      flavor: `${skillDef.label} Check`,
+      flavor,
     });
   }
 }

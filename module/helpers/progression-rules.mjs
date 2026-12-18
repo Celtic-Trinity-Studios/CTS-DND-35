@@ -1,5 +1,5 @@
-export function getSkillRankCap(totalLevel, isClassSkill) {
-  if (isClassSkill) return totalLevel + 3;
+export function getSkillRankCap(totalLevel, isClassSkill, { crossClassFullCap = false } = {}) {
+  if (isClassSkill || crossClassFullCap) return totalLevel + 3;
   return Math.floor((totalLevel + 3) / 2);
 }
 
@@ -242,8 +242,8 @@ export function alignmentRequirementMatches(requirement, actorAlignment) {
   return alignmentClauseMatches(req, actorCode);
 }
 
-export function getSkillPointCost(isClassSkill, rankDelta = 1) {
-  return isClassSkill ? rankDelta : rankDelta * 2;
+export function getSkillPointCost(isClassSkill, rankDelta = 1, { crossClassCost1 = false } = {}) {
+  return isClassSkill || crossClassCost1 ? rankDelta : rankDelta * 2;
 }
 
 export function getKnownFeatNames(actor) {
@@ -801,7 +801,7 @@ export function getSpellcastingProgression(classSystem, className, classLevel, a
   };
 }
 
-export function evaluateClassAvailability({ requirements = {}, actor = {}, knownFeatNames = new Set(), skillCatalog = {} }) {
+export function evaluateClassAvailability({ requirements = {}, actor = {}, knownFeatNames = new Set(), skillCatalog = {}, ignoreAlignmentRestrictions = false }) {
   const reasons = [];
   const warnings = [];
   const race = String(actor?.system?.details?.race || "").toLowerCase();
@@ -851,7 +851,7 @@ export function evaluateClassAvailability({ requirements = {}, actor = {}, known
   }
 
   const reqAlign = String(requirements.req_alignment || "").trim().toLowerCase();
-  if (reqAlign && reqAlign !== "none") {
+  if (!ignoreAlignmentRestrictions && reqAlign && reqAlign !== "none") {
     if (!alignmentRequirementMatches(reqAlign.replace(/non-/g, "non"), alignment)) {
       reasons.push(`Alignment requirement: ${reqAlign}`);
     }
