@@ -1,5 +1,11 @@
 <form class="cts-dnd-35 wizard wizard-classic wizard-levelup" autocomplete="off" onsubmit="event.preventDefault();">
-  <div class="wizard-classic-title">Level Up — Level {{nextLevel}}</div>
+  <div class="wizard-classic-title">
+    {{#if classLevelXp}}
+      Level Up — {{#if selectedClassName}}{{selectedClassName}} {{classLevelAfterGain}}{{else}}Choose Class{{/if}}
+    {{else}}
+      Level Up — Level {{nextLevel}}
+    {{/if}}
+  </div>
   <div class="wizard-selection-summary" role="navigation" aria-label="Level up summary">
     <button type="button" class="wizard-summary-chip{{#if isStep1}} active{{/if}}" data-step="1" title="Go to Class & HP">
       <span class="wizard-summary-chip-label">Class</span>
@@ -37,10 +43,21 @@
     <section class="wizard-content wizard-classic-content">
       {{#if isStep1}}
       <div class="wizard-step-head">
-        <h3>Level {{nextLevel}} Advancement</h3>
+        <h3>{{#if classLevelXp}}{{#if selectedClassName}}{{selectedClassName}} Level {{classLevelAfterGain}} Advancement{{else}}Class Level Advancement{{/if}}{{else}}Level {{nextLevel}} Advancement{{/if}}</h3>
         {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
       </div>
+      {{#if classLevelXp}}
+      <p class="notes" style="margin:0;">
+        {{#if selectedClassName}}
+          Current {{selectedClassName}} level: <strong>{{currentSelectedClassLevel}}</strong> | New level: <strong>{{classLevelAfterGain}}</strong>
+          {{#if selectedClassXp}} | XP: <strong>{{selectedClassXp.xp}} / {{selectedClassXp.xpNext}}</strong>{{/if}}
+        {{else}}
+          Select a class below to advance its class level.
+        {{/if}}
+      </p>
+      {{else}}
       <p class="notes" style="margin:0;">Current level: <strong>{{totalLevel}}</strong> | New class level after gain: <strong>{{classLevelAfterGain}}</strong></p>
+      {{/if}}
 
       <div class="form-group">
         <label>Class Search</label>
@@ -58,6 +75,7 @@
             </span>
             <span class="class-choice-tags">
               {{#unless c.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
+              {{#if c.isReadyToLevelUp}}<span class="wizard-class-tag wizard-class-tag-ready">Ready</span>{{/if}}
               <span class="wizard-class-tag wizard-class-tag-secondary">Lvl {{c.currentLevel}}</span>
               {{#if c.isSelected}}<span class="wizard-class-tag">Selected</span>{{/if}}
             </span>

@@ -29,6 +29,7 @@ import {
   levelUpHpRollFormula,
 } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
+import { getActorClassXpSummary } from "../utils/class-xp.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -36,6 +37,8 @@ export class LevelUpWizard extends BaseApplication {
   constructor(actor, options = {}) {
     super(options);
     this.actor = actor;
+    this.initialClassItemId = options.classItemId || "";
+    this._appliedInitialClass = false;
     this.classChoices = [];
     this.classSkillMap = {};
     this.featChoices = [];
@@ -207,7 +210,12 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _isFeatLevel() {
-    return isGeneralFeatLevel(this._nextLevel(), getHouseRules().featProgression);
+    const hr = getHouseRules();
+    if (hr.classLevelXp) {
+      const nextClassLevel = this._classLevelAfterGain();
+      return nextClassLevel > 1 && isGeneralFeatLevel(nextClassLevel, hr.featProgression);
+    }
+    return isGeneralFeatLevel(this._nextLevel(), hr.featProgression);
   }
 
   _getCurrentFeatNames() {
@@ -350,6 +358,12 @@ export class LevelUpWizard extends BaseApplication {
     const featSearch = this.state.featSearch.toLowerCase().trim();
     const nextLevel = this._nextLevel();
 
+    const useClassLevelXp = Boolean(getHouseRules().classLevelXp);
+    const classXpSummary = useClassLevelXp ? getActorClassXpSummary(this.actor) : null;
+    const classXpByName = new Map(
+      (classXpSummary?.rows ?? []).map((r) => [String(r.name || "").trim().toLowerCase(), r])
+    );
+
     const existingClassLevels = new Map();
     for (const item of this.actor.items.filter((i) => i.type === "class")) {
       const key = String(item.name || "").trim().toLowerCase();
@@ -357,10 +371,33 @@ export class LevelUpWizard extends BaseApplication {
       existingClassLevels.set(key, (existingClassLevels.get(key) || 0) + (Number(item.system?.level) || 0));
     }
 
+    if (!this._appliedInitialClass && this.initialClassItemId) {
+      this._appliedInitialClass = true;
+      const targetItem = this.actor.items.get(this.initialClassItemId);
+      const targetKey = String(targetItem?.name || "").trim().toLowerCase();
+      const matched = targetKey
+        ? this.classChoices.find((c) => String(c.name || "").trim().toLowerCase() === targetKey)
+        : null;
+      if (matched) {
+        this.state.selectedClassUuid = matched.uuid;
+        this.state.activeClassUuid = matched.uuid;
+      }
+    }
+
     const allClassChoices = this.classChoices.map((c) => {
       const check = this._isClassAvailable(c);
-      const currentLevel = existingClassLevels.get(String(c.name || "").trim().toLowerCase()) || 0;
-      return { ...c, available: check.ok, unavailableReason: check.reasons.join("; "), currentLevel, isCurrentClass: currentLevel > 0 };
+      const key = String(c.name || "").trim().toLowerCase();
+      const currentLevel = existingClassLevels.get(key) || 0;
+      const xpRow = classXpByName.get(key) || null;
+      return {
+        ...c,
+        available: check.ok,
+        unavailableReason: check.reasons.join("; "),
+        currentLevel,
+        isCurrentClass: currentLevel > 0,
+        classXp: xpRow,
+        isReadyToLevelUp: Boolean(xpRow?.ready),
+      };
     });
     // Validate selected class against unfiltered availability so searching never clears it.
     if (this.state.selectedClassUuid && !allClassChoices.some((c) => c.uuid === this.state.selectedClassUuid && c.available)) {
@@ -405,9 +442,14 @@ export class LevelUpWizard extends BaseApplication {
     }
     const selectedClassObj = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
     context.selectedClassName = selectedClassObj?.name || "";
+    context.classLevelXp = useClassLevelXp;
+    context.selectedClassXp = selectedClassObj
+      ? classXpByName.get(String(selectedClassObj.name || "").trim().toLowerCase()) || null
+      : null;
     context.totalLevel = this._totalLevel();
     context.nextLevel = nextLevel;
     context.classLevelAfterGain = this._classLevelAfterGain();
+    context.currentSelectedClassLevel = Math.max(0, context.classLevelAfterGain - 1);
     context.hpGainPreview = this._hpGainForDisplay();
     context.skillPointBudget = budget;
     context.skillPointSpent = spent;
@@ -992,10 +1034,13 @@ export class LevelUpWizard extends BaseApplication {
       this.actor = sheetActor;
     }
     const savedName = savedActor.name;
+    const advancedText = getHouseRules().classLevelXp
+      ? `${savedName}'s ${cls.name} advanced to level ${newClassLevelPreview}`
+      : `${savedName} advanced to level ${newTotalLevel}`;
     if (savedActor !== sheetActor) {
-      ui.notifications.info(`${savedName} advanced to level ${newTotalLevel} on the world actor because its token was deleted.`);
+      ui.notifications.info(`${advancedText} on the world actor because its token was deleted.`);
     } else {
-      ui.notifications.info(`${savedName} advanced to level ${newTotalLevel}.`);
+      ui.notifications.info(`${advancedText}.`);
     }
     this.close();
   }

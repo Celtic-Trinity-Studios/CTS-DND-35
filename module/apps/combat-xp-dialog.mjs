@@ -12,6 +12,9 @@ import {
   xpForCombatant,
 } from "../helpers/combat-xp.mjs";
 import { xpToReachNextLevel } from "../helpers/open-rules.mjs";
+import { splitXpByClassPercentage } from "../helpers/house-rules.mjs";
+import { applyClassXpGain, getActorClassXpInputs } from "../utils/class-xp.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 
 const SYSTEM_ID = "cts-dnd-35";
@@ -28,7 +31,11 @@ function _escapeHtml(str) {
 function _buildRecipientRow(id, actor, included, inCombat) {
   const details = actor?.system?.details ?? {};
   const level = Math.max(1, Math.floor(Number(details.level?.value) || 1));
-  const currentXp = Math.max(0, Math.floor(Number(details.level?.xp) || 0));
+  const classLevelXp = Boolean(getHouseRules().classLevelXp);
+  const classXpInputs = classLevelXp ? getActorClassXpInputs(actor) : [];
+  const currentXp = classLevelXp
+    ? classXpInputs.reduce((sum, c) => sum + c.xp, 0)
+    : Math.max(0, Math.floor(Number(details.level?.xp) || 0));
   const xpNext = Math.max(0, Math.floor(Number(details.level?.xpNext) || 0)) || xpToReachNextLevel(level);
   const multiclassPenaltyPct = Math.max(0, Math.floor(Number(details.xpPenalty?.percent) || 0));
   return {
@@ -40,6 +47,7 @@ function _buildRecipientRow(id, actor, included, inCombat) {
     currentXp,
     xpNext,
     multiclassPenaltyPct,
+    classXpInputs,
     included,
     inCombat,
   };
@@ -167,6 +175,7 @@ export class CombatXpDialog extends BaseApplication {
       mode: this.mode,
       applyMulticlassPenalty: this.applyMulticlassPenalty,
     });
+    const useClassLevelXp = Boolean(getHouseRules().classLevelXp);
     const rowById = new Map(calc.rows.map((r) => [r.id, r]));
     return {
       alreadyAwarded: this.alreadyAwarded,
@@ -179,7 +188,19 @@ export class CombatXpDialog extends BaseApplication {
       applyMulticlassPenalty: this.applyMulticlassPenalty,
       enemies: this.enemies,
       hasEnemies: this.enemies.length > 0,
-      recipients: this.recipients.map((r) => ({ ...r, preview: rowById.get(r.id) })),
+      recipients: this.recipients.map((r) => {
+        const preview = { ...rowById.get(r.id) };
+        if (useClassLevelXp && r.classXpInputs?.length) {
+          const split = splitXpByClassPercentage(preview.awarded, r.classXpInputs);
+          preview.leveledUp = preview.included && split.allocations.some((a) => a.leveledUp);
+          preview.displayText = split.allocations
+            .map((a) => `${a.name}: +${a.gained} (${a.percent}%)`)
+            .join(", ");
+        } else {
+          preview.displayText = `${preview.newXp} / ${preview.xpNext}`;
+        }
+        return { ...r, preview };
+      }),
       hasRecipients: this.recipients.length > 0,
       summary: calc,
     };
@@ -286,17 +307,31 @@ export class CombatXpDialog extends BaseApplication {
     setText("[data-cts-xp='share']", String(calc.baseShare));
     setText("[data-cts-xp='count']", String(calc.recipientCount));
 
+    const useClassLevelXp = Boolean(getHouseRules().classLevelXp);
+    const recipById = new Map(this.recipients.map((r) => [r.id, r]));
     const rowById = new Map(calc.rows.map((r) => [r.id, r]));
     for (const tr of root.querySelectorAll(".cts-xp-recip-row")) {
       const preview = rowById.get(tr.dataset.id);
       if (!preview) continue;
+      const recip = recipById.get(tr.dataset.id);
       tr.classList.toggle("is-excluded", !preview.included);
       const awardEl = tr.querySelector("[data-cts-xp='award']");
       if (awardEl) awardEl.textContent = preview.included ? `+${preview.awarded}` : "—";
       const totalEl = tr.querySelector("[data-cts-xp='new']");
-      if (totalEl) totalEl.textContent = `${preview.newXp} / ${preview.xpNext}`;
+      let leveledUp = preview.leveledUp;
+      if (useClassLevelXp && recip?.classXpInputs?.length) {
+        const split = splitXpByClassPercentage(preview.awarded, recip.classXpInputs);
+        leveledUp = preview.included && split.allocations.some((a) => a.leveledUp);
+        if (totalEl) {
+          totalEl.textContent = split.allocations
+            .map((a) => `${a.name}: +${a.gained} (${a.percent}%)`)
+            .join(", ");
+        }
+      } else if (totalEl) {
+        totalEl.textContent = `${preview.newXp} / ${preview.xpNext}`;
+      }
       const badgeEl = tr.querySelector(".cts-xp-lvl-badge");
-      if (badgeEl) badgeEl.hidden = !preview.leveledUp;
+      if (badgeEl) badgeEl.hidden = !leveledUp;
     }
 
     const hasAnyAward = calc.rows.some((r) => r.included && r.awarded > 0);
@@ -337,6 +372,24 @@ export class CombatXpDialog extends BaseApplication {
         if (actor?.actor) actor = actor.actor;
         actor = actorForPersist(actor);
         if (!actor) continue;
+
+        const useClassLevelXp = Boolean(getHouseRules().classLevelXp);
+        if (useClassLevelXp) {
+          const split = await applyClassXpGain(actor, preview.awarded);
+          if (split.allocations.length) {
+            const parts = split.allocations
+              .filter((a) => a.gained > 0 || a.percent > 0)
+              .map((a) => `${_escapeHtml(a.name)} +${a.gained} (${a.percent}%)`);
+            const readyNames = split.allocations.filter((a) => a.leveledUp).map((a) => _escapeHtml(a.name));
+            const lvlNote = readyNames.length
+              ? ` <strong class="cts-xp-lvl-text">${readyNames.join(", ")} Level Up!</strong>`
+              : "";
+            awardedLines.push(
+              `<li><strong>${_escapeHtml(actor.name)}</strong>: +${preview.awarded} XP <span class="cts-xp-muted">(${parts.join(", ")})</span>${lvlNote}</li>`
+            );
+            continue;
+          }
+        }
 
         const current = Math.max(0, Math.floor(Number(actor.system?.details?.level?.xp) || 0));
         const nextTotal = current + preview.awarded;

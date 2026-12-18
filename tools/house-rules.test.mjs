@@ -12,11 +12,15 @@ import {
   computeNaturalRestHealing,
   computeThreatRange,
   countActiveHouseRules,
+  equalPercentages,
   evaluateSkillNaturalRoll,
+  getClassLevelUpStatus,
   isGeneralFeatLevel,
   levelUpHpRollFormula,
   maximizeDiceFormula,
+  normalizeClassXpSplits,
   normalizeHouseRules,
+  splitXpByClassPercentage,
 } from "../module/helpers/house-rules.mjs";
 import { computeVitalityFromHp } from "../module/helpers/status-effects.mjs";
 import { getSkillPointCost, getSkillRankCap } from "../module/helpers/progression-rules.mjs";
@@ -148,5 +152,96 @@ assert.equal(skillTypedBonus({ circumstance: 1, masterwork: true }, { stackAll: 
 assert.equal(skillTypedBonus({ circumstance: 1, masterwork: true }, { stackAll: true }).total, 3);
 assert.equal(buildWeaponDerived({ masterwork: true, enhancement: 1, proficient: true }, { bab: 0, stackAllBonuses: false }).attackBonuses[0], 1);
 assert.equal(buildWeaponDerived({ masterwork: true, enhancement: 1, proficient: true }, { bab: 0, stackAllBonuses: true }).attackBonuses[0], 2);
+
+// --- Separate XP & leveling per class ---
+assert.equal(DEFAULT_HOUSE_RULES.classLevelXp, false);
+assert.equal(RAW_D35_RULES.classLevelXp, false);
+assert.equal(normalizeHouseRules({ classLevelXp: "true" }).classLevelXp, true);
+assert.equal(countActiveHouseRules({ ...RAW_D35_RULES, classLevelXp: true }), 1);
+
+assert.deepEqual(equalPercentages(0), []);
+assert.deepEqual(equalPercentages(1), [100]);
+assert.deepEqual(equalPercentages(2), [50, 50]);
+assert.deepEqual(equalPercentages(3), [34, 33, 33]);
+
+{
+  // Unset percentages split evenly
+  const norm = normalizeClassXpSplits([
+    { id: "a", name: "Fighter", level: 2, xp: 1000 },
+    { id: "b", name: "Wizard", level: 1, xp: 0 },
+  ]);
+  assert.equal(norm.totalPercent, 100);
+  assert.equal(norm.isBalanced, true);
+  assert.deepEqual(norm.rows.map((r) => r.percent), [50, 50]);
+  assert.equal(norm.rows[0].xpNext, 3000);
+  assert.equal(norm.rows[1].xpNext, 1000);
+}
+
+{
+  // Partially set percentages allocate remaining to unset classes
+  const norm = normalizeClassXpSplits([
+    { id: "a", name: "Fighter", level: 2, xp: 0, xpPercent: 70 },
+    { id: "b", name: "Wizard", level: 1, xp: 0 },
+  ]);
+  assert.deepEqual(norm.rows.map((r) => r.percent), [70, 30]);
+  assert.equal(norm.isBalanced, true);
+}
+
+{
+  // Largest-remainder split preserves total XP and detects individual class level-up
+  const split = splitXpByClassPercentage(1000, [
+    { id: "a", name: "Fighter", level: 1, xp: 500, xpPercent: 60 },
+    { id: "b", name: "Wizard", level: 2, xp: 1000, xpPercent: 40 },
+  ]);
+  assert.equal(split.totalAllocated, 1000);
+  assert.equal(split.allocations[0].gained, 600);
+  assert.equal(split.allocations[0].newXp, 1100);
+  assert.equal(split.allocations[0].leveledUp, true); // 1100 >= 1000 (lvl 1 -> 2)
+  assert.equal(split.allocations[1].gained, 400);
+  assert.equal(split.allocations[1].newXp, 1400);
+  assert.equal(split.allocations[1].leveledUp, false); // 1400 < 3000 (lvl 2 -> 3)
+}
+
+{
+  // Unbalanced percentages normalize proportionally so XP is neither lost nor duplicated
+  const split = splitXpByClassPercentage(100, [
+    { id: "a", name: "Fighter", level: 1, xp: 0, xpPercent: 25 },
+    { id: "b", name: "Wizard", level: 1, xp: 0, xpPercent: 25 },
+  ]);
+  assert.equal(split.isBalanced, false);
+  assert.equal(split.totalPercent, 50);
+  assert.equal(split.totalAllocated, 100);
+  assert.deepEqual(split.allocations.map((a) => a.gained), [50, 50]);
+}
+
+{
+  // Zero total explicit percent allocates 0
+  const split = splitXpByClassPercentage(500, [
+    { id: "a", name: "Fighter", level: 1, xp: 0, xpPercent: 0 },
+  ]);
+  assert.equal(split.totalAllocated, 0);
+  assert.equal(split.allocations[0].gained, 0);
+}
+
+{
+  // 3-way split of 100 XP with 34/33/33 sums cleanly to 100
+  const split = splitXpByClassPercentage(100, [
+    { id: "a", name: "Fighter", level: 1, xp: 0, xpPercent: 34 },
+    { id: "b", name: "Rogue", level: 1, xp: 0, xpPercent: 33 },
+    { id: "c", name: "Wizard", level: 1, xp: 0, xpPercent: 33 },
+  ]);
+  assert.equal(split.totalAllocated, 100);
+  assert.deepEqual(split.allocations.map((a) => a.gained), [34, 33, 33]);
+}
+
+{
+  // Ready-to-level-up status checks each class independently
+  const status = getClassLevelUpStatus([
+    { id: "a", name: "Fighter", system: { level: 2, xp: 2000 } },
+    { id: "b", name: "Wizard", system: { level: 1, xp: 1000 } },
+  ]);
+  assert.equal(status.anyReady, true);
+  assert.deepEqual(status.readyClasses.map((c) => c.name), ["Wizard"]);
+}
 
 console.log("house-rules tests passed");

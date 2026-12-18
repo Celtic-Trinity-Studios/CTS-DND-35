@@ -1,11 +1,62 @@
 {{!-- Features Tab Partial --}}
 <h3>Classes</h3>
 <ol class="item-list mb-md">
-  <li class="item-header"><span class="flex-grow">Class</span><span style="width:50px;text-align:center;">Lvl</span><span style="width:50px;text-align:center;">HD</span><span style="width:60px;">Ctrl</span></li>
+  <li class="item-header">
+    <span class="flex-grow">Class</span>
+    <span style="width:44px;text-align:center;">Lvl</span>
+    <span style="width:44px;text-align:center;">HD</span>
+    {{#if classLevelXp}}
+    <span style="width:130px;text-align:center;">XP / Next</span>
+    <span style="width:68px;text-align:center;">XP %</span>
+    {{/if}}
+    <span style="width:60px;">Ctrl</span>
+  </li>
   {{#each items.classes}}
-  <li class="item" data-item-id="{{this._id}}"><img class="item-img" src="{{this.img}}" /><span class="item-name item-roll flex-grow">{{this.name}}</span><span style="width:50px;text-align:center;">{{this.system.level}}</span><span style="width:50px;text-align:center;">{{this.system.hitDie}}</span><div class="item-controls" style="width:60px;"><a class="item-edit"><i class="fas fa-edit"></i></a><a class="item-delete"><i class="fas fa-trash"></i></a></div></li>
+  <li class="item" data-item-id="{{this._id}}">
+    <img class="item-img" src="{{this.img}}" />
+    <span class="item-name item-roll flex-grow">
+      {{this.name}}
+      {{#if ../classLevelXp}}
+        {{#if this.classXp.ready}}
+        <button type="button" class="cts-class-ready-badge open-levelup" data-class-item-id="{{this._id}}" title="Enough XP to advance {{this.name}} — click to level up">Level Up</button>
+        {{/if}}
+      {{/if}}
+    </span>
+    <span style="width:44px;text-align:center;">{{this.system.level}}</span>
+    <span style="width:44px;text-align:center;">{{this.system.hitDie}}</span>
+    {{#if ../classLevelXp}}
+    <span class="cts-class-xp-cell" style="width:130px;">
+      <input type="number" class="cts-class-xp-input" data-item-id="{{this._id}}" value="{{this.classXp.xp}}" min="0" step="1" {{#unless ../editable}}disabled{{/unless}} />
+      <span class="cts-class-xp-next">/ {{this.classXp.xpNext}}</span>
+    </span>
+    <span class="cts-class-xp-pct-cell" style="width:68px;">
+      <input type="number" class="cts-class-xp-pct-input" data-item-id="{{this._id}}" value="{{this.classXp.percent}}" min="0" max="100" step="1" {{#unless ../editable}}disabled{{/unless}} />
+      <span>%</span>
+    </span>
+    {{/if}}
+    <div class="item-controls" style="width:60px;"><a class="item-edit"><i class="fas fa-edit"></i></a><a class="item-delete"><i class="fas fa-trash"></i></a></div>
+  </li>
   {{/each}}
 </ol>
+{{#if classLevelXp}}
+{{#if items.classes.length}}
+<div class="cts-class-xp-bar mb-md">
+  <span class="cts-class-xp-total {{#unless classXp.isBalanced}}is-unbalanced{{/unless}}">
+    Split total: <strong>{{classXp.totalPercent}}%</strong>
+    {{#unless classXp.isBalanced}} (normalized proportionally to 100% on XP gain){{/unless}}
+  </span>
+  {{#if editable}}
+  <div class="cts-class-xp-bar-actions">
+    <button type="button" class="cts-btn secondary cts-class-xp-equal" title="Split XP percentages evenly across all classes">Split Evenly</button>
+    <span class="cts-class-xp-award-wrap">
+      <input type="number" class="cts-class-xp-award-input" min="1" step="1" placeholder="Gain XP" aria-label="Gain XP amount" />
+      <button type="button" class="cts-btn cts-class-xp-award-btn" title="Distribute XP across classes by percentage">Add XP</button>
+    </span>
+  </div>
+  {{/if}}
+</div>
+{{/if}}
+{{/if}}
 
 <h3>Feats</h3>
 <ol class="item-list mb-md">

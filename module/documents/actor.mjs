@@ -9,6 +9,7 @@ import { slowFlawSpeed } from "../helpers/flaws.mjs";
 import { summarizeCritFumbleModifiers } from "../helpers/crit-fumble.mjs";
 import { combineTypedBonus, computeMulticlassXpPenalty } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
+import { getActorClassXpSummary } from "../utils/class-xp.mjs";
 import { resetActorEffectBuckets } from "../helpers/modifier-pipeline.mjs";
 import {
   agingAdjustments,
@@ -687,6 +688,7 @@ export class CTSDND35Actor extends Actor {
    * PHB multiclass XP penalty is table-heavy; surface a short reminder when multiclassed.
    */
   _multiclassXpHint(actorData, systemData) {
+    if (getHouseRules().classLevelXp) return "";
     const classes = actorData.items.filter((i) => i.type === "class" && (i.system.level || 0) > 0);
     if (classes.length <= 1) return "";
     const names = classes.map((c) => c.name).join(", ");
@@ -699,14 +701,24 @@ export class CTSDND35Actor extends Actor {
   _prepareProgress(actorData, systemData) {
     const level = Math.max(0, Math.floor(Number(systemData.details?.level?.value) || 0));
     systemData.details.level.xpNext = xpToReachNextLevel(Math.max(1, level));
-    const classes = actorData.items
-      .filter((item) => item.type === "class")
-      .map((item) => ({ name: item.name, level: item.system?.level || 0 }));
+    const classItems = actorData.items.filter((item) => item.type === "class");
+    const classes = classItems.map((item) => ({ name: item.name, level: item.system?.level || 0 }));
     const favored = systemData.details?.favoredClass || systemData.details?.racialFavoredClass || "";
     const hr = getHouseRules();
+    const useClassLevelXp = Boolean(hr.classLevelXp);
     systemData.details.xpPenalty = computeMulticlassXpPenalty(classes, favored, {
-      disabled: Boolean(hr.noMulticlassXpPenalty),
+      disabled: Boolean(hr.noMulticlassXpPenalty || useClassLevelXp),
     });
+    if (useClassLevelXp) {
+      const summary = getActorClassXpSummary(actorData);
+      systemData.details.classXp = { enabled: true, ...summary };
+      systemData.details.classLevelSummary = summary.rows.length
+        ? summary.rows.map((r) => `${r.name} ${r.level}`).join(" / ")
+        : "No classes";
+    } else {
+      systemData.details.classXp = { enabled: false, rows: [], totalXp: 0, totalPercent: 0, isBalanced: true, readyClasses: [], anyReady: false };
+      systemData.details.classLevelSummary = "";
+    }
     systemData.attributes.classFeatures = classFeatureList(
       actorData.items.filter((item) => item.type === "class"),
       getClassFeatureGrants

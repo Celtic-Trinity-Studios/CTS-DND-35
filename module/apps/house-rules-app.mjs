@@ -177,6 +177,7 @@ export class HouseRulesApp extends foundry.appv1.api.FormApplication {
       potionsAsSwiftAction: Boolean(formData.potionsAsSwiftAction),
       autoApplySpellEffects: Boolean(formData.autoApplySpellEffects),
 
+      classLevelXp: Boolean(formData.classLevelXp),
       noMulticlassXpPenalty: Boolean(formData.noMulticlassXpPenalty),
       fractionalBabSaves: Boolean(formData.fractionalBabSaves),
       gestaltCampaign: Boolean(formData.gestaltCampaign),

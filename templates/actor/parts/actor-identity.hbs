@@ -23,7 +23,16 @@
     <label>Racial favored class <input type="text" name="system.details.racialFavoredClass" value="{{system.details.racialFavoredClass}}" /></label>
     <label>LA buyoff XP spent <input type="number" name="system.details.laBuyoffXp" value="{{system.details.laBuyoffXp}}" min="0" step="1" title="Track XP spent to reduce level adjustment" /></label>
   </div>
+  {{#if classLevelXp}}
+  <p class="cts-hint-block">
+    <strong>Class-level XP active:</strong> each class levels up independently. Total XP: {{classXp.totalXp}}.
+    {{#each classXp.rows}}
+      {{this.name}} {{this.level}}: {{this.xp}} / {{this.xpNext}} XP ({{this.percent}}%){{#unless @last}} · {{/unless}}
+    {{/each}}
+  </p>
+  {{else}}
   <p class="cts-hint-block">Next level at {{system.details.level.xpNext}} XP.</p>
+  {{/if}}
   {{#if system.details.xpMulticlassHint}}
   <p class="cts-hint-block">{{system.details.xpMulticlassHint}}</p>
   {{/if}}

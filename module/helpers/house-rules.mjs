@@ -3,7 +3,7 @@
  * Zero Foundry globals so everything can be unit-tested directly with Node.
  */
 
-import { multiclassXpPenalty, expandedThreat } from "./open-rules.mjs";
+import { multiclassXpPenalty, expandedThreat, xpToReachNextLevel } from "./open-rules.mjs";
 
 export const DEFAULT_HOUSE_RULES = Object.freeze({
   // --- Crits & Fumbles ---
@@ -31,6 +31,7 @@ export const DEFAULT_HOUSE_RULES = Object.freeze({
   autoApplySpellEffects: true,
 
   // --- Character & Skills ---
+  classLevelXp: false,
   noMulticlassXpPenalty: false,
   fractionalBabSaves: false,
   gestaltCampaign: false,
@@ -162,6 +163,7 @@ export function normalizeHouseRules(raw = {}) {
 
     autoApplySpellEffects: asBool(src.autoApplySpellEffects, DEFAULT_HOUSE_RULES.autoApplySpellEffects),
 
+    classLevelXp: asBool(src.classLevelXp, DEFAULT_HOUSE_RULES.classLevelXp),
     noMulticlassXpPenalty: asBool(src.noMulticlassXpPenalty, DEFAULT_HOUSE_RULES.noMulticlassXpPenalty),
     fractionalBabSaves: asBool(src.fractionalBabSaves, DEFAULT_HOUSE_RULES.fractionalBabSaves),
     gestaltCampaign: asBool(src.gestaltCampaign, DEFAULT_HOUSE_RULES.gestaltCampaign),
@@ -388,4 +390,171 @@ export function combineTypedBonus(current, incoming, { stackAll = false } = {}) 
   if (!val) return cur;
   if (stackAll || val < 0) return cur + val;
   return cur > 0 ? Math.max(cur, val) : cur + val;
+}
+
+/**
+ * Compute integer percentages summing to 100 for `count` items (largest shares first).
+ * @param {number} count
+ * @returns {number[]}
+ */
+export function equalPercentages(count) {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  if (n === 0) return [];
+  const base = Math.floor(100 / n);
+  let rem = 100 - base * n;
+  return Array.from({ length: n }, () => base + (rem-- > 0 ? 1 : 0));
+}
+
+/**
+ * Normalize per-class XP split percentages for display and distribution.
+ * - If all classes have unset `xpPercent`, they are split evenly to total 100%.
+ * - If some classes have explicit `xpPercent` and others are unset, the remaining
+ *   percentage (`max(0, 100 - sumDefined)`) is split evenly among the unset classes.
+ * - Explicit values are clamped to integers in `0..100` without forcing them to sum
+ *   to 100 (so the UI can display when a custom split does not total 100%).
+ *
+ * @param {Array<{ id?: string, _id?: string, name?: string, level?: number, xp?: number, xpPercent?: number|string|null }>} classes
+ * @returns {{ rows: Array<{ id: string, name: string, level: number, xp: number, xpNext: number, percent: number, ready: boolean, isExplicit: boolean }>, totalPercent: number, isBalanced: boolean }}
+ */
+export function normalizeClassXpSplits(classes = []) {
+  const list = Array.isArray(classes) ? classes.filter(Boolean) : [];
+  if (!list.length) return { rows: [], totalPercent: 0, isBalanced: true };
+
+  const parsed = list.map((c, idx) => {
+    const raw = c.xpPercent;
+    const isExplicit = raw !== undefined && raw !== null && raw !== "" && Number.isFinite(Number(raw));
+    const explicitVal = isExplicit ? Math.max(0, Math.min(100, Math.round(Number(raw)))) : null;
+    const level = Math.max(0, Math.floor(Number(c.level) || 0));
+    const xp = Math.max(0, Math.floor(Number(c.xp) || 0));
+    const xpNext = xpToReachNextLevel(Math.max(1, level));
+    return {
+      id: String(c.id ?? c._id ?? `class-${idx}`),
+      name: String(c.name || "Class"),
+      level,
+      xp,
+      xpNext,
+      isExplicit,
+      explicitVal,
+      ready: level >= 1 && xpNext > 0 && xp >= xpNext,
+    };
+  });
+
+  const unset = parsed.filter((p) => !p.isExplicit);
+  if (unset.length === parsed.length) {
+    const eq = equalPercentages(parsed.length);
+    parsed.forEach((p, i) => { p.percent = eq[i]; });
+  } else if (unset.length > 0) {
+    const sumDefined = parsed.reduce((s, p) => s + (p.isExplicit ? p.explicitVal : 0), 0);
+    const remaining = Math.max(0, 100 - sumDefined);
+    const base = Math.floor(remaining / unset.length);
+    let rem = remaining - base * unset.length;
+    for (const p of parsed) {
+      p.percent = p.isExplicit ? p.explicitVal : base + (rem-- > 0 ? 1 : 0);
+    }
+  } else {
+    for (const p of parsed) p.percent = p.explicitVal;
+  }
+
+  const rows = parsed.map(({ explicitVal: _unused, ...rest }) => rest);
+  const totalPercent = rows.reduce((s, r) => s + r.percent, 0);
+  return { rows, totalPercent, isBalanced: totalPercent === 100 };
+}
+
+/**
+ * Split an incoming XP award across classes according to their configured percentages,
+ * using the largest-remainder method so no XP is lost to rounding.
+ * If configured percentages do not total 100% (and total > 0), they are normalized
+ * proportionally so XP is never duplicated or silently discarded.
+ *
+ * @param {number} amount
+ * @param {Array<{ id?: string, _id?: string, name?: string, level?: number, xp?: number, xpPercent?: number|string|null }>} classes
+ * @returns {{ allocations: Array<{ id: string, name: string, level: number, prevXp: number, gained: number, newXp: number, xpNext: number, percent: number, leveledUp: boolean }>, totalAllocated: number, totalPercent: number, isBalanced: boolean }}
+ */
+export function splitXpByClassPercentage(amount, classes = []) {
+  const gain = Math.max(0, Math.floor(Number(amount) || 0));
+  const { rows, totalPercent, isBalanced } = normalizeClassXpSplits(classes);
+  if (!rows.length || gain <= 0 || totalPercent <= 0) {
+    return {
+      allocations: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        level: r.level,
+        prevXp: r.xp,
+        gained: 0,
+        newXp: r.xp,
+        xpNext: r.xpNext,
+        percent: r.percent,
+        leveledUp: false,
+      })),
+      totalAllocated: 0,
+      totalPercent,
+      isBalanced,
+    };
+  }
+
+  const exact = rows.map((r, index) => {
+    const raw = (gain * r.percent) / totalPercent;
+    const floored = Math.floor(raw);
+    return { index, row: r, floored, frac: raw - floored };
+  });
+
+  let remainder = gain - exact.reduce((s, e) => s + e.floored, 0);
+  if (remainder > 0) {
+    const order = [...exact].sort((a, b) => {
+      if (b.frac !== a.frac) return b.frac - a.frac;
+      if (b.row.percent !== a.row.percent) return b.row.percent - a.row.percent;
+      return a.index - b.index;
+    });
+    for (let i = 0; i < remainder && i < order.length; i++) {
+      order[i].floored += 1;
+    }
+  }
+
+  const allocations = exact.map(({ row, floored }) => {
+    const newXp = row.xp + floored;
+    return {
+      id: row.id,
+      name: row.name,
+      level: row.level,
+      prevXp: row.xp,
+      gained: floored,
+      newXp,
+      xpNext: row.xpNext,
+      percent: row.percent,
+      leveledUp: floored > 0 && row.level >= 1 && row.xpNext > 0 && newXp >= row.xpNext,
+    };
+  });
+
+  return {
+    allocations,
+    totalAllocated: allocations.reduce((s, a) => s + a.gained, 0),
+    totalPercent,
+    isBalanced,
+  };
+}
+
+/**
+ * Determine which classes (if any) have enough individual XP to advance a level.
+ * @param {Array<{ id?: string, _id?: string, name?: string, level?: number, xp?: number }>} classes
+ * @returns {{ readyClasses: Array<{ id: string, name: string, level: number, xp: number, xpNext: number }>, anyReady: boolean }}
+ */
+export function getClassLevelUpStatus(classes = []) {
+  const list = Array.isArray(classes) ? classes.filter(Boolean) : [];
+  const readyClasses = [];
+  for (const c of list) {
+    const level = Math.max(0, Math.floor(Number(c.level ?? c.system?.level) || 0));
+    if (level < 1) continue;
+    const xp = Math.max(0, Math.floor(Number(c.xp ?? c.system?.xp) || 0));
+    const xpNext = xpToReachNextLevel(level);
+    if (xpNext > 0 && xp >= xpNext) {
+      readyClasses.push({
+        id: String(c.id ?? c._id ?? ""),
+        name: String(c.name || "Class"),
+        level,
+        xp,
+        xpNext,
+      });
+    }
+  }
+  return { readyClasses, anyReady: readyClasses.length > 0 };
 }

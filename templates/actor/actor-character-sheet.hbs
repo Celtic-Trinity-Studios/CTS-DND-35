@@ -21,8 +21,36 @@
         <input type="text" name="system.details.deity" value="{{system.details.deity}}" placeholder="Deity" />
       </div>
       <div class="cts-header-meta">
-        <span>Level {{system.details.level.value}}</span>
+        <div class="cts-header-level {{#if classTabs.length}}has-classes{{/if}}">
+          {{#if classLevelXp}}
+          {{#unless classTabs.length}}
+          <span class="cts-level-total" title="Separate XP per class house rule">{{system.details.classLevelSummary}}</span>
+          {{/unless}}
+          {{else}}
+          <span class="cts-level-total" {{#if classLevelSummary}}title="{{classLevelSummary}}"{{/if}}>Level {{system.details.level.value}}</span>
+          {{/if}}
+          {{#if classTabs.length}}
+          <span class="cts-level-classes" aria-label="Classes">
+            {{#each classTabs}}
+            <button type="button" class="cts-level-class-pill" data-cts-jump-tab="{{this.tabId}}" title="Open {{this.name}} tab">
+              <span class="cts-level-class-name">{{this.name}}</span>
+              <span class="cts-level-class-lvl">{{this.level}}</span>
+            </button>
+            {{/each}}
+          </span>
+          {{/if}}
+        </div>
+        {{#if classLevelXp}}
+        <span class="cts-class-xp-award-wrap cts-header-xp-split" title="Total XP across classes; enter XP to split by class percentages">
+          XP <strong>{{classXp.totalXp}}</strong>
+          {{#if editable}}
+          <input type="number" class="cts-class-xp-award-input" min="1" step="1" placeholder="+XP" aria-label="Add XP to split across classes" />
+          <button type="button" class="cts-btn secondary cts-class-xp-award-btn" title="Split XP across classes by percentage">Add</button>
+          {{/if}}
+        </span>
+        {{else}}
         <label>XP <input type="number" name="system.details.level.xp" value="{{system.details.level.xp}}" min="0" step="1" /></label>
+        {{/if}}
         <span title="Derived land speed">SPD {{system.attributes.speed.land.total}} ft</span>
         <span title="Melee reach">Reach {{system.traits.reachFt}} ft</span>
       </div>
@@ -59,6 +87,11 @@
     <a class="item" data-tab="inventory"><i class="fas fa-backpack"></i> Inventory</a>
     <a class="item" data-tab="status"><i class="fas fa-heart-pulse"></i> Status</a>
     <a class="item" data-tab="details"><i class="fas fa-id-card"></i> Details</a>
+    {{#each classTabs}}
+    <a class="item cts-class-tab-item" data-tab="{{this.tabId}}" title="{{this.name}} (Level {{this.level}})">
+      <i class="{{this.icon}}"></i> {{this.name}} <span class="cts-class-tab-lvl">{{this.level}}</span>
+    </a>
+    {{/each}}
   </nav>
 
   <section class="sheet-body cts-pc-sheet-body">
@@ -171,5 +204,11 @@
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-identity.hbs"}}
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-ability-adjustments.hbs"}}
     </div>
+
+    {{#each classTabs}}
+    <div class="tab" data-group="primary" data-tab="{{this.tabId}}">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-class-tab.hbs"}}
+    </div>
+    {{/each}}
   </section>
 </form>

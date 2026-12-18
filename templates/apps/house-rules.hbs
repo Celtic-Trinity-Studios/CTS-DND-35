@@ -251,6 +251,14 @@
     <div class="tab cts-hr-tab" data-group="primary" data-tab="character">
       <h3 class="cts-hr-section">Classes &amp; Advancement</h3>
 
+      <label class="cts-hr-row {{#if diff.classLevelXp}}is-modified{{/if}}">
+        <input type="checkbox" name="classLevelXp" {{checked rules.classLevelXp}} {{#if readOnly}}disabled{{/if}} />
+        <div class="cts-hr-row-text">
+          <strong>Separate XP &amp; leveling per class</strong>
+          <span>Levels are tracked per class instead of as a single character level. Players assign a percentage of gained XP to each class they hold, and each class levels up independently on its own XP track (disables PHB multiclass XP penalties).</span>
+        </div>
+      </label>
+
       <label class="cts-hr-row {{#if diff.noMulticlassXpPenalty}}is-modified{{/if}}">
         <input type="checkbox" name="noMulticlassXpPenalty" {{checked rules.noMulticlassXpPenalty}} {{#if readOnly}}disabled{{/if}} />
         <div class="cts-hr-row-text">

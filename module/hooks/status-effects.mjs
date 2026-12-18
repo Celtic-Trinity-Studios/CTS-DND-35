@@ -4,8 +4,9 @@
  */
 
 import { CTSDND35 } from "../helpers/config.mjs";
-import { computeDeathThreshold } from "../helpers/house-rules.mjs";
+import { computeDeathThreshold, getClassLevelUpStatus } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
+import { applyClassXpGain, syncActorTotalXpFromClasses } from "../utils/class-xp.mjs";
 import { getItemAndActorFromHookArgs, getUpdateItemHookContext } from "../utils/item-hook-args.mjs";
 import {
   LEVEL_UP_STATUS_KEY,
@@ -229,9 +230,15 @@ export async function syncCharacterLevelUpStatus(actor) {
   if (!actor || actor.type !== "character") return;
   if (!actor.isOwner && !game.user?.isGM) return;
 
-  const xp = actor.system?.details?.level?.xp ?? 0;
-  const level = _getCharacterLevel(actor);
-  const want = isReadyToLevelUp({ xp, level });
+  let want = false;
+  if (getHouseRules().classLevelXp) {
+    const classItems = actor.items?.filter?.((i) => i.type === "class") ?? [];
+    want = getClassLevelUpStatus(classItems).anyReady;
+  } else {
+    const xp = actor.system?.details?.level?.xp ?? 0;
+    const level = _getCharacterLevel(actor);
+    want = isReadyToLevelUp({ xp, level });
+  }
   const cur = Boolean(actor.system?.details?.status?.conditions?.[LEVEL_UP_STATUS_KEY]);
   const hasEffect = Boolean(actor.statuses?.has?.(LEVEL_UP_STATUS_KEY));
 
@@ -277,14 +284,19 @@ export function registerStatusEffectHooks() {
     const levelUpPath = `system.details.status.conditions.${LEVEL_UP_STATUS_KEY}`;
     if (
       actor.type === "character" &&
-      foundry.utils.hasProperty(changed, "system.details.level.xp") &&
-      !foundry.utils.hasProperty(changed, levelUpPath)
+      foundry.utils.hasProperty(changed, "system.details.level.xp")
     ) {
-      const nextXp = Math.max(0, Math.floor(Number(foundry.utils.getProperty(changed, "system.details.level.xp")) || 0));
-      const wantLevelUp = isReadyToLevelUp({ xp: nextXp, level: _getCharacterLevel(actor) });
-      const curLevelUp = Boolean(actor.system?.details?.status?.conditions?.[LEVEL_UP_STATUS_KEY]);
-      if (wantLevelUp !== curLevelUp) {
-        foundry.utils.setProperty(changed, levelUpPath, wantLevelUp);
+      if (getHouseRules().classLevelXp) {
+        if (!options?.ctsClassXpHandled && options && typeof options === "object") {
+          options.ctsPrevXp = Math.max(0, Math.floor(Number(actor.system?.details?.level?.xp) || 0));
+        }
+      } else if (!foundry.utils.hasProperty(changed, levelUpPath)) {
+        const nextXp = Math.max(0, Math.floor(Number(foundry.utils.getProperty(changed, "system.details.level.xp")) || 0));
+        const wantLevelUp = isReadyToLevelUp({ xp: nextXp, level: _getCharacterLevel(actor) });
+        const curLevelUp = Boolean(actor.system?.details?.status?.conditions?.[LEVEL_UP_STATUS_KEY]);
+        if (wantLevelUp !== curLevelUp) {
+          foundry.utils.setProperty(changed, levelUpPath, wantLevelUp);
+        }
       }
     }
 
@@ -383,9 +395,23 @@ export function registerStatusEffectHooks() {
   });
 
   // 2. Sync actor conditions -> Foundry ActiveEffect token icons, plus chat notice & combatant defeat.
-  Hooks.on("updateActor", async (actor, changed, _options, userId) => {
+  Hooks.on("updateActor", async (actor, changed, options, userId) => {
     if (actor.type !== "character" && actor.type !== "npc") return;
     if (userId && userId !== game.user?.id) return;
+
+    if (
+      actor.type === "character" &&
+      getHouseRules().classLevelXp &&
+      !options?.ctsClassXpHandled &&
+      typeof options?.ctsPrevXp === "number" &&
+      foundry.utils.hasProperty(changed, "system.details.level.xp")
+    ) {
+      const nextXp = Math.max(0, Math.floor(Number(foundry.utils.getProperty(changed, "system.details.level.xp")) || 0));
+      const delta = nextXp - options.ctsPrevXp;
+      if (delta > 0) {
+        await applyClassXpGain(actor, delta);
+      }
+    }
 
     const conditionsChanged = foundry.utils.hasProperty(changed, "system.details.status.conditions");
     const hpChanged =
@@ -448,7 +474,12 @@ export function registerStatusEffectHooks() {
     if (userId && userId !== game.user?.id) return;
     const { item, actor, changed } = getUpdateItemHookContext(args[0], args[1], args[2]);
     if (item?.type !== "class" || actor?.type !== "character") return;
-    if (!foundry.utils.hasProperty(changed, "system.level")) return;
+    const levelChanged = foundry.utils.hasProperty(changed, "system.level");
+    const xpChanged = foundry.utils.hasProperty(changed, "system.xp");
+    if (!levelChanged && !xpChanged) return;
+    if (xpChanged && getHouseRules().classLevelXp) {
+      void syncActorTotalXpFromClasses(actor);
+    }
     void syncCharacterLevelUpStatus(actor);
   });
 

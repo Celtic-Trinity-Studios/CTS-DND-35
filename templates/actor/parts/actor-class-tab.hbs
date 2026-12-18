@@ -1,0 +1,174 @@
+{{!-- Dynamic Class Tab Partial (context: single entry from classTabs) --}}
+<section class="cts-class-tab" data-class-id="{{this.id}}">
+  <header class="cts-class-tab-header item" data-item-id="{{this.id}}">
+    <div class="cts-class-tab-title">
+      <img class="cts-class-tab-img" src="{{this.img}}" alt="" />
+      <div>
+        <h3 class="cts-class-tab-name">{{this.name}} <span class="cts-class-tab-level-badge">Level {{this.level}}</span></h3>
+        <div class="cts-class-tab-subtitle">
+          {{#if this.source}}<span>{{this.source}}</span>{{/if}}
+          {{#if this.alignmentReq}}<span title="Alignment requirement">Alignment: {{this.alignmentReq}}</span>{{/if}}
+        </div>
+      </div>
+    </div>
+    <div class="cts-class-tab-actions">
+      {{#if this.spellcasting}}
+      <button type="button" class="cts-btn secondary cts-open-spellcasting-window" title="Open Spellcasting Window"><i class="fas fa-magic"></i> Spells</button>
+      {{/if}}
+      <button type="button" class="cts-btn secondary item-roll" title="Post class info to chat"><i class="fas fa-comment-alt"></i></button>
+      {{#if @root.editable}}
+      <button type="button" class="cts-btn secondary item-edit" title="Edit class item"><i class="fas fa-edit"></i> Edit</button>
+      <button type="button" class="cts-btn secondary item-delete" title="Remove class from character"><i class="fas fa-trash"></i></button>
+      {{/if}}
+    </div>
+  </header>
+
+  <div class="cts-class-stats-grid">
+    <div class="cts-stat-box">
+      <span>Level</span>
+      <strong>{{this.level}}</strong>
+    </div>
+    <div class="cts-stat-box">
+      <span>Hit Die</span>
+      <strong>{{this.hitDie}}</strong>
+    </div>
+    <div class="cts-stat-box" title="Class BAB contribution ({{this.babLabel}})">
+      <span>BAB</span>
+      <strong>{{cts-sign this.bab}}</strong>
+    </div>
+    <div class="cts-stat-box" title="Class base Fortitude ({{this.fortLabel}})">
+      <span>Fort</span>
+      <strong>{{cts-sign this.fort}}</strong>
+    </div>
+    <div class="cts-stat-box" title="Class base Reflex ({{this.refLabel}})">
+      <span>Ref</span>
+      <strong>{{cts-sign this.ref}}</strong>
+    </div>
+    <div class="cts-stat-box" title="Class base Will ({{this.willLabel}})">
+      <span>Will</span>
+      <strong>{{cts-sign this.will}}</strong>
+    </div>
+    <div class="cts-stat-box" title="Skill ranks gained per level (before Int modifier)">
+      <span>Skills/Lvl</span>
+      <strong>{{this.skillRanksPerLevel}} + Int</strong>
+    </div>
+  </div>
+
+  {{#if this.progressionFromCore}}
+  <p class="cts-tab-hint cts-class-core-note">Using standard SRD progression for {{this.name}} (BAB {{this.babLabel}}, Fort {{this.fortLabel}}, Ref {{this.refLabel}}, Will {{this.willLabel}}). Click <strong>Edit</strong> to customize.</p>
+  {{/if}}
+
+  <div class="cts-class-tab-grid">
+    <div class="cts-column cts-class-features-col">
+      <h4><i class="fas fa-star"></i> Class Features</h4>
+      {{#if this.ownedFeatures.length}}
+      <div class="cts-class-feature-list">
+        {{#each this.ownedFeatures}}
+        <div class="cts-line item" data-item-id="{{this._id}}">
+          <span class="item-name item-roll">{{this.name}}</span>
+          <span class="cts-line-controls">
+            {{#if @root.editable}}
+            <a class="item-edit" title="Edit feature"><i class="fas fa-edit"></i></a>
+            <a class="item-delete" title="Remove feature"><i class="fas fa-trash"></i></a>
+            {{/if}}
+          </span>
+        </div>
+        {{/each}}
+      </div>
+      {{/if}}
+
+      {{#if this.unlockedGrants.length}}
+      <div class="cts-class-grant-list">
+        {{#each this.unlockedGrants}}
+        <div class="cts-line cts-class-grant-row">
+          <span class="cts-class-grant-name">{{this.name}}</span>
+          <span class="cts-class-grant-lvl">Lvl {{this.level}}</span>
+        </div>
+        {{/each}}
+      </div>
+      {{/if}}
+
+      {{#unless this.hasFeatures}}
+      <p class="cts-tab-hint">No class features recorded yet. Add <strong>Feature</strong> items with Class Source set to <strong>{{this.name}}</strong>, or check the description below.</p>
+      {{/unless}}
+
+      {{#if this.upcomingFeatures.length}}
+      <details class="cts-class-upcoming">
+        <summary>Upcoming features ({{this.upcomingFeatures.length}} levels)</summary>
+        <ul class="cts-class-upcoming-list">
+          {{#each this.upcomingFeatures}}
+          <li><span class="cts-class-grant-lvl">Lvl {{this.level}}</span> {{this.summary}}</li>
+          {{/each}}
+        </ul>
+      </details>
+      {{/if}}
+    </div>
+
+    <div class="cts-column cts-class-right-col">
+      <h4><i class="fas fa-list-check"></i> Class Skills</h4>
+      {{#if this.classSkills.length}}
+      <div class="cts-class-skills-tags">
+        {{#each this.classSkills}}
+        <span class="cts-class-skill-tag">{{this.label}}</span>
+        {{/each}}
+      </div>
+      {{else}}
+      <p class="cts-tab-hint">None listed on this class item.</p>
+      {{/if}}
+
+      {{#if this.spellcasting}}
+      <div class="cts-class-spellcasting">
+        <h4><i class="fas fa-sparkles"></i> Spellcasting</h4>
+        <div class="cts-class-spell-meta">
+          <span class="cts-class-spell-chip">{{this.spellcasting.type}}</span>
+          <span class="cts-class-spell-chip">CL {{this.spellcasting.casterLevel}}</span>
+          {{#if this.spellcasting.abilityLabel}}
+          <span class="cts-class-spell-chip">{{this.spellcasting.abilityLabel}}</span>
+          {{/if}}
+          {{#if this.spellcasting.preparation}}
+          <span class="cts-class-spell-chip">{{this.spellcasting.preparation}}</span>
+          {{/if}}
+        </div>
+        {{#if this.spellcasting.spellLists}}
+        <p class="cts-tab-hint">Base spell list: <strong>{{this.spellcasting.spellLists}}</strong></p>
+        {{/if}}
+        {{#if this.spellcasting.customSpellCount}}
+        <p class="cts-tab-hint">{{this.spellcasting.customSpellCount}} custom spell(s) configured on class item.</p>
+        {{/if}}
+        {{#if this.spellcasting.perDay.length}}
+        <div class="cts-class-slots-list">
+          {{#each this.spellcasting.perDay}}
+          <div class="cts-class-slot-row">
+            <span class="cts-class-slot-lvl">Lvl {{this.level}}</span>
+            <span class="cts-class-slot-dc" title="10 + spell level + ability mod">DC {{this.dc}}</span>
+            {{#if this.total}}
+            <span class="cts-class-slot-count" title="Base {{this.base}} + bonus {{this.bonus}}">{{this.remaining}} / {{this.total}}</span>
+            {{#if @root.editable}}
+            {{#unless (cts-eq ../spellcasting.key "combined")}}
+            <span class="cts-class-slot-btns">
+              <button type="button" class="cts-slot-spend" data-class-key="{{../spellcasting.key}}" data-level="{{this.level}}" title="Use a slot">−</button>
+              <button type="button" class="cts-slot-recover" data-class-key="{{../spellcasting.key}}" data-level="{{this.level}}" title="Restore a slot">+</button>
+            </span>
+            {{/unless}}
+            {{/if}}
+            {{else}}
+            <span class="cts-class-slot-empty">—</span>
+            {{/if}}
+          </div>
+          {{/each}}
+        </div>
+        {{/if}}
+      </div>
+      {{/if}}
+    </div>
+  </div>
+
+  {{#if this.hasDescription}}
+  <details class="cts-class-description" {{#if this.openDescriptionByDefault}}open{{/if}}>
+    <summary><i class="fas fa-book-open"></i> Class Description &amp; Reference</summary>
+    <div class="cts-class-description-body">
+      {{{this.enrichedDescription}}}
+    </div>
+  </details>
+  {{/if}}
+</section>

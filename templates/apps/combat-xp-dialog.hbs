@@ -80,7 +80,7 @@
           {{#if r.multiclassPenaltyPct}}<span class="cts-xp-tag warn">-{{r.multiclassPenaltyPct}}%</span>{{/if}}
         </span>
         <span class="cts-xp-award" data-cts-xp="award">{{#if r.included}}+{{r.preview.awarded}}{{else}}—{{/if}}</span>
-        <span class="cts-xp-new" data-cts-xp="new">{{r.preview.newXp}} / {{r.preview.xpNext}}</span>
+        <span class="cts-xp-new" data-cts-xp="new">{{r.preview.displayText}}</span>
         <span class="cts-xp-tag levelup cts-xp-lvl-badge" {{#unless r.preview.leveledUp}}hidden{{/unless}}>Level Up!</span>
       </div>
       {{/each}}

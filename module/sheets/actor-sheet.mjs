@@ -8,8 +8,10 @@ import { CTSDND35 } from "../helpers/config.mjs";
 import { CharacterWizard } from "../apps/character-wizard.mjs";
 import { LevelUpWizard } from "../apps/level-up-wizard.mjs";
 import { CombatWindow } from "../apps/combat-window.mjs";
+import { SpellcastingWindow } from "../apps/spellcasting-window.mjs";
 import { LootApp } from "../apps/loot-app.mjs";
 import { MerchantApp } from "../apps/merchant-app.mjs";
+import { buildClassTabEntries, formatClassLevelSummary } from "../helpers/class-tabs.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
 import { isActorLootable } from "../helpers/loot.mjs";
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
@@ -17,6 +19,7 @@ import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
 import { buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
+import { applyClassXpGain, distributeEqualClassXpSplits } from "../utils/class-xp.mjs";
 
 export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
@@ -131,8 +134,31 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const spellBuckets = context.items?.spells ?? {};
     context.hasActorSpells = Object.keys(spellBuckets).some((lvl) => (spellBuckets[lvl]?.length ?? 0) > 0);
 
+    if (this.actor.type === "character") {
+      const classTabs = buildClassTabEntries({
+        classes: context.items.classes,
+        features: context.items.features,
+        spellcastingSummary: context.system.spellcasting?.summary ?? [],
+        config: CTSDND35,
+      });
+      await Promise.all(
+        classTabs.map(async (entry) => {
+          if (entry.hasDescription) {
+            entry.enrichedDescription = await enricher.enrichHTML(entry.rawDescription, { async: true });
+          }
+        }),
+      );
+      context.classTabs = classTabs;
+      context.classLevelSummary = formatClassLevelSummary(classTabs);
+    } else {
+      context.classTabs = [];
+      context.classLevelSummary = "";
+    }
+
     context.sheetVisualTheme = game.settings.get("cts-dnd-35", "actorSheetVisualTheme") || "angled";
     context.stackAllBonuses = Boolean(getHouseRules().stackAllBonuses);
+    context.classLevelXp = Boolean(getHouseRules().classLevelXp);
+    context.classXp = context.system.details?.classXp ?? { enabled: false, rows: [], totalXp: 0, totalPercent: 0, isBalanced: true, readyClasses: [], anyReady: false };
     context.procedures = PROCEDURES;
 
     context.editable = this.isEditable;
@@ -178,7 +204,12 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
           break;
         case "faction": items.factions.push(i); break;
         case "feature": items.features.push(i); break;
-        case "class": items.classes.push(i); break;
+        case "class": {
+          const xpRow = this.actor.system?.details?.classXp?.rows?.find((r) => r.id === i._id);
+          if (xpRow) i.classXp = xpRow;
+          items.classes.push(i);
+          break;
+        }
         case "attack": items.attacks.push(i); break;
         case "buff": items.buffs.push(i); break;
         case "spell": {
@@ -379,8 +410,24 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       MerchantApp.open(this.actor, buyer);
     });
 
+    const primaryTab = this._tabs?.[0];
+    if (primaryTab?.active && html[0]) {
+      const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(primaryTab.active)
+        : primaryTab.active.replace(/"/g, '\\"');
+      if (!html[0].querySelector(`.sheet-tabs [data-tab="${escaped}"]`)) {
+        primaryTab.activate(this.actor.type === "character" ? "main" : "combat");
+      }
+    }
+
     html.on("click", "[data-cts-jump-status]", () => {
       this._tabs?.[0]?.activate?.("status");
+    });
+
+    html.on("click", "[data-cts-jump-tab]", (ev) => {
+      ev.preventDefault();
+      const tab = ev.currentTarget.dataset.ctsJumpTab;
+      if (tab) this._tabs?.[0]?.activate?.(tab);
     });
 
     html.on("click", ".cts-status-subtabs [data-cts-status-sub]", (ev) => {
@@ -425,13 +472,63 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     html.find(".open-levelup").click(ev => {
       ev.preventDefault();
-      new LevelUpWizard(this.actor).render(true);
+      const classItemId = ev.currentTarget.dataset.classItemId || "";
+      new LevelUpWizard(this.actor, classItemId ? { classItemId } : {}).render(true);
+    });
+
+    html.find(".cts-class-xp-input").change(async (ev) => {
+      if (!this.isEditable) return;
+      const itemId = ev.currentTarget.dataset.itemId;
+      const item = this.actor.items.get(itemId);
+      if (!item || item.type !== "class") return;
+      const val = Math.max(0, Math.floor(Number(ev.currentTarget.value) || 0));
+      await item.update({ "system.xp": val });
+    });
+
+    html.find(".cts-class-xp-pct-input").change(async (ev) => {
+      if (!this.isEditable) return;
+      const itemId = ev.currentTarget.dataset.itemId;
+      const item = this.actor.items.get(itemId);
+      if (!item || item.type !== "class") return;
+      const val = Math.max(0, Math.min(100, Math.round(Number(ev.currentTarget.value) || 0)));
+      await item.update({ "system.xpPercent": val });
+    });
+
+    html.find(".cts-class-xp-equal").click(async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      await distributeEqualClassXpSplits(this.actor);
+    });
+
+    html.find(".cts-class-xp-award-btn").click(async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const container = ev.currentTarget.closest(".cts-class-xp-award-wrap");
+      const input = container?.querySelector(".cts-class-xp-award-input");
+      const amount = Math.max(0, Math.floor(Number(input?.value) || 0));
+      if (!amount) return;
+      const result = await applyClassXpGain(this.actor, amount);
+      if (input) input.value = "";
+      if (result.totalAllocated > 0) {
+        const parts = result.allocations
+          .filter((a) => a.gained > 0)
+          .map((a) => `${a.name} +${a.gained} (${a.percent}%)`);
+        ui.notifications?.info(`Awarded ${result.totalAllocated} XP: ${parts.join(", ")}.`);
+      } else {
+        ui.notifications?.warn("No class XP percentages are set above 0%.");
+      }
     });
 
     html.find(".cts-open-combat-window").click((ev) => {
       ev.preventDefault();
       const token = this.token?.object ?? this.actor.getActiveTokens?.()?.[0] ?? null;
       CombatWindow.open({ attacker: this.actor, attackerToken: token });
+    });
+
+    html.on("click", ".cts-open-spellcasting-window", (ev) => {
+      ev.preventDefault();
+      const token = this.token?.object ?? this.actor.getActiveTokens?.()?.[0] ?? null;
+      SpellcastingWindow.open({ caster: this.actor, casterToken: token });
     });
 
     html.find(".cts-add-race-trade-row").click(async (ev) => {

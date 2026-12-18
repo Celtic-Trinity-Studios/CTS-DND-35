@@ -137,6 +137,9 @@ export async function saveHouseRules(nextPartial, critFumbleSources = null) {
   }
 
   refreshWorldAfterHouseRulesChange();
+  import("../hooks/status-effects.mjs")
+    .then(({ syncAllCharactersLevelUpStatus }) => syncAllCharactersLevelUpStatus?.())
+    .catch(() => {});
   return merged;
 }
 
