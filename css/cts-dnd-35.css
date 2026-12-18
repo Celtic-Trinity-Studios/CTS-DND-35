@@ -6497,16 +6497,24 @@ button.cts-open-system-help {
 }
 
 .cts-hr-row--select select,
-.cts-hr-row--select input[type="text"] {
+.cts-hr-row--select input[type="text"],
+.cts-hr-row--select input[type="number"] {
   flex: 0 0 230px;
   max-width: 240px;
   background: #141210;
   color: #f3ecdc;
+  caret-color: #f3ecdc;
   border: 1px solid #524736;
   border-radius: 4px;
   padding: 4px 7px;
   height: 28px;
   font-size: 0.88em;
+}
+
+.cts-hr-row--select input[type="number"] {
+  flex: 0 0 110px;
+  max-width: 120px;
+  text-align: right;
 }
 
 .cts-hr-row--select select option {

@@ -135,7 +135,7 @@ export class CTSDND35Actor extends Actor {
     }
 
     // Legacy XP field used by older PC templates — mirror into level.xp once.
-    if (actorData.type === "character" && systemData.details.xpValue != null && Number(systemData.details.level?.xp) === 0) {
+    if (this.type === "character" && systemData.details.xpValue != null && Number(systemData.details.level?.xp) === 0) {
       systemData.details.level.xp = Number(systemData.details.xpValue) || 0;
     }
 

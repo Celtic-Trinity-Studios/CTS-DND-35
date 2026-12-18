@@ -295,7 +295,7 @@
           <strong>Additional class unlock XP (per extra class)</strong>
           <span>When using separate class XP, the 1st class is free and each additional class starts at Level 0 (Training) and costs this amount × existing class count to unlock Level 1. Example: <strong>500</strong> → 500 XP for 2nd class, 1,000 for 3rd, 1,500 for 4th. Set 0 to disable.</span>
         </div>
-        <input type="number" name="classUnlockXpBase" value="{{rules.classUnlockXpBase}}" min="0" max="100000" step="100" style="width: 96px;" {{#if readOnly}}disabled{{/if}} />
+        <input type="number" name="classUnlockXpBase" value="{{rules.classUnlockXpBase}}" min="0" max="100000" step="1" {{#if readOnly}}disabled{{/if}} />
       </div>
 
       <label class="cts-hr-row {{#if diff.requireTrainerForNewClass}}is-modified{{/if}}">
