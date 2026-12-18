@@ -139,6 +139,7 @@ export function buildNewCharacterData(
       disposition: friendlyDisposition,
       bar1: { attribute: "attributes.hp" },
       displayBars: globalThis.CONST?.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50,
+      displayName: globalThis.CONST?.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50,
       sight: { enabled: true },
     },
   };

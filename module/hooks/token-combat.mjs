@@ -333,6 +333,9 @@ export function computeTokenCreationDefaultsPatch(tokenDoc, actor, scene = null)
   if (tokenDoc?.displayBars === undefined || tokenDoc?.displayBars === null || Number(tokenDoc.displayBars) === noneMode) {
     patch.displayBars = alwaysMode;
   }
+  if (tokenDoc?.displayName === undefined || tokenDoc?.displayName === null || Number(tokenDoc.displayName) === noneMode) {
+    patch.displayName = alwaysMode;
+  }
 
   return patch;
 }
@@ -404,6 +407,42 @@ export async function syncAllCharacterTokenDefaultsForExistingWorld() {
         await tok.update(patch);
       } catch (err) {
         console.warn(`CTS DND 3.5 | Could not migrate token defaults for "${tok.name || actor.name}":`, err);
+      }
+    }
+  }
+}
+
+/**
+ * One-time GM migration for existing worlds: sets `displayName` to ALWAYS on
+ * existing character and NPC prototype tokens and already-placed tokens whose
+ * nameplate visibility is still off (`NONE` / unset).
+ */
+export async function syncAllTokenDisplayNamesForExistingWorld() {
+  if (!game.user?.isGM) return;
+
+  const noneMode = globalThis.CONST?.TOKEN_DISPLAY_MODES?.NONE ?? 0;
+  const alwaysMode = globalThis.CONST?.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
+
+  for (const actor of game.actors ?? []) {
+    if (actor.type !== "character" && actor.type !== "npc") continue;
+    const cur = actor.prototypeToken?.displayName;
+    if (cur !== undefined && cur !== null && Number(cur) !== noneMode) continue;
+    try {
+      await actor.update({ "prototypeToken.displayName": alwaysMode });
+    } catch (err) {
+      console.warn(`CTS DND 3.5 | Could not migrate prototype token displayName for "${actor.name}":`, err);
+    }
+  }
+
+  for (const scene of game.scenes ?? []) {
+    for (const tok of scene.tokens ?? []) {
+      const actor = tok.actor;
+      if (!actor || (actor.type !== "character" && actor.type !== "npc")) continue;
+      if (tok.displayName !== undefined && tok.displayName !== null && Number(tok.displayName) !== noneMode) continue;
+      try {
+        await tok.update({ displayName: alwaysMode });
+      } catch (err) {
+        console.warn(`CTS DND 3.5 | Could not migrate token displayName for "${tok.name || actor.name}":`, err);
       }
     }
   }

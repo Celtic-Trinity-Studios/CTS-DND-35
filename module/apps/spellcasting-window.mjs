@@ -14,6 +14,7 @@ import {
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
+import { formatCreatureNameHtml, getVisibleCreatureName } from "../hooks/monster-knowledge.mjs";
 import {
   detectSpellTouchAttack,
   parseSpellRangeFt,
@@ -126,7 +127,10 @@ export class SpellcastingWindow extends BaseApplication {
     const caster = this._getCasterActorSync();
     const target = this._getTargetToken();
     const base = game.i18n.localize("CTSDND35.SpellWindow.Title");
-    if (caster && target) return `${base}: ${caster.name} → ${target.name}`;
+    if (caster && target) {
+      const targetLabel = getVisibleCreatureName(target.actor, { token: target.document ?? target }) || target.name;
+      return `${base}: ${caster.name} → ${targetLabel}`;
+    }
     if (caster) return `${base}: ${caster.name}`;
     return base;
   }
@@ -380,9 +384,10 @@ export class SpellcastingWindow extends BaseApplication {
       const exact = _canSeeExactStats(target);
       const def = getTargetDefense(target.system, { acMode: "touch" });
       const sr = Math.max(0, Math.floor(Number(target.system?.attributes?.sr?.value) || 0));
+      const visibleTarget = getVisibleCreatureName(target, { token: targetToken.document ?? targetToken }) || targetToken.name || target.name;
       targetView = {
         tokenId: targetToken.id,
-        name: isSelfTarget ? `${targetToken.name} (Self)` : (targetToken.name || target.name),
+        name: isSelfTarget ? `${visibleTarget} (Self)` : visibleTarget,
         img: targetToken.document?.texture?.src || target.img || "icons/svg/mystery-man.svg",
         hpValue: Math.floor(Number(tHp.value) || 0),
         hpMax: Math.floor(Number(tHp.max) || 0),
@@ -885,10 +890,14 @@ export class SpellcastingWindow extends BaseApplication {
         vsNote = _canSeeExactStats(target) ? ` vs Touch AC ${def.touch}` : " vs Touch AC";
       }
 
+      const rawTouchTarget = targetToken?.name || target?.name || "";
+      const visibleTouchTarget = target ? (getVisibleCreatureName(target, { token: targetToken?.document ?? targetToken }) || rawTouchTarget) : rawTouchTarget;
+      const touchTargetHtml = targetToken ? formatCreatureNameHtml(targetToken.name, { actor: target, token: targetToken }) : "";
+
       this._pushHistory({
         id: foundry.utils.randomID(),
         title,
-        targetName: targetToken?.name || target?.name || "No target",
+        targetName: visibleTouchTarget || "No target",
         outcomeClass,
         outcomeLabel,
         summary: `<strong>${roll.total}</strong> <small>(d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(vsNote)}</small>`,
@@ -896,7 +905,7 @@ export class SpellcastingWindow extends BaseApplication {
       });
 
       const content = `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(title)}</h3>` +
-        (targetToken ? `<p>Target: <strong>${_escapeHtml(targetToken.name)}</strong></p>` : "") +
+        (targetToken ? `<p>Target: <strong>${touchTargetHtml}</strong></p>` : "") +
         `<p><strong>${outcomeLabel}</strong> — <strong>${roll.total}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(vsNote)}</p></div>`;
 
       await this._postChat(caster, casterToken, {
@@ -1035,6 +1044,13 @@ export class SpellcastingWindow extends BaseApplication {
         || target?.name
         || (activeSquare ? `Square (${activeSquare.gx}, ${activeSquare.gy})` : "")
         || (areaPlacement?.targetSq ? `Square (${areaPlacement.targetSq.gx}, ${areaPlacement.targetSq.gy})` : "");
+      const hasCreatureTarget = Boolean(targetToken || target);
+      const visibleSpellTarget = hasCreatureTarget
+        ? (getVisibleCreatureName(target, { token: targetToken?.document ?? targetToken }) || targetName)
+        : targetName;
+      const spellTargetHtml = targetName
+        ? (hasCreatureTarget ? formatCreatureNameHtml(targetName, { actor: target, token: targetToken }) : _escapeHtml(targetName))
+        : "";
 
       const rolls = [];
       const lines = [];
@@ -1047,7 +1063,7 @@ export class SpellcastingWindow extends BaseApplication {
         `${derived.className ? ` · ${_escapeHtml(derived.className)}` : ""}` +
         `${effCl ? ` · CL ${effCl}` : ""}`,
       );
-      if (targetName) lines.push(`Target: <strong>${_escapeHtml(targetName)}</strong>`);
+      if (targetName) lines.push(`Target: <strong>${spellTargetHtml}</strong>`);
       if (effDc != null) {
         const save = derived.saveAbility ? ` ${CTSDND35.saveAbbreviations[derived.saveAbility] || derived.saveAbility}` : "";
         const half = derived.halfOnSave ? " (half)" : "";
@@ -1199,7 +1215,7 @@ export class SpellcastingWindow extends BaseApplication {
       this._pushHistory({
         id: foundry.utils.randomID(),
         title: spell.name,
-        targetName: targetName || "Area / Self",
+        targetName: visibleSpellTarget || "Area / Self",
         outcomeClass: failed ? "fumble" : "hit",
         outcomeLabel: failed ? "FAILED" : "CAST",
         summary: `<span>L${level} ${_escapeHtml(schoolLabel)}</span>`,
@@ -1207,7 +1223,7 @@ export class SpellcastingWindow extends BaseApplication {
       });
 
       const flavor = targetName
-        ? `${_escapeHtml(casterName)} casts ${_escapeHtml(spell.name)} at ${_escapeHtml(targetName)}`
+        ? `${_escapeHtml(casterName)} casts ${_escapeHtml(spell.name)} at ${spellTargetHtml}`
         : `${_escapeHtml(casterName)} casts ${_escapeHtml(spell.name)}`;
       const rendered = lines.map((l) => (/^<(div|ul|button)\b/i.test(String(l).trim()) ? l : `<p>${l}</p>`)).join("");
       const content = `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(spell.name)}</h3>${rendered}</div>`;

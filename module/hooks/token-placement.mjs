@@ -333,6 +333,9 @@ export async function buildTokenPlacementData(actor, scene, { x, y, levelId = ""
   if (proto.displayBars === undefined || proto.displayBars === null || Number(proto.displayBars) === noneMode) {
     overrides.displayBars = alwaysMode;
   }
+  if (proto.displayName === undefined || proto.displayName === null || Number(proto.displayName) === noneMode) {
+    overrides.displayName = alwaysMode;
+  }
   if (typeof actor.getTokenDocument === "function") {
     const tokenDoc = await actor.getTokenDocument(overrides);
     return typeof tokenDoc?.toObject === "function" ? tokenDoc.toObject() : tokenDoc;

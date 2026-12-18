@@ -429,6 +429,25 @@
     "TeleportPads.PairedNotice": "Linked teleport pads: {from} ↔ {to}.",
     "TeleportPads.SelectTokenHint": "Select your token (or assign a character) before clicking a teleport pad.",
     "TeleportPads.ErrorNoGm": "An active GM is required to use this teleport pad.",
-    "TeleportPads.ErrorTimeout": "Timed out waiting for the GM to complete the teleport."
+    "TeleportPads.ErrorTimeout": "Timed out waiting for the GM to complete the teleport.",
+
+    "MonsterKnowledge.EnableName": "Hide unknown monster names per player",
+    "MonsterKnowledge.EnableHint": "Displays \"Unknown\" for non-basic monster names (on tokens, the Combat Tracker, combat/spell windows, and chat) until an individual player learns that monster. GMs always see real names.",
+    "MonsterKnowledge.Unknown": "Unknown",
+    "MonsterKnowledge.HudButton": "Monster Knowledge",
+    "MonsterKnowledge.HudAlwaysKnown": "Monster Knowledge: known to everyone",
+    "MonsterKnowledge.HudCount": "Monster Knowledge ({known}/{total} players know)",
+    "MonsterKnowledge.DialogTitle": "Monster Knowledge: {name}",
+    "MonsterKnowledge.StatusBasic": "Basic monster (known by all players unless set to Require learning).",
+    "MonsterKnowledge.StatusUnknown": "Not a basic monster (shows as Unknown until a player learns it).",
+    "MonsterKnowledge.ModeLabel": "Visibility Mode",
+    "MonsterKnowledge.ModeAuto": "Auto (basic known, others must be learned)",
+    "MonsterKnowledge.ModeKnown": "Always known to everyone",
+    "MonsterKnowledge.ModeRequireLearn": "Require learning (even if basic/friendly)",
+    "MonsterKnowledge.PlayersLabel": "Players who have learned this monster",
+    "MonsterKnowledge.SelectAll": "All",
+    "MonsterKnowledge.SelectNone": "None",
+    "MonsterKnowledge.AutoTag": "auto",
+    "MonsterKnowledge.NoPlayers": "No non-GM players in this world."
   }
 }

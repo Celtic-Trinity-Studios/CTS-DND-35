@@ -179,6 +179,7 @@ const inactiveHiddenScene = { id: "s3", active: false, grid: { size: 100 }, toke
   assert.equal(fallback.elevation, 10);
   assert.equal(fallback.sight.enabled, true);
   assert.equal(fallback.displayBars, 50);
+  assert.equal(fallback.displayName, 50);
   assert.equal(fallback.bar1.attribute, "attributes.hp");
 
   let receivedOverrides = null;
@@ -198,6 +199,7 @@ const inactiveHiddenScene = { id: "s3", active: false, grid: { size: 100 }, toke
     sight: { enabled: true },
     bar1: { attribute: "attributes.hp" },
     displayBars: 50,
+    displayName: 50,
   });
   assert.equal(built.level, "lvl1");
 }

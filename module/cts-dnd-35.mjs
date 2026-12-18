@@ -81,8 +81,14 @@ import { registerInGameHelpHooks } from "./hooks/help-ui.mjs";
 import {
   registerTokenCombatHooks,
   syncAllCharacterTokenDefaultsForExistingWorld,
+  syncAllTokenDisplayNamesForExistingWorld,
   syncAllTokenSizesForExistingWorld,
 } from "./hooks/token-combat.mjs";
+import {
+  monsterKnowledgeApi,
+  refreshAllMonsterNames,
+  registerMonsterKnowledgeHooks,
+} from "./hooks/monster-knowledge.mjs";
 import {
   registerStatusEffectHooks,
   registerStatusEffectsConfig,
@@ -190,6 +196,7 @@ Hooks.once("init", function () {
     getTeleportPads: (scene) => getTeleportPads(scene),
     teleportTokenToPad: (tokens, targetSceneId, targetPadId, options) =>
       teleportTokenToPad(tokens, targetSceneId, targetPadId, options),
+    monsterKnowledge: monsterKnowledgeApi,
     /** Documented Active Effect attribute keys for this system */
     activeEffectAttributeKeys: ACTIVE_EFFECT_ATTRIBUTE_KEYS,
     bonusSpellsForScore,
@@ -366,6 +373,24 @@ Hooks.once("init", function () {
     config: false,
     type: Boolean,
     default: false,
+  });
+
+  game.settings.register("cts-dnd-35", "tokenDisplayNamesMigrated", {
+    name: "Token display names migrated",
+    scope: "world",
+    config: false,
+    type: Boolean,
+    default: false,
+  });
+
+  game.settings.register("cts-dnd-35", "enableMonsterKnowledge", {
+    name: game.i18n.localize("CTSDND35.MonsterKnowledge.EnableName"),
+    hint: game.i18n.localize("CTSDND35.MonsterKnowledge.EnableHint"),
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => refreshAllMonsterNames(),
   });
 
   game.settings.register("cts-dnd-35", "encumbranceMode", {
@@ -569,6 +594,7 @@ Hooks.once("init", function () {
   });
 
   registerTokenCombatHooks();
+  registerMonsterKnowledgeHooks();
   registerStatusEffectHooks();
   registerCombatTrackerHooks();
   registerCombatWindowHooks();
@@ -683,6 +709,9 @@ Hooks.once("init", function () {
     if (foundry.utils.getProperty(data, "prototypeToken.displayBars") === undefined) {
       patch["prototypeToken.displayBars"] = globalThis.CONST?.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
     }
+    if (foundry.utils.getProperty(data, "prototypeToken.displayName") === undefined) {
+      patch["prototypeToken.displayName"] = globalThis.CONST?.TOKEN_DISPLAY_MODES?.ALWAYS ?? 50;
+    }
     if (
       data.type === "character" &&
       foundry.utils.getProperty(data, "prototypeToken.sight.enabled") === undefined
@@ -756,6 +785,15 @@ Hooks.once("ready", async function () {
       await game.settings.set("cts-dnd-35", "characterTokenDefaultsMigrated", true);
     } catch (err) {
       console.warn("CTS DND 3.5 | Unable to migrate existing character token defaults.", err);
+    }
+  }
+
+  if (!game.settings.get("cts-dnd-35", "tokenDisplayNamesMigrated")) {
+    try {
+      await syncAllTokenDisplayNamesForExistingWorld();
+      await game.settings.set("cts-dnd-35", "tokenDisplayNamesMigrated", true);
+    } catch (err) {
+      console.warn("CTS DND 3.5 | Unable to migrate existing token display names.", err);
     }
   }
 

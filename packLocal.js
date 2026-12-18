@@ -670,7 +670,7 @@ async function packData() {
         const tokenSize = tokenGridSizeForCreature(sizeKey, row.space);
         const actor = {
             _id: actorId, name: row.name, type: "npc", img: monsterImg,
-            prototypeToken: { texture: { src: monsterImg }, width: tokenSize.width, height: tokenSize.height, bar1: { attribute: "attributes.hp" }, displayBars: 40 },
+            prototypeToken: { texture: { src: monsterImg }, width: tokenSize.width, height: tokenSize.height, bar1: { attribute: "attributes.hp" }, displayBars: 40, displayName: 50 },
             items: itemIds,
             effects: [],
             system: {

@@ -24,6 +24,7 @@ import {
 } from "../helpers/crit-fumble.mjs";
 import { concealmentNote } from "../helpers/lighting.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
+import { formatCreatureNameHtml, getVisibleCreatureName } from "../hooks/monster-knowledge.mjs";
 import { applyDamageToTarget, undoDamageOnTarget } from "../utils/combat-damage.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
@@ -140,7 +141,10 @@ export class CombatWindow extends BaseApplication {
     const attacker = this._getAttackerActorSync();
     const target = this._getTargetToken();
     const base = game.i18n.localize("CTSDND35.CombatWindow.Title");
-    if (attacker && target) return `${base}: ${attacker.name} vs ${target.name}`;
+    if (attacker && target) {
+      const targetLabel = getVisibleCreatureName(target.actor, { token: target.document ?? target }) || target.name;
+      return `${base}: ${attacker.name} vs ${targetLabel}`;
+    }
     if (attacker) return `${base}: ${attacker.name}`;
     return base;
   }
@@ -310,7 +314,7 @@ export class CombatWindow extends BaseApplication {
       const def = getTargetDefense(target.system, { acMode: this.state.acMode });
       targetView = {
         tokenId: targetToken.id,
-        name: targetToken.name || target.name,
+        name: getVisibleCreatureName(target, { token: targetToken.document ?? targetToken }) || targetToken.name || target.name,
         img: targetToken.document?.texture?.src || target.img || "icons/svg/mystery-man.svg",
         hpValue: Math.floor(Number(tHp.value) || 0),
         hpMax: Math.floor(Number(tHp.max) || 0),
@@ -771,6 +775,8 @@ export class CombatWindow extends BaseApplication {
       const targetToken = this._getTargetToken();
       const target = targetToken?.actor ?? null;
       const targetName = targetToken?.name || target?.name || "";
+      const visibleTargetName = target ? (getVisibleCreatureName(target, { token: targetToken?.document ?? targetToken }) || targetName) : targetName;
+      const targetNameHtml = targetName ? formatCreatureNameHtml(targetName, { actor: target, token: targetToken }) : "";
       const targetExact = _canSeeExactStats(target);
 
       const bonuses = fullAttack ? attack.attackBonuses : [attack.attackBonuses[0]];
@@ -1271,7 +1277,7 @@ export class CombatWindow extends BaseApplication {
           id: foundry.utils.randomID(),
           attackName: attack.name,
           swingLabel: bonuses.length > 1 ? `#${i + 1}` : "",
-          targetName: targetName || "No target",
+          targetName: visibleTargetName || "No target",
           targetTokenId: targetToken?.id ?? null,
           targetActorUuid: target?.uuid ?? null,
           rollTotal: atkTotal,
@@ -1327,7 +1333,7 @@ export class CombatWindow extends BaseApplication {
       const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
       const speaker = ChatMessageDoc.getSpeaker({ actor: attacker, token: attackerToken?.document ?? attackerToken });
       const flavor = targetName
-        ? `${_escapeHtml(attackerName)} attacks ${_escapeHtml(targetName)} with ${_escapeHtml(attack.name)}${fullAttack ? " (Full Attack)" : ""}`
+        ? `${_escapeHtml(attackerName)} attacks ${targetNameHtml} with ${_escapeHtml(attack.name)}${fullAttack ? " (Full Attack)" : ""}`
         : `${_escapeHtml(attackerName)} attacks with ${_escapeHtml(attack.name)}${fullAttack ? " (Full Attack)" : ""}`;
 
       const messageData = {
