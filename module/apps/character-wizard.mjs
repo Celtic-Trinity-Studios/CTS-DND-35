@@ -130,7 +130,7 @@ export class CharacterWizard extends BaseApplication {
       selectedClasses: [],
       classSearch: "",
       activeClassUuid: "",
-      showUnavailable: true,
+      showUnavailable: false,
       skillFilter: "all",
       skillRanks: {
         primary: this._initSkillRanks(),
@@ -174,7 +174,7 @@ export class CharacterWizard extends BaseApplication {
     }
     const context = super.getData() ?? {};
     const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
-    const showUnavailable = this.state.showUnavailable !== false;
+    const showUnavailable = this.state.showUnavailable === true;
     context.actor = this.actor;
     context.state = this.state;
     context.config = CTSDND35;
@@ -1115,7 +1115,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _filteredClassesList() {
-    const showUnavailable = this.state.showUnavailable !== false;
+    const showUnavailable = this.state.showUnavailable === true;
     let list = this.classChoices.map((c) => {
       const check = this._isClassAvailable(c);
       return { ...c, available: check.ok };
@@ -1590,7 +1590,7 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       const show = ev.currentTarget.dataset.showUnavailable === "true";
       const resetSkill = ev.currentTarget.dataset.resetSkillFilter === "true" && this.state.skillFilter !== "all";
-      if ((this.state.showUnavailable !== false) === show && !resetSkill) return;
+      if ((this.state.showUnavailable === true) === show && !resetSkill) return;
       this.state.showUnavailable = show;
       if (ev.currentTarget.dataset.resetSkillFilter === "true") this.state.skillFilter = "all";
       this.render();

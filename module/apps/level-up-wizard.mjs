@@ -36,7 +36,7 @@ export class LevelUpWizard extends BaseApplication {
       selectedClassUuid: "",
       classSearch: "",
       activeClassUuid: "",
-      showUnavailable: true,
+      showUnavailable: false,
       skillFilter: "all",
       hpMethod: "fixed",
       hpManual: 1,
@@ -334,7 +334,7 @@ export class LevelUpWizard extends BaseApplication {
     await this._loadSpellChoices();
 
     const context = super.getData() ?? {};
-    const showUnavailable = this.state.showUnavailable !== false;
+    const showUnavailable = this.state.showUnavailable === true;
     const featSearch = this.state.featSearch.toLowerCase().trim();
     const nextLevel = this._nextLevel();
 
@@ -578,7 +578,7 @@ export class LevelUpWizard extends BaseApplication {
       ev.preventDefault();
       const show = ev.currentTarget.dataset.showUnavailable === "true";
       const resetSkill = ev.currentTarget.dataset.resetSkillFilter === "true" && this.state.skillFilter !== "all";
-      if ((this.state.showUnavailable !== false) === show && !resetSkill) return;
+      if ((this.state.showUnavailable === true) === show && !resetSkill) return;
       this.state.showUnavailable = show;
       if (ev.currentTarget.dataset.resetSkillFilter === "true") this.state.skillFilter = "all";
       this.render();
