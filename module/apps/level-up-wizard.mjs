@@ -29,6 +29,12 @@ import {
   levelUpHpRollFormula,
 } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
+import {
+  ABILITY_KEYS,
+  getLevel0AbilityPointsForLevel,
+  isStandardClassName,
+  validateLevel0AbilityAllocations
+} from "../helpers/level-zero.mjs";
 import { getActorClassXpSummary } from "../utils/class-xp.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
@@ -44,14 +50,15 @@ export class LevelUpWizard extends BaseApplication {
     this.featChoices = [];
     this.spellChoices = [];
     this.state = {
-      step: 1,
+      step: "class",
       selectedClassUuid: "",
       classSearch: "",
       activeClassUuid: "",
       showUnavailable: false,
       skillFilter: "all",
-      hpMethod: getHouseRules().levelUpHpRule === "max" ? "max" : "fixed",
+      hpMethod: (this._isFreeLevel1() || getHouseRules().levelUpHpRule === "max") ? "max" : "fixed",
       hpManual: 1,
+      abilityIncreases: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
       skillRanks: this._initSkillRanks(),
       featSearch: "",
       featTypeFilter: "all",
@@ -169,8 +176,35 @@ export class LevelUpWizard extends BaseApplication {
     return this._totalLevel() + 1;
   }
 
+  _isLevel0Origin() {
+    return Boolean(this.actor.getFlag?.("cts-dnd-35", "level0Origin"));
+  }
+
+  _isFreeLevel1() {
+    return (
+      this._isLevel0Origin() &&
+      Boolean(this.actor.getFlag?.("cts-dnd-35", "level0PendingFreeLevel1")) &&
+      this._totalLevel() === 0
+    );
+  }
+
+  _abilityPointsConfig() {
+    return getLevel0AbilityPointsForLevel(this._nextLevel(), { isLevel0Origin: this._isLevel0Origin() });
+  }
+
+  _projectedAbilityScore(key) {
+    const ab = this.actor.system?.abilities?.[key] || {};
+    const base = Number(ab.effective ?? ab.value) || 10;
+    const add = Math.max(0, Math.floor(Number(this.state?.abilityIncreases?.[key]) || 0));
+    return base + add;
+  }
+
+  _projectedAbilityMod(key) {
+    return Math.floor((this._projectedAbilityScore(key) - 10) / 2);
+  }
+
   _intMod() {
-    return this.actor.system?.abilities?.int?.mod ?? 0;
+    return this._projectedAbilityMod("int");
   }
 
   _skillPointBudget() {
@@ -178,7 +212,8 @@ export class LevelUpWizard extends BaseApplication {
     if (!cls) return 0;
     const humanBonus = (this.actor.system?.details?.race || "").toLowerCase() === "human" ? 1 : 0;
     const extra = getHouseRules().extraSkillPointsPerLevel || 0;
-    return Math.max(1, cls.skillRanksPerLevel + this._intMod() + humanBonus + extra);
+    const perLevel = Math.max(1, cls.skillRanksPerLevel + this._intMod() + humanBonus + extra);
+    return this._isFreeLevel1() ? perLevel * 4 : perLevel;
   }
 
   _isClassSkill(skillKey) {
@@ -210,6 +245,7 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _isFeatLevel() {
+    if (this._isFreeLevel1()) return false;
     const hr = getHouseRules();
     if (hr.classLevelXp) {
       const nextClassLevel = this._classLevelAfterGain();
@@ -223,19 +259,30 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _isClassAvailable(classChoice) {
-    return evaluateClassAvailability({
+    const check = evaluateClassAvailability({
       requirements: classChoice?.requirements || {},
       actor: this.actor,
       knownFeatNames: this._getCurrentFeatNames(),
       ignoreAlignmentRestrictions: getHouseRules().ignoreAlignmentRestrictions,
       skillCatalog: CTSDND35.skills
     });
+    if (this._isFreeLevel1() && !isStandardClassName(classChoice?.name)) {
+      return {
+        ...check,
+        ok: false,
+        reasons: ["Zero to Hero: Level 0 → 1 requires a standard class", ...(check.reasons || [])]
+      };
+    }
+    return check;
   }
 
   _evaluateFeatPrerequisites(feat) {
+    const projectedAbilities = Object.fromEntries(
+      ABILITY_KEYS.map((k) => [k, { value: this._projectedAbilityScore(k) }])
+    );
     return evaluateFeatPrerequisites({
       prereqText: feat.prerequisites,
-      abilities: this.actor.system?.abilities,
+      abilities: projectedAbilities,
       bab: this.actor.system?.attributes?.bab?.total,
       totalLevel: this._nextLevel(),
       knownFeatNames: this._getCurrentFeatNames(),
@@ -331,7 +378,7 @@ export class LevelUpWizard extends BaseApplication {
     const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
     if (!cls) return 0;
     const hd = parseHitDieSides(cls.hitDie || "d8");
-    const conMod = Math.floor(Number(this.actor.system?.abilities?.con?.mod) || 0);
+    const conMod = this._projectedAbilityMod("con");
     const hasFrail = Boolean(this.actor.system?.attributes?.featProfile?.flawFrail) ||
       this.actor.items.some((i) => i.type === "feat" && isFlawItem(i) && /\bfrail\b/i.test(i.name || ""));
     let raw = 1;
@@ -409,12 +456,52 @@ export class LevelUpWizard extends BaseApplication {
     const budget = this._skillPointBudget();
     const spent = this._skillSpent();
 
+    const isLevel0Origin = this._isLevel0Origin();
+    const isFreeLevel1 = this._isFreeLevel1();
+    const abilityCfg = this._abilityPointsConfig();
+    const hasAbilityStep = abilityCfg.budget > 0;
+    const validSteps = hasAbilityStep
+      ? ["class", "abilities", "skills", "feats", "spells"]
+      : ["class", "skills", "feats", "spells"];
+    if (!validSteps.includes(this.state.step)) this.state.step = "class";
+
+    const abilityCheck = validateLevel0AbilityAllocations(this.state.abilityIncreases, abilityCfg);
+
     context.actor = this.actor;
     context.state = this.state;
-    context.isStep1 = this.state.step === 1;
-    context.isStep2 = this.state.step === 2;
-    context.isStep3 = this.state.step === 3;
-    context.isStep4 = this.state.step === 4;
+    context.isLevel0Origin = isLevel0Origin;
+    context.isFreeLevel1 = isFreeLevel1;
+    context.hasAbilityStep = hasAbilityStep;
+    context.abilityPointsBudget = abilityCfg.budget;
+    context.abilityMaxPerStat = abilityCfg.maxPerStat;
+    context.abilityPointsSpent = abilityCheck.spent;
+    context.abilityPointsRemaining = abilityCheck.remaining;
+    context.abilityPointsComplete = abilityCheck.complete;
+    context.abilityIncreaseRows = ABILITY_KEYS.map((key) => {
+      const ab = this.actor.system?.abilities?.[key] || {};
+      const current = Number(ab.value) || 10;
+      const effective = Number(ab.effective ?? ab.value) || 10;
+      const add = Math.max(0, Math.floor(Number(this.state.abilityIncreases?.[key]) || 0));
+      const nextVal = current + add;
+      const nextMod = Math.floor((effective + add - 10) / 2);
+      return {
+        key,
+        label: CTSDND35.abilities[key],
+        current,
+        add,
+        nextVal,
+        nextMod,
+        nextModLabel: nextMod >= 0 ? `+${nextMod}` : `${nextMod}`,
+        canInc: add < abilityCfg.maxPerStat && abilityCheck.remaining > 0,
+        canDec: add > 0
+      };
+    });
+
+    context.isStep1 = this.state.step === "class";
+    context.isStepAbilities = this.state.step === "abilities";
+    context.isStep2 = this.state.step === "skills";
+    context.isStep3 = this.state.step === "feats";
+    context.isStep4 = this.state.step === "spells";
     const classSearch = this.state.classSearch.toLowerCase().trim();
     context.classChoicesForSelect = (showUnavailable ? allClassChoices : allClassChoices.filter((c) => c.available))
       .filter((c) => !classSearch || c.name.toLowerCase().includes(classSearch))
@@ -507,7 +594,7 @@ export class LevelUpWizard extends BaseApplication {
     context.skillRows = Object.entries(CTSDND35.skills).map(([key, def]) => {
       const currentRanks = Number(this.actor.system?.skills?.[key]?.ranks) || 0;
       const addRanks = Number(this.state.skillRanks[key]) || 0;
-      const abilityMod = this.actor.system?.abilities?.[def.ability]?.mod || 0;
+      const abilityMod = this._projectedAbilityMod(def.ability);
       const isClassSkill = selectedClassSkills.includes(key);
       const rankCap = this._skillRankCap(key);
       const projectedRanks = currentRanks + addRanks;
@@ -667,8 +754,36 @@ export class LevelUpWizard extends BaseApplication {
 
     html.find(".step-indicator").click((ev) => {
       ev.preventDefault();
-      const step = Number(ev.currentTarget.dataset.step) || 1;
-      this.state.step = Math.min(4, Math.max(1, step));
+      const step = String(ev.currentTarget.dataset.step || "class");
+      const allowed = this._abilityPointsConfig().budget > 0
+        ? ["class", "abilities", "skills", "feats", "spells"]
+        : ["class", "skills", "feats", "spells"];
+      if (!allowed.includes(step)) return;
+      this.state.step = step;
+      this.render();
+    });
+
+    html.find(".lu-ability-inc").click((ev) => {
+      ev.preventDefault();
+      const key = ev.currentTarget.dataset.ability;
+      if (!key || !ABILITY_KEYS.includes(key)) return;
+      const cfg = this._abilityPointsConfig();
+      if (cfg.budget <= 0) return;
+      const cur = Math.max(0, Math.floor(Number(this.state.abilityIncreases?.[key]) || 0));
+      if (cur >= cfg.maxPerStat) return;
+      const check = validateLevel0AbilityAllocations(this.state.abilityIncreases, cfg);
+      if (check.remaining <= 0) return;
+      this.state.abilityIncreases[key] = cur + 1;
+      this.render();
+    });
+
+    html.find(".lu-ability-dec").click((ev) => {
+      ev.preventDefault();
+      const key = ev.currentTarget.dataset.ability;
+      if (!key || !ABILITY_KEYS.includes(key)) return;
+      const cur = Math.max(0, Math.floor(Number(this.state.abilityIncreases?.[key]) || 0));
+      if (cur <= 0) return;
+      this.state.abilityIncreases[key] = cur - 1;
       this.render();
     });
 
@@ -739,9 +854,12 @@ export class LevelUpWizard extends BaseApplication {
 
     html.find(".wizard-summary-chip").click((ev) => {
       ev.preventDefault();
-      const step = Number(ev.currentTarget.dataset.step);
-      if (!Number.isFinite(step)) return;
-      this.state.step = Math.min(4, Math.max(1, step));
+      const step = String(ev.currentTarget.dataset.step || "");
+      const allowed = this._abilityPointsConfig().budget > 0
+        ? ["class", "abilities", "skills", "feats", "spells"]
+        : ["class", "skills", "feats", "spells"];
+      if (!allowed.includes(step)) return;
+      this.state.step = step;
       this.render();
     });
 
@@ -881,6 +999,14 @@ export class LevelUpWizard extends BaseApplication {
       ui.notifications.warn("Select a class to level up.");
       return;
     }
+    const abilityCfg = this._abilityPointsConfig();
+    if (abilityCfg.budget > 0) {
+      const abilityCheck = validateLevel0AbilityAllocations(this.state.abilityIncreases, abilityCfg);
+      if (!abilityCheck.ok || !abilityCheck.complete) {
+        ui.notifications.warn(abilityCheck.reason || `Allocate all ${abilityCfg.budget} ability points before applying.`);
+        return;
+      }
+    }
     if (this._skillSpent() > this._skillPointBudget()) {
       ui.notifications.warn("You have spent more skill points than available.");
       return;
@@ -952,12 +1078,21 @@ export class LevelUpWizard extends BaseApplication {
       ui.notifications.error("This token was deleted, so the level-up was not saved. Open the actor from the Actors sidebar and level up there.");
       return;
     }
+    const isFreeLevel1 = this._isFreeLevel1();
     const newTotalLevel = this._nextLevel();
     const sheetActor = this.actor;
     this.actor = savedActor;
     this._saving = true;
 
     try {
+    if (isFreeLevel1) {
+      const commonerIds = this.actor.items
+        .filter((i) => i.type === "class" && i.name.toLowerCase() === "commoner")
+        .map((i) => i.id);
+      if (commonerIds.length) {
+        await this.actor.deleteEmbeddedDocuments("Item", commonerIds);
+      }
+    }
     const existingClass = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === cls.name.toLowerCase());
     const oldClassLevel = Number(existingClass?.system?.level) || 0;
     const newClassLevel = oldClassLevel + 1;
@@ -973,11 +1108,27 @@ export class LevelUpWizard extends BaseApplication {
     const hpGain = this._hpGainForDisplay();
     const hpValue = Number(this.actor.system?.attributes?.hp?.value) || 0;
     const hpMax = Number(this.actor.system?.attributes?.hp?.max) || 0;
+    const nextHpMax = isFreeLevel1 ? hpGain : (hpMax + hpGain);
+    const nextHpValue = isFreeLevel1
+      ? Math.min(nextHpMax, hpValue + Math.max(0, nextHpMax - hpMax))
+      : (hpValue + hpGain);
     const updates = {
-      "system.attributes.hp.max": hpMax + hpGain,
-      "system.attributes.hp.value": hpValue + hpGain,
+      "system.attributes.hp.max": nextHpMax,
+      "system.attributes.hp.value": nextHpValue,
       "system.spellcasting.classes": foundry.utils.deepClone(this.actor.system?.spellcasting?.classes || {})
     };
+    if (isFreeLevel1) {
+      updates["flags.cts-dnd-35.level0PendingFreeLevel1"] = false;
+    }
+    if (abilityCfg.budget > 0) {
+      for (const key of ABILITY_KEYS) {
+        const add = Math.max(0, Math.floor(Number(this.state.abilityIncreases?.[key]) || 0));
+        if (add > 0) {
+          const curVal = Number(this.actor.system?.abilities?.[key]?.value) || 10;
+          updates[`system.abilities.${key}.value`] = curVal + add;
+        }
+      }
+    }
     for (const [key, add] of Object.entries(this.state.skillRanks)) {
       updates[`system.skills.${key}.ranks`] = (Number(this.actor.system?.skills?.[key]?.ranks) || 0) + (Number(add) || 0);
     }

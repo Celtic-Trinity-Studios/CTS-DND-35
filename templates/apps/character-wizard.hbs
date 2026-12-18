@@ -1,5 +1,5 @@
 <form class="cts-dnd-35 wizard wizard-classic" autocomplete="off" onsubmit="event.preventDefault();">
-  <div class="wizard-classic-title">Character Generation</div>
+  <div class="wizard-classic-title">Character Generation{{#if isLevel0}} — Zero to Hero{{/if}}</div>
   <div class="wizard-selection-summary" role="navigation" aria-label="Current choices">
     {{#each wizardSummaryChips as |chip|}}
     <button type="button" class="wizard-summary-chip{{#if (cts-eq chip.step ../state.step)}} active{{/if}}" data-step="{{chip.step}}" title="Go to {{chip.label}}">
@@ -43,6 +43,24 @@
             <div class="form-group">
               <label>Character Name</label>
               <input type="text" data-prop="basics.name" value="{{state.basics.name}}" />
+            </div>
+            <div class="wizard-origin-box">
+              <div class="wizard-origin-head">
+                <strong>Starting Mode</strong>
+                <div class="wizard-availability-toggle" role="group" aria-label="Starting mode">
+                  <button type="button" class="set-level0-mode{{#unless isLevel0}} active{{/unless}}" data-level0="false">Standard</button>
+                  <button type="button" class="set-level0-mode{{#if isLevel0}} active{{/if}}" data-level0="true">Zero to Hero</button>
+                </div>
+              </div>
+              {{#if isLevel0}}
+              <p class="notes" style="margin:6px 0 0;">
+                <strong>Zero to Hero (Level 0):</strong> Start at Level 0 with Commoner stats (all 10s, d4 HP, 0 BAB/saves). Lower stats down to 3 using symmetric 3.5e point buy to raise others or buy extra feats (2, 3, 4… pts). Racial bonuses apply afterward. Advance to Level 1 for free into a standard class (replacing Commoner), and gain <strong>+2 stat points per level</strong> up to Level 12 (max +1 per stat).
+              </p>
+              {{else}}
+              <p class="notes" style="margin:6px 0 0;">
+                Standard D&amp;D 3.5 character creation starting at Level 1 or higher. Switch to <strong>Zero to Hero</strong> to start at Level 0 with custom progression overrides.
+              </p>
+              {{/if}}
             </div>
           </div>
         </div>
@@ -131,9 +149,26 @@
 
       {{#if isStep3}}
       <div class="wizard-step-head">
-        <h3>Select a Class for your Character</h3>
+        <h3>{{#if isLevel0}}Starting Class — Zero to Hero (Level 0){{else}}Select a Class for your Character{{/if}}</h3>
+        {{#unless isLevel0}}
         {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
+        {{/unless}}
       </div>
+      {{#if isLevel0}}
+      <div class="wizard-level0-banner">
+        <h4>Commoner (Level 0)</h4>
+        <p>Zero to Hero characters begin their adventure at <strong>Level 0</strong> with commoner stats:</p>
+        <ul>
+          <li><strong>Hit Die:</strong> d4 (4 + Con modifier, min 1 HP)</li>
+          <li><strong>Base Attack Bonus:</strong> +0 &nbsp;|&nbsp; <strong>Base Saves:</strong> Fort +0, Ref +0, Will +0</li>
+          <li><strong>Skill Points:</strong> 2 + Int modifier (min 1; +1 if Human)</li>
+          <li><strong>Class Skills:</strong> {{level0CommonerSkillLabels}}</li>
+        </ul>
+        <p class="notes" style="margin-bottom:0;">
+          Upon reaching Level 1, you receive your first level <strong>for free</strong> (0 XP) and may choose any of the 11 standard PHB classes (Barbarian, Bard, Cleric, Druid, Fighter, Monk, Paladin, Ranger, Rogue, Sorcerer, or Wizard). That class replaces your Level 0 Commoner stats while keeping your abilities, feats, and skills.
+        </p>
+      </div>
+      {{else}}
       <div class="form-group">
         <label>Search</label>
         <input type="text" data-prop="classSearch" value="{{state.classSearch}}" placeholder="Type here to search classes" />
@@ -206,6 +241,7 @@
         </div>
       </div>
       {{/if}}
+      {{/if}}
 
       {{#if isStep4}}
       <div class="wizard-step-head">
@@ -241,6 +277,11 @@
 
       {{#if isStep5}}
       <div class="wizard-step-head"><h3>Select Ability Scores for your Character</h3></div>
+      {{#if isLevel0}}
+      <div class="wizard-level0-banner wizard-level0-banner--compact">
+        <strong>Zero to Hero — Symmetric 3.5e Point Buy:</strong> All base stats start at <strong>10</strong> with <strong>0 points</strong>. Lower a stat (min <strong>3</strong>) to earn points, raise stats (max <strong>18</strong>), or trade points for extra feats. Racial modifiers are applied afterward.
+      </div>
+      {{else}}
       <div class="wizard-ability-method-bar">
         <div class="form-group">
           <label>Generation Method</label>
@@ -260,38 +301,77 @@
         </button>
         {{/if}}
       </div>
+      {{/if}}
       <div class="wizard-split">
         <div class="wizard-scroll-list wizard-ability-list">
-          <div class="wizard-ability-row wizard-ability-head">
+          <div class="wizard-ability-row wizard-ability-head{{#if showAbilityCost}} has-cost{{/if}}">
             <span class="wizard-ab-col-name">Ability</span>
             <span class="wizard-ab-col-base">Base</span>
+            {{#if showAbilityCost}}<span class="wizard-ab-col-cost">Cost</span>{{/if}}
             <span class="wizard-ab-col-race">Race</span>
             <span class="wizard-ab-col-total">Total</span>
             <span class="wizard-ab-col-mod">Mod</span>
           </div>
           {{#each abilityRows as |ab|}}
-          <div class="wizard-ability-row">
+          <div class="wizard-ability-row{{#if ../showAbilityCost}} has-cost{{/if}}">
             <span class="wizard-ab-col-name">{{ab.label}}</span>
             <div class="wizard-ability-controls wizard-ab-col-base">
               <button type="button" class="ability-dec" data-ability="{{ab.key}}">−</button>
               <input type="number" data-prop="abilities.{{ab.key}}" value="{{ab.base}}" min="{{../abilityMin}}" max="{{../abilityMax}}" />
               <button type="button" class="ability-inc" data-ability="{{ab.key}}">+</button>
             </div>
+            {{#if ../showAbilityCost}}
+            <span class="wizard-ab-col-cost {{ab.costClass}}">{{ab.costLabel}}</span>
+            {{/if}}
             <span class="wizard-ab-col-race {{#if ab.hasRacial}}has-mod{{/if}}">{{#if ab.hasRacial}}{{ab.racialLabel}}{{else}}—{{/if}}</span>
             <span class="wizard-ab-col-total"><strong>{{ab.total}}</strong></span>
             <span class="wizard-ab-col-mod notes">{{ab.modLabel}}</span>
           </div>
           {{/each}}
-          {{#if isPointBuy}}
+          {{#if isLevel0}}
+          <div class="wizard-feat-buy-bar">
+            <div class="wizard-feat-buy-info">
+              <strong>Buy Extra Feats:</strong>
+              <span class="notes">Next feat costs <strong>{{level0NextFeatCost}}</strong> pts{{#if level0BoughtFeats}} (total spent: {{level0Pb.featCost}} pts){{/if}}</span>
+            </div>
+            <div class="wizard-ability-controls">
+              <button type="button" class="bought-feat-dec" title="Refund last bought feat">−</button>
+              <span class="wizard-feat-buy-count">{{level0BoughtFeats}}</span>
+              <button type="button" class="bought-feat-inc" title="Buy extra feat for {{level0NextFeatCost}} pts">+</button>
+            </div>
+          </div>
+          <div class="wizard-pointbuy-bar {{#if isPointBuyOver}}is-over{{/if}}">
+            Points Remaining: <strong>{{pointBuyRemaining}}</strong>
+            {{#if isPointBuyOver}}<span style="margin-left:8px;">(Overspent — lower a stat or refund a feat)</span>{{/if}}
+          </div>
+          {{else if isPointBuy}}
           <div class="wizard-pointbuy-bar {{#if isPointBuyOver}}is-over{{/if}}">
             Point Buy Remaining: <strong>{{pointBuyRemaining}}</strong> / 25
           </div>
           {{/if}}
         </div>
         <div class="wizard-detail-column">
-          <h4>{{#if isGridMethod}}6×6 Stat Grid{{else}}Description of Abilities{{/if}}</h4>
+          <h4>{{#if isLevel0}}Zero to Hero Point Buy{{else if isGridMethod}}6×6 Stat Grid{{else}}Description of Abilities{{/if}}</h4>
           <div class="wizard-detail-body">
-            {{#if isGridMethod}}
+            {{#if isLevel0}}
+              <p>Costs match standard D&amp;D 3.5 point buy centered at <strong>10 (0 pts)</strong>, mirrored symmetrically down to <strong>3</strong>:</p>
+              <table class="wizard-l0-cost-table">
+                <thead>
+                  <tr><th>Score</th><th>Cost</th><th>Score</th><th>Cost</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>3</td><td class="is-gain">−11</td><td>11</td><td class="is-spend">+1</td></tr>
+                  <tr><td>4</td><td class="is-gain">−8</td><td>12</td><td class="is-spend">+2</td></tr>
+                  <tr><td>5</td><td class="is-gain">−6</td><td>13</td><td class="is-spend">+3</td></tr>
+                  <tr><td>6</td><td class="is-gain">−4</td><td>14</td><td class="is-spend">+4</td></tr>
+                  <tr><td>7</td><td class="is-gain">−3</td><td>15</td><td class="is-spend">+6</td></tr>
+                  <tr><td>8</td><td class="is-gain">−2</td><td>16</td><td class="is-spend">+8</td></tr>
+                  <tr><td>9</td><td class="is-gain">−1</td><td>17</td><td class="is-spend">+11</td></tr>
+                  <tr><td>10</td><td>0</td><td>18</td><td class="is-spend">+14</td></tr>
+                </tbody>
+              </table>
+              <p class="notes" style="margin-top:8px;">Extra feats may be bought repeatedly: 1st costs <strong>2 pts</strong>, 2nd costs <strong>3 pts</strong>, 3rd costs <strong>4 pts</strong>, etc. Racial modifiers are applied after allocation.</p>
+            {{else if isGridMethod}}
               <p>Roll <strong>4d6 drop lowest</strong> 36 times in order to fill a 6×6 grid. Whenever <strong>three or more 6s</strong> appear in the original roll, keep all four dice (up to 24). Then pick any row, column, or diagonal and assign the 6 scores to your abilities.</p>
               {{#if abilityGridSummary.applied}}
               <div class="wizard-grid-summary-box">
@@ -378,13 +458,23 @@
       {{#if isFeatTabFeats}}
       <p class="notes">
         {{#if featsOverspent}}
-        <span style="color:#c94c4c;">Too many feats selected ({{selectedFeats.length}} / {{featSlots}}). Remove a feat or take an optional flaw.</span>
+        <span style="color:#c94c4c;">Too many feats selected ({{selectedFeats.length}} / {{featSlots}}). Remove a feat{{#if isLevel0}}, buy an extra feat,{{/if}} or take an optional flaw.</span>
         {{else if featsRemaining}}
-        Choose feats. Remaining: <strong>{{featsRemaining}}</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}.
+        Choose feats. Remaining: <strong>{{featsRemaining}}</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}{{#if level0BoughtFeats}} (includes +{{level0BoughtFeats}} bought with stat points){{/if}}.
         {{else}}
-        No more feats may be added. Remaining: <strong>0</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}.
+        No more feats may be added. Remaining: <strong>0</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}{{#if level0BoughtFeats}} (includes +{{level0BoughtFeats}} bought with stat points){{/if}}.
         {{/if}}
       </p>
+      {{#if isLevel0}}
+      <div class="wizard-feat-buy-bar wizard-feat-buy-bar--inline">
+        <span class="notes"><strong>Stat-Point Feats:</strong> {{level0BoughtFeats}} bought ({{level0Pb.featCost}} pts spent) &nbsp;|&nbsp; Next feat: <strong>{{level0NextFeatCost}}</strong> pts &nbsp;|&nbsp; Stat points remaining: <strong>{{pointBuyRemaining}}</strong></span>
+        <div class="wizard-ability-controls">
+          <button type="button" class="bought-feat-dec" title="Refund last bought feat">−</button>
+          <span class="wizard-feat-buy-count">{{level0BoughtFeats}}</span>
+          <button type="button" class="bought-feat-inc" title="Buy extra feat for {{level0NextFeatCost}} pts">+</button>
+        </div>
+      </div>
+      {{/if}}
       <div class="wizard-split wizard-feat-split">
         <div class="wizard-feat-left">
           <div class="form-group">
@@ -511,8 +601,15 @@
       {{#if isStep8}}
       <div class="wizard-step-head">
         <h3>Starting Spells</h3>
+        {{#unless isLevel0}}
         {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
+        {{/unless}}
       </div>
+      {{#if isLevel0}}
+      <div class="wizard-level0-banner">
+        <p style="margin:0;"><strong>Zero to Hero (Level 0):</strong> Commoners do not begin with spellcasting. Click <strong>Play</strong> on the left to finish creating your Level 0 character—you will pick starting spells when advancing for free to a spellcasting class at Level 1.</p>
+      </div>
+      {{else}}
       {{#if isSpontaneousCaster}}
       <p class="notes">Known picks: <strong>{{spellPickCount}}</strong> / {{spellPickCap}}</p>
       {{/if}}
@@ -638,6 +735,7 @@
           </div>
         </div>
       </div>
+      {{/if}}
       {{/if}}
     </section>
   </div>

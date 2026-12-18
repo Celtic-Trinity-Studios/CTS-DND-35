@@ -159,6 +159,12 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.stackAllBonuses = Boolean(getHouseRules().stackAllBonuses);
     context.classLevelXp = Boolean(getHouseRules().classLevelXp);
     context.classXp = context.system.details?.classXp ?? { enabled: false, rows: [], totalXp: 0, totalPercent: 0, isBalanced: true, readyClasses: [], anyReady: false };
+    context.isLevel0Origin = Boolean(this.actor.getFlag?.("cts-dnd-35", "level0Origin"));
+    context.isLevel0PendingFreeLevel1 = Boolean(
+      context.isLevel0Origin &&
+      this.actor.getFlag?.("cts-dnd-35", "level0PendingFreeLevel1") &&
+      Number(context.system?.details?.level?.value || 0) === 0
+    );
     context.procedures = PROCEDURES;
 
     context.editable = this.isEditable;

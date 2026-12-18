@@ -30,6 +30,8 @@
       {{this.name}} {{this.level}}: {{this.xp}} / {{this.xpNext}} XP ({{this.percent}}%){{#unless @last}} · {{/unless}}
     {{/each}}
   </p>
+  {{else if isLevel0PendingFreeLevel1}}
+  <p class="cts-hint-block"><strong>Zero to Hero:</strong> Next level (Level 1) is free — choose a standard class when ready. (+2 stat points per level up to Level 12, max +1 per stat.)</p>
   {{else}}
   <p class="cts-hint-block">Next level at {{system.details.level.xpNext}} XP.</p>
   {{/if}}

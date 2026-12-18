@@ -4,26 +4,32 @@
       Level Up — {{#if selectedClassName}}{{selectedClassName}} {{classLevelAfterGain}}{{else}}Choose Class{{/if}}
     {{else}}
       Level Up — Level {{nextLevel}}
-    {{/if}}
+    {{/if}}{{#if isLevel0Origin}} (Zero to Hero){{/if}}
   </div>
   <div class="wizard-selection-summary" role="navigation" aria-label="Level up summary">
-    <button type="button" class="wizard-summary-chip{{#if isStep1}} active{{/if}}" data-step="1" title="Go to Class & HP">
+    <button type="button" class="wizard-summary-chip{{#if isStep1}} active{{/if}}" data-step="class" title="Go to Class & HP">
       <span class="wizard-summary-chip-label">Class</span>
       <span class="wizard-summary-chip-value">{{#if selectedClassName}}{{selectedClassName}} {{classLevelAfterGain}}{{else}}—{{/if}}</span>
     </button>
-    <button type="button" class="wizard-summary-chip{{#if isStep1}} active{{/if}}" data-step="1" title="Go to Class & HP">
-      <span class="wizard-summary-chip-label">HP Gain</span>
-      <span class="wizard-summary-chip-value">+{{hpGainPreview}}</span>
+    <button type="button" class="wizard-summary-chip{{#if isStep1}} active{{/if}}" data-step="class" title="Go to Class & HP">
+      <span class="wizard-summary-chip-label">{{#if isFreeLevel1}}New HP{{else}}HP Gain{{/if}}</span>
+      <span class="wizard-summary-chip-value">{{#if isFreeLevel1}}{{hpGainPreview}}{{else}}+{{hpGainPreview}}{{/if}}</span>
     </button>
-    <button type="button" class="wizard-summary-chip{{#if isStep2}} active{{/if}}" data-step="2" title="Go to Skills">
+    {{#if hasAbilityStep}}
+    <button type="button" class="wizard-summary-chip{{#if isStepAbilities}} active{{/if}}" data-step="abilities" title="Go to Ability Points">
+      <span class="wizard-summary-chip-label">Abilities</span>
+      <span class="wizard-summary-chip-value">{{abilityPointsRemaining}}/{{abilityPointsBudget}}</span>
+    </button>
+    {{/if}}
+    <button type="button" class="wizard-summary-chip{{#if isStep2}} active{{/if}}" data-step="skills" title="Go to Skills">
       <span class="wizard-summary-chip-label">Skills</span>
       <span class="wizard-summary-chip-value">{{skillPointRemaining}}/{{skillPointBudget}}</span>
     </button>
-    <button type="button" class="wizard-summary-chip{{#if isStep3}} active{{/if}}" data-step="3" title="Go to Feats">
+    <button type="button" class="wizard-summary-chip{{#if isStep3}} active{{/if}}" data-step="feats" title="Go to Feats">
       <span class="wizard-summary-chip-label">Feats</span>
       <span class="wizard-summary-chip-value">{{#if state.selectedFeatUuid}}Chosen{{else if requiresFeatChoice}}Required{{else}}Optional{{/if}}</span>
     </button>
-    <button type="button" class="wizard-summary-chip{{#if isStep4}} active{{/if}}" data-step="4" title="Go to Spells">
+    <button type="button" class="wizard-summary-chip{{#if isStep4}} active{{/if}}" data-step="spells" title="Go to Spells">
       <span class="wizard-summary-chip-label">Spells</span>
       <span class="wizard-summary-chip-value">{{spellSummaryValue}}</span>
     </button>
@@ -31,10 +37,13 @@
 
   <div class="wizard-classic-body">
     <aside class="wizard-classic-nav">
-      <button type="button" class="step-indicator {{#if isStep1}}active{{/if}}" data-step="1">Class &amp; HP</button>
-      <button type="button" class="step-indicator {{#if isStep2}}active{{/if}}" data-step="2">Skills</button>
-      <button type="button" class="step-indicator {{#if isStep3}}active{{/if}}" data-step="3">Feats</button>
-      <button type="button" class="step-indicator {{#if isStep4}}active{{/if}}" data-step="4">Spells</button>
+      <button type="button" class="step-indicator {{#if isStep1}}active{{/if}}" data-step="class">Class &amp; HP</button>
+      {{#if hasAbilityStep}}
+      <button type="button" class="step-indicator {{#if isStepAbilities}}active{{/if}}" data-step="abilities">Abilities{{#if abilityPointsRemaining}} ({{abilityPointsRemaining}}){{/if}}</button>
+      {{/if}}
+      <button type="button" class="step-indicator {{#if isStep2}}active{{/if}}" data-step="skills">Skills</button>
+      <button type="button" class="step-indicator {{#if isStep3}}active{{/if}}" data-step="feats">Feats</button>
+      <button type="button" class="step-indicator {{#if isStep4}}active{{/if}}" data-step="spells">Spells</button>
       <div class="wizard-nav-spacer"></div>
       <button type="button" class="cts-btn secondary cancel-levelup">Cancel</button>
       <button type="button" class="cts-btn apply-levelup">Apply Level Up</button>
@@ -46,6 +55,11 @@
         <h3>{{#if classLevelXp}}{{#if selectedClassName}}{{selectedClassName}} Level {{classLevelAfterGain}} Advancement{{else}}Class Level Advancement{{/if}}{{else}}Level {{nextLevel}} Advancement{{/if}}</h3>
         {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
       </div>
+      {{#if isFreeLevel1}}
+      <div class="wizard-level0-banner wizard-level0-banner--compact">
+        <strong>Zero to Hero — Free Level 1:</strong> Choose one of the 11 standard PHB classes. This replaces your Level 0 Commoner stats, sets your 1st-level max HP, grants <strong>4× skill points</strong>, and keeps your abilities, feats, and skills.
+      </div>
+      {{/if}}
       {{#if classLevelXp}}
       <p class="notes" style="margin:0;">
         {{#if selectedClassName}}
@@ -139,7 +153,7 @@
             <input type="number" data-prop="hpManual" value="{{state.hpManual}}" min="1" />
             <button type="button" class="cts-btn secondary roll-hp wizard-method-btn"><i class="fas fa-dice"></i> Roll HP</button>
           </div>
-          <div class="wizard-levelup-hp-preview">Preview: <strong>+{{hpGainPreview}} HP</strong></div>
+          <div class="wizard-levelup-hp-preview">{{#if isFreeLevel1}}New Max HP: <strong>{{hpGainPreview}} HP</strong>{{else}}Preview: <strong>+{{hpGainPreview}} HP</strong>{{/if}}</div>
         </div>
         {{#if pendingFeatures.length}}
         <div class="wizard-levelup-features">
@@ -153,6 +167,41 @@
           caster level <strong>{{spellcastingPreview.data.casterLevel}}</strong>{{#if spellcastingPreview.data.ability}} using {{spellcastingPreview.data.ability}}{{/if}}.
         </p>
         {{/if}}
+      </div>
+      {{/if}}
+
+      {{#if isStepAbilities}}
+      <div class="wizard-step-head">
+        <h3>Ability Score Increases — Zero to Hero</h3>
+      </div>
+      <p class="notes" style="margin:0 0 8px 0;">
+        Up to Level 12, Zero to Hero characters gain <strong>{{abilityPointsBudget}} stat points</strong> per level. Only <strong>{{abilityMaxPerStat}} point</strong> may be allocated to any single ability per level.
+      </p>
+      <div class="wizard-scroll-list wizard-ability-list">
+        <div class="wizard-ability-row wizard-ability-head is-levelup">
+          <span class="wizard-ab-col-name">Ability</span>
+          <span class="wizard-ab-col-base">Current</span>
+          <span class="wizard-ab-col-base">Add</span>
+          <span class="wizard-ab-col-total">New</span>
+          <span class="wizard-ab-col-mod">Mod</span>
+        </div>
+        {{#each abilityIncreaseRows as |ab|}}
+        <div class="wizard-ability-row is-levelup">
+          <span class="wizard-ab-col-name">{{ab.label}}</span>
+          <span class="wizard-ab-col-base">{{ab.current}}</span>
+          <div class="wizard-ability-controls wizard-ab-col-base">
+            <button type="button" class="lu-ability-dec" data-ability="{{ab.key}}" {{#unless ab.canDec}}disabled{{/unless}}>−</button>
+            <span class="wizard-feat-buy-count">+{{ab.add}}</span>
+            <button type="button" class="lu-ability-inc" data-ability="{{ab.key}}" {{#unless ab.canInc}}disabled{{/unless}}>+</button>
+          </div>
+          <span class="wizard-ab-col-total"><strong>{{ab.nextVal}}</strong></span>
+          <span class="wizard-ab-col-mod notes">{{ab.nextModLabel}}</span>
+        </div>
+        {{/each}}
+        <div class="wizard-pointbuy-bar {{#unless abilityPointsComplete}}is-pending{{/unless}}">
+          Points Remaining: <strong>{{abilityPointsRemaining}}</strong> / {{abilityPointsBudget}}
+          {{#unless abilityPointsComplete}}<span style="margin-left:8px;">(Allocate all points before applying)</span>{{/unless}}
+        </div>
       </div>
       {{/if}}
 

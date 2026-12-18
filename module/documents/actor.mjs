@@ -700,7 +700,8 @@ export class CTSDND35Actor extends Actor {
 
   _prepareProgress(actorData, systemData) {
     const level = Math.max(0, Math.floor(Number(systemData.details?.level?.value) || 0));
-    systemData.details.level.xpNext = xpToReachNextLevel(Math.max(1, level));
+    const isFreeLevel1 = level === 0 && Boolean(actorData.getFlag?.("cts-dnd-35", "level0PendingFreeLevel1"));
+    systemData.details.level.xpNext = isFreeLevel1 ? 0 : xpToReachNextLevel(Math.max(1, level));
     const classItems = actorData.items.filter((item) => item.type === "class");
     const classes = classItems.map((item) => ({ name: item.name, level: item.system?.level || 0 }));
     const favored = systemData.details?.favoredClass || systemData.details?.racialFavoredClass || "";

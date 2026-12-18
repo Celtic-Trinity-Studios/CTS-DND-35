@@ -32,6 +32,17 @@ import {
   spellClassLevelMap
 } from "../helpers/spell-list.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
+import {
+  LEVEL0_COMMONER_CLASS_SKILLS,
+  LEVEL0_MAX_SCORE,
+  LEVEL0_MIN_SCORE,
+  computeLevel0CommonerHp,
+  computeLevel0CommonerSkillBudget,
+  computeLevel0PointBuy,
+  defaultLevel0Abilities,
+  level0AbilityCost,
+  level0NextFeatCost
+} from "../helpers/level-zero.mjs";
 const GENDER_DESCRIPTIONS = {
   male: "Gender is primarily aesthetic in D&D 3.5 and does not change class abilities or mechanical options.",
   female: "Gender is primarily aesthetic in D&D 3.5 and does not change class abilities or mechanical options."
@@ -101,6 +112,8 @@ export class CharacterWizard extends BaseApplication {
     this._hydratedFromActor = false;
     this.state = {
       step: 1,
+      level0Mode: false,
+      boughtFeats: 0,
       basics: {
         name: actor.name || "New Character",
         gender: "male",
@@ -180,11 +193,13 @@ export class CharacterWizard extends BaseApplication {
       await this._loadSpellChoices();
     }
     const context = super.getData() ?? {};
-    const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
+    const isLevel0 = this.state.level0Mode === true;
+    const allowGestalt = !isLevel0 && game.settings.get("cts-dnd-35", "enableGestalt");
     const showUnavailable = this.state.showUnavailable === true;
     context.actor = this.actor;
     context.state = this.state;
     context.config = CTSDND35;
+    context.isLevel0 = isLevel0;
     context.allowGestalt = allowGestalt;
     
     context.isStep1 = this.state.step === 1;
@@ -232,20 +247,27 @@ export class CharacterWizard extends BaseApplication {
     context.activeAlignmentDescription = ALIGNMENT_DESCRIPTIONS[this.state.basics.alignment] || "Choose an alignment.";
     context.abilityStepDescription = "Ability scores define your character's core strengths. Choose a method, then adjust scores to fit your class concept.";
     
-    // Calculate point buy (3.5e standard rules: 8 is 0, up to 18 is 16)
+    // Calculate point buy
     const pbCost = { 8:0, 9:1, 10:2, 11:3, 12:4, 13:5, 14:6, 15:8, 16:10, 17:13, 18:16 };
     let spent = 0;
     for(let a in this.state.abilities) {
       const val = this.state.abilities[a];
       spent += pbCost[val] || 0;
     }
-    context.pointBuyRemaining = 25 - spent;
-    context.isPointBuy = this.state.abilityMethod === "pointbuy";
+    const level0BoughtFeats = isLevel0 ? Math.max(0, Math.floor(Number(this.state.boughtFeats) || 0)) : 0;
+    const level0Pb = isLevel0 ? computeLevel0PointBuy(this.state.abilities, level0BoughtFeats) : null;
+    context.level0Pb = level0Pb;
+    context.level0BoughtFeats = level0BoughtFeats;
+    context.level0NextFeatCost = level0NextFeatCost(level0BoughtFeats);
+    context.level0CanBuyFeat = isLevel0 && Boolean(level0Pb && level0Pb.valid && level0Pb.remaining >= context.level0NextFeatCost);
+    context.pointBuyRemaining = isLevel0 ? (level0Pb?.remaining ?? 0) : (25 - spent);
+    context.isPointBuy = !isLevel0 && this.state.abilityMethod === "pointbuy";
     context.isPointBuyOver = context.pointBuyRemaining < 0;
-    context.isRollMethod = this.state.abilityMethod === "roll";
-    context.isGridMethod = this.state.abilityMethod === "grid6x6";
-    context.abilityMin = context.isPointBuy ? 8 : 3;
-    context.abilityMax = context.isPointBuy ? 18 : 24;
+    context.isRollMethod = !isLevel0 && this.state.abilityMethod === "roll";
+    context.isGridMethod = !isLevel0 && this.state.abilityMethod === "grid6x6";
+    context.abilityMin = isLevel0 ? LEVEL0_MIN_SCORE : (context.isPointBuy ? 8 : 3);
+    context.abilityMax = isLevel0 ? LEVEL0_MAX_SCORE : (context.isPointBuy ? 18 : 24);
+    context.showAbilityCost = isLevel0;
 
     const gridState = this.state.abilityGrid || createEmptyGridState();
     const gridRolledCount = Array.isArray(gridState.cells) ? gridState.cells.filter((c) => c !== null).length : 0;
@@ -272,6 +294,7 @@ export class CharacterWizard extends BaseApplication {
       const racial = Math.trunc(Number(currentRace.abilities[a]) || 0);
       const total = base + racial;
       const mod = Math.floor((total - 10) / 2);
+      const rawCost = isLevel0 ? level0AbilityCost(base) : null;
       context.finalAbilities[a] = total;
       context.abilityMods[a] = mod;
       context.abilityRows.push({
@@ -279,6 +302,9 @@ export class CharacterWizard extends BaseApplication {
         label: CTSDND35.abilities[a],
         abbr: CTSDND35.abilityAbbreviations[a],
         base,
+        cost: rawCost,
+        costLabel: rawCost === null ? "—" : rawCost > 0 ? `+${rawCost}` : rawCost < 0 ? `−${Math.abs(rawCost)}` : "0",
+        costClass: rawCost === null ? "" : rawCost > 0 ? "is-spend" : rawCost < 0 ? "is-gain" : "",
         racial,
         hasRacial: racial !== 0,
         racialLabel: racial >= 0 ? `+${racial}` : `${racial}`,
@@ -341,10 +367,16 @@ export class CharacterWizard extends BaseApplication {
       level: entry.level
     }));
     context.totalCharacterLevel = this._getTotalCharacterLevel(allowGestalt);
-    context.primaryClassLabel = allowGestalt
-      ? this._classLabel(this.state.classes.primary)
-      : (chosenClasses.length > 1 ? "Total" : this._classLabel(chosenClasses[0]?.uuid || ""));
+    context.primaryClassLabel = isLevel0
+      ? "Commoner"
+      : allowGestalt
+        ? this._classLabel(this.state.classes.primary)
+        : (chosenClasses.length > 1 ? "Total" : this._classLabel(chosenClasses[0]?.uuid || ""));
     context.secondaryClassLabel = allowGestalt ? this._classLabel(this.state.classes.secondary) : "Secondary";
+    context.level0CommonerSkillLabels = Array.from(this._getLevel0CommonerSkillKeys())
+      .map((k) => CTSDND35.skills[k]?.label || k)
+      .sort()
+      .join(", ");
     context.classChoicesForSelect = context.classChoicesForSelect.map((c) => {
       const selectedLevel = chosenLevelMap.get(c.uuid) || 0;
       return {
@@ -449,14 +481,14 @@ export class CharacterWizard extends BaseApplication {
     context.isFeatTabFeats = context.featTab === "feats";
     context.isFeatTabFlaws = context.featTab === "flaws";
 
-    const bonusFeatSlots = this._countBonusFeatGrants(allFeaturePreviews);
+    const bonusFeatSlots = isLevel0 ? 0 : this._countBonusFeatGrants(allFeaturePreviews);
     const featBudget = computeFeatSlotBudget({
       isHuman: this.state.basics.race === "human",
       bonusFeatSlots,
       flawCount: this.state.selectedFlawUuids.length,
       maxFlaws
     });
-    context.featSlots = featBudget.total;
+    context.featSlots = featBudget.total + level0BoughtFeats;
     context.flawBonusFeats = featBudget.flawBonus;
     this.state.featSlots = context.featSlots;
     context.featsRemaining = context.featSlots - this.state.selectedFeatUuids.length;
@@ -574,14 +606,17 @@ export class CharacterWizard extends BaseApplication {
     const gender = context.genderChoices?.find((g) => g.selected)?.label || "—";
     const race = this._getActiveRaceDef().label || "—";
     const align = CTSDND35.alignments[this.state.basics.alignment] || "—";
+    const isLevel0 = this.state.level0Mode === true;
     const chosen = context.selectedClassesList || [];
-    const primary = allowGestalt
-      ? (this.state.classes.primary && context.primaryClassLabel && context.primaryClassLabel !== "Class"
-          ? context.primaryClassLabel
-          : "—")
-      : (chosen.length
-          ? chosen.map((c) => `${c.name} ${c.level}`).join(" / ")
-          : "—");
+    const primary = isLevel0
+      ? "Commoner 0"
+      : allowGestalt
+        ? (this.state.classes.primary && context.primaryClassLabel && context.primaryClassLabel !== "Class"
+            ? context.primaryClassLabel
+            : "—")
+        : (chosen.length
+            ? chosen.map((c) => `${c.name} ${c.level}`).join(" / ")
+            : "—");
     const chips = [
       { label: "Name", value: name, step: 1 },
       { label: "Gender", value: gender, step: 1 },
@@ -599,7 +634,9 @@ export class CharacterWizard extends BaseApplication {
     const method = this.state.abilityMethod || "array";
     chips.push({
       label: "Abilities",
-      value: method === "pointbuy" ? "Point buy" : method === "roll" ? "Roll" : method === "grid6x6" ? "6×6 Grid" : "Array",
+      value: isLevel0
+        ? `Pt Buy (${context.pointBuyRemaining})`
+        : method === "pointbuy" ? "Point buy" : method === "roll" ? "Roll" : method === "grid6x6" ? "6×6 Grid" : "Array",
       step: 5
     });
     const skPri = context.skillBudget?.primary;
@@ -806,6 +843,17 @@ export class CharacterWizard extends BaseApplication {
     await this._loadFeatChoices();
 
     const actorSystem = this.actor.system || {};
+    const savedLevel0 = Boolean(
+      this.actor.getFlag?.("cts-dnd-35", "level0Origin") &&
+      this.actor.getFlag?.("cts-dnd-35", "level0PendingFreeLevel1")
+    );
+    this.state.level0Mode = savedLevel0;
+    this.state.boughtFeats = savedLevel0
+      ? Math.max(0, Math.floor(Number(this.actor.getFlag?.("cts-dnd-35", "level0BoughtFeats")) || 0))
+      : 0;
+    if (savedLevel0) {
+      this.state.abilityMethod = "level0";
+    }
     const raceKey = this._getRaceKeyFromActor();
     if (raceKey === "custom") {
       const savedMods = actorSystem.details?.customRaceAbilities || {};
@@ -844,10 +892,12 @@ export class CharacterWizard extends BaseApplication {
       this.state.abilities[key] = hasSavedRace ? num - (Number(raceMods[key]) || 0) : num;
     }
 
-    const classItems = this.actor.items
-      .filter((i) => i.type === "class")
-      .map((i) => ({ name: i.name, level: Number(i.system?.level) || 1 }))
-      .sort((a, b) => b.level - a.level);
+    const classItems = savedLevel0
+      ? []
+      : this.actor.items
+          .filter((i) => i.type === "class")
+          .map((i) => ({ name: i.name, level: Number(i.system?.level) || 1 }))
+          .sort((a, b) => b.level - a.level);
 
     const matchClassUuid = (name) => {
       const hit = this.classChoices.find((c) => c.name.toLowerCase() === (name || "").toLowerCase());
@@ -909,7 +959,18 @@ export class CharacterWizard extends BaseApplication {
     this.state.classLevels.primary = first?.level || 1;
   }
 
+  _findCommonerClassChoice() {
+    return this.classChoices.find((c) => String(c.name || "").trim().toLowerCase() === "commoner") || null;
+  }
+
+  _getLevel0CommonerSkillKeys() {
+    const commoner = this._findCommonerClassChoice();
+    const keys = commoner?.classSkills?.length ? commoner.classSkills : LEVEL0_COMMONER_CLASS_SKILLS;
+    return new Set(keys);
+  }
+
   _getChosenClasses(allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
+    if (this.state.level0Mode) return [];
     if (allowGestalt) {
       return [
         { uuid: this.state.classes.primary, level: Math.max(1, Number(this.state.classLevels.primary) || 1) },
@@ -922,6 +983,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _getTotalCharacterLevel(allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
+    if (this.state.level0Mode) return 0;
     const chosen = this._getChosenClasses(allowGestalt);
     if (!chosen.length) return 1;
     if (allowGestalt) return Math.max(1, ...chosen.map((c) => c.level));
@@ -936,6 +998,9 @@ export class CharacterWizard extends BaseApplication {
 
   _classSkillsForTrack(which, allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
     const set = new Set();
+    if (this.state.level0Mode) {
+      return which === "primary" ? this._getLevel0CommonerSkillKeys() : set;
+    }
     if (allowGestalt) {
       const uuid = which === "primary" ? this.state.classes.primary : this.state.classes.secondary;
       for (const s of this.classSkillMap[uuid] || []) set.add(s);
@@ -961,6 +1026,13 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _computeTrackSkillBudget(which, intMod) {
+    if (this.state.level0Mode) {
+      if (which !== "primary") return 0;
+      return computeLevel0CommonerSkillBudget(intMod, {
+        isHuman: this.state.basics.race === "human",
+        extraSkillPointsPerLevel: getHouseRules().extraSkillPointsPerLevel || 0
+      });
+    }
     const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
     if (allowGestalt) {
       const uuid = which === "primary" ? this.state.classes.primary : this.state.classes.secondary;
@@ -999,6 +1071,9 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _isClassSkillForSelected(skillKey) {
+    if (this.state.level0Mode) {
+      return this._getLevel0CommonerSkillKeys().has(skillKey);
+    }
     for (const entry of this._getChosenClasses()) {
       if ((this.classSkillMap[entry.uuid] || []).includes(skillKey)) return true;
     }
@@ -1173,12 +1248,13 @@ export class CharacterWizard extends BaseApplication {
     const abilitiesObj = Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }]));
     const bab = this.actor.system?.attributes?.bab?.total || 0;
     const allFeatNames = this._allFeatNames ??= this.featChoices.map((f) => f.name);
+    const checkLevel = this.state.level0Mode ? 0 : 1;
     list = list.map((feat) => {
       const check = evaluateFeatPrerequisites({
         prereqText: feat.prerequisites,
         abilities: abilitiesObj,
         bab,
-        totalLevel: 1,
+        totalLevel: checkLevel,
         knownFeatNames,
         allFeatNames,
         featName: feat.name,
@@ -1254,6 +1330,54 @@ export class CharacterWizard extends BaseApplication {
       const gender = ev.currentTarget.dataset.gender;
       if (!gender) return;
       this.state.basics.gender = gender;
+      this.render();
+    });
+
+    html.find(".set-level0-mode").click((ev) => {
+      ev.preventDefault();
+      const enable = ev.currentTarget.dataset.level0 === "true";
+      if ((this.state.level0Mode === true) === enable) return;
+      this.state.level0Mode = enable;
+      this.state.boughtFeats = 0;
+      if (enable) {
+        this.state.abilityMethod = "level0";
+        this.state.abilities = defaultLevel0Abilities();
+        this.state.selectedClasses = [];
+        this.state.classes = { primary: "", secondary: "" };
+        this.state.classLevels = { primary: 1, secondary: 0 };
+        this.state.selectedSpellUuids = [];
+        this.state.activeSpellUuid = "";
+        this.state.skillRanks = {
+          primary: this._initSkillRanks(),
+          secondary: this._initSkillRanks()
+        };
+      } else {
+        this.state.abilityMethod = "array";
+        this.state.abilities = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
+      }
+      this.render();
+    });
+
+    html.find(".bought-feat-inc").click((ev) => {
+      ev.preventDefault();
+      if (!this.state.level0Mode) return;
+      const cur = Math.max(0, Math.floor(Number(this.state.boughtFeats) || 0));
+      const cost = level0NextFeatCost(cur);
+      const pb = computeLevel0PointBuy(this.state.abilities, cur);
+      if (!pb.valid || pb.remaining < cost) {
+        ui.notifications.warn(`Need ${cost} stat points to buy another feat (remaining: ${pb.remaining}). Lower an ability score first.`);
+        return;
+      }
+      this.state.boughtFeats = cur + 1;
+      this.render();
+    });
+
+    html.find(".bought-feat-dec").click((ev) => {
+      ev.preventDefault();
+      if (!this.state.level0Mode) return;
+      const cur = Math.max(0, Math.floor(Number(this.state.boughtFeats) || 0));
+      if (cur <= 0) return;
+      this.state.boughtFeats = cur - 1;
       this.render();
     });
 
@@ -1424,7 +1548,7 @@ export class CharacterWizard extends BaseApplication {
           prereqText: feat.prerequisites,
           abilities: Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }])),
           bab: this.actor.system?.attributes?.bab?.total || 0,
-          totalLevel: 1,
+          totalLevel: this.state.level0Mode ? 0 : 1,
           knownFeatNames: getKnownFeatNames(this.actor),
           allFeatNames: this.featChoices.map((f) => f.name),
           featName: feat.name,
@@ -1509,8 +1633,10 @@ export class CharacterWizard extends BaseApplication {
         else if (prop.startsWith("abilities.")) {
           const key = prop.split(".")[1];
           let val = parseInt(el.value, 10);
-          if (!Number.isFinite(val)) val = 8;
-          if (this.state.abilityMethod === "pointbuy") {
+          if (!Number.isFinite(val)) val = this.state.level0Mode ? 10 : 8;
+          if (this.state.level0Mode) {
+            val = Math.max(LEVEL0_MIN_SCORE, Math.min(LEVEL0_MAX_SCORE, val));
+          } else if (this.state.abilityMethod === "pointbuy") {
             val = Math.max(8, Math.min(18, val));
           } else {
             val = Math.max(3, Math.min(24, val));
@@ -1662,8 +1788,8 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       const ability = ev.currentTarget.dataset.ability;
       if (!ability || !(ability in this.state.abilities)) return;
-      const max = this.state.abilityMethod === "pointbuy" ? 18 : 24;
-      const fallback = this.state.abilityMethod === "pointbuy" ? 8 : 10;
+      const max = this.state.level0Mode ? LEVEL0_MAX_SCORE : (this.state.abilityMethod === "pointbuy" ? 18 : 24);
+      const fallback = this.state.level0Mode ? 10 : (this.state.abilityMethod === "pointbuy" ? 8 : 10);
       this.state.abilities[ability] = Math.min(max, (Number(this.state.abilities[ability]) || fallback) + 1);
       this.render();
     });
@@ -1672,8 +1798,8 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       const ability = ev.currentTarget.dataset.ability;
       if (!ability || !(ability in this.state.abilities)) return;
-      const min = this.state.abilityMethod === "pointbuy" ? 8 : 3;
-      const fallback = this.state.abilityMethod === "pointbuy" ? 8 : 10;
+      const min = this.state.level0Mode ? LEVEL0_MIN_SCORE : (this.state.abilityMethod === "pointbuy" ? 8 : 3);
+      const fallback = this.state.level0Mode ? 10 : (this.state.abilityMethod === "pointbuy" ? 8 : 10);
       this.state.abilities[ability] = Math.max(min, (Number(this.state.abilities[ability]) || fallback) - 1);
       this.render();
     });
@@ -1724,7 +1850,9 @@ export class CharacterWizard extends BaseApplication {
 
   async _applyToActorInner() {
     const { basics, abilities } = this.state;
-    const allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt");
+    const isLevel0 = this.state.level0Mode === true;
+    const boughtFeats = isLevel0 ? Math.max(0, Math.floor(Number(this.state.boughtFeats) || 0)) : 0;
+    const allowGestalt = !isLevel0 && game.settings.get("cts-dnd-35", "enableGestalt");
     const isCustomRace = basics.race === "custom";
     const raceDef = this._getActiveRaceDef();
     if (isCustomRace && !String(this.state.customRace?.label || "").trim()) {
@@ -1732,7 +1860,7 @@ export class CharacterWizard extends BaseApplication {
       return;
     }
     const chosenClasses = this._getChosenClasses(allowGestalt);
-    if (!chosenClasses.length) {
+    if (!isLevel0 && !chosenClasses.length) {
       ui.notifications.warn("Add at least one class before finishing character creation.");
       return;
     }
@@ -1740,7 +1868,17 @@ export class CharacterWizard extends BaseApplication {
       ui.notifications.warn("Gestalt secondary class must be different from the primary class.");
       return;
     }
-    if (this.state.abilityMethod === "pointbuy") {
+    if (isLevel0) {
+      const pb = computeLevel0PointBuy(abilities, boughtFeats);
+      if (!pb.valid) {
+        ui.notifications.warn(`Zero to Hero base ability scores must be between ${LEVEL0_MIN_SCORE} and ${LEVEL0_MAX_SCORE}.`);
+        return;
+      }
+      if (pb.remaining < 0) {
+        ui.notifications.warn(`Zero to Hero point-buy budget exceeded (${pb.remaining} remaining). Lower a stat or refund a bought feat.`);
+        return;
+      }
+    } else if (this.state.abilityMethod === "pointbuy") {
       const pbCost = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 6, 15: 8, 16: 10, 17: 13, 18: 16 };
       let pbSpent = 0;
       for (const a of Object.keys(abilities)) {
@@ -1818,7 +1956,10 @@ export class CharacterWizard extends BaseApplication {
       "system.details.deity": basics.deity,
       "system.traits.size": isCustomRace ? raceDef.size : basics.size,
       "system.attributes.speed.land.base": raceSpeedToSave,
-      "system.spellcasting.classes": foundry.utils.deepClone(this.actor.system?.spellcasting?.classes || {})
+      "system.spellcasting.classes": foundry.utils.deepClone(this.actor.system?.spellcasting?.classes || {}),
+      "flags.cts-dnd-35.level0Origin": isLevel0,
+      "flags.cts-dnd-35.level0PendingFreeLevel1": isLevel0,
+      "flags.cts-dnd-35.level0BoughtFeats": boughtFeats
     };
 
     for (let a of ["str", "dex", "con", "int", "wis", "cha"]) {
@@ -1838,40 +1979,82 @@ export class CharacterWizard extends BaseApplication {
     // Ensure selected class choices become actual class items with chosen levels.
     const grantedFeatures = [];
     const chosenClassHpEntries = [];
-    for (const cls of chosenClasses) {
-      const classDoc = await fromUuid(cls.uuid);
-      if (!classDoc) continue;
-      chosenClassHpEntries.push({ hitDie: classDoc.system?.hitDie || "d8", level: cls.level });
-      const existing = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === classDoc.name.toLowerCase());
-      if (existing) {
-        await existing.update({ "system.level": cls.level });
+    if (isLevel0) {
+      const otherClassIds = this.actor.items
+        .filter((i) => i.type === "class" && i.name.toLowerCase() !== "commoner")
+        .map((i) => i.id);
+      if (otherClassIds.length) {
+        await this.actor.deleteEmbeddedDocuments("Item", otherClassIds);
+      }
+      const existingCommoner = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === "commoner");
+      if (existingCommoner) {
+        await existingCommoner.update({ "system.level": 0 });
       } else {
-        const classData = classDoc.toObject();
-        classData.system = classData.system || {};
-        classData.system.level = cls.level;
-        await this.actor.createEmbeddedDocuments("Item", [classData]);
+        const commonerChoice = this._findCommonerClassChoice();
+        const commonerDoc = commonerChoice?.uuid ? await fromUuid(commonerChoice.uuid) : null;
+        if (commonerDoc) {
+          const classData = commonerDoc.toObject();
+          classData.system = classData.system || {};
+          classData.system.level = 0;
+          await this.actor.createEmbeddedDocuments("Item", [classData]);
+        } else {
+          await this.actor.createEmbeddedDocuments("Item", [{
+            name: "Commoner",
+            type: "class",
+            img: "icons/svg/mystery-man.svg",
+            system: {
+              level: 0,
+              hitDie: "d4",
+              bab: "low",
+              saves: { fort: "low", ref: "low", will: "low" },
+              skillRanksPerLevel: 2,
+              classSkills: ["Climb", "Craft", "Handle Animal", "Jump", "Listen", "Profession", "Ride", "Spot", "Swim", "Use Rope"]
+            }
+          }]);
+        }
       }
-      const spellcastingGain = getSpellcastingProgression(classDoc.system, classDoc.name, cls.level, this.actor.system?.spellcasting);
-      if (spellcastingGain) {
-        updates["system.spellcasting.classes"][spellcastingGain.key] = spellcastingGain.data;
+    } else {
+      for (const cls of chosenClasses) {
+        const classDoc = await fromUuid(cls.uuid);
+        if (!classDoc) continue;
+        chosenClassHpEntries.push({ hitDie: classDoc.system?.hitDie || "d8", level: cls.level });
+        const existing = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === classDoc.name.toLowerCase());
+        if (existing) {
+          await existing.update({ "system.level": cls.level });
+        } else {
+          const classData = classDoc.toObject();
+          classData.system = classData.system || {};
+          classData.system.level = cls.level;
+          await this.actor.createEmbeddedDocuments("Item", [classData]);
+        }
+        const spellcastingGain = getSpellcastingProgression(classDoc.system, classDoc.name, cls.level, this.actor.system?.spellcasting);
+        if (spellcastingGain) {
+          updates["system.spellcasting.classes"][spellcastingGain.key] = spellcastingGain.data;
+        }
+        grantedFeatures.push(...getClassFeatureGrants(classDoc.system, 0, cls.level).map((f) => ({ ...f, className: classDoc.name })));
       }
-      grantedFeatures.push(...getClassFeatureGrants(classDoc.system, 0, cls.level).map((f) => ({ ...f, className: classDoc.name })));
     }
     const postClassUpdates = { "system.spellcasting.classes": updates["system.spellcasting.classes"] };
-    let startingHp = computeStartingHp(chosenClassHpEntries, finalAbilities.con, { gestalt: allowGestalt });
     const hasFrail = this.state.selectedFlawUuids.some((uuid) => {
       const f = this.flawChoices.find((entry) => entry.uuid === uuid);
       return f && /^frail(?:\s*\(flaw\))?$/i.test(String(f.name || "").trim());
     });
-    if (startingHp > 0) {
-      if (hasFrail) {
-        const totalLevels = allowGestalt
-          ? Math.max(0, ...chosenClassHpEntries.map((c) => Number(c.level) || 0))
-          : chosenClassHpEntries.reduce((sum, c) => sum + (Number(c.level) || 0), 0);
-        startingHp = Math.max(0, startingHp - totalLevels);
-      }
+    if (isLevel0) {
+      const startingHp = computeLevel0CommonerHp(finalAbilities.con, { hasFrail });
       postClassUpdates["system.attributes.hp.max"] = startingHp;
       postClassUpdates["system.attributes.hp.value"] = startingHp;
+    } else {
+      let startingHp = computeStartingHp(chosenClassHpEntries, finalAbilities.con, { gestalt: allowGestalt });
+      if (startingHp > 0) {
+        if (hasFrail) {
+          const totalLevels = allowGestalt
+            ? Math.max(0, ...chosenClassHpEntries.map((c) => Number(c.level) || 0))
+            : chosenClassHpEntries.reduce((sum, c) => sum + (Number(c.level) || 0), 0);
+          startingHp = Math.max(0, startingHp - totalLevels);
+        }
+        postClassUpdates["system.attributes.hp.max"] = startingHp;
+        postClassUpdates["system.attributes.hp.value"] = startingHp;
+      }
     }
     await this.actor.update(postClassUpdates);
 
@@ -1900,7 +2083,7 @@ export class CharacterWizard extends BaseApplication {
           prereqText: featMeta.prerequisites,
           abilities: Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }])),
           bab: this.actor.system?.attributes?.bab?.total || 0,
-          totalLevel: 1,
+          totalLevel: this.state.level0Mode ? 0 : 1,
           knownFeatNames: getKnownFeatNames(this.actor),
           allFeatNames: this.featChoices.map((f) => f.name),
           featName: featMeta.name,
