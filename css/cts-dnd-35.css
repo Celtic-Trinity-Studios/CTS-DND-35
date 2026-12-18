@@ -2359,15 +2359,18 @@ select.cts-actor-group-filter {
 
 .cts-race-trade-row,
 .cts-race-selling-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(160px, 1.15fr) 88px minmax(160px, 1.35fr) auto;
   gap: 8px;
-  align-items: center;
+  align-items: end;
   margin-bottom: 8px;
 }
 
 .cts-race-trade-row input[type="text"],
 .cts-race-selling-row input[type="text"] {
+  width: 100%;
   min-width: 0;
+  height: 30px;
 }
 
 .cts-num-label {
@@ -2379,7 +2382,9 @@ select.cts-actor-group-filter {
 }
 
 .cts-num-label input[type="number"] {
-  width: 72px;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
 }
 
 .cts-grow {
@@ -2389,6 +2394,11 @@ select.cts-actor-group-filter {
 
 .cts-icon-btn {
   flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 4px 8px;
   background: transparent;
   border: none;
@@ -2396,12 +2406,25 @@ select.cts-actor-group-filter {
   cursor: pointer;
 }
 
+.cts-race-trade-row .cts-icon-btn,
+.cts-race-selling-row .cts-icon-btn {
+  height: 30px;
+  padding: 0 8px;
+}
+
 .cts-icon-btn:hover {
   color: #ffdda0;
 }
 
+.cts-factions-relations .cts-btn {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .sheet-body .cts-factions-relations {
-  padding: 8px 4px;
+  padding: 12px;
 }
 
 .cts-portrait {
@@ -2777,6 +2800,8 @@ select.cts-actor-group-filter {
 
 .cts-card-sheet .cts-pc-sheet-tabs.sheet-tabs {
   flex-wrap: wrap;
+  justify-content: flex-start;
+  column-gap: 2px;
   row-gap: 2px;
   border-bottom-color: rgba(125, 106, 53, 0.75);
 }
@@ -2784,6 +2809,11 @@ select.cts-actor-group-filter {
 .cts-card-sheet .cts-pc-sheet-tabs .item {
   color: #bfae79;
   white-space: nowrap;
+}
+
+.cts-dnd-35 .cts-npc-card-sheet .cts-pc-sheet-tabs .item {
+  padding: 4px 7px;
+  font-size: 11px;
 }
 
 .cts-card-sheet .cts-pc-sheet-tabs .item:hover {
