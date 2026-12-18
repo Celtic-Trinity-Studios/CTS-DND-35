@@ -14,6 +14,18 @@ import {
 import { concealmentNote } from "../helpers/lighting.mjs";
 import { applyDamageReduction } from "../helpers/open-rules.mjs";
 import { normalizeCustomClassSpells } from "../helpers/spell-list.mjs";
+import {
+  formatRemainingDuration,
+  resolveSpellPersistence,
+  schoolColorHex,
+} from "../helpers/spell-area.mjs";
+import { parseSpellRangeFt } from "../helpers/spell-range.mjs";
+import {
+  addSpellArea,
+  buildSpellAreaRecord,
+  pickSpellSquare,
+  resolveTokenSquare,
+} from "../hooks/spell-areas.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
@@ -542,6 +554,49 @@ export class CTSDND35Item extends Item {
     const rolls = [];
     const lines = [];
     const level = Math.floor(Number(this.system.spellLevel) || 0);
+    const casterLevel = Math.floor(Number(derived.casterLevel) || 0);
+
+    // If this is a persistent area spell cast while a scene canvas is active,
+    // pick the target square before spending slots/rolling so cancelling aborts cleanly.
+    const casterToken = actor?.getActiveTokens?.()?.[0] ?? null;
+    const basePersistence = resolveSpellPersistence(this, casterLevel);
+    const rangeRaw = String(this.system.range?.value ?? this.system.range ?? basePersistence.headers.range ?? "").trim();
+    const parsedRange = parseSpellRangeFt(rangeRaw, casterLevel);
+    const persistence = basePersistence.area || !Number.isFinite(parsedRange.feet)
+      ? basePersistence
+      : resolveSpellPersistence(this, casterLevel, { rangeFt: parsedRange.feet });
+    let areaPlacement = null;
+    let castFailed = false;
+    if (persistence.isPersistentArea && globalThis.canvas?.ready && globalThis.canvas?.scene) {
+      const casterSq = resolveTokenSquare(casterToken);
+      const targeted = [...(globalThis.game?.user?.targets ?? [])][0] ?? null;
+      const angleBetween = (from, to) => (
+        from && to && (from.gx !== to.gx || from.gy !== to.gy)
+          ? (Math.atan2(to.gy - from.gy, to.gx - from.gx) * 180) / Math.PI
+          : 0
+      );
+      if (persistence.area.centeredOnCaster && !persistence.area.needsDirection && casterSq) {
+        areaPlacement = { origin: casterSq, angleDeg: 0 };
+      } else if (targeted) {
+        const tgtSq = resolveTokenSquare(targeted);
+        if (tgtSq) {
+          const origin = persistence.area.fromCaster && casterSq ? casterSq : tgtSq;
+          const angleDeg = persistence.area.needsDirection ? angleBetween(casterSq ?? origin, tgtSq) : 0;
+          areaPlacement = { origin, angleDeg };
+        }
+      } else {
+        const picked = await pickSpellSquare({
+          spellName: this.name,
+          area: persistence.area,
+          color: schoolColorHex(this.system.school),
+          casterToken,
+          rangeFt: Number.isFinite(parsedRange.feet) ? parsedRange.feet : null,
+        });
+        if (!picked) return null;
+        areaPlacement = { origin: picked.origin, angleDeg: picked.angleDeg };
+      }
+    }
+
     lines.push(`${esc(this.system.school || "Spell")} ${level}${derived.className ? ` · ${esc(derived.className)} CL ${derived.casterLevel}` : ""}`);
     if (derived.dc != null) {
       const save = derived.saveAbility ? ` ${derived.saveAbility}` : "";
@@ -575,6 +630,7 @@ export class CTSDND35Item extends Item {
       await check.evaluate();
       rolls.push(check);
       const failed = check.total <= derived.failureChance;
+      if (failed) castFailed = true;
       lines.push(`Failure chance ${derived.failureChance}%: rolled <strong>${check.total}</strong> — ${failed ? "spell fails" : "spell succeeds"}`);
     }
     const castDefensively = actor.system.attributes?.combat?.castDefensively === true || actor.system.attributes?.combat?.castDefensively === "true";
@@ -584,15 +640,37 @@ export class CTSDND35Item extends Item {
       const conc = new foundry.dice.Roll(`1d20 + ${skill}`);
       await conc.evaluate();
       rolls.push(conc);
+      if (conc.total < dc) castFailed = true;
       lines.push(`Defensive casting: <strong>${conc.total}</strong> vs DC ${dc} — ${conc.total >= dc ? "maintained" : "spell lost"}`);
     }
-    const casterLevel = Math.floor(Number(derived.casterLevel) || 0);
     const penetration = Math.floor(Number(derived.spellPenetration) || 0);
     if (casterLevel || penetration) {
       const sr = new foundry.dice.Roll(`1d20 + ${casterLevel + penetration}`);
       await sr.evaluate();
       rolls.push(sr);
       lines.push(`Spell resistance check: <strong>${sr.total}</strong> (1d20 + CL ${casterLevel}${penetration ? ` + ${penetration}` : ""})`);
+    }
+    if (!castFailed && areaPlacement && persistence.isPersistentArea && globalThis.canvas?.scene) {
+      const record = buildSpellAreaRecord({
+        spell: this,
+        caster: actor,
+        casterToken,
+        origin: areaPlacement.origin,
+        angleDeg: areaPlacement.angleDeg,
+        area: persistence.area,
+        duration: persistence.duration,
+      });
+      if (record.squares.length) {
+        const saveRes = await addSpellArea(record, globalThis.canvas.scene);
+        if (saveRes?.ok) {
+          const durText = formatRemainingDuration(record.roundsRemaining, record.durationLabel);
+          const sqWord = record.squares.length === 1 ? "square" : "squares";
+          lines.push(
+            `Persistent area drawn: <strong>${esc(persistence.area.label)}</strong> ` +
+            `(${record.squares.length} ${sqWord}${durText ? ` · ${esc(durText)}` : ""})`,
+          );
+        }
+      }
     }
     return ChatMessageDoc.create({
       speaker,

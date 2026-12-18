@@ -32,6 +32,13 @@ import {
   resolveHotkeyTarget,
 } from "./apps/combat-window.mjs";
 import { SpellcastingWindow, registerSpellcastingWindowHooks } from "./apps/spellcasting-window.mjs";
+import {
+  clearSpellAreas,
+  getActiveSpellAreas,
+  registerSpellAreaHooks,
+  registerSpellAreaSockets,
+  removeSpellArea,
+} from "./hooks/spell-areas.mjs";
 import { refreshAllTargetRings } from "./hooks/token-target-ring.mjs";
 import { CombatXpDialog } from "./apps/combat-xp-dialog.mjs";
 import { LootApp } from "./apps/loot-app.mjs";
@@ -137,6 +144,9 @@ Hooks.once("init", function () {
     openLoot: (source, looter) => LootApp.open(source, looter),
     openCombatWindow: (options) => CombatWindow.open(options),
     openSpellcastingWindow: (options) => SpellcastingWindow.open(options),
+    getActiveSpellAreas: (scene) => getActiveSpellAreas(scene),
+    removeSpellArea: (areaId, scene) => removeSpellArea(areaId, scene),
+    clearSpellAreas: (scene) => clearSpellAreas(scene),
     openCombatXpDialog: (combat, options) => CombatXpDialog.open(combat, options),
     openHelp: () => CTSDND35HelpApp.open(),
     openHouseRules: () => HouseRulesApp.open(),
@@ -163,6 +173,7 @@ Hooks.once("init", function () {
   registerCombatSockets();
   registerLootSockets();
   registerCritFumbleSockets();
+  registerSpellAreaSockets();
   registerCritFumbleChatHooks();
   try {
     registerInGameHelpHooks();
@@ -467,6 +478,7 @@ Hooks.once("init", function () {
   registerCombatTrackerHooks();
   registerCombatWindowHooks();
   registerSpellcastingWindowHooks();
+  registerSpellAreaHooks();
 
   if (game.keybindings?.register) {
     const priority =

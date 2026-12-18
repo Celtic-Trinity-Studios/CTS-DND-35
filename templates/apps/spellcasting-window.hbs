@@ -66,11 +66,18 @@
         </div>
         {{/if}}
       </div>
+      {{else if hasTargetSquare}}
+      <div class="cts-cw-empty-target cts-sw-square-target">
+        <i class="fas fa-border-all"></i>
+        <span>{{targetSquare.label}}</span>
+        <small>Target square selected</small>
+        <button type="button" class="cts-btn secondary cts-sw-clear-square" title="Clear target square">Clear</button>
+      </div>
       {{else}}
       <div class="cts-cw-empty-target">
         <i class="fas fa-sparkles"></i>
         <span>No target / Area</span>
-        <small>Press <strong>T</strong> on a token or pick one below</small>
+        <small>Press <strong>T</strong> on a token or pick a square below</small>
       </div>
       {{/if}}
     </div>
@@ -105,12 +112,17 @@
     <div class="cts-cw-control-row">
       <label class="cts-cw-field cts-cw-field-grow">
         <span>Target</span>
-        <select class="cts-sw-target-select">
-          <option value="">— No target / Area —</option>
-          {{#each targetChoices}}
-          <option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
-          {{/each}}
-        </select>
+        <div class="cts-sw-target-row">
+          <select class="cts-sw-target-select">
+            <option value="">— No target / Area —</option>
+            {{#each targetChoices}}
+            <option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+            {{/each}}
+          </select>
+          <button type="button" class="cts-btn secondary cts-sw-pick-square {{#if hasTargetSquare}}active{{/if}}" {{#unless hasCanvas}}disabled{{/unless}} title="Click a square on the map to target it">
+            <i class="fas fa-border-all"></i> Square
+          </button>
+        </div>
       </label>
 
       <label class="cts-cw-field cts-cw-field-grow">
@@ -176,6 +188,7 @@
                 <div class="cts-cw-atk-title">
                   <strong class="cts-sw-spell-name cts-sw-toggle-desc" data-spell-id="{{this.id}}" title="Click to toggle description">{{this.name}}</strong>
                   {{#if this.school}}<span class="cts-cw-badge">{{this.school}}</span>{{/if}}
+                  {{#if this.isPersistentArea}}<span class="cts-cw-badge cts-sw-badge-persistent" title="Draws covered squares on the map when cast">Persistent</span>{{/if}}
                   {{#if this.showClass}}<span class="cts-cw-badge">{{this.className}}</span>{{/if}}
                   {{#if this.outOfRange}}<span class="cts-cw-badge warn">Out of range</span>{{/if}}
                   {{#if this.forbiddenSchool}}<span class="cts-cw-badge warn">Forbidden</span>{{/if}}
@@ -193,6 +206,14 @@
                   {{#if this.rangeLabel}}
                     <span class="cts-cw-sep">·</span>
                     <span>{{this.rangeLabel}}</span>
+                  {{/if}}
+                  {{#if this.areaLabel}}
+                    <span class="cts-cw-sep">·</span>
+                    <span>{{this.areaLabel}}</span>
+                  {{/if}}
+                  {{#if this.durationLabel}}
+                    <span class="cts-cw-sep">·</span>
+                    <span>{{this.durationLabel}}</span>
                   {{/if}}
                   {{#if this.failureChance}}
                     <span class="cts-cw-sep">·</span>
@@ -236,6 +257,33 @@
         <p class="notes">{{localize "CTSDND35.SpellWindow.NoSpells"}}</p>
       {{/if}}
     </section>
+
+    {{#if hasActiveSpellAreas}}
+    <section class="cts-cw-section cts-sw-active-areas">
+      <div class="cts-cw-section-head">
+        <h4>Active Persistent Spells</h4>
+        {{#if isGM}}
+        <button type="button" class="cts-btn secondary cts-sw-clear-areas" title="Remove all persistent spell areas on this scene">Clear All</button>
+        {{/if}}
+      </div>
+      <ul class="cts-sw-area-list">
+        {{#each activeSpellAreas}}
+        <li class="cts-sw-area-row">
+          <span class="cts-sw-area-swatch" style="background: {{this.colorHex}};"></span>
+          <div class="cts-sw-area-info">
+            <strong>{{this.spellName}}</strong>
+            <span class="notes">· {{this.casterName}}{{#if this.areaLabel}} · {{this.areaLabel}}{{/if}} ({{this.squareCount}} sq) · {{this.durationText}}</span>
+          </div>
+          {{#if this.canRemove}}
+          <button type="button" class="cts-icon-btn cts-sw-remove-area" data-area-id="{{this.id}}" title="Dismiss / remove spell area">
+            <i class="fas fa-times"></i>
+          </button>
+          {{/if}}
+        </li>
+        {{/each}}
+      </ul>
+    </section>
+    {{/if}}
 
     <section class="cts-cw-section">
       <div class="cts-cw-section-head">

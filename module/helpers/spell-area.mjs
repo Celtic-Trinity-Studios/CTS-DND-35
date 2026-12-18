@@ -1,0 +1,720 @@
+/**
+ * Pure D&D 3.5 spell duration, area/effect parsing, and grid-square coverage helpers.
+ * No Foundry globals so everything can be unit-tested directly with Node.
+ */
+
+import { parseSpellRangeFt } from "./spell-range.mjs";
+
+const MAX_AREA_DIM_FT = 400;
+
+export const SCHOOL_COLORS = Object.freeze({
+  abjuration: 0x4895ef,
+  conjuration: 0x2ec4b6,
+  divination: 0xffd166,
+  enchantment: 0xff6b9d,
+  evocation: 0xf77f00,
+  illusion: 0xc77dff,
+  necromancy: 0x9b5de5,
+  transmutation: 0x52b788,
+  universal: 0xadb5bd,
+});
+
+const WORD_NUMBERS = Object.freeze({
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  twelve: 12,
+  fifteen: 15,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+});
+
+/**
+ * Return a PIXI numeric hex color for a D&D 3.5 spell school.
+ * @param {string} school
+ * @returns {number}
+ */
+export function schoolColorHex(school) {
+  const key = String(school ?? "").trim().toLowerCase().split(/[\s(/[]/)[0];
+  return SCHOOL_COLORS[key] ?? 0x3a86ff;
+}
+
+function decodeHtmlEntities(text) {
+  return String(text ?? "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&minus;/gi, "-")
+    .replace(/&ndash;/gi, "-")
+    .replace(/&mdash;/gi, "-")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, "\"")
+    .replace(/&#39;/gi, "'");
+}
+
+function cleanText(html) {
+  return decodeHtmlEntities(String(html ?? "").replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Normalize minor SRD spacing glitches like "20-ft. -radius" or "10- ft. -radius"
+ * into "20-ft.-radius".
+ * @param {string} text
+ * @returns {string}
+ */
+function normalizeFtSpacing(text) {
+  return String(text ?? "")
+    .replace(/(\d)\s*-\s*(?:feet|foot|ft\.?)(?=\s|$|-|\/|[,;)])/gi, "$1-ft.")
+    .replace(/\b(?:feet|foot|ft\.?)\s*-\s*/gi, "ft.-")
+    .replace(/\.\.+/g, ".")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseNumberToken(token) {
+  if (token == null) return null;
+  const raw = String(token).trim().toLowerCase().replace(/,/g, "");
+  if (!raw) return null;
+  if (Object.prototype.hasOwnProperty.call(WORD_NUMBERS, raw)) return WORD_NUMBERS[raw];
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Extract structured stat-block header fields (Range, Area, Effect, Target,
+ * Duration, Casting Time, Saving Throw, etc.) from a spell's HTML description.
+ * Supports both SRD HTML table rows and plain/paragraph "Label: Value" lines.
+ *
+ * @param {string} descriptionHtml
+ * @returns {Record<string, string>}
+ */
+export function extractSpellHeaderFields(descriptionHtml) {
+  const html = String(descriptionHtml ?? "");
+  const out = {};
+  if (!html) return out;
+
+  // 1. SRD table rows: <tr><td><b>Duration:</b></td><td>1 round/level</td></tr>
+  const rowRe = /<tr[^>]*>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<\/tr>/gi;
+  let m;
+  while ((m = rowRe.exec(html))) {
+    const key = cleanText(m[1]).replace(/:+$/, "").trim().toLowerCase();
+    const val = cleanText(m[2]);
+    if (key && key.length <= 40 && val && !out[key]) {
+      out[key] = val;
+    }
+  }
+
+  // 2. Plain / paragraph lines for non-table descriptions
+  const plain = decodeHtmlEntities(
+    html
+      .replace(/<\/(?:p|div|li|tr|br|h[1-6])>/gi, "\n")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]+>/g, " "),
+  );
+  const labelRe = /^(level|components|casting time|range|target, effect, or area|target or area|area or target|target or effect|target\/effect|targets|target|area|effect|duration|saving throw|spell resistance)\s*:\s*(.+)$/i;
+  for (const rawLine of plain.split(/\n+/)) {
+    const line = rawLine.replace(/\s+/g, " ").trim();
+    if (!line) continue;
+    const lm = line.match(labelRe);
+    if (!lm) continue;
+    const key = lm[1].toLowerCase().replace(/\s+/g, " ").trim();
+    const val = lm[2].trim();
+    if (key && val && !out[key]) {
+      out[key] = val;
+    }
+  }
+
+  return out;
+}
+
+function unitToRounds(unitRaw) {
+  const u = String(unitRaw ?? "").toLowerCase().replace(/\.$/, "");
+  if (u.startsWith("round") || u === "full round" || u === "rd" || u === "rds") return 1;
+  if (u.startsWith("min")) return 10;
+  if (u.startsWith("hour") || u === "hr" || u === "hrs") return 600;
+  if (u.startsWith("day")) return 14400;
+  return null;
+}
+
+/**
+ * Parse a D&D 3.5 spell duration string to determine whether the spell persists
+ * on the battlefield and (when finite and deterministic) how many rounds it lasts.
+ *
+ * @param {string} durationText
+ * @param {number} [casterLevel=1]
+ * @param {{ extended?: boolean }} [opts]
+ * @returns {{
+ *   isPersistent: boolean,
+ *   rounds: number | null,
+ *   label: string,
+ *   dismissible: boolean,
+ *   concentration: boolean,
+ *   permanent: boolean,
+ *   raw: string,
+ * }}
+ */
+export function parseSpellDuration(durationText, casterLevel = 1, { extended = false } = {}) {
+  const raw = String(durationText ?? "").replace(/\s+/g, " ").trim();
+  const base = {
+    isPersistent: false,
+    rounds: null,
+    label: raw,
+    dismissible: /\(d\)/i.test(raw),
+    concentration: /\bconcentration\b/i.test(raw),
+    permanent: /\bpermanent\b/i.test(raw),
+    raw,
+  };
+  if (!raw) return base;
+
+  const lower = raw.toLowerCase();
+  if (/^instantaneous\b/.test(lower)) {
+    return { ...base, isPersistent: false, rounds: 0, label: "Instantaneous" };
+  }
+  if (/^see text\b/.test(lower) || /^special\b/.test(lower)) {
+    return base;
+  }
+
+  const cl = Math.max(1, Math.floor(Number(casterLevel) || 0));
+
+  if (base.permanent) {
+    return { ...base, isPersistent: true, rounds: null };
+  }
+
+  // Compound: "1 round + 1 round per three levels"
+  const compoundRe = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(full\s+rounds?|rounds?|min\.?|minutes?|hours?|days?)\s*(?:\+|plus)\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(full\s+rounds?|rounds?|min\.?|minutes?|hours?|days?)\s*(?:\/|per\s+)(?:(\d+|two|three|four|five)\s+)?(?:caster\s+)?levels?\b/i;
+  const cm = lower.match(compoundRe);
+  if (cm && !base.concentration) {
+    const n1 = parseNumberToken(cm[1]) ?? 0;
+    const u1 = unitToRounds(cm[2]) ?? 0;
+    const n2 = parseNumberToken(cm[3]) ?? 0;
+    const u2 = unitToRounds(cm[4]) ?? 0;
+    const step = parseNumberToken(cm[5]) ?? 1;
+    let rounds = n1 * u1 + Math.floor(cl / Math.max(1, step)) * n2 * u2;
+    if (extended && rounds > 0) rounds *= 2;
+    return { ...base, isPersistent: rounds > 0, rounds: rounds > 0 ? rounds : null };
+  }
+
+  // Pure concentration without fixed post-concentration tail stays until dropped
+  if (base.concentration) {
+    return { ...base, isPersistent: true, rounds: null };
+  }
+
+  // Per-level duration: "1 round/level", "10 min./level", "1 round /level", "One day/level", "1 hour/caster level"
+  const perLvlRe = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(full\s+rounds?|rounds?|min\.?|minutes?|hours?|days?)\s*(?:\/|per\s+)(?:(\d+|two|three|four|five)\s+)?(?:caster\s+)?levels?\b/i;
+  const pm = lower.match(perLvlRe);
+  if (pm) {
+    const n = parseNumberToken(pm[1]);
+    const mult = unitToRounds(pm[2]);
+    const step = parseNumberToken(pm[3]) ?? 1;
+    if (n != null && mult != null) {
+      let rounds = Math.max(1, Math.floor(cl / Math.max(1, step)) * n * mult);
+      if (extended) rounds *= 2;
+      return { ...base, isPersistent: true, rounds };
+    }
+  }
+
+  // Dice duration: "2d4 rounds", "4d12 hours"
+  if (/\b\d+d\d+\s+(?:rounds?|min\.?|minutes?|hours?|days?)\b/i.test(lower)) {
+    return { ...base, isPersistent: true, rounds: null };
+  }
+
+  // Flat duration: "1 round", "1 full round", "20 rounds", "30 minutes", "24 hours"
+  const flatRe = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty|sixty)\s+(full\s+rounds?|rounds?|min\.?|minutes?|hours?|days?)\b/i;
+  const fm = lower.match(flatRe);
+  if (fm) {
+    const n = parseNumberToken(fm[1]);
+    const mult = unitToRounds(fm[2]);
+    if (n != null && mult != null && n > 0) {
+      let rounds = n * mult;
+      if (extended) rounds *= 2;
+      return { ...base, isPersistent: true, rounds };
+    }
+  }
+
+  // Triggered / discharged / usage durations
+  if (/\buntil\s+(?:discharged|triggered|expended)\b/i.test(lower)) {
+    return { ...base, isPersistent: true, rounds: null };
+  }
+
+  return base;
+}
+
+function parseScaledFeet(numStr, perLevel, divisorStr, cl) {
+  const n = parseNumberToken(numStr);
+  if (n == null || n <= 0) return null;
+  if (!perLevel) return n;
+  const div = parseNumberToken(divisorStr) ?? 1;
+  return n * Math.max(1, Math.floor(cl / Math.max(1, div)));
+}
+
+/**
+ * Parse a spell's Area/Effect text into a concrete grid-drawable geometry.
+ * Returns `null` for non-spatial spells (rays, summons, creature targets, "See text")
+ * or overland mile-scale areas (> 400 ft).
+ *
+ * @param {object} spell - Spell Item document or plain object with `{ system }`
+ * @param {number} [casterLevel=1]
+ * @param {{ rangeFt?: number | null, headers?: Record<string, string> | null }} [opts]
+ * @returns {object | null}
+ */
+export function parseSpellArea(spell, casterLevel = 1, { rangeFt = null, headers = null } = {}) {
+  const sys = spell?.system || {};
+  const descRaw = typeof sys.description === "object" ? String(sys.description?.value ?? "") : String(sys.description ?? "");
+  const hdr = headers ?? extractSpellHeaderFields(descRaw);
+
+  const areaRaw = String(
+    sys.area?.value ?? sys.area ??
+    hdr.area ??
+    hdr["target or area"] ??
+    hdr["area or target"] ??
+    hdr["target, effect, or area"] ??
+    sys.effect?.value ?? sys.effect ??
+    hdr.effect ??
+    hdr["target or effect"] ??
+    hdr["target/effect"] ??
+    "",
+  ).trim();
+
+  if (!areaRaw) return null;
+
+  const text = normalizeFtSpacing(areaRaw);
+  const lower = text.toLowerCase();
+
+  // Exclude non-spatial effects and overland mile-scale spells
+  if (/^(?:see text|special|you|ray|one ray|two rays|magical sensor|illusory sounds?)\b/.test(lower)) {
+    return null;
+  }
+  if (/\bmiles?\b/.test(lower)) return null;
+  if (/\bno two of which\b/.test(lower)) return null;
+
+  const cl = Math.max(1, Math.floor(Number(casterLevel) || 0));
+  let effRangeFt = rangeFt != null && Number.isFinite(Number(rangeFt)) ? Number(rangeFt) : null;
+  if (effRangeFt == null) {
+    const rangeStr = String(sys.range?.value ?? sys.range ?? hdr.range ?? "").trim();
+    const parsedRange = parseSpellRangeFt(rangeStr, cl);
+    if (Number.isFinite(parsedRange.feet)) effRangeFt = parsedRange.feet;
+  }
+
+  const centeredOnCaster = /\bcentered on (?:you|the caster|your location)\b|\bsurrounds you\b|\bradius from you\b|\baround the creature or object touched\b/.test(lower);
+  const fromCaster = centeredOnCaster || /\bfrom you\b|\bfrom your\b|\bemanating out from you\b/.test(lower);
+  const shapeable = /\(s\)/i.test(areaRaw);
+
+  // 1. Cone: "Cone-shaped burst/emanation", "30-ft. cone"
+  if (/\bcone(?:-shaped)?\b/.test(lower)) {
+    const explicit = lower.match(/(\d+(?:,\d+)*)-ft\.\s*(?:-\s*)?cone/);
+    const lengthFt = explicit ? parseNumberToken(explicit[1]) : effRangeFt;
+    if (!lengthFt || lengthFt <= 0 || lengthFt > MAX_AREA_DIM_FT) return null;
+    return {
+      shape: "cone",
+      lengthFt,
+      angleDeg: 90,
+      centeredOnCaster: true,
+      fromCaster: true,
+      needsDirection: true,
+      shapeable,
+      label: `${lengthFt}-ft cone`,
+      raw: areaRaw,
+    };
+  }
+
+  // 2. Line: "60-ft. line", "Line-shaped gust...", "Line from your hand"
+  if (/\bline(?:-shaped)?\b/.test(lower) && !/\bvertical lines?\b/.test(lower)) {
+    const explicit = lower.match(/(\d+(?:,\d+)*)-ft\.(?:\/(?:caster\s+)?level)?\s*line/);
+    const perLvl = /ft\.\/(?:caster\s+)?level\s*line/.test(lower);
+    const lengthFt = explicit ? parseScaledFeet(explicit[1], perLvl, null, cl) : effRangeFt;
+    if (!lengthFt || lengthFt <= 0 || lengthFt > MAX_AREA_DIM_FT) return null;
+    const widthFt = 5;
+    return {
+      shape: "line",
+      lengthFt,
+      widthFt,
+      centeredOnCaster: fromCaster,
+      fromCaster,
+      needsDirection: true,
+      shapeable,
+      label: `${lengthFt}-ft line`,
+      raw: areaRaw,
+    };
+  }
+
+  // 3. Wall / opaque sheet: "up to 20 ft. long/level", "up to 10 ft./level long", "4 ft./level wide"
+  if (/\b(?:wall|opaque sheet|anchored plane)\b/.test(lower)) {
+    let lengthFt = null;
+    const wallLong = lower.match(/(\d+(?:,\d+)*)\s*ft\.?(?:\s*(\/)\s*(?:(\d+|two|three|four)\s+)?level)?\s*(?:long|wide)(?:\s*(\/)\s*(?:(\d+|two|three|four)\s+)?level)?/);
+    if (wallLong) {
+      const perLvl = Boolean(wallLong[2] || wallLong[4]);
+      const div = wallLong[3] || wallLong[5] || null;
+      lengthFt = parseScaledFeet(wallLong[1], perLvl, div, cl);
+    }
+    if (lengthFt == null) {
+      const wallPanel = lower.match(/(\d+(?:,\d+)*)-ft\.\s*(?:square|cube)(?:\s*\/|\s*per\s+)(?:(\d+|two|three|four)\s+)?level/);
+      if (wallPanel) {
+        lengthFt = parseScaledFeet(wallPanel[1], true, wallPanel[2], cl);
+      }
+    }
+    if (lengthFt != null && lengthFt > 0) {
+      const capped = Math.min(lengthFt, MAX_AREA_DIM_FT);
+      return {
+        shape: "line",
+        lengthFt: capped,
+        widthFt: 5,
+        centeredOnCaster: false,
+        fromCaster: false,
+        needsDirection: true,
+        shapeable,
+        label: `${capped}-ft wall`,
+        raw: areaRaw,
+      };
+    }
+  }
+
+  // 4. Circle: radius (compound, scaling, or fixed)
+  // e.g. "radius of up to 3 ft. + 1 ft./level"
+  const radPlus = lower.match(/radius(?:\s+of(?:\s+up\s+to)?)?\s+(\d+)\s*ft\.?\s*\+\s*(\d+)\s*ft\.?\s*\/\s*level/);
+  if (radPlus) {
+    const radiusFt = (parseNumberToken(radPlus[1]) ?? 0) + (parseNumberToken(radPlus[2]) ?? 0) * cl;
+    if (radiusFt > 0 && radiusFt <= MAX_AREA_DIM_FT) {
+      return {
+        shape: "circle",
+        radiusFt,
+        centeredOnCaster,
+        fromCaster,
+        needsDirection: false,
+        shapeable,
+        label: `${radiusFt}-ft radius`,
+        raw: areaRaw,
+      };
+    }
+    return null;
+  }
+
+  // e.g. "20-ft.-radius", "20-ft. radius", "10-ft.-radius/level", "40 ft./level radius", "radius of 5 ft. per two levels"
+  const radBefore = lower.match(/(\d+(?:,\d+)*)(?:-|\s+)ft\.?(?:\s*\/\s*(?:(\d+|two|three|four)\s+)?level)?(?:-|\s+)radius(?:\s*\/\s*(?:(\d+|two|three|four)\s+)?level|\s+per\s+(?:(\d+|two|three|four)\s+)?level)?/);
+  if (radBefore) {
+    const perLvl = /\/level|\/\s*(?:\d+|two|three|four)\s+level|per\s+(?:\d+|two|three|four\s+)?level/.test(radBefore[0]);
+    const div = radBefore[2] || radBefore[3] || radBefore[4] || null;
+    const radiusFt = parseScaledFeet(radBefore[1], perLvl, div, cl);
+    if (radiusFt && radiusFt <= MAX_AREA_DIM_FT) {
+      return {
+        shape: "circle",
+        radiusFt,
+        centeredOnCaster,
+        fromCaster,
+        needsDirection: false,
+        shapeable,
+        label: `${radiusFt}-ft radius`,
+        raw: areaRaw,
+      };
+    }
+    return null;
+  }
+
+  const radAfter = lower.match(/radius(?:\s+of(?:\s+up\s+to)?)?\s+(\d+(?:,\d+)*)(?:-|\s+)ft\.?(?:\s*(?:\/|per\s+)(?:(\d+|two|three|four)\s+)?level)?/);
+  if (radAfter) {
+    const perLvl = /\/|per\s+/.test(radAfter[0]);
+    const radiusFt = parseScaledFeet(radAfter[1], perLvl, radAfter[2], cl);
+    if (radiusFt && radiusFt <= MAX_AREA_DIM_FT) {
+      return {
+        shape: "circle",
+        radiusFt,
+        centeredOnCaster,
+        fromCaster,
+        needsDirection: false,
+        shapeable,
+        label: `${radiusFt}-ft radius`,
+        raw: areaRaw,
+      };
+    }
+    return null;
+  }
+
+  // 5. Circle: diameter (e.g. "5-ft.-diameter sphere", "1-ft.-diameter/level sphere")
+  const diamMatch = lower.match(/(\d+(?:,\d+)*)(?:-|\s+)ft\.?(?:-|\s+)diameter(?:\s*\/\s*(?:(\d+|two|three|four)\s+)?level)?/);
+  if (diamMatch) {
+    const perLvl = /\//.test(diamMatch[0]);
+    const diameterFt = parseScaledFeet(diamMatch[1], perLvl, diamMatch[2], cl);
+    if (diameterFt && diameterFt / 2 <= MAX_AREA_DIM_FT) {
+      return {
+        shape: "circle",
+        radiusFt: diameterFt / 2,
+        diameterFt,
+        centeredOnCaster,
+        fromCaster,
+        needsDirection: false,
+        shapeable,
+        label: `${diameterFt}-ft diameter`,
+        raw: areaRaw,
+      };
+    }
+    return null;
+  }
+
+  // 6. Rectangle: "N ft. by M ft." (with optional /level)
+  const rectMatch = lower.match(/(\d+(?:,\d+)*)\s*ft\.?(?:\s*\/\s*level)?\s*by\s*(\d+(?:,\d+)*)\s*ft\.?(?:\s*\/\s*level)?/);
+  if (rectMatch) {
+    const parts = rectMatch[0].split(/\bby\b/);
+    const wFt = parseScaledFeet(rectMatch[1], /\/\s*level/.test(parts[0]), null, cl);
+    const hFt = parseScaledFeet(rectMatch[2], /\/\s*level/.test(parts[1]), null, cl);
+    if (wFt && hFt && wFt <= MAX_AREA_DIM_FT && hFt <= MAX_AREA_DIM_FT) {
+      return {
+        shape: "rect",
+        widthFt: wFt,
+        heightFt: hFt,
+        centeredOnCaster,
+        fromCaster,
+        needsDirection: false,
+        shapeable,
+        label: `${wFt}×${hFt}-ft`,
+        raw: areaRaw,
+      };
+    }
+    return null;
+  }
+
+  // 7. Square / Cube: "10-ft. square", "20-ft.-square", "20-ft. cube", "30-ft. cube/level"
+  const sqMatch = lower.match(/(\d+(?:,\d+)*)(?:-|\s+)ft\.?(?:-|\s+)(square|cube)\b/);
+  if (sqMatch) {
+    const sideFt = parseNumberToken(sqMatch[1]);
+    if (sideFt && sideFt <= MAX_AREA_DIM_FT) {
+      const kind = sqMatch[2];
+      return {
+        shape: "rect",
+        widthFt: sideFt,
+        heightFt: sideFt,
+        centeredOnCaster,
+        fromCaster,
+        needsDirection: false,
+        shapeable,
+        label: `${sideFt}-ft ${kind}`,
+        raw: areaRaw,
+      };
+    }
+    return null;
+  }
+
+  // 8. "within 50 ft." / "within a 50-ft. burst"
+  const withinMatch = lower.match(/\bwithin\s+(?:a\s+)?(\d+(?:,\d+)*)(?:-|\s+)ft\.?(?:\s*(?:burst|spread|emanation))?/);
+  if (withinMatch) {
+    const radiusFt = parseNumberToken(withinMatch[1]);
+    if (radiusFt && radiusFt <= MAX_AREA_DIM_FT) {
+      return {
+        shape: "circle",
+        radiusFt,
+        centeredOnCaster,
+        fromCaster,
+        needsDirection: false,
+        shapeable,
+        label: `${radiusFt}-ft radius`,
+        raw: areaRaw,
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Convenience helper returning parsed headers, duration, area, and whether the
+ * spell is a persistent spatial spell whose covered squares should be drawn.
+ *
+ * @param {object} spell
+ * @param {number} [casterLevel=1]
+ * @param {{ rangeFt?: number | null }} [opts]
+ */
+export function resolveSpellPersistence(spell, casterLevel = 1, { rangeFt = null } = {}) {
+  const sys = spell?.system || {};
+  const descRaw = typeof sys.description === "object" ? String(sys.description?.value ?? "") : String(sys.description ?? "");
+  const headers = extractSpellHeaderFields(descRaw);
+  const mm = sys.metamagic || {};
+  const extended = mm.extend === true || mm.extend === "true";
+  const durationRaw = String(sys.duration?.value ?? sys.duration ?? headers.duration ?? "").trim();
+  const duration = parseSpellDuration(durationRaw, casterLevel, { extended });
+  const area = parseSpellArea(spell, casterLevel, { rangeFt, headers });
+  return {
+    headers,
+    duration,
+    area,
+    isPersistentArea: Boolean(duration.isPersistent && area),
+  };
+}
+
+function normalizeAngleDiffDeg(a, b) {
+  let diff = ((a - b + 540) % 360) - 180;
+  if (diff < -180) diff += 360;
+  return Math.abs(diff);
+}
+
+function gridDistanceFt(dx, dy, gridDistFt, fiveTenFive) {
+  const adx = Math.abs(dx);
+  const ady = Math.abs(dy);
+  if (fiveTenFive) {
+    const steps = Math.max(adx, ady) + Math.floor(Math.min(adx, ady) / 2);
+    return steps * gridDistFt;
+  }
+  return Math.hypot(adx, ady) * gridDistFt;
+}
+
+/**
+ * Compute all discrete 5-ft grid squares `{ gx, gy }` covered by `area` placed at `origin`.
+ * Uses D&D 3.5 5-10-5 diagonal distance by default.
+ *
+ * @param {{ gx: number, gy: number }} origin
+ * @param {object} area - Output of `parseSpellArea`
+ * @param {{ gridDistFt?: number, angleDeg?: number, fiveTenFive?: boolean }} [opts]
+ * @returns {Array<{ gx: number, gy: number }>}
+ */
+export function computeCoveredSquares(origin, area, { gridDistFt = 5, angleDeg = 0, fiveTenFive = true } = {}) {
+  if (!origin || !area) return [];
+  const ox = Math.floor(Number(origin.gx) || 0);
+  const oy = Math.floor(Number(origin.gy) || 0);
+  const feet = Number.isFinite(Number(gridDistFt)) && Number(gridDistFt) > 0 ? Number(gridDistFt) : 5;
+  const squares = [];
+
+  if (area.shape === "circle") {
+    const radiusFt = Math.max(0, Number(area.radiusFt) || 0);
+    if (radiusFt < feet) {
+      return [{ gx: ox, gy: oy }];
+    }
+    const maxCells = Math.ceil(radiusFt / feet);
+    for (let dy = -maxCells; dy <= maxCells; dy++) {
+      for (let dx = -maxCells; dx <= maxCells; dx++) {
+        if (gridDistanceFt(dx, dy, feet, fiveTenFive) <= radiusFt + 0.001) {
+          squares.push({ gx: ox + dx, gy: oy + dy });
+        }
+      }
+    }
+    return squares;
+  }
+
+  if (area.shape === "rect") {
+    const wCells = Math.max(1, Math.round((Number(area.widthFt) || feet) / feet));
+    const hCells = Math.max(1, Math.round((Number(area.heightFt) || feet) / feet));
+    const x0 = ox - Math.floor((wCells - 1) / 2);
+    const y0 = oy - Math.floor((hCells - 1) / 2);
+    for (let dy = 0; dy < hCells; dy++) {
+      for (let dx = 0; dx < wCells; dx++) {
+        squares.push({ gx: x0 + dx, gy: y0 + dy });
+      }
+    }
+    return squares;
+  }
+
+  if (area.shape === "cone") {
+    const lengthFt = Math.max(feet, Number(area.lengthFt) || feet);
+    const halfAngle = Math.max(5, Math.min(180, (Number(area.angleDeg) || 90) / 2));
+    const maxCells = Math.ceil(lengthFt / feet);
+    for (let dy = -maxCells; dy <= maxCells; dy++) {
+      for (let dx = -maxCells; dx <= maxCells; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const dist = gridDistanceFt(dx, dy, feet, fiveTenFive);
+        if (dist > lengthFt + 0.001) continue;
+        const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+        if (normalizeAngleDiffDeg(deg, angleDeg) <= halfAngle + 0.5) {
+          squares.push({ gx: ox + dx, gy: oy + dy });
+        }
+      }
+    }
+    return squares;
+  }
+
+  if (area.shape === "line") {
+    const lengthFt = Math.max(feet, Number(area.lengthFt) || feet);
+    const widthFt = Math.max(feet, Number(area.widthFt) || feet);
+    const halfW = Math.max(widthFt / 2, feet * 0.48);
+    const rad = ((Number(angleDeg) || 0) * Math.PI) / 180;
+    const ux = Math.cos(rad);
+    const uy = Math.sin(rad);
+    const maxCells = Math.ceil((lengthFt + widthFt) / feet);
+    const skipOrigin = Boolean(area.fromCaster);
+    for (let dy = -maxCells; dy <= maxCells; dy++) {
+      for (let dx = -maxCells; dx <= maxCells; dx++) {
+        if (skipOrigin && dx === 0 && dy === 0) continue;
+        const px = dx * feet;
+        const py = dy * feet;
+        const proj = px * ux + py * uy;
+        if (proj < -0.001 || proj > lengthFt + 0.001) continue;
+        const perp = Math.abs(-px * uy + py * ux);
+        if (perp <= halfW + 0.001) {
+          squares.push({ gx: ox + dx, gy: oy + dy });
+        }
+      }
+    }
+    return squares;
+  }
+
+  return [{ gx: ox, gy: oy }];
+}
+
+/**
+ * Compute exposed outer border edges (in grid-square units) for a set of squares,
+ * so the renderer can draw a crisp silhouette around the covered region.
+ *
+ * @param {Array<{ gx: number, gy: number }>} squares
+ * @returns {Array<{ x1: number, y1: number, x2: number, y2: number }>}
+ */
+export function computeSquarePerimeterEdges(squares) {
+  const set = new Set(squares.map((s) => `${s.gx},${s.gy}`));
+  const edges = [];
+  for (const { gx, gy } of squares) {
+    if (!set.has(`${gx},${gy - 1}`)) edges.push({ x1: gx, y1: gy, x2: gx + 1, y2: gy });
+    if (!set.has(`${gx},${gy + 1}`)) edges.push({ x1: gx, y1: gy + 1, x2: gx + 1, y2: gy + 1 });
+    if (!set.has(`${gx - 1},${gy}`)) edges.push({ x1: gx, y1: gy, x2: gx, y2: gy + 1 });
+    if (!set.has(`${gx + 1},${gy}`)) edges.push({ x1: gx + 1, y1: gy, x2: gx + 1, y2: gy + 1 });
+  }
+  return edges;
+}
+
+/**
+ * Compute the centroid of a list of grid squares (in grid-square coordinates).
+ * @param {Array<{ gx: number, gy: number }>} squares
+ * @returns {{ x: number, y: number }}
+ */
+export function squareCentroid(squares) {
+  if (!squares?.length) return { x: 0, y: 0 };
+  let sx = 0;
+  let sy = 0;
+  for (const { gx, gy } of squares) {
+    sx += gx + 0.5;
+    sy += gy + 0.5;
+  }
+  return { x: sx / squares.length, y: sy / squares.length };
+}
+
+/**
+ * Format a compact remaining-duration label for the canvas overlay and UI.
+ * @param {number | null | undefined} roundsRemaining
+ * @param {string} [fallbackLabel=""]
+ * @returns {string}
+ */
+export function formatRemainingDuration(roundsRemaining, fallbackLabel = "") {
+  if (roundsRemaining != null && Number.isFinite(Number(roundsRemaining))) {
+    const r = Math.max(0, Math.floor(Number(roundsRemaining)));
+    if (r === 1) return "1 rd";
+    if (r < 20) return `${r} rds`;
+    if (r % 600 === 0 && r >= 600) {
+      const hrs = r / 600;
+      return `${hrs} hr${hrs === 1 ? "" : "s"}`;
+    }
+    if (r % 10 === 0 && r < 600) {
+      const mins = r / 10;
+      return `${mins} min`;
+    }
+    return `${r} rds`;
+  }
+  const fb = String(fallbackLabel ?? "").trim();
+  if (!fb) return "Active";
+  if (fb.length <= 28) return fb;
+  return `${fb.slice(0, 27).trimEnd()}…`;
+}

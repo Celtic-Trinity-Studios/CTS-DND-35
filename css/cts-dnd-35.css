@@ -4780,6 +4780,82 @@ button.cts-open-system-help {
   line-height: 20px;
 }
 
+.cts-sw-target-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cts-sw-target-row .cts-sw-target-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cts-sw-pick-square {
+  width: auto;
+  white-space: nowrap;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 20px;
+}
+
+.cts-sw-pick-square.active {
+  background: var(--cts-primary);
+  border-color: var(--cts-primary);
+  color: #fff;
+}
+
+.cts-sw-square-target .cts-sw-clear-square {
+  width: auto;
+  margin-top: 4px;
+  padding: 1px 8px;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.cts-sw-badge-persistent {
+  background: rgba(46, 196, 182, 0.18);
+  border-color: rgba(46, 196, 182, 0.65);
+  color: #0b6e65;
+}
+
+.cts-sw-area-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cts-sw-area-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: #fbf8f1;
+  border: 1px solid var(--cts-border);
+  border-radius: var(--cts-radius);
+  font-size: 12px;
+}
+
+.cts-sw-area-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  flex: 0 0 auto;
+}
+
+.cts-sw-area-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cts-sw-area-row .cts-sw-remove-area {
+  flex: 0 0 auto;
+}
+
 /* ============================================
    Character Wizard — Race Filters & Custom Race
    ============================================ */

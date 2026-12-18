@@ -20,6 +20,21 @@ import {
   spellSummarySnippet,
 } from "../helpers/spell-range.mjs";
 import {
+  formatRemainingDuration,
+  resolveSpellPersistence,
+  schoolColorHex,
+} from "../helpers/spell-area.mjs";
+import {
+  addSpellArea,
+  buildSpellAreaRecord,
+  cancelSpellSquarePicker,
+  clearSpellAreas,
+  getActiveSpellAreas,
+  pickSpellSquare,
+  removeSpellArea,
+  resolveTokenSquare,
+} from "../hooks/spell-areas.mjs";
+import {
   resolveDefaultAttacker,
   resolveDefaultTarget,
 } from "./combat-window.mjs";
@@ -70,6 +85,8 @@ export class SpellcastingWindow extends BaseApplication {
     this.casterActorUuid = null;
     this.casterTokenId = null;
     this.targetTokenId = null;
+    /** @type {{ gx: number, gy: number, angleDeg?: number, sceneId: string } | null} */
+    this.targetSquare = null;
     this.state = {
       search: "",
       levelFilter: "all",
@@ -330,10 +347,24 @@ export class SpellcastingWindow extends BaseApplication {
 
     const gridSize = canvas?.grid?.size || 100;
     const gridDist = Number(canvas?.scene?.grid?.distance) || 5;
-    const isSelfTarget = Boolean(casterToken && targetToken && casterToken.id === targetToken.id);
-    const distanceFt = casterToken && targetToken
-      ? (isSelfTarget ? 0 : tokenDistanceFt(casterToken, targetToken, gridSize, gridDist))
+    if (this.targetSquare && canvas?.scene?.id && this.targetSquare.sceneId !== canvas.scene.id) {
+      this.targetSquare = null;
+    }
+    const activeSquare = this.targetSquare && canvas?.scene?.id === this.targetSquare.sceneId
+      ? this.targetSquare
       : null;
+    const isSelfTarget = Boolean(casterToken && targetToken && casterToken.id === targetToken.id);
+    let distanceFt = null;
+    if (casterToken && targetToken) {
+      distanceFt = isSelfTarget ? 0 : tokenDistanceFt(casterToken, targetToken, gridSize, gridDist);
+    } else if (casterToken && activeSquare) {
+      distanceFt = tokenDistanceFt(
+        casterToken,
+        { x: activeSquare.gx * gridSize, y: activeSquare.gy * gridSize, width: 1, height: 1 },
+        gridSize,
+        gridDist,
+      );
+    }
 
     let targetView = null;
     if (target && targetToken) {
@@ -424,8 +455,15 @@ export class SpellcastingWindow extends BaseApplication {
         if (!hay.includes(searchQ)) continue;
       }
 
-      const rangeRaw = String(sys.range?.value ?? sys.range ?? "").trim();
+      const persistence = resolveSpellPersistence(spell, effCl);
+      const rangeRaw = String(sys.range?.value ?? sys.range ?? persistence.headers.range ?? "").trim();
       const parsedRange = parseSpellRangeFt(rangeRaw, effCl);
+      const areaInfo = persistence.area ?? (
+        Number.isFinite(parsedRange.feet)
+          ? resolveSpellPersistence(spell, effCl, { rangeFt: parsedRange.feet }).area
+          : null
+      );
+      const isPersistentArea = Boolean(persistence.duration.isPersistent && areaInfo);
       let outOfRange = false;
       if (distanceFt !== null) {
         if (parsedRange.kind === "personal" && !isSelfTarget) outOfRange = true;
@@ -445,8 +483,11 @@ export class SpellcastingWindow extends BaseApplication {
         school: schoolLabel,
         className: derived.className || "",
         showClass: summary.length > 1 && Boolean(derived.className),
-        castingTime: String(sys.castingTime || "").trim(),
+        castingTime: String(sys.castingTime || persistence.headers["casting time"] || "").trim(),
         rangeLabel: parsedRange.label || rangeRaw,
+        areaLabel: areaInfo?.label || "",
+        durationLabel: isPersistentArea ? formatRemainingDuration(persistence.duration.rounds, persistence.duration.label) : "",
+        isPersistentArea,
         outOfRange,
         dc: effDc,
         hasDcShift: tempDc !== 0 && effDc !== null,
@@ -493,9 +534,34 @@ export class SpellcastingWindow extends BaseApplication {
     const castDefensively = this._isCastDefensively(caster);
     const cannotCast = Boolean(caster.system?.details?.status?.conditions?.nauseated);
 
+    const isGM = Boolean(game.user?.isGM);
+    const activeSpellAreas = getActiveSpellAreas(canvas?.scene).map((rec) => {
+      const hex = `#${(Number(rec.color) || 0x3a86ff).toString(16).padStart(6, "0")}`;
+      return {
+        id: rec.id,
+        spellName: rec.spellName,
+        casterName: rec.casterName,
+        areaLabel: rec.area?.label || "",
+        squareCount: Array.isArray(rec.squares) ? rec.squares.length : 0,
+        durationText: formatRemainingDuration(rec.roundsRemaining, rec.durationLabel),
+        colorHex: hex,
+        canRemove: Boolean(isGM || (rec.userId && rec.userId === game.user?.id)),
+      };
+    });
+
+    const targetSquareView = activeSquare
+      ? {
+          gx: activeSquare.gx,
+          gy: activeSquare.gy,
+          label: `Square (${activeSquare.gx}, ${activeSquare.gy})`,
+        }
+      : null;
+
     return foundry.utils.mergeObject(context, {
       hasCaster: true,
-      canCast: Boolean(caster.isOwner || game.user?.isGM),
+      canCast: Boolean(caster.isOwner || isGM),
+      isGM,
+      hasCanvas: Boolean(canvas?.ready && canvas?.scene),
       caster: {
         id: caster.id,
         name: casterToken?.name || caster.name,
@@ -521,6 +587,8 @@ export class SpellcastingWindow extends BaseApplication {
       powerPointsMax,
       target: targetView,
       hasTarget: Boolean(targetView),
+      targetSquare: targetSquareView,
+      hasTargetSquare: Boolean(targetSquareView),
       distanceFt,
       hasDistance: distanceFt !== null,
       targetChoices: this._getTargetChoices(casterToken?.id ?? null),
@@ -528,6 +596,8 @@ export class SpellcastingWindow extends BaseApplication {
       spellGroups,
       hasAnySpells: allSpells.length > 0,
       hasFilteredSpells: spellGroups.length > 0,
+      activeSpellAreas,
+      hasActiveSpellAreas: activeSpellAreas.length > 0,
       state: {
         ...this.state,
         castDefensively,
@@ -587,6 +657,7 @@ export class SpellcastingWindow extends BaseApplication {
       if (user?.id !== game.user?.id) return;
       if (targeted && token?.id) {
         this.targetTokenId = token.id;
+        this.targetSquare = null;
       } else if (!targeted && token?.id === this.targetTokenId) {
         this.targetTokenId = resolveDefaultTarget(this.casterTokenId, { allowSelf: true })?.id ?? null;
       }
@@ -606,10 +677,12 @@ export class SpellcastingWindow extends BaseApplication {
     register("deleteCombat", softRender);
     register("updateCombatant", softRender);
     register("deleteCombatant", softRender);
+    register("ctsSpellAreasChanged", softRender);
   }
 
   /** @override */
   close(options = {}) {
+    cancelSpellSquarePicker();
     for (const [hook, fn] of this._boundHooks) {
       Hooks.off(hook, fn);
     }
@@ -625,7 +698,31 @@ export class SpellcastingWindow extends BaseApplication {
 
     html.on("change", ".cts-sw-target-select", (ev) => {
       this.targetTokenId = String(ev.currentTarget.value || "") || null;
+      if (this.targetTokenId) this.targetSquare = null;
       this.render(false);
+    });
+
+    html.on("click", ".cts-sw-pick-square", async (ev) => {
+      ev.preventDefault();
+      if (this._casting || !canvas?.ready || !canvas?.scene) return;
+      await this._pickTargetSquare();
+    });
+
+    html.on("click", ".cts-sw-clear-square", (ev) => {
+      ev.preventDefault();
+      this.targetSquare = null;
+      this.render(false);
+    });
+
+    html.on("click", ".cts-sw-remove-area", async (ev) => {
+      ev.preventDefault();
+      const areaId = ev.currentTarget.dataset.areaId;
+      if (areaId) await removeSpellArea(areaId);
+    });
+
+    html.on("click", ".cts-sw-clear-areas", async (ev) => {
+      ev.preventDefault();
+      await clearSpellAreas();
     });
 
     html.on("input", ".cts-sw-search", (ev) => {
@@ -809,6 +906,38 @@ export class SpellcastingWindow extends BaseApplication {
     }
   }
 
+  async _pickWithMinimize(opts) {
+    const wasMinimized = Boolean(this._minimized);
+    try {
+      if (!wasMinimized && typeof this.minimize === "function") await this.minimize();
+    } catch {
+      /* ignore */
+    }
+    try {
+      return await pickSpellSquare(opts);
+    } finally {
+      try {
+        if (!wasMinimized && this.rendered && typeof this.maximize === "function") await this.maximize();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  async _pickTargetSquare() {
+    const casterToken = this._getCasterToken();
+    const picked = await this._pickWithMinimize({ casterToken });
+    if (!picked) return;
+    this.targetTokenId = null;
+    this.targetSquare = {
+      gx: picked.gx,
+      gy: picked.gy,
+      angleDeg: picked.angleDeg,
+      sceneId: picked.sceneId,
+    };
+    if (this.rendered) this.render(false);
+  }
+
   async _castSpell(spellId) {
     this._casting = true;
     try {
@@ -825,7 +954,9 @@ export class SpellcastingWindow extends BaseApplication {
       const targetToken = this._getTargetToken();
       const target = targetToken?.actor ?? null;
       const casterName = casterToken?.name || caster.name;
-      const targetName = targetToken?.name || target?.name || "";
+      const activeSquare = this.targetSquare && canvas?.scene?.id === this.targetSquare.sceneId
+        ? this.targetSquare
+        : null;
 
       const sys = spell.system || {};
       const derived = sys.derived || {};
@@ -835,13 +966,62 @@ export class SpellcastingWindow extends BaseApplication {
       const tempDc = Math.floor(Number(this.state.tempDc) || 0);
       const effCl = Math.max(0, Math.floor(Number(derived.casterLevel) || 0) + tempCl);
       const effDc = derived.dc != null ? Math.floor(Number(derived.dc)) + tempDc : null;
+      const schoolRaw = String(sys.school || "").trim();
+
+      const basePersistence = resolveSpellPersistence(spell, effCl);
+      const rangeRaw = String(sys.range?.value ?? sys.range ?? basePersistence.headers.range ?? "").trim();
+      const parsedRange = parseSpellRangeFt(rangeRaw, effCl);
+      const persistence = basePersistence.area || !Number.isFinite(parsedRange.feet)
+        ? basePersistence
+        : resolveSpellPersistence(spell, effCl, { rangeFt: parsedRange.feet });
+
+      // Resolve placement square BEFORE spending slots/rolling so cancelling aborts cleanly.
+      let areaPlacement = null;
+      if (persistence.isPersistentArea && canvas?.ready && canvas?.scene) {
+        const casterSq = resolveTokenSquare(casterToken);
+        const angleBetween = (from, to) => (
+          from && to && (from.gx !== to.gx || from.gy !== to.gy)
+            ? (Math.atan2(to.gy - from.gy, to.gx - from.gx) * 180) / Math.PI
+            : 0
+        );
+        if (activeSquare) {
+          const origin = persistence.area.fromCaster && casterSq ? casterSq : { gx: activeSquare.gx, gy: activeSquare.gy };
+          const angleDeg = persistence.area.fromCaster && casterSq
+            ? angleBetween(casterSq, activeSquare)
+            : (Number(activeSquare.angleDeg) || 0);
+          areaPlacement = { origin, angleDeg, targetSq: activeSquare };
+        } else if (persistence.area.centeredOnCaster && !persistence.area.needsDirection && casterSq) {
+          areaPlacement = { origin: casterSq, angleDeg: 0, targetSq: casterSq };
+        } else if (targetToken) {
+          const tgtSq = resolveTokenSquare(targetToken);
+          if (tgtSq) {
+            const origin = persistence.area.fromCaster && casterSq ? casterSq : tgtSq;
+            const angleDeg = persistence.area.needsDirection ? angleBetween(casterSq ?? origin, tgtSq) : 0;
+            areaPlacement = { origin, angleDeg, targetSq: tgtSq };
+          }
+        } else {
+          const picked = await this._pickWithMinimize({
+            spellName: spell.name,
+            area: persistence.area,
+            color: schoolColorHex(schoolRaw),
+            casterToken,
+            rangeFt: Number.isFinite(parsedRange.feet) ? parsedRange.feet : null,
+          });
+          if (!picked) return;
+          areaPlacement = { origin: picked.origin, angleDeg: picked.angleDeg, targetSq: picked };
+        }
+      }
+
+      const targetName = targetToken?.name
+        || target?.name
+        || (activeSquare ? `Square (${activeSquare.gx}, ${activeSquare.gy})` : "")
+        || (areaPlacement?.targetSq ? `Square (${areaPlacement.targetSq.gx}, ${areaPlacement.targetSq.gy})` : "");
 
       const rolls = [];
       const lines = [];
       const notes = [];
       let failed = false;
 
-      const schoolRaw = String(sys.school || "").trim();
       const schoolLabel = CTSDND35.spellSchools[schoolRaw.toLowerCase()] || schoolRaw || "Spell";
       lines.push(
         `${_escapeHtml(schoolLabel)} ${level}` +
@@ -928,6 +1108,30 @@ export class SpellcastingWindow extends BaseApplication {
         } else {
           lines.push(`Spell resistance check: <strong>${srRoll.total}</strong> (1d20 + CL ${effCl}${penetration ? ` + ${penetration}` : ""})`);
           notes.push(`SR check ${srRoll.total}`);
+        }
+      }
+
+      if (!failed && areaPlacement && persistence.isPersistentArea && canvas?.scene) {
+        const record = buildSpellAreaRecord({
+          spell,
+          caster,
+          casterToken,
+          origin: areaPlacement.origin,
+          angleDeg: areaPlacement.angleDeg,
+          area: persistence.area,
+          duration: persistence.duration,
+        });
+        if (record.squares.length) {
+          const saveRes = await addSpellArea(record, canvas.scene);
+          if (saveRes?.ok) {
+            const durText = formatRemainingDuration(record.roundsRemaining, record.durationLabel);
+            const sqWord = record.squares.length === 1 ? "square" : "squares";
+            lines.push(
+              `Persistent area drawn: <strong>${_escapeHtml(persistence.area.label)}</strong> ` +
+              `(${record.squares.length} ${sqWord}${durText ? ` · ${_escapeHtml(durText)}` : ""})`,
+            );
+            notes.push(`Area: ${persistence.area.label} (${durText})`);
+          }
         }
       }
 

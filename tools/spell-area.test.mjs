@@ -1,0 +1,202 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  computeCoveredSquares,
+  computeSquarePerimeterEdges,
+  extractSpellHeaderFields,
+  formatRemainingDuration,
+  parseSpellArea,
+  parseSpellDuration,
+  resolveSpellPersistence,
+  schoolColorHex,
+  squareCentroid,
+} from "../module/helpers/spell-area.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SRD_SPELLS_PATH = path.resolve(__dirname, "../srd-source/foundry_spells.json");
+
+test("extractSpellHeaderFields reads both SRD HTML table rows and plain lines", () => {
+  const html = `
+    <div><table>
+      <tr><td><b>Range:</b></td><td>Close (25 ft. + 5 ft./2 levels)</td></tr>
+      <tr><td><b>Target or Area:</b></td><td>One object or a 10-ft. square</td></tr>
+      <tr><td><b>Duration:</b></td><td>1 round/level (D)</td></tr>
+    </table></div>
+  `;
+  const fields = extractSpellHeaderFields(html);
+  assert.equal(fields.range, "Close (25 ft. + 5 ft./2 levels)");
+  assert.equal(fields["target or area"], "One object or a 10-ft. square");
+  assert.equal(fields.duration, "1 round/level (D)");
+
+  const plain = "<p><strong>Area:</strong> 20-ft.-radius spread</p><p><strong>Duration:</strong> 10 min./level</p>";
+  const pf = extractSpellHeaderFields(plain);
+  assert.equal(pf.area, "20-ft.-radius spread");
+  assert.equal(pf.duration, "10 min./level");
+});
+
+test("parseSpellDuration classifies instantaneous vs persistent durations accurately", () => {
+  assert.equal(parseSpellDuration("Instantaneous", 5).isPersistent, false);
+  assert.equal(parseSpellDuration("Instantaneous; see text", 5).isPersistent, false);
+  assert.equal(parseSpellDuration("See text", 5).isPersistent, false);
+  assert.equal(parseSpellDuration("", 5).isPersistent, false);
+
+  const r1 = parseSpellDuration("1 round/level (D)", 5);
+  assert.equal(r1.isPersistent, true);
+  assert.equal(r1.rounds, 5);
+  assert.equal(r1.dismissible, true);
+
+  const r1Ext = parseSpellDuration("1 round/level (D)", 5, { extended: true });
+  assert.equal(r1Ext.rounds, 10);
+
+  const m1 = parseSpellDuration("10 min./level (D)", 3);
+  assert.equal(m1.isPersistent, true);
+  assert.equal(m1.rounds, 300);
+
+  const perm = parseSpellDuration("Permanent (D)", 5);
+  assert.equal(perm.isPersistent, true);
+  assert.equal(perm.permanent, true);
+  assert.equal(perm.rounds, null);
+
+  const conc = parseSpellDuration("Concentration, up to 1 min./level (D)", 5);
+  assert.equal(conc.isPersistent, true);
+  assert.equal(conc.concentration, true);
+  assert.equal(conc.rounds, null);
+
+  const dice = parseSpellDuration("2d4 rounds (D)", 5);
+  assert.equal(dice.isPersistent, true);
+  assert.equal(dice.rounds, null);
+
+  const fullRd = parseSpellDuration("1 full round", 7);
+  assert.equal(fullRd.isPersistent, true);
+  assert.equal(fullRd.rounds, 1);
+
+  const day = parseSpellDuration("One day/level", 4);
+  assert.equal(day.isPersistent, true);
+  assert.equal(day.rounds, 57600);
+});
+
+test("computeCoveredSquares returns accurate D&D 3.5 grid squares", () => {
+  // 5-ft diameter (Flaming Sphere) -> single square
+  const single = computeCoveredSquares({ gx: 4, gy: 5 }, { shape: "circle", radiusFt: 2.5 });
+  assert.deepEqual(single, [{ gx: 4, gy: 5 }]);
+
+  // 5-ft radius -> 3x3 = 9 squares in 5-10-5
+  const r5 = computeCoveredSquares({ gx: 0, gy: 0 }, { shape: "circle", radiusFt: 5 });
+  assert.equal(r5.length, 9);
+
+  // 10-ft radius -> 5x5 minus 4 corners = 21 squares in 5-10-5
+  const r10 = computeCoveredSquares({ gx: 0, gy: 0 }, { shape: "circle", radiusFt: 10 });
+  assert.equal(r10.length, 21);
+
+  // 10-ft square (Grease) -> 2x2 = 4 squares
+  const sq10 = computeCoveredSquares({ gx: 2, gy: 3 }, { shape: "rect", widthFt: 10, heightFt: 10 });
+  assert.equal(sq10.length, 4);
+  assert.deepEqual(sq10, [
+    { gx: 2, gy: 3 },
+    { gx: 3, gy: 3 },
+    { gx: 2, gy: 4 },
+    { gx: 3, gy: 4 },
+  ]);
+
+  // 15-ft cone pointing east (0 deg) excludes origin square
+  const cone = computeCoveredSquares({ gx: 0, gy: 0 }, { shape: "cone", lengthFt: 15, angleDeg: 90 }, { angleDeg: 0 });
+  assert.ok(cone.length >= 6);
+  assert.ok(!cone.some((s) => s.gx === 0 && s.gy === 0));
+  assert.ok(cone.every((s) => s.gx > 0));
+
+  // 20-ft wall pointing east (not fromCaster) includes origin square
+  const wall = computeCoveredSquares({ gx: 1, gy: 1 }, { shape: "line", lengthFt: 20, widthFt: 5, fromCaster: false }, { angleDeg: 0 });
+  assert.ok(wall.some((s) => s.gx === 1 && s.gy === 1));
+  assert.ok(wall.some((s) => s.gx === 5 && s.gy === 1));
+  assert.equal(wall.length, 5);
+
+  // 20-ft line from caster skips origin square
+  const line = computeCoveredSquares({ gx: 1, gy: 1 }, { shape: "line", lengthFt: 20, widthFt: 5, fromCaster: true }, { angleDeg: 0 });
+  assert.ok(!line.some((s) => s.gx === 1 && s.gy === 1));
+  assert.equal(line.length, 4);
+});
+
+test("computeSquarePerimeterEdges and squareCentroid work on multi-square blocks", () => {
+  const block = [
+    { gx: 0, gy: 0 },
+    { gx: 1, gy: 0 },
+    { gx: 0, gy: 1 },
+    { gx: 1, gy: 1 },
+  ];
+  const edges = computeSquarePerimeterEdges(block);
+  assert.equal(edges.length, 8);
+  const c = squareCentroid(block);
+  assert.deepEqual(c, { x: 1, y: 1 });
+});
+
+test("schoolColorHex and formatRemainingDuration return sensible defaults", () => {
+  assert.equal(schoolColorHex("Evocation"), 0xf77f00);
+  assert.equal(schoolColorHex("Conjuration (Creation)"), 0x2ec4b6);
+  assert.equal(schoolColorHex("unknown"), 0x3a86ff);
+  assert.equal(formatRemainingDuration(1), "1 rd");
+  assert.equal(formatRemainingDuration(5), "5 rds");
+  assert.equal(formatRemainingDuration(30), "3 min");
+  assert.equal(formatRemainingDuration(600), "1 hr");
+  assert.equal(formatRemainingDuration(null, "Permanent"), "Permanent");
+});
+
+test("resolveSpellPersistence accurately classifies iconic SRD spells", () => {
+  if (!fs.existsSync(SRD_SPELLS_PATH)) return;
+  const spells = JSON.parse(fs.readFileSync(SRD_SPELLS_PATH, "utf8"));
+  const byName = (name) => spells.find((s) => s.name.toLowerCase() === name.toLowerCase());
+
+  // Instantaneous spells must NOT be persistent
+  for (const name of ["Fireball", "Burning Hands", "Lightning Bolt", "Magic Missile"]) {
+    const sp = byName(name);
+    assert.ok(sp, `Missing SRD spell: ${name}`);
+    const res = resolveSpellPersistence(sp, 5);
+    assert.equal(res.isPersistentArea, false, `${name} should not be persistent`);
+  }
+
+  // Non-spatial persistent spells must NOT produce an area
+  for (const name of ["Ray of Enfeeblement", "Summon Monster I", "Acid Arrow", "Spiritual Weapon", "Control Weather"]) {
+    const sp = byName(name);
+    assert.ok(sp, `Missing SRD spell: ${name}`);
+    const res = resolveSpellPersistence(sp, 5);
+    assert.equal(res.isPersistentArea, false, `${name} should not draw a grid area`);
+  }
+
+  // Persistent area spells MUST produce the right shape
+  const expected = [
+    ["Grease", "rect", { widthFt: 10, heightFt: 10 }],
+    ["Web", "circle", { radiusFt: 20 }],
+    ["Fog Cloud", "circle", { radiusFt: 20 }],
+    ["Entangle", "circle", { radiusFt: 40 }],
+    ["Silence", "circle", { radiusFt: 20 }],
+    ["Cloudkill", "circle", { radiusFt: 20 }],
+    ["Stinking Cloud", "circle", { radiusFt: 20 }],
+    ["Acid Fog", "circle", { radiusFt: 20 }],
+    ["Black Tentacles", "circle", { radiusFt: 20 }],
+    ["Glitterdust", "circle", { radiusFt: 10 }],
+    ["Sleet Storm", "circle", { radiusFt: 40 }],
+    ["Flaming Sphere", "circle", { radiusFt: 2.5 }],
+    ["Antimagic Field", "circle", { radiusFt: 10, centeredOnCaster: true }],
+    ["Obscuring Mist", "circle", { radiusFt: 20, centeredOnCaster: true }],
+    ["Detect Magic", "cone", { lengthFt: 60, fromCaster: true }],
+    ["Gust of Wind", "line", { lengthFt: 60, fromCaster: true }],
+    ["Wall of Fire", "line", { lengthFt: 100, fromCaster: false }],
+    ["Wind Wall", "line", { lengthFt: 50, fromCaster: false }],
+    ["Spike Growth", "rect", { widthFt: 20, heightFt: 20 }],
+    ["Zone of Truth", "circle", { radiusFt: 20 }],
+  ];
+
+  for (const [name, shape, props] of expected) {
+    const sp = byName(name);
+    assert.ok(sp, `Missing SRD spell: ${name}`);
+    const res = resolveSpellPersistence(sp, 5);
+    assert.equal(res.isPersistentArea, true, `${name} should be a persistent area spell`);
+    assert.equal(res.area.shape, shape, `${name} expected shape ${shape}, got ${res.area.shape}`);
+    for (const [k, v] of Object.entries(props)) {
+      assert.equal(res.area[k], v, `${name}.${k} expected ${v}, got ${res.area[k]}`);
+    }
+  }
+});
