@@ -5,9 +5,12 @@ import {
   canDirectlyRenameUser,
   canEditUserName,
   enablePlayerNameField,
+  isPlaceholderCharacterName,
   isUserConfigApp,
+  registerUserConfigHooks,
   registerUserConfigSockets,
   removePronounsField,
+  syncUserNameToCharacter,
   validateUserNameChange,
 } from "../module/hooks/user-config.mjs";
 
@@ -219,7 +222,7 @@ import {
   assert.equal(input.disabled, false);
   assert.equal(input.required, true);
   assert.ok(hint.textContent.includes("log in"));
-  assert.ok(!hint.textContent.includes("must be online"));
+  assert.ok(!hint.textContent.includes("when a GM is online"));
 
   // Idempotent on second call
   const wrappedFn = app._processSubmitData;
@@ -251,7 +254,7 @@ import {
   // No active GM updates hint and fails fast before original submit
   globalThis.game.users = makeUsers([gm, player], null);
   enablePlayerNameField(app, root);
-  assert.ok(hint.textContent.includes("must be online"));
+  assert.ok(hint.textContent.includes("when a GM is online"));
   await assert.rejects(
     () => app._processSubmitData(null, null, { name: "Kael", color: "#778899" }),
     /active GM/,
@@ -279,6 +282,144 @@ import {
   await gmApp._processSubmitData(null, null, { name: "  Theron  ", color: "#00ff00" });
   assert.deepEqual(gmPayloads.at(-1), { name: "Theron", color: "#00ff00" });
   assert.equal(emitted.length, 1);
+}
+
+// --- isPlaceholderCharacterName & syncUserNameToCharacter ---
+{
+  const player = { id: "p1", name: "Test Player", role: 1, isGM: false };
+  assert.equal(isPlaceholderCharacterName("", player), true);
+  assert.equal(isPlaceholderCharacterName("   ", player), true);
+  assert.equal(isPlaceholderCharacterName("New Character", player), true);
+  assert.equal(isPlaceholderCharacterName("new character", player), true);
+  assert.equal(isPlaceholderCharacterName("Test Player's Character", player), true);
+  assert.equal(isPlaceholderCharacterName("test player's character", player), true);
+  assert.equal(isPlaceholderCharacterName("Alaric", player), false);
+
+  const updates = [];
+  const gm = { id: "g1", name: "Gamemaster", role: 4, isGM: true, async update(d) { updates.push(["g1", d]); } };
+  const p1 = { id: "p1", name: "Test Player", role: 1, isGM: false, async update(d) { updates.push(["p1", d]); this.name = d.name; } };
+  const p2 = { id: "p2", name: "TakenName", role: 1, isGM: false, async update(d) { updates.push(["p2", d]); } };
+  const users = [gm, p1, p2];
+  users.activeGM = gm;
+  users.get = (id) => users.find((u) => u.id === id) ?? null;
+
+  globalThis.game.user = gm;
+  globalThis.game.users = users;
+
+  // Skips GM, placeholder, and taken names
+  assert.equal(await syncUserNameToCharacter(gm, "Alaric"), false);
+  assert.equal(await syncUserNameToCharacter(p1, "Test Player's Character"), false);
+  assert.equal(await syncUserNameToCharacter(p1, "TakenName"), false);
+  assert.equal(updates.length, 0);
+
+  // Syncs valid character name
+  assert.equal(await syncUserNameToCharacter(p1, "  Alaric  "), true);
+  assert.deepEqual(updates, [["p1", { name: "Alaric" }]]);
+  assert.equal(p1.name, "Alaric");
+
+  // No-op when already matching
+  assert.equal(await syncUserNameToCharacter(p1, "Alaric"), false);
+  assert.equal(updates.length, 1);
+
+  // Non-GM client cannot directly sync
+  globalThis.game.user = p1;
+  assert.equal(await syncUserNameToCharacter(p1, "Lyra"), false);
+  assert.equal(updates.length, 1);
+}
+
+// --- select[name="character"] auto-fill & updateUser/updateActor hooks ---
+{
+  const hookMap = new Map();
+  globalThis.Hooks = {
+    on(event, fn) {
+      if (!hookMap.has(event)) hookMap.set(event, []);
+      hookMap.get(event).push(fn);
+    },
+  };
+  registerUserConfigHooks();
+
+  const updates = [];
+  const gm = { id: "g1", name: "Gamemaster", role: 4, isGM: true };
+  const p1 = { id: "p1", name: "Test Player", role: 1, isGM: false, character: null, async update(d) { updates.push(d); this.name = d.name; } };
+  const users = [gm, p1];
+  users.activeGM = gm;
+  const actors = new Map([
+    ["a1", { id: "a1", type: "character", name: "Alaric" }],
+    ["a2", { id: "a2", type: "character", name: "Test Player's Character" }],
+    ["a3", { id: "a3", type: "character", name: "Gamemaster" }],
+  ]);
+
+  globalThis.game.user = p1;
+  globalThis.game.users = users;
+  globalThis.game.actors = actors;
+
+  const inputListeners = {};
+  const selectListeners = {};
+  const input = {
+    disabled: true,
+    required: false,
+    value: "Test Player",
+    dataset: {},
+    removeAttribute() {},
+    closest: () => null,
+    addEventListener(ev, fn) { inputListeners[ev] = fn; },
+  };
+  const select = {
+    value: "",
+    dataset: {},
+    addEventListener(ev, fn) { selectListeners[ev] = fn; },
+  };
+  const root = {
+    querySelector: (sel) => (sel === 'input[name="name"]' ? input : sel === 'select[name="character"]' ? select : null),
+  };
+
+  enablePlayerNameField({ document: p1 }, root);
+
+  // Placeholder doesn't overwrite
+  select.value = "a2";
+  selectListeners.change();
+  assert.equal(input.value, "Test Player");
+
+  // Duplicate doesn't overwrite
+  select.value = "a3";
+  selectListeners.change();
+  assert.equal(input.value, "Test Player");
+
+  // Valid character updates input preview
+  select.value = "a1";
+  selectListeners.change();
+  assert.equal(input.value, "Alaric");
+
+  // Once user manually types, dropdown stops overwriting
+  input.value = "CustomName";
+  inputListeners.input();
+  actors.set("a4", { id: "a4", type: "character", name: "Lyra" });
+  select.value = "a4";
+  selectListeners.change();
+  assert.equal(input.value, "CustomName");
+
+  // GM hooks: updateUser with character syncs login name (unless name is also in changes)
+  globalThis.game.user = gm;
+  for (const fn of hookMap.get("updateUser") ?? []) {
+    fn(p1, { character: "a1", name: "Explicit" });
+  }
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(updates.length, 0);
+
+  for (const fn of hookMap.get("updateUser") ?? []) {
+    fn(p1, { character: "a1" });
+  }
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(updates, [{ name: "Alaric" }]);
+
+  // GM hooks: updateActor with character rename syncs login name
+  p1.character = actors.get("a1");
+  actors.get("a1").name = "Alaric the Bold";
+  for (const fn of hookMap.get("updateActor") ?? []) {
+    fn(actors.get("a1"), { name: "Alaric the Bold" });
+  }
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(updates, [{ name: "Alaric" }, { name: "Alaric the Bold" }]);
 }
 
 console.log("user-config tests passed");

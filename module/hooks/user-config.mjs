@@ -460,6 +460,64 @@ export function validateUserNameChange(rawName, targetUser, existingUsers = []) 
   return { ok: true, changed: true, name };
 }
 
+/**
+ * Return true if `characterName` is an auto-generated placeholder name that should not
+ * overwrite a player's login name (e.g. "New Character" or "{User}'s Character").
+ * @param {unknown} characterName
+ * @param {{ name?: string } | null | undefined} [user]
+ * @returns {boolean}
+ */
+export function isPlaceholderCharacterName(characterName, user = null) {
+  const name = String(characterName ?? "").trim();
+  if (!name) return true;
+  const lower = name.toLowerCase();
+  if (lower === "new character") return true;
+  const userName = String(user?.name ?? "").trim();
+  if (userName) {
+    const localizedDefault = format(
+      "CTSDND35.UserConfig.DefaultCharacterName",
+      { name: userName },
+      `${userName}'s Character`,
+    ).trim();
+    if (lower === localizedDefault.toLowerCase()) return true;
+    if (lower === `${userName}'s character`.toLowerCase()) return true;
+  }
+  return false;
+}
+
+function isActiveGm() {
+  if (!game.user?.isGM) return false;
+  const activeGm = game.users?.activeGM ?? null;
+  return Boolean(activeGm && activeGm.id === game.user.id);
+}
+
+/**
+ * Sync a non-GM user's login name (`user.name`) to their character's name when called on
+ * a client permitted to update that user directly (normally the active GM).
+ * Skips GM accounts, banned users, blank/placeholder character names, and taken names.
+ * @param {User | null | undefined} user
+ * @param {unknown} characterName
+ * @returns {Promise<boolean>} True if `user.name` was updated.
+ */
+export async function syncUserNameToCharacter(user, characterName) {
+  if (!user?.id || user.isGM) return false;
+  const noneRole = globalThis.CONST?.USER_ROLES?.NONE ?? 0;
+  if (Number(user.role) === noneRole) return false;
+  if (!canDirectlyRenameUser(game.user, user)) return false;
+  if (isPlaceholderCharacterName(characterName, user)) return false;
+
+  const validation = validateUserNameChange(characterName, user, game.users);
+  if (!validation.ok || !validation.changed) return false;
+
+  try {
+    await user.update({ name: validation.name });
+    return true;
+  } catch (err) {
+    console.warn(`CTS DND 3.5 | Could not sync user ${user.id} login name to "${validation.name}":`, err);
+    return false;
+  }
+}
+
 function requestGmRenameUser(userId, name) {
   const activeGm = game.users?.activeGM ?? null;
   if (!activeGm) {
@@ -581,17 +639,47 @@ export function enablePlayerNameField(app, root) {
     !canDirect && !hasActiveGm
       ? localize(
           "CTSDND35.UserConfig.NameHintNoGm",
-          "Changing your player name also updates the name you use to log in to this world. An active GM must be online to save a name change.",
+          "Changing your player name also updates the name you use to log in to this world. Selecting or renaming your character syncs this automatically when a GM is online.",
         )
       : localize(
           "CTSDND35.UserConfig.NameHint",
-          "Changing your player name also updates the name you use to log in to this world.",
+          "Changing your player name also updates the name you use to log in to this world. Selecting or renaming your character updates this automatically.",
         );
 
   const group = typeof input.closest === "function" ? input.closest(".form-group") : null;
   const hint = group?.querySelector?.(".hint, p.notes");
   if (hint && hint.textContent !== desiredHint) {
     hint.textContent = desiredHint;
+  }
+
+  if (typeof input.addEventListener === "function" && input.dataset?.ctsNameInputBound !== "true") {
+    if (input.dataset) input.dataset.ctsNameInputBound = "true";
+    input.addEventListener("input", () => {
+      if (input.dataset) input.dataset.ctsNameManuallyEdited = "true";
+    });
+  }
+
+  const charSelect = root.querySelector('select[name="character"]');
+  if (
+    charSelect &&
+    !targetUser?.isGM &&
+    typeof charSelect.addEventListener === "function" &&
+    charSelect.dataset?.ctsNameSyncBound !== "true"
+  ) {
+    if (charSelect.dataset) charSelect.dataset.ctsNameSyncBound = "true";
+    charSelect.addEventListener("change", () => {
+      if (input.dataset?.ctsNameManuallyEdited === "true") return;
+      if (!canDirectlyRenameUser(game.user, targetUser) && !game.users?.activeGM) return;
+      const actorId = String(charSelect.value ?? "").trim();
+      if (!actorId) return;
+      const actor = game.actors?.get?.(actorId);
+      const actorName = actor?.name ?? charSelect.selectedOptions?.[0]?.textContent ?? "";
+      if (isPlaceholderCharacterName(actorName, targetUser)) return;
+      const validation = validateUserNameChange(actorName, targetUser, game.users);
+      if (validation.ok && validation.changed) {
+        input.value = validation.name;
+      }
+    });
   }
 
   wrapUserConfigSubmit(app);
@@ -755,5 +843,29 @@ export function registerUserConfigHooks() {
     if (!isUserConfigApp(app, element)) return;
     enhanceUserConfig(app, element);
     queueMicrotask(() => enhanceUserConfig(app, element));
+  });
+
+  Hooks.on("updateUser", (user, changes) => {
+    if (!isActiveGm()) return;
+    if (!changes || !Object.prototype.hasOwnProperty.call(changes, "character")) return;
+    if (Object.prototype.hasOwnProperty.call(changes, "name")) return;
+    const actorId = changes.character;
+    if (!actorId) return;
+    const actor = game.actors?.get?.(actorId);
+    if (!actor?.name) return;
+    void syncUserNameToCharacter(user, actor.name);
+  });
+
+  Hooks.on("updateActor", (actor, changes) => {
+    if (!isActiveGm()) return;
+    if (!actor?.id || actor.type !== "character") return;
+    if (!changes || !Object.prototype.hasOwnProperty.call(changes, "name")) return;
+    for (const user of game.users ?? []) {
+      if (!user || user.isGM) continue;
+      const assignedId = user.character?.id ?? (typeof user.character === "string" ? user.character : null);
+      if (assignedId === actor.id) {
+        void syncUserNameToCharacter(user, actor.name);
+      }
+    }
   });
 }
