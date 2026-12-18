@@ -1,5 +1,12 @@
 <form class="{{cssClass}} cts-card-sheet cts-npc-card-sheet sheet-theme--{{sheetVisualTheme}}" autocomplete="off">
-  <header class="cts-card-header">
+  <nav class="cts-npc-root-tabs tabs" data-group="root">
+    <a class="item active" data-tab="character"><i class="fas fa-user-shield"></i> Character</a>
+    <a class="item" data-tab="trade"><i class="fas fa-coins"></i> Trade &amp; Factions</a>
+  </nav>
+
+  <section class="cts-npc-root-body">
+    <div class="tab cts-npc-root-pane cts-npc-root-pane--character active" data-group="root" data-tab="character">
+      <header class="cts-card-header">
     <div class="cts-header-left">
       <input class="cts-name-input" name="name" type="text" value="{{actor.name}}" placeholder="NPC / Monster Name" />
       <div class="cts-header-subline">
@@ -107,7 +114,6 @@
     <a class="item" data-tab="spells"><i class="fas fa-magic"></i> Spells</a>
     <a class="item" data-tab="status"><i class="fas fa-heart-pulse"></i> Status</a>
     <a class="item" data-tab="biography"><i class="fas fa-id-card"></i> Bio</a>
-    <a class="item" data-tab="trade"><i class="fas fa-coins"></i> Trade &amp; Factions</a>
     {{#each classTabs}}
     <a class="item cts-class-tab-item" data-tab="{{this.tabId}}" title="{{this.name}} (Level {{this.level}})">
       <i class="{{this.icon}}"></i> {{this.name}} <span class="cts-class-tab-lvl">{{this.level}}</span>
@@ -218,11 +224,6 @@
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-biography.hbs"}}
     </div>
 
-    <div class="tab" data-group="primary" data-tab="trade">
-      {{> "systems/cts-dnd-35/templates/actor/parts/actor-faction-items-block.hbs"}}
-      {{> "systems/cts-dnd-35/templates/actor/parts/actor-factions-relations.hbs"}}
-    </div>
-
     {{#each classTabs}}
     <div class="tab" data-group="primary" data-tab="{{this.tabId}}">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-class-tab.hbs"}}
@@ -234,5 +235,12 @@
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-class-xp.hbs"}}
     </div>
     {{/if}}
+  </section>
+    </div>
+
+    <div class="tab cts-npc-root-pane cts-npc-root-pane--trade" data-group="root" data-tab="trade">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-faction-items-block.hbs"}}
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-factions-relations.hbs"}}
+    </div>
   </section>
 </form>

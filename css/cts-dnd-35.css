@@ -2575,8 +2575,9 @@ select.cts-actor-group-filter {
   margin-right: 4px;
 }
 
-.sheet-body .cts-factions-column .cts-faction-hint {
-  max-width: 42rem;
+.sheet-body .cts-factions-column .cts-faction-hint,
+.cts-npc-root-pane--trade .cts-factions-column .cts-faction-hint {
+  max-width: 48rem;
 }
 
 .cts-line {
@@ -2778,19 +2779,94 @@ select.cts-actor-group-filter {
   min-height: 0;
 }
 
-.cts-dnd-35.sheet.actor form.cts-card-sheet > .sheet-body.cts-pc-sheet-body {
+.cts-dnd-35.sheet.actor form.cts-card-sheet > .sheet-body.cts-pc-sheet-body,
+.cts-dnd-35.sheet.actor .cts-npc-root-pane--character > .sheet-body.cts-pc-sheet-body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
   padding-right: 2px;
 }
 
-.cts-dnd-35.sheet.actor form.cts-card-sheet > .sheet-body.cts-pc-sheet-body > .tab {
+.cts-dnd-35.sheet.actor form.cts-card-sheet > .sheet-body.cts-pc-sheet-body > .tab,
+.cts-dnd-35.sheet.actor .cts-npc-root-pane--character > .sheet-body.cts-pc-sheet-body > .tab {
   height: 100%;
   max-height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
   padding-right: 6px;
+}
+
+/* NPC top-level sheet tabs (Character / Trade & Factions) */
+.cts-card-sheet .cts-npc-root-tabs {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-start;
+  gap: 6px;
+  margin: 0 0 8px;
+  border-bottom: 2px solid rgba(125, 106, 53, 0.85);
+}
+
+.cts-card-sheet .cts-npc-root-tabs .item {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #bfae79;
+  background: rgba(16, 22, 40, 0.55);
+  border: 1px solid rgba(125, 106, 53, 0.4);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.cts-card-sheet .cts-npc-root-tabs .item:hover {
+  color: #f2e6c4;
+  background: rgba(28, 38, 66, 0.8);
+  border-color: rgba(201, 162, 39, 0.65);
+}
+
+.cts-card-sheet .cts-npc-root-tabs .item.active {
+  color: #fff2c6;
+  background: rgba(24, 33, 58, 0.98);
+  border-color: #c9a227;
+  border-bottom: 2px solid rgba(24, 33, 58, 0.98);
+  margin-bottom: -2px;
+}
+
+.cts-card-sheet.sheet-theme--angled .cts-npc-root-tabs .item {
+  border-radius: 0;
+}
+
+.cts-card-sheet .cts-npc-root-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cts-card-sheet .cts-npc-root-pane {
+  display: none;
+  flex: 1;
+  min-height: 0;
+}
+
+.cts-card-sheet .cts-npc-root-pane--character.active {
+  display: flex;
+  flex-direction: column;
+}
+
+.cts-card-sheet .cts-npc-root-pane--trade.active {
+  display: block;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
 }
 
 .cts-pc-sheet-tabs {
@@ -2809,11 +2885,6 @@ select.cts-actor-group-filter {
 .cts-card-sheet .cts-pc-sheet-tabs .item {
   color: #bfae79;
   white-space: nowrap;
-}
-
-.cts-dnd-35 .cts-npc-card-sheet .cts-pc-sheet-tabs .item {
-  padding: 4px 7px;
-  font-size: 11px;
 }
 
 .cts-card-sheet .cts-pc-sheet-tabs .item:hover {
@@ -3451,20 +3522,27 @@ select.cts-actor-group-filter {
 .cts-card-sheet .sheet-body input[type="number"],
 .cts-card-sheet .sheet-body input[type="search"],
 .cts-card-sheet .sheet-body select,
-.cts-card-sheet .sheet-body textarea {
+.cts-card-sheet .sheet-body textarea,
+.cts-card-sheet .cts-npc-root-pane--trade input[type="text"],
+.cts-card-sheet .cts-npc-root-pane--trade input[type="number"],
+.cts-card-sheet .cts-npc-root-pane--trade select,
+.cts-card-sheet .cts-npc-root-pane--trade textarea {
   color: #f2ead2;
   background: rgba(10, 14, 28, 0.95);
   border: 1px solid rgba(107, 92, 50, 0.85);
   border-radius: 4px;
 }
 
-.cts-card-sheet .sheet-body select option {
+.cts-card-sheet .sheet-body select option,
+.cts-card-sheet .cts-npc-root-pane--trade select option {
   background: #151d30;
   color: #f2ead2;
 }
 
 .cts-card-sheet .sheet-body input::placeholder,
-.cts-card-sheet .sheet-body textarea::placeholder {
+.cts-card-sheet .sheet-body textarea::placeholder,
+.cts-card-sheet .cts-npc-root-pane--trade input::placeholder,
+.cts-card-sheet .cts-npc-root-pane--trade textarea::placeholder {
   color: rgba(242, 234, 210, 0.48);
 }
 

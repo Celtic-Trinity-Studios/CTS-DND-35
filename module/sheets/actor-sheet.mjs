@@ -40,13 +40,13 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
   constructor(object, options = {}) {
     const tabInitial = "main";
-    const widthOverride = object?.type === "npc" && options.width === undefined ? { width: 820 } : {};
+    const tabs = [{ navSelector: ".sheet-tabs", contentSelector: ".sheet-body", initial: tabInitial }];
+    if (object?.type === "npc") {
+      tabs.push({ navSelector: ".cts-npc-root-tabs", contentSelector: ".cts-npc-root-body", initial: "character" });
+    }
     super(
       object,
-      foundry.utils.mergeObject(options, {
-        tabs: [{ navSelector: ".sheet-tabs", contentSelector: ".sheet-body", initial: tabInitial }],
-        ...widthOverride,
-      }),
+      foundry.utils.mergeObject(options, { tabs }),
     );
     this._statusSubTab = "conditions";
   }
