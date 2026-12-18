@@ -2,12 +2,17 @@ import assert from "node:assert/strict";
 import {
   AUTO_VITALITY_KEYS,
   LEVEL_UP_STATUS_KEY,
+  STATUS_EFFECT_TINTS,
   buildStatusEffectsConfig,
+  colorToHexNumber,
+  computeStatusBadgeLayout,
   computeVitalityFromHp,
   diffAutoConditions,
   formatVitalityTransition,
   isImmuneToNonlethal,
   isReadyToLevelUp,
+  resolveEffectSpriteTint,
+  resolveStatusEffectTint,
 } from "../module/helpers/status-effects.mjs";
 import { CTSDND35 } from "../module/helpers/config.mjs";
 import { summarizeConditions } from "../module/helpers/combat-rules.mjs";
@@ -173,7 +178,55 @@ assert.equal(isImmuneToNonlethal("Humanoid"), false);
   }
   for (const entry of list) {
     assert.ok(entry.id && entry.name && entry.img, `invalid status entry: ${JSON.stringify(entry)}`);
+    assert.ok(STATUS_EFFECT_TINTS[entry.id], `missing explicit tint for status: ${entry.id}`);
+    assert.match(entry.tint, /^#[0-9a-f]{6}$/i, `invalid tint for ${entry.id}: ${entry.tint}`);
+    assert.notEqual(entry.tint.toLowerCase(), "#ffffff", `status ${entry.id} should not use pure white tint`);
   }
+}
+
+// Color & sprite tint helpers
+{
+  assert.equal(colorToHexNumber("#ff4d4f"), 0xff4d4f);
+  assert.equal(colorToHexNumber(0x123456), 0x123456);
+  assert.equal(colorToHexNumber({ valueOf: () => 0xffffff }), 0xffffff);
+  assert.equal(colorToHexNumber("invalid", null), null);
+
+  // Explicit custom tint wins; pure white falls back to semantic tint
+  assert.equal(resolveStatusEffectTint("dead", "#00ff00"), "#00ff00");
+  assert.equal(resolveStatusEffectTint("dead", "#ffffff"), STATUS_EFFECT_TINTS.dead);
+
+  // Legacy white SVG status effect receives semantic tint
+  assert.equal(
+    resolveEffectSpriteTint({ statuses: new Set(["poisoned", "dead"]), img: "icons/svg/skull.svg", tint: "#ffffff" }, 0xffffff),
+    colorToHexNumber(STATUS_EFFECT_TINTS.dead),
+  );
+  // Existing custom non-white sprite tint is preserved
+  assert.equal(
+    resolveEffectSpriteTint({ statuses: new Set(["dead"]), img: "icons/svg/skull.svg", tint: "#ffffff" }, 0x00ff00),
+    null,
+  );
+  // Full-color non-SVG buff icon is left untouched
+  assert.equal(
+    resolveEffectSpriteTint({ statuses: new Set(["dead"]), img: "icons/magic/buff.webp", tint: "#ffffff" }, 0xffffff),
+    null,
+  );
+}
+
+// Badge layout math
+{
+  const med = computeStatusBadgeLayout({ tokenHeight: 100, uiScale: 1 });
+  assert.equal(med.cellSize, 25);
+  assert.equal(med.rows, 4);
+  assert.ok(med.badgeSize < med.cellSize);
+  assert.ok(med.iconSize < med.badgeSize);
+
+  const tiny = computeStatusBadgeLayout({ tokenHeight: 50, uiScale: 1 });
+  assert.equal(tiny.rows, 2);
+
+  const scaled = computeStatusBadgeLayout({ tokenHeight: 200, uiScale: 1.5 });
+  assert.equal(scaled.scale, 1.5);
+  assert.equal(scaled.cellSize, 37.5);
+  assert.equal(scaled.rows, 5);
 }
 
 // summarizeConditions includes dead

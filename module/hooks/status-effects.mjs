@@ -12,10 +12,13 @@ import {
   LEVEL_UP_STATUS_KEY,
   OVERLAY_STATUS_KEYS,
   buildStatusEffectsConfig,
+  colorToHexNumber,
+  computeStatusBadgeLayout,
   computeVitalityFromHp,
   diffAutoConditions,
   formatVitalityTransition,
   isReadyToLevelUp,
+  resolveEffectSpriteTint,
 } from "../helpers/status-effects.mjs";
 
 const FLAG_SCOPE = "cts-dnd-35";
@@ -72,6 +75,127 @@ function _escapeHtml(str) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+const BADGE_FILL_COLOR = 0x0b0c12;
+const BADGE_FILL_ALPHA = 0.88;
+const BADGE_OUTER_STROKE_COLOR = 0x000000;
+const BADGE_OUTER_STROKE_ALPHA = 0.95;
+const BADGE_DEFAULT_BORDER_COLOR = 0xe2e8f0;
+const BADGE_BORDER_ALPHA = 0.92;
+const OVERLAY_FILL_ALPHA = 0.72;
+const OVERLAY_BORDER_ALPHA = 0.95;
+
+function _drawBadgeRect(g, x, y, size, radius, scale, borderColor) {
+  const outerWidth = Math.max(2, 3 * scale);
+  const borderWidth = Math.max(1, 1.5 * scale);
+  if (typeof g.beginFill === "function" && typeof g.drawRoundedRect === "function") {
+    g.lineStyle(outerWidth, BADGE_OUTER_STROKE_COLOR, BADGE_OUTER_STROKE_ALPHA);
+    g.beginFill(BADGE_FILL_COLOR, BADGE_FILL_ALPHA);
+    g.drawRoundedRect(x, y, size, size, radius);
+    g.endFill();
+
+    g.lineStyle(borderWidth, borderColor, BADGE_BORDER_ALPHA);
+    g.drawRoundedRect(x, y, size, size, radius);
+    return;
+  }
+  g.roundRect(x, y, size, size, radius)
+    .fill({ color: BADGE_FILL_COLOR, alpha: BADGE_FILL_ALPHA })
+    .stroke({ width: outerWidth, color: BADGE_OUTER_STROKE_COLOR, alpha: BADGE_OUTER_STROKE_ALPHA });
+  g.roundRect(x, y, size, size, radius)
+    .stroke({ width: borderWidth, color: borderColor, alpha: BADGE_BORDER_ALPHA });
+}
+
+function _drawOverlayDisc(g, cx, cy, radius, scale, borderColor) {
+  const outerWidth = Math.max(3, 4.5 * scale);
+  const borderWidth = Math.max(1.5, 2.25 * scale);
+  if (typeof g.beginFill === "function" && typeof g.drawCircle === "function") {
+    g.lineStyle(outerWidth, BADGE_OUTER_STROKE_COLOR, BADGE_OUTER_STROKE_ALPHA);
+    g.beginFill(BADGE_FILL_COLOR, OVERLAY_FILL_ALPHA);
+    g.drawCircle(cx, cy, radius);
+    g.endFill();
+
+    g.lineStyle(borderWidth, borderColor, OVERLAY_BORDER_ALPHA);
+    g.drawCircle(cx, cy, radius);
+    return;
+  }
+  g.circle(cx, cy, radius)
+    .fill({ color: BADGE_FILL_COLOR, alpha: OVERLAY_FILL_ALPHA })
+    .stroke({ width: outerWidth, color: BADGE_OUTER_STROKE_COLOR, alpha: BADGE_OUTER_STROKE_ALPHA });
+  g.circle(cx, cy, radius)
+    .stroke({ width: borderWidth, color: borderColor, alpha: OVERLAY_BORDER_ALPHA });
+}
+
+/**
+ * Redraw a token's status-effect backing with dark high-contrast badges,
+ * dual-contrast borders, and semantic tints so icons do not blend into tokens.
+ *
+ * @param {Token} token
+ */
+export function enhanceTokenStatusEffects(token) {
+  if (!token || token.destroyed || !token.effects?.bg || token.effects.bg.destroyed) return;
+  const bg = token.effects.bg;
+  const children = token.effects.children ?? [];
+  const overlay = token.effects.overlay;
+
+  bg.clear();
+  if (children.length <= 1) return;
+
+  const docSize = typeof token.document?.getSize === "function"
+    ? token.document.getSize()
+    : { width: token.w || 100, height: token.h || 100 };
+  const layout = computeStatusBadgeLayout({
+    tokenHeight: docSize.height,
+    uiScale: globalThis.canvas?.dimensions?.uiScale || 1,
+  });
+
+  const showIconConst = globalThis.CONST?.ACTIVE_EFFECT_SHOW_ICON;
+  const activeEffects = token.actor?.appliedEffects?.filter?.((e) => {
+    if (!showIconConst) return true;
+    return e.showIcon === showIconConst.ALWAYS || (e.showIcon === showIconConst.CONDITIONAL && e.isTemporary);
+  }) ?? [];
+
+  let i = 0;
+  for (const child of children) {
+    if (!child || child === bg || child.destroyed) continue;
+
+    const effectDoc = Number.isInteger(child.zIndex) ? activeEffects[child.zIndex] : null;
+    const nextTint = resolveEffectSpriteTint(effectDoc, child.tint);
+    if (nextTint !== null) child.tint = nextTint;
+
+    const currentTint = colorToHexNumber(child.tint, 0xffffff);
+    const borderColor = currentTint !== null && currentTint !== 0xffffff
+      ? currentTint
+      : BADGE_DEFAULT_BORDER_COLOR;
+
+    if (child === overlay) {
+      const center = typeof token.document?.getCenterPoint === "function"
+        ? token.document.getCenterPoint({ x: 0, y: 0 })
+        : { x: docSize.width / 2, y: docSize.height / 2 };
+      const overlaySize = Math.min(docSize.width * 0.6, docSize.height * 0.6);
+      child.width = overlaySize;
+      child.height = overlaySize;
+      if (typeof child.position?.set === "function") child.position.set(center.x, center.y);
+      else child.position = center;
+      child.anchor?.set?.(0.5, 0.5);
+      child.alpha = 0.96;
+      _drawOverlayDisc(bg, center.x, center.y, overlaySize * 0.58, layout.scale, borderColor);
+      continue;
+    }
+
+    const col = Math.floor(i / layout.rows);
+    const row = i % layout.rows;
+    const bx = col * layout.cellSize + layout.inset;
+    const by = row * layout.cellSize + layout.inset;
+    child.width = layout.iconSize;
+    child.height = layout.iconSize;
+    child.x = bx + layout.padding;
+    child.y = by + layout.padding;
+    if (child.anchor && (child.anchor.x || child.anchor.y)) child.anchor.set(0, 0);
+    child.alpha = 1;
+    _drawBadgeRect(bg, bx, by, layout.badgeSize, layout.radius, layout.scale, borderColor);
+    i++;
+  }
 }
 
 /**
@@ -496,5 +620,25 @@ export function registerStatusEffectHooks() {
     const { item, actor } = getItemAndActorFromHookArgs(args[0], args[1]);
     if (item?.type !== "class" || actor?.type !== "character") return;
     void syncCharacterLevelUpStatus(actor);
+  });
+
+  // 5. Render high-contrast badges & semantic tints on token status icons.
+  Hooks.on("refreshToken", (token, flags) => {
+    if (flags && !flags.refreshEffects && !flags.refreshSize && !flags.redrawEffects) return;
+    try {
+      enhanceTokenStatusEffects(token);
+    } catch (err) {
+      console.warn("CTS DND 3.5 | Failed to enhance token status effects.", err);
+    }
+  });
+
+  Hooks.on("canvasReady", () => {
+    for (const token of canvas?.tokens?.placeables ?? []) {
+      try {
+        enhanceTokenStatusEffects(token);
+      } catch (err) {
+        console.warn("CTS DND 3.5 | Failed to enhance token status effects.", err);
+      }
+    }
   });
 }

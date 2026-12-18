@@ -17,6 +17,129 @@ export const AUTO_VITALITY_KEYS = Object.freeze([
 
 export const OVERLAY_STATUS_KEYS = new Set(["dead", "unconscious"]);
 
+/**
+ * High-contrast tint colors for Foundry's white SVG condition icons so they
+ * remain immediately readable on tokens over both light and dark art.
+ */
+export const DEFAULT_STATUS_TINT = "#fde68a";
+
+export const STATUS_EFFECT_TINTS = Object.freeze({
+  blinded: "#f59e0b",
+  charmed: "#f472b6",
+  confused: "#38bdf8",
+  cowering: "#e879f9",
+  dazed: "#67e8f9",
+  dazzled: "#fde047",
+  dead: "#ff4d4f",
+  deafened: "#fbbf24",
+  disabled: "#fb923c",
+  dying: "#ff3b30",
+  entangled: "#4ade80",
+  exhausted: "#f97316",
+  fascinated: "#c084fc",
+  fatigued: "#fbbf24",
+  frightened: "#e879f9",
+  grappled: "#fb923c",
+  helpless: "#f87171",
+  incorporeal: "#5eead4",
+  invisible: "#7dd3fc",
+  levelup: "#ffd166",
+  nauseated: "#84cc16",
+  panicked: "#d946ef",
+  paralyzed: "#f87171",
+  petrified: "#cbd5e1",
+  pinned: "#f97316",
+  prone: "#fdba74",
+  restrained: "#fb923c",
+  shaken: "#c084fc",
+  sickened: "#a3e635",
+  slowed: "#38bdf8",
+  staggered: "#fbbf24",
+  stunned: "#facc15",
+  turned: "#e879f9",
+  unconscious: "#a78bfa",
+});
+
+const HEX_COLOR_RE = /^#([0-9a-f]{6})$/i;
+
+/**
+ * Convert a `#rrggbb` hex string (or numeric/Color value) to a 24-bit integer.
+ * @param {string|number|object} value
+ * @param {number|null} [fallback=null]
+ * @returns {number|null}
+ */
+export function colorToHexNumber(value, fallback = null) {
+  if (typeof value === "string") {
+    const match = HEX_COLOR_RE.exec(value.trim());
+    return match ? Number.parseInt(match[1], 16) : fallback;
+  }
+  if (typeof value === "number" || (value && typeof value.valueOf === "function")) {
+    const num = Number(value);
+    if (Number.isFinite(num) && num >= 0 && num <= 0xffffff) return Math.floor(num);
+  }
+  return fallback;
+}
+
+/**
+ * Resolve the hex tint string for a status condition key.
+ * @param {string} key
+ * @param {string} [explicitTint]
+ * @returns {string}
+ */
+export function resolveStatusEffectTint(key, explicitTint) {
+  if (typeof explicitTint === "string" && HEX_COLOR_RE.test(explicitTint.trim())) {
+    const normalized = explicitTint.trim().toLowerCase();
+    if (normalized !== "#ffffff") return normalized;
+  }
+  return STATUS_EFFECT_TINTS[key] || DEFAULT_STATUS_TINT;
+}
+
+/**
+ * Resolve a high-contrast numeric tint for an existing token effect sprite.
+ * Preserves any explicit non-white tint and leaves non-SVG/custom buff icons untouched.
+ *
+ * @param {{ statuses?: Iterable<string>, img?: string, tint?: unknown }|null} effect
+ * @param {unknown} [currentSpriteTint]
+ * @returns {number|null}
+ */
+export function resolveEffectSpriteTint(effect, currentSpriteTint) {
+  const spriteNum = colorToHexNumber(currentSpriteTint, null);
+  if (spriteNum !== null && spriteNum !== 0xffffff) return null;
+
+  const effectNum = colorToHexNumber(effect?.tint, null);
+  if (effectNum !== null && effectNum !== 0xffffff) return effectNum;
+
+  const img = String(effect?.img || "").split("?")[0].trim().toLowerCase();
+  if (!img.endsWith(".svg")) return null;
+
+  const statuses = effect?.statuses ? Array.from(effect.statuses) : [];
+  for (const statusId of statuses) {
+    const tintHex = STATUS_EFFECT_TINTS[statusId];
+    if (tintHex) return colorToHexNumber(tintHex, null);
+  }
+  return null;
+}
+
+/**
+ * Compute dimensions and grid row count for token status-effect badges.
+ * Uses 25px cells at uiScale 1 (4 rows per 100px square) with inner padding
+ * so icons sit cleanly inside their high-contrast dark backing.
+ *
+ * @param {{ tokenHeight?: number, uiScale?: number }} [params]
+ */
+export function computeStatusBadgeLayout({ tokenHeight = 100, uiScale = 1 } = {}) {
+  const scale = Math.max(0.5, Number(uiScale) || 1);
+  const cellSize = 25 * scale;
+  const inset = 1 * scale;
+  const badgeSize = Math.max(4, cellSize - inset * 2);
+  const padding = 2 * scale;
+  const iconSize = Math.max(4, badgeSize - padding * 2);
+  const radius = Math.max(2, 4.5 * scale);
+  const height = Math.max(cellSize, Number(tokenHeight) || cellSize);
+  const rows = Math.max(1, Math.floor((height / cellSize) + 1e-6));
+  return { scale, cellSize, inset, badgeSize, padding, iconSize, radius, rows };
+}
+
 const VITALITY_LABELS = Object.freeze({
   dead: "Dead",
   dying: "Dying",
@@ -181,10 +304,10 @@ export function isReadyToLevelUp({ xp = 0, level = 0, xpNext = 0 } = {}) {
 
 /**
  * Convert CTSDND35.statusConditions into Foundry v14 CONFIG.statusEffects entries.
- * Uses `{ id, name, img }` (Foundry v12+ / v14 schema).
+ * Uses `{ id, name, img, tint }` (Foundry v12+ / v14 schema).
  *
- * @param {Array<{ key: string, label: string, img?: string }>} statusConditions
- * @returns {Array<{ id: string, name: string, img: string }>}
+ * @param {Array<{ key: string, label: string, img?: string, tint?: string }>} statusConditions
+ * @returns {Array<{ id: string, name: string, img: string, tint: string }>}
  */
 export function buildStatusEffectsConfig(statusConditions = []) {
   return statusConditions
@@ -193,6 +316,7 @@ export function buildStatusEffectsConfig(statusConditions = []) {
       id: entry.key,
       name: entry.label || entry.key,
       img: entry.img || "icons/svg/aura.svg",
+      tint: resolveStatusEffectTint(entry.key, entry.tint),
     }));
 }
 
