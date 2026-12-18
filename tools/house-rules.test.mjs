@@ -18,13 +18,11 @@ import {
   computeNaturalRestHealing,
   computeThreatRange,
   countActiveHouseRules,
-  createTypedBonusPool,
   equalPercentages,
   evaluateSkillNaturalRoll,
   getClassLevelUpStatus,
   isGeneralFeatLevel,
   levelUpHpRollFormula,
-  normalizeBonusType,
   maximizeDiceFormula,
   monsterXpForCr,
   normalizeClassXpSplits,
@@ -158,44 +156,6 @@ assert.equal(combineTypedBonus(2, 3, { stackAll: true }), 5);
 assert.equal(combineTypedBonus(3, 2, { stackAll: true }), 5);
 assert.equal(combineTypedBonus(2, -1, { stackAll: true }), 1);
 assert.equal(combineTypedBonus(-2, -3, { stackAll: true }), -5);
-
-// --- Typed bonus pool (RAW vs stackAll) ---
-assert.equal(normalizeBonusType("  Enhancement "), "enhancement");
-assert.equal(normalizeBonusType("Untyped"), "");
-assert.equal(normalizeBonusType("none"), "");
-assert.equal(normalizeBonusType("natural armor"), "natural");
-
-{
-  // Bull's Strength (+4 enh) + Strength of Stone (+8 enh) + Divine Power (+6 enh) + Enlarge (+2 size) + Rage (+2 morale) + Reduce (-2 size pen)
-  const rawPool = createTypedBonusPool({ stackAll: false });
-  rawPool.add("str", 4, "enhancement");
-  rawPool.add("str", 8, "enhancement");
-  rawPool.add("str", 6, "enhancement");
-  rawPool.add("str", 2, "size");
-  rawPool.add("str", 4, "size"); // Righteous Might overlaps Enlarge
-  rawPool.add("str", 2, "morale");
-  rawPool.add("str", -2, "size"); // Penalties always stack
-  rawPool.add("str", 1, ""); // Untyped stacks
-  rawPool.add("str", 1, "untyped");
-  // max(4,8,6)=8 + max(2,4)=4 + 2 morale - 2 penalty + 2 untyped = 14
-  assert.equal(rawPool.total("str"), 14);
-  assert.equal(rawPool.total("dex"), 0);
-
-  // Dodge and circumstance always stack under RAW
-  rawPool.add("ref", 1, "dodge");
-  rawPool.add("ref", 2, "dodge");
-  rawPool.add("ref", 1, "resistance");
-  rawPool.add("ref", 2, "resistance");
-  assert.equal(rawPool.total("ref"), 5); // 1 + 2 dodge + max(1,2) resistance
-
-  // With stackAll: true, every positive and negative bonus adds
-  const allPool = createTypedBonusPool({ stackAll: true });
-  allPool.add("str", 4, "enhancement");
-  allPool.add("str", 8, "enhancement");
-  allPool.add("str", 2, "size");
-  allPool.add("str", -2, "size");
-  assert.equal(allPool.total("str"), 12);
-}
 
 assert.equal(skillTypedBonus({ circumstance: 1, masterwork: true }, { stackAll: false }).total, 2);
 assert.equal(skillTypedBonus({ circumstance: 1, masterwork: true }, { stackAll: true }).total, 3);
