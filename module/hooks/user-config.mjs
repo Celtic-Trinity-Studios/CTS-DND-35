@@ -1,6 +1,8 @@
 /**
  * User Configuration customizations & player character creation:
  *  - Removes the "Player Pronouns" field from Foundry's User Configuration sheet.
+ *  - Enables editing the "Player Name" field (which is also the Foundry login name)
+ *    directly for GMs or via the active GM socket bridge for players.
  *  - Optionally ensures Players & Trusted Players have `ACTOR_CREATE` permission.
  *  - Adds a "Create Character" button inside User Configuration that creates a
  *    `character` Actor, assigns it to the user, updates the form select in place,
@@ -14,6 +16,12 @@ const SOCKET_TIMEOUT_MS = 10000;
 
 /** @type {Map<string, (result: object) => void>} */
 const pendingCreateRequests = new Map();
+
+/** @type {Map<string, (result: object) => void>} */
+const pendingRenameRequests = new Map();
+
+/** @type {WeakSet<object>} */
+const wrappedSubmitApps = new WeakSet();
 
 function localize(key, fallback) {
   try {
@@ -366,10 +374,235 @@ function injectCreateCharacterButton(app, root) {
   }
 }
 
+function formatRenameError(result) {
+  const key = result?.error || "CTSDND35.UserConfig.ErrorNameGeneric";
+  if (key === "CTSDND35.UserConfig.ErrorNameTaken") {
+    const name = String(result?.name ?? "");
+    return format(key, { name }, `The player name "${name}" is already in use.`);
+  }
+  const fallbacks = {
+    "CTSDND35.UserConfig.ErrorNameEmpty": "Player name cannot be blank.",
+    "CTSDND35.UserConfig.ErrorNameNoPermission": "You do not have permission to change this player's name.",
+    "CTSDND35.UserConfig.ErrorNameNoGm": "An active GM is required to change your player name right now.",
+    "CTSDND35.UserConfig.ErrorNameTimeout": "Timed out waiting for the GM to update your player name.",
+    "CTSDND35.UserConfig.ErrorNameGeneric": "Could not update player name.",
+  };
+  return result?.message && key === "CTSDND35.UserConfig.ErrorNameGeneric"
+    ? result.message
+    : localize(key, fallbacks[key] ?? "Could not update player name.");
+}
+
+/**
+ * Return true if `actingUser` is permitted by Foundry's server `BaseUser.#canUpdate`
+ * rules to directly update `targetUser.name`.
+ * @param {object | null | undefined} actingUser
+ * @param {object | null | undefined} targetUser
+ * @param {object} [roles]
+ * @returns {boolean}
+ */
+export function canDirectlyRenameUser(actingUser, targetUser, roles = globalThis.CONST?.USER_ROLES) {
+  if (!actingUser?.id || !targetUser?.id) return false;
+  const noneRole = roles?.NONE ?? 0;
+  const assistantRole = roles?.ASSISTANT ?? 3;
+  const gmRole = roles?.GAMEMASTER ?? 4;
+  const actingRole = Number(actingUser.role ?? (actingUser.isGM ? gmRole : 0));
+  const targetRole = Number(targetUser.role ?? (targetUser.isGM ? assistantRole : 0));
+  if (actingRole === noneRole) return false;
+  if (actingRole >= gmRole) return true;
+  if (actingRole >= assistantRole) {
+    return actingUser.id === targetUser.id || targetRole < assistantRole;
+  }
+  return false;
+}
+
+/**
+ * Return true if `actingUser` should be allowed to edit `targetUser`'s name in UserConfig
+ * (either directly as a GM/Assistant GM, or via the active GM socket bridge for self).
+ * @param {object | null | undefined} actingUser
+ * @param {object | null | undefined} targetUser
+ * @param {object} [roles]
+ * @returns {boolean}
+ */
+export function canEditUserName(actingUser, targetUser, roles = globalThis.CONST?.USER_ROLES) {
+  if (!actingUser?.id || !targetUser?.id) return false;
+  const noneRole = roles?.NONE ?? 0;
+  const actingRole = Number(actingUser.role ?? (actingUser.isGM ? (roles?.GAMEMASTER ?? 4) : 1));
+  if (actingRole === noneRole) return false;
+  if (canDirectlyRenameUser(actingUser, targetUser, roles)) return true;
+  return actingUser.id === targetUser.id;
+}
+
+/**
+ * Validate a requested user name change against non-blank and uniqueness rules.
+ * @param {unknown} rawName
+ * @param {{ id?: string, name?: string } | null | undefined} targetUser
+ * @param {Iterable<{ id?: string, name?: string }> | null | undefined} [existingUsers]
+ * @returns {{ ok: boolean, changed: boolean, name: string, error?: string }}
+ */
+export function validateUserNameChange(rawName, targetUser, existingUsers = []) {
+  const name = String(rawName ?? "").trim();
+  if (!name) {
+    return { ok: false, changed: false, name: "", error: "CTSDND35.UserConfig.ErrorNameEmpty" };
+  }
+  const currentName = String(targetUser?.name ?? "").trim();
+  if (name === currentName) {
+    return { ok: true, changed: false, name };
+  }
+  const targetId = targetUser?.id ?? null;
+  if (existingUsers && typeof existingUsers[Symbol.iterator] === "function") {
+    for (const user of existingUsers) {
+      if (!user || (targetId && user.id === targetId)) continue;
+      if (String(user.name ?? "").trim() === name) {
+        return { ok: false, changed: false, name, error: "CTSDND35.UserConfig.ErrorNameTaken" };
+      }
+    }
+  }
+  return { ok: true, changed: true, name };
+}
+
+function requestGmRenameUser(userId, name) {
+  const activeGm = game.users?.activeGM ?? null;
+  if (!activeGm) {
+    return Promise.resolve({ ok: false, error: "CTSDND35.UserConfig.ErrorNameNoGm" });
+  }
+  const requestId =
+    foundry?.utils?.randomID?.(16) ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      if (pendingRenameRequests.delete(requestId)) {
+        resolve({ ok: false, error: "CTSDND35.UserConfig.ErrorNameTimeout" });
+      }
+    }, SOCKET_TIMEOUT_MS);
+
+    pendingRenameRequests.set(requestId, (result) => {
+      clearTimeout(timer);
+      resolve(result);
+    });
+
+    game.socket.emit(SOCKET_NAME, {
+      action: "renamePlayerUser",
+      requestId,
+      userId,
+      name,
+      gmUserId: activeGm.id,
+    });
+  });
+}
+
+function wrapUserConfigSubmit(app) {
+  if (!app || wrappedSubmitApps.has(app) || typeof app._processSubmitData !== "function") return;
+  wrappedSubmitApps.add(app);
+
+  const originalProcessSubmitData = app._processSubmitData;
+  app._processSubmitData = async function wrappedProcessSubmitData(event, form, submitData, options = {}) {
+    const targetUser = this.document ?? this.object ?? game.user;
+    const hasName = submitData && Object.prototype.hasOwnProperty.call(submitData, "name");
+    if (!hasName || !targetUser?.id) {
+      return originalProcessSubmitData.call(this, event, form, submitData, options);
+    }
+
+    const validation = validateUserNameChange(submitData.name, targetUser, game.users);
+    if (!validation.ok) {
+      throw new Error(formatRenameError(validation));
+    }
+
+    if (!validation.changed) {
+      delete submitData.name;
+      return originalProcessSubmitData.call(this, event, form, submitData, options);
+    }
+
+    if (canDirectlyRenameUser(game.user, targetUser)) {
+      submitData.name = validation.name;
+      const result = await originalProcessSubmitData.call(this, event, form, submitData, options);
+      ui.notifications?.info(
+        format(
+          "CTSDND35.UserConfig.NameUpdated",
+          { name: validation.name },
+          `Player name updated to ${validation.name}. Use this name the next time you log in.`,
+        ),
+      );
+      return result;
+    }
+
+    if (!canEditUserName(game.user, targetUser)) {
+      delete submitData.name;
+      throw new Error(formatRenameError({ error: "CTSDND35.UserConfig.ErrorNameNoPermission" }));
+    }
+
+    // Fail fast before updating other fields if no GM is online to apply the rename.
+    if (!game.users?.activeGM) {
+      throw new Error(formatRenameError({ error: "CTSDND35.UserConfig.ErrorNameNoGm" }));
+    }
+
+    // Foundry's server rejects `name` updates from non-GM users; save other fields first.
+    delete submitData.name;
+    const submitResult = await originalProcessSubmitData.call(this, event, form, submitData, options);
+
+    const renameResult = await requestGmRenameUser(targetUser.id, validation.name);
+    if (!renameResult?.ok) {
+      throw new Error(formatRenameError(renameResult));
+    }
+
+    ui.notifications?.info(
+      format(
+        "CTSDND35.UserConfig.NameUpdated",
+        { name: renameResult.name || validation.name },
+        `Player name updated to ${renameResult.name || validation.name}. Use this name the next time you log in.`,
+      ),
+    );
+    return submitResult;
+  };
+}
+
+/**
+ * Enable the disabled "Player Name" input in UserConfig for users permitted to edit it,
+ * update its helper hint, and wrap form submission so non-GM renames route via the GM socket.
+ * @param {object | null | undefined} app
+ * @param {ParentNode | null | undefined} root
+ * @returns {boolean} True if the input was enabled.
+ */
+export function enablePlayerNameField(app, root) {
+  if (!root || typeof root.querySelector !== "function") return false;
+  const input = root.querySelector('input[name="name"]');
+  if (!input) return false;
+
+  const targetUser = app?.document ?? app?.object ?? game.user;
+  if (!canEditUserName(game.user, targetUser)) return false;
+
+  input.disabled = false;
+  input.removeAttribute?.("disabled");
+  input.required = true;
+  if (input.dataset) input.dataset.ctsNameEditable = "true";
+
+  const canDirect = canDirectlyRenameUser(game.user, targetUser);
+  const hasActiveGm = Boolean(game.users?.activeGM);
+  const desiredHint =
+    !canDirect && !hasActiveGm
+      ? localize(
+          "CTSDND35.UserConfig.NameHintNoGm",
+          "Changing your player name also updates the name you use to log in to this world. An active GM must be online to save a name change.",
+        )
+      : localize(
+          "CTSDND35.UserConfig.NameHint",
+          "Changing your player name also updates the name you use to log in to this world.",
+        );
+
+  const group = typeof input.closest === "function" ? input.closest(".form-group") : null;
+  const hint = group?.querySelector?.(".hint, p.notes");
+  if (hint && hint.textContent !== desiredHint) {
+    hint.textContent = desiredHint;
+  }
+
+  wrapUserConfigSubmit(app);
+  return true;
+}
+
 function enhanceUserConfig(app, html) {
   const root = resolveRoot(app, html);
   if (!root || !isUserConfigApp(app, root)) return;
   removePronounsField(root);
+  enablePlayerNameField(app, root);
   injectCreateCharacterButton(app, root);
 }
 
@@ -379,7 +612,7 @@ export function registerUserConfigSockets() {
   if (_socketsRegistered) return;
   _socketsRegistered = true;
 
-  game.socket?.on?.(SOCKET_NAME, async (data) => {
+  game.socket?.on?.(SOCKET_NAME, async (data, senderUserId) => {
     if (!data) return;
 
     if (data.type === "createPlayerCharacterResponse" && data.targetUserId === game.user?.id) {
@@ -387,6 +620,71 @@ export function registerUserConfigSockets() {
       if (resolve) {
         pendingCreateRequests.delete(data.requestId);
         resolve(data.result);
+      }
+      return;
+    }
+
+    if (data.type === "renamePlayerUserResponse" && data.targetUserId === game.user?.id) {
+      const resolve = pendingRenameRequests.get(data.requestId);
+      if (resolve) {
+        pendingRenameRequests.delete(data.requestId);
+        resolve(data.result);
+      }
+      return;
+    }
+
+    if (data.action === "renamePlayerUser") {
+      if (!game.user?.isGM) return;
+
+      const targetGm = data.gmUserId || game.users?.activeGM?.id;
+      if (!targetGm || game.user.id !== targetGm) return;
+
+      const sendRenameResponse = (result) => {
+        game.socket.emit(SOCKET_NAME, {
+          type: "renamePlayerUserResponse",
+          requestId: data.requestId,
+          targetUserId: data.userId,
+          result,
+        });
+      };
+
+      if (typeof senderUserId === "string" && senderUserId && senderUserId !== data.userId) {
+        sendRenameResponse({ ok: false, error: "CTSDND35.UserConfig.ErrorNameNoPermission" });
+        return;
+      }
+
+      const requestingUser = data.userId ? game.users?.get?.(data.userId) : null;
+      const noneRole = globalThis.CONST?.USER_ROLES?.NONE ?? 0;
+      if (
+        !requestingUser ||
+        requestingUser.isGM ||
+        Number(requestingUser.role) === noneRole ||
+        !canDirectlyRenameUser(game.user, requestingUser)
+      ) {
+        sendRenameResponse({ ok: false, error: "CTSDND35.UserConfig.ErrorNameNoPermission" });
+        return;
+      }
+
+      const validation = validateUserNameChange(data.name, requestingUser, game.users);
+      if (!validation.ok) {
+        sendRenameResponse({ ok: false, error: validation.error, name: validation.name });
+        return;
+      }
+      if (!validation.changed) {
+        sendRenameResponse({ ok: true, name: validation.name });
+        return;
+      }
+
+      try {
+        await requestingUser.update({ name: validation.name });
+        sendRenameResponse({ ok: true, name: validation.name });
+      } catch (err) {
+        console.error("CTS DND 3.5 | GM socket failed to rename player user:", err);
+        sendRenameResponse({
+          ok: false,
+          error: "CTSDND35.UserConfig.ErrorNameGeneric",
+          message: err?.message,
+        });
       }
       return;
     }

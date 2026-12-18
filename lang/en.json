@@ -392,6 +392,15 @@
     "UserConfig.ErrorNoPermission": "You do not have permission to create a character.",
     "UserConfig.ErrorNoGm": "An active GM is required to create a character right now.",
     "UserConfig.ErrorTimeout": "Timed out waiting for the GM to create your character.",
-    "UserConfig.ErrorGeneric": "Could not create character."
+    "UserConfig.ErrorGeneric": "Could not create character.",
+    "UserConfig.NameHint": "Changing your player name also updates the name you use to log in to this world.",
+    "UserConfig.NameHintNoGm": "Changing your player name also updates the name you use to log in to this world. An active GM must be online to save a name change.",
+    "UserConfig.NameUpdated": "Player name updated to {name}. Use this name the next time you log in.",
+    "UserConfig.ErrorNameEmpty": "Player name cannot be blank.",
+    "UserConfig.ErrorNameTaken": "The player name \"{name}\" is already in use.",
+    "UserConfig.ErrorNameNoPermission": "You do not have permission to change this player's name.",
+    "UserConfig.ErrorNameNoGm": "An active GM is required to change your player name right now.",
+    "UserConfig.ErrorNameTimeout": "Timed out waiting for the GM to update your player name.",
+    "UserConfig.ErrorNameGeneric": "Could not update player name."
   }
 }
