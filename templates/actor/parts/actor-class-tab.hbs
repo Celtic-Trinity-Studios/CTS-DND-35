@@ -270,6 +270,10 @@
     </header>
     {{#if this.spellcasting.isPrepared}}
     <p class="cts-tab-hint cts-class-spellbook-hint">Use <strong>− / +</strong> to memorize spells into your daily slots. Click a spell name to cast it (spends 1 prepared copy).</p>
+    {{else if this.spellcasting.isInvocation}}
+    <p class="cts-tab-hint cts-class-spellbook-hint">Invocations are usable at will. Click a name to invoke it. Armor spell failure applies when the invocation has a somatic component.</p>
+    {{else if this.spellcasting.isInfusion}}
+    <p class="cts-tab-hint cts-class-spellbook-hint">Infusions are not spells. Click a name to use one daily infusion of that level. Intelligence must be at least 10 + infusion level.</p>
     {{else if this.spellcasting.isSpontaneous}}
     <p class="cts-tab-hint cts-class-spellbook-hint">Click a spell name to cast it (spends 1 slot of that level).</p>
     {{/if}}
@@ -322,6 +326,122 @@
     </div>
     {{else}}
     <p class="cts-tab-hint">No spells for {{this.name}} yet. Drag <strong>Spell</strong> items from the <strong>3.5e SRD Spells</strong> compendium or Compendium Search onto this sheet.</p>
+    {{/if}}
+  </section>
+  {{/if}}
+
+  {{#if this.special}}
+  <section class="cts-special-class" data-special-kind="{{this.special.kind}}">
+    <h4><i class="fas fa-star-half-alt"></i> {{this.special.title}}</h4>
+    {{#if this.special.warlock}}
+    <div class="cts-special-grid">
+      <div class="cts-stat-box"><span>Eldritch Blast</span><strong>{{this.special.warlock.blast.damage}}</strong></div>
+      <div class="cts-stat-box"><span>Blast DC</span><strong>{{this.special.warlock.blastDc}}</strong></div>
+      <div class="cts-stat-box"><span>Invocations</span><strong>{{this.special.warlock.knownCount}} / {{this.special.warlock.invocationsKnown}}</strong></div>
+      <div class="cts-stat-box"><span>Max Grade</span><strong>{{this.special.warlock.maxGrade}}</strong></div>
+      {{#if this.special.warlock.dr}}<div class="cts-stat-box"><span>DR</span><strong>{{this.special.warlock.dr}}/cold iron</strong></div>{{/if}}
+      {{#if this.special.warlock.resilience}}<div class="cts-stat-box"><span>Fiendish Resilience</span><strong>Fast healing {{this.special.warlock.resilience}}</strong></div>{{/if}}
+    </div>
+    <p class="cts-tab-hint">Eldritch blast is a {{this.special.warlock.blast.rangeFt}} ft ranged touch attack. Equivalent spell level {{this.special.warlock.blast.spellLevel}}, caster level {{this.special.warlock.blast.casterLevel}}.{{#if this.special.warlock.detectMagic}} Detect magic at will.{{/if}}{{#if this.special.warlock.deceiveItem}} Deceive item: take 10 on Use Magic Device even if threatened.{{/if}}</p>
+    <div class="cts-special-actions">
+      <button type="button" class="cts-btn secondary cts-warlock-blast" title="Roll eldritch blast"><i class="fas fa-bolt"></i> Eldritch Blast</button>
+      {{#if this.special.warlock.resilience}}
+      <button type="button" class="cts-btn secondary cts-warlock-resilience" {{#if this.special.warlock.resilienceUsed}}disabled{{/if}}>{{#if this.special.warlock.resilienceUsed}}Resilience used{{else}}Use Fiendish Resilience{{/if}}</button>
+      {{/if}}
+    </div>
+    {{#if this.special.warlock.energyResist}}
+    <div class="cts-special-energy">
+      <span>Energy resistance {{this.special.warlock.energyResist}}:</span>
+      <select class="cts-warlock-energy" data-slot="0">
+        <option value="">—</option>
+        {{#each this.special.warlock.energyChoices}}
+        <option value="{{this}}" {{#if (cts-eq this (lookup ../special.warlock.energyTypes 0))}}selected{{/if}}>{{this}}</option>
+        {{/each}}
+      </select>
+      <select class="cts-warlock-energy" data-slot="1">
+        <option value="">—</option>
+        {{#each this.special.warlock.energyChoices}}
+        <option value="{{this}}" {{#if (cts-eq this (lookup ../special.warlock.energyTypes 1))}}selected{{/if}}>{{this}}</option>
+        {{/each}}
+      </select>
+    </div>
+    {{/if}}
+    {{/if}}
+
+    {{#if this.special.artificer}}
+    <div class="cts-special-grid">
+      <div class="cts-stat-box"><span>Craft Reserve</span><strong>{{this.special.artificer.craftReserve}} / {{this.special.artificer.craftReserveMax}}</strong></div>
+      <div class="cts-stat-box"><span>Item CL</span><strong>{{this.special.artificer.itemCasterLevel}}</strong></div>
+    </div>
+    <p class="cts-tab-hint">Craft reserve resets when this artificer gains a level. Unspent points do not carry over, and rest does not refill them. Item creation uses caster level {{this.special.artificer.itemCasterLevel}}.</p>
+    {{#if @root.editable}}
+    <div class="cts-special-actions">
+      <input type="number" class="cts-craft-reserve-spend" min="1" step="1" value="1" />
+      <button type="button" class="cts-btn secondary cts-craft-reserve-use">Spend Reserve</button>
+    </div>
+    {{/if}}
+    {{#if this.special.artificer.infusionsKnown.length}}
+    <ol class="cts-class-spell-list">
+      {{#each this.special.artificer.infusionsKnown}}
+      <li class="cts-class-spell-row {{#if this.itemId}}item{{/if}}" data-item-id="{{this.itemId}}">
+        <span class="cts-class-spell-name {{#if this.itemId}}item-roll{{/if}}">{{this.name}}</span>
+        <span class="cts-class-spell-badge">Lvl {{this.level}}</span>
+        {{#unless this.ready}}
+        <button type="button" class="cts-btn secondary cts-infusion-ready" data-name="{{this.name}}" data-level="{{this.level}}" data-uuid="{{this.uuid}}">Ready</button>
+        {{/unless}}
+      </li>
+      {{/each}}
+    </ol>
+    {{else}}
+    <p class="cts-tab-hint">No infusions listed on this class item. Drag infusion spell items onto the sheet, or use an Artificer class that includes its infusion list.</p>
+    {{/if}}
+    {{/if}}
+
+    {{#if this.special.meldshaper}}
+    <div class="cts-special-grid">
+      <div class="cts-stat-box"><span>Meldshaper Level</span><strong>{{this.special.meldshaper.meldshaperLevel}}</strong></div>
+      <div class="cts-stat-box"><span>Soulmelds</span><strong>{{this.special.meldshaper.shapedCount}} / {{this.special.meldshaper.soulmeldLimit}}</strong></div>
+      <div class="cts-stat-box"><span>Essentia</span><strong>{{this.special.meldshaper.essentiaFree}} free</strong></div>
+      <div class="cts-stat-box"><span>Capacity</span><strong>{{this.special.meldshaper.essentiaCapacity}}</strong></div>
+      <div class="cts-stat-box"><span>Binds</span><strong>{{this.special.meldshaper.binds}}</strong></div>
+    </div>
+    <p class="cts-tab-hint">Save DC is 10 + invested essentia + {{this.special.meldshaper.ability}} modifier. Shape limit is the lower of the class table and Constitution − 10. Soulmelds stay shaped until you unshape them.</p>
+    {{#if @root.editable}}
+    <div class="cts-special-actions">
+      <select class="cts-soulmeld-choice">
+        <option value="">Choose a soulmeld</option>
+        {{#each this.special.meldshaper.soulmeldChoices}}
+        <option value="{{this.name}}">{{this.name}}</option>
+        {{/each}}
+      </select>
+      <input type="text" class="cts-soulmeld-custom" placeholder="Or type a soulmeld name" />
+      <button type="button" class="cts-btn secondary cts-soulmeld-shape" data-class-name="{{this.name}}" {{#unless this.special.meldshaper.canShapeMore}}disabled{{/unless}}>Shape</button>
+    </div>
+    {{/if}}
+    {{#if this.special.meldshaper.shaped.length}}
+    <div class="cts-soulmeld-list">
+      {{#each this.special.meldshaper.shaped}}
+      <div class="cts-soulmeld-row">
+        <strong>{{this.name}}</strong>
+        <span>DC {{this.dc}}</span>
+        <span>Essentia {{this.essentia}}</span>
+        {{#if this.chakra}}<span>{{this.chakra}}</span>{{/if}}
+        {{#if this.bind}}<span class="cts-class-spell-badge">Bound {{this.bind}}</span>{{/if}}
+        {{#if @root.editable}}
+        <button type="button" class="cts-soulmeld-essentia" data-index="{{this.index}}" data-delta="-1">−</button>
+        <button type="button" class="cts-soulmeld-essentia" data-index="{{this.index}}" data-delta="1">+</button>
+        <select class="cts-soulmeld-bind" data-index="{{this.index}}">
+          <option value="">Unbound</option>
+          {{#each ../special.meldshaper.bindChoices}}
+          <option value="{{this}}" {{#if (cts-eq this ../bind)}}selected{{/if}}>{{this}}</option>
+          {{/each}}
+        </select>
+        <button type="button" class="cts-soulmeld-unshape" data-index="{{this.index}}">Unshape</button>
+        {{/if}}
+      </div>
+      {{/each}}
+    </div>
+    {{/if}}
     {{/if}}
   </section>
   {{/if}}

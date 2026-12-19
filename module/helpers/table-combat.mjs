@@ -195,9 +195,12 @@ export function resolveTwf(items = [], feats = {}) {
 
 export function preparationForClass(className, type = "") {
   const name = String(className || "").trim().toLowerCase();
+  const kind = String(type || "").toLowerCase();
+  if (kind === "invocation" || /\b(warlock|dragonfire adept)\b/.test(name)) return "invocation";
+  if (kind === "infusion" || /\bartificer\b/.test(name)) return "infusion";
+  if (kind === "incarnum" || /\b(incarnate|soulborn|totemist)\b/.test(name)) return "incarnum";
   if (/\b(wizard|cleric|druid|druidic|paladin|ranger)\b/.test(name)) return "prepared";
   if (/\b(sorcerer|bard|bardic)\b/.test(name)) return "spontaneous";
-  const kind = String(type || "").toLowerCase();
   if (kind.includes("spontaneous")) return "spontaneous";
   if (kind.includes("prepared")) return "prepared";
   return "";

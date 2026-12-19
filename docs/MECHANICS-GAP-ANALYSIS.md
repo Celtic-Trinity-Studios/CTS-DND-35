@@ -500,7 +500,8 @@ These are **common 3.5-era extensions**; track only if you officially support th
 | Topic | Default stance |
 |-------|----------------|
 | Epic levels / epic feats | **Out of scope** unless added as packs + progression |
-| Incarnum (Magic of Incarnum) | **Out of scope** |
+| Incarnum (Magic of Incarnum) | **Present** — Incarnate, Soulborn, and Totemist class items, meldshaping, essentia, and chakra binds (`module/helpers/special-classes.mjs`, class tab) |
+| Warlock invocations / Artificer infusions | **Present** — at-will invocations, eldritch blast, infusion uses, and craft reserve (`module/helpers/special-classes.mjs`) |
 | Tome of Battle (martial adepts) | **Out of scope** |
 | Tome of Magic (binders/shadow/truename) | **Out of scope** |
 | Setting-specific classes (Eberron, Faerûn) | **Pack content** only |

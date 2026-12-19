@@ -508,21 +508,23 @@ export function buildSpellDerived(spellSystem = {}, summary = [], actorSystem = 
       const hit = slots.find((slot) => Number(slot?.level) === level);
       return Number(hit?.total) || 0;
     };
-    const capable = summary.filter((row) => slotTotal(row) > 0);
+    const capable = summary.filter((row) => slotTotal(row) > 0 || row.preparation === "invocation" || row.atWill);
     caster = capable.sort((a, b) => (b.casterLevel || 0) - (a.casterLevel || 0))[0] || summary[0] || null;
   }
   const abilityMod = Number(caster?.abilityMod) || 0;
   const meta = metamagicProfile(spellSystem);
   const dcLevel = level + meta.heighten;
-  const focus = schoolBonus(spellSystem.school, actorSystem.attributes?.featProfile);
+  const invocation = caster?.preparation === "invocation" || String(caster?.type || "").toLowerCase() === "invocation";
+  const infusion = caster?.preparation === "infusion" || String(caster?.type || "").toLowerCase() === "infusion";
+  const focus = invocation || infusion ? 0 : schoolBonus(spellSystem.school, actorSystem.attributes?.featProfile);
   const computedDc = 10 + dcLevel + abilityMod + focus;
   const override = spellSystem.save?.dc;
   const dc = override != null && override !== "" && Number.isFinite(Number(override)) ? Math.floor(Number(override)) : computedDc;
   const saveAbility = inferSaveAbility(spellSystem);
-  const arcane = String(caster?.type || "").toLowerCase().includes("arcane");
+  const arcane = String(caster?.type || "").toLowerCase().includes("arcane") || invocation;
   const verbal = spellSystem.components?.verbal !== false && !meta.silent;
   const somatic = spellSystem.components?.somatic !== false && !meta.still;
-  const armorAsf = arcane && somatic ? Math.max(0, Math.floor(Number(actorSystem.spellcasting?.arcaneSpellFailureTotal) || 0)) : 0;
+  const armorAsf = arcane && somatic && !infusion ? Math.max(0, Math.floor(Number(actorSystem.spellcasting?.arcaneSpellFailureTotal) || 0)) : 0;
   const deaf = verbal ? Math.max(0, Math.floor(Number(actorSystem.attributes?.conditionFlags?.verbalFail) || 0)) : 0;
   const failureChance = Math.min(100, armorAsf + deaf);
   const preparedRaw = spellSystem.prepared;

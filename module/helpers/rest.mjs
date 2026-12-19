@@ -297,6 +297,11 @@ export function computeRestPlan(actorData, options = {}) {
         );
       }
 
+      if (system.spellcasting?.warlock?.resilienceUsed) {
+        actorPatch["system.spellcasting.warlock.resilienceUsed"] = false;
+        summaryLines.push("Fiendish resilience: ready again");
+      }
+
       // Psionic power points
       const ppMax = plan.powerPoints.max;
       const ppCur = plan.powerPoints.previous;

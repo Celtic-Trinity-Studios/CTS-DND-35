@@ -712,6 +712,7 @@ async function packData() {
     const { getStartingGoldSpec } = await import('./module/helpers/starting-gold.mjs');
     const { SRD_VARIANT_CLASSES, deriveVariantSpellProgression } = await import('./module/helpers/srd-variant-classes.mjs');
     const { getDomainAllowanceForClass } = await import('./module/helpers/domains.mjs');
+    const { SPECIAL_CASE_CLASSES, specialClassItemData } = await import('./module/helpers/special-classes.mjs');
     const classesDb = await openFreshDb(path.join(basePath, 'srd-classes'));
     const rawClasses = readJson('raw_classes.json');
     batch = classesDb.batch();
@@ -816,8 +817,16 @@ async function packData() {
         batch.put(`!items!${item._id}`, JSON.stringify(item));
         variantCount++;
     }
+    let specialCount = 0;
+    for (const entry of SPECIAL_CASE_CLASSES) {
+        if (seenClassNames.has(entry.name.toLowerCase())) continue;
+        seenClassNames.add(entry.name.toLowerCase());
+        const item = specialClassItemData(entry, generateId());
+        batch.put(`!items!${item._id}`, JSON.stringify(item));
+        specialCount++;
+    }
     await batch.write(); await classesDb.close();
-    console.log(`  ${rawClasses.length} classes and ${variantCount} UA variant classes packed (${rawClasses.length + variantCount} total).`);
+    console.log(`  ${rawClasses.length} classes, ${variantCount} UA variant classes, and ${specialCount} special-case classes packed (${rawClasses.length + variantCount + specialCount} total).`);
     if (classesOnly) {
         console.log("\n✅ Classes compendium packed successfully!");
         return;

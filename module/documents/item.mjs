@@ -26,6 +26,11 @@ import { normalizeTemplateSystem, parseDrString } from "../helpers/creature-temp
 import { applyDamageReduction } from "../helpers/open-rules.mjs";
 import { normalizeCustomClassSpells } from "../helpers/spell-list.mjs";
 import {
+  hydrateSpecialClassSystem,
+  invocationSpellItemData,
+  isInvocationFeature,
+} from "../helpers/special-classes.mjs";
+import {
   formatRemainingDuration,
   resolveSpellPersistence,
   schoolColorHex,
@@ -170,6 +175,7 @@ export class CTSDND35Item extends Item {
     systemData.spellcasting ??= {};
     systemData.spellcasting.spellLists ??= "";
     systemData.spellcasting.customSpells = normalizeCustomClassSpells(systemData.spellcasting.customSpells);
+    hydrateSpecialClassSystem(this.name, systemData);
     systemData.appliedProgression = resolveClassCombatProgression(this.name, systemData);
   }
 
@@ -195,6 +201,7 @@ export class CTSDND35Item extends Item {
 
     if (item.type === "weapon" || item.type === "attack") return this._rollAttack(actor);
     if (item.type === "spell") return this._rollSpell(actor);
+    if (item.type === "feature" && isInvocationFeature(item)) return this._rollInvocationFeature(actor);
 
     const speaker = ChatMessageDoc.getSpeaker({ actor: actor });
     const content = `
@@ -227,6 +234,16 @@ export class CTSDND35Item extends Item {
     }
 
     return ChatMessageDoc.create(messageData, messageMode ? { messageMode } : undefined);
+  }
+
+  async _rollInvocationFeature(actor) {
+    const className = String(this.system?.classSource || "").trim() || "Warlock";
+    const existing = actor.items.find((item) => item.type === "spell" && item.name.toLowerCase() === this.name.toLowerCase());
+    if (existing) return existing.roll();
+    const data = invocationSpellItemData(this, className);
+    const [spell] = await actor.createEmbeddedDocuments("Item", [data]);
+    if (!spell) return null;
+    return spell.roll();
   }
 
   async _rollAttack(actor) {
@@ -738,14 +755,30 @@ export class CTSDND35Item extends Item {
         await this.update({ "system.prepared": count - 1 });
         lines.push(`Prepared remaining: ${count - 1}`);
       }
-    } else if (derived.preparation === "spontaneous" && derived.classKey && derived.classKey !== "combined") {
+    } else if (derived.preparation === "invocation") {
+      lines.push("Invocation: usable at will. No spell slot spent.");
+    } else if ((derived.preparation === "spontaneous" || derived.preparation === "infusion") && derived.classKey && derived.classKey !== "combined") {
       const slot = String(derived.slotLevel ?? level);
-      const stored = foundry.utils.deepClone(actor.system.spellcasting?.classes?.[derived.classKey] || {});
-      stored.expended = stored.expended || {};
-      stored.expended[slot] = Math.max(0, Math.floor(Number(stored.expended[slot]) || 0)) + 1;
-      stored.className = stored.className || derived.className;
-      await actor.update({ [`system.spellcasting.classes.${derived.classKey}`]: stored });
-      lines.push(`Spontaneous slot ${slot} spent`);
+      const summary = (actor.system.spellcasting?.summary || []).find((row) => row.key === derived.classKey);
+      const slotRow = (summary?.perDay || []).find((row) => String(row.level) === slot);
+      if (derived.preparation === "infusion") {
+        const intScore = Math.floor(Number(actor.system.abilities?.int?.effective ?? actor.system.abilities?.int?.value) || 0);
+        if (intScore < 10 + Number(slot)) {
+          lines.push(`Intelligence ${intScore} is too low to use a level ${slot} infusion (needs ${10 + Number(slot)}).`);
+          castFailed = true;
+        } else if (slotRow && Number(slotRow.remaining) <= 0) {
+          lines.push(`No level ${slot} infusions remaining today.`);
+          castFailed = true;
+        }
+      }
+      if (!castFailed) {
+        const stored = foundry.utils.deepClone(actor.system.spellcasting?.classes?.[derived.classKey] || {});
+        stored.expended = stored.expended || {};
+        stored.expended[slot] = Math.max(0, Math.floor(Number(stored.expended[slot]) || 0)) + 1;
+        stored.className = stored.className || derived.className;
+        await actor.update({ [`system.spellcasting.classes.${derived.classKey}`]: stored });
+        lines.push(derived.preparation === "infusion" ? `Infusion use ${slot} spent` : `Spontaneous slot ${slot} spent`);
+      }
     }
     if (derived.failureChance > 0) {
       const check = new foundry.dice.Roll("1d100");

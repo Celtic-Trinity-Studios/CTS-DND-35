@@ -993,7 +993,7 @@ export function getClassFeatureGrants(classSystem, fromLevel, toLevel) {
 export function getSpellcastingProgression(classSystem, className, classLevel, actorSpellcasting = {}) {
   const spellcasting = classSystem?.spellcasting || {};
   const type = String(spellcasting.type || "none").toLowerCase();
-  if (!type || type === "none") return null;
+  if (!type || type === "none" || type === "incarnum") return null;
 
   const key = slugify(className) || "class";
   const level = Math.max(0, Number(classLevel) || 0);

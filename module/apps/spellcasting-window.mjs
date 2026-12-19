@@ -555,7 +555,8 @@ export class SpellcastingWindow extends BaseApplication {
       const slotLevel = Number(derived.slotLevel ?? level);
       const isDomain = Boolean(spell._domain);
       const isPrepared = !isDomain && derived.preparation === "prepared";
-      const isSpontaneous = !isDomain && derived.preparation === "spontaneous";
+      const isInvocation = !isDomain && derived.preparation === "invocation";
+      const isSpontaneous = !isDomain && (derived.preparation === "spontaneous" || derived.preparation === "infusion");
       const preparedCount = Math.max(0, Math.floor(Number(derived.prepared) || 0));
       const prepAllowance = isPrepared
         ? getPreparedSpellAllowance({ spell, allSpells: ownedSpells, summary })
@@ -572,9 +573,11 @@ export class SpellcastingWindow extends BaseApplication {
 
       const castable = isPrepared
         ? preparedCount > 0
-        : (isSpontaneous || isDomain) && spontTotal != null && spontTotal > 0
-          ? spontRemaining > 0
-          : true;
+        : isInvocation
+          ? true
+          : (isSpontaneous || isDomain) && spontTotal != null && spontTotal > 0
+            ? spontRemaining > 0
+            : true;
 
       if (levelFilter !== "all" && String(level) !== levelFilter) continue;
       if (onlyCastable && !castable) continue;
@@ -1269,15 +1272,31 @@ export class SpellcastingWindow extends BaseApplication {
             lines.push(`Prepared remaining: ${count - 1}`);
             notes.push(`${count - 1} prep left`);
           }
-        } else if (derived.preparation === "spontaneous" && derived.classKey && derived.classKey !== "combined") {
+        } else if (derived.preparation === "invocation") {
+          lines.push("Invocation: usable at will. No spell slot spent.");
+          notes.push("At will");
+        } else if ((derived.preparation === "spontaneous" || derived.preparation === "infusion") && derived.classKey && derived.classKey !== "combined") {
           const slot = String(slotLevel);
+          if (derived.preparation === "infusion") {
+            const intScore = Math.floor(Number(caster.system.abilities?.int?.effective ?? caster.system.abilities?.int?.value) || 0);
+            const summary = (caster.system.spellcasting?.summary || []).find((row) => row.key === derived.classKey);
+            const slotRow = (summary?.perDay || []).find((row) => String(row.level) === slot);
+            if (intScore < 10 + Number(slot)) {
+              ui.notifications.warn(`Intelligence ${intScore} is too low for a level ${slot} infusion.`);
+              return;
+            }
+            if (slotRow && Number(slotRow.remaining) <= 0) {
+              ui.notifications.warn(`No level ${slot} infusions remaining today.`);
+              return;
+            }
+          }
           const stored = foundry.utils.deepClone(caster.system.spellcasting?.classes?.[derived.classKey] || {});
           stored.expended = stored.expended || {};
           stored.expended[slot] = Math.max(0, Math.floor(Number(stored.expended[slot]) || 0)) + 1;
           stored.className = stored.className || derived.className;
           await caster.update({ [`system.spellcasting.classes.${derived.classKey}`]: stored });
-          lines.push(`Spontaneous slot ${slot} spent`);
-          notes.push(`Spent L${slot} slot`);
+          lines.push(derived.preparation === "infusion" ? `Infusion use ${slot} spent` : `Spontaneous slot ${slot} spent`);
+          notes.push(derived.preparation === "infusion" ? `Spent L${slot} infusion` : `Spent L${slot} slot`);
         }
       } else {
         notes.push("No slot spent");

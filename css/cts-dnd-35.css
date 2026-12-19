@@ -3914,6 +3914,48 @@ select.cts-actor-group-filter {
   flex-shrink: 0;
 }
 
+.cts-special-class {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid rgba(125, 106, 53, 0.45);
+  border-radius: 6px;
+  background: rgba(18, 25, 45, 0.45);
+}
+
+.cts-special-class h4 {
+  margin: 0 0 8px;
+}
+
+.cts-special-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.cts-special-actions,
+.cts-special-energy,
+.cts-soulmeld-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.cts-special-actions input,
+.cts-special-actions select,
+.cts-soulmeld-row select,
+.cts-special-energy select {
+  max-width: 220px;
+}
+
+.cts-soulmeld-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .cts-class-prep-ctl.has-prep {
   border-color: rgba(212, 175, 55, 0.8);
   background: rgba(96, 78, 28, 0.55);

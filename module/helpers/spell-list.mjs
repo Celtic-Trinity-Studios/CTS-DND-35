@@ -390,7 +390,7 @@ function parseProgressionTable(spellcasting) {
 export function maxSpellLevelForClass(classSystem, classLevel) {
   const spellcasting = classSystem?.spellcasting || {};
   const type = String(spellcasting.type || "none").trim().toLowerCase();
-  if (!type || type === "none") return -1;
+  if (!type || type === "none" || type === "incarnum") return -1;
 
   const progression = parseProgressionTable(spellcasting);
   if (Object.keys(progression).length === 0) {

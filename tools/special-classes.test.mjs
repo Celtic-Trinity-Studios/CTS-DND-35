@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import {
+  artificerCraftReserve,
+  artificerInfusionsPerDay,
+  buildSpecialClassState,
+  essentiaCapacity,
+  hydrateSpecialClassSystem,
+  meldshaperProfile,
+  parseInvocationLabel,
+  preparationForSpecialClass,
+  soulmeldSaveDc,
+  soulmeldsForClass,
+  specialClassKind,
+  warlockEldritchBlast,
+  warlockInvocationsKnown,
+  warlockMaxInvocationGrade,
+  warlockMaxInvocationLevel,
+} from "../module/helpers/special-classes.mjs";
+import { preparationForClass } from "../module/helpers/table-combat.mjs";
+import { maxSpellLevelForClass } from "../module/helpers/spell-list.mjs";
+
+assert.equal(specialClassKind("Warlock"), "warlock");
+assert.equal(specialClassKind("Artificer"), "artificer");
+assert.equal(specialClassKind("Incarnate"), "incarnate");
+assert.equal(specialClassKind("Totemist"), "totemist");
+assert.equal(specialClassKind("Wizard"), "");
+
+assert.equal(warlockInvocationsKnown(1), 1);
+assert.equal(warlockInvocationsKnown(2), 2);
+assert.equal(warlockInvocationsKnown(11), 7);
+assert.equal(warlockInvocationsKnown(20), 12);
+assert.equal(warlockMaxInvocationGrade(1), "least");
+assert.equal(warlockMaxInvocationGrade(6), "lesser");
+assert.equal(warlockMaxInvocationGrade(11), "greater");
+assert.equal(warlockMaxInvocationGrade(16), "dark");
+assert.equal(warlockMaxInvocationLevel(1), 2);
+assert.equal(warlockMaxInvocationLevel(16), 9);
+
+const blast = warlockEldritchBlast(5);
+assert.equal(blast.damage, "3d6");
+assert.equal(blast.spellLevel, 2);
+assert.equal(warlockEldritchBlast(1).spellLevel, 1);
+assert.equal(warlockEldritchBlast(18).spellLevel, 9);
+assert.equal(warlockEldritchBlast(13).damage, "6d6");
+assert.equal(warlockEldritchBlast(14).damage, "7d6");
+assert.equal(warlockEldritchBlast(17).damage, "8d6");
+assert.equal(warlockEldritchBlast(20).damage, "9d6");
+
+const parsed = parseInvocationLabel("Eldritch Spear (Least; 2nd; Blast Shape)");
+assert.equal(parsed.grade, "least");
+assert.equal(parsed.level, 2);
+assert.equal(parsed.blastShape, true);
+assert.equal(parseInvocationLabel("Dark Foresight (Dark; 9th)").level, 9);
+
+assert.equal(artificerCraftReserve(1), 20);
+assert.equal(artificerCraftReserve(6), 150);
+assert.equal(artificerCraftReserve(20), 5000);
+assert.deepEqual(artificerInfusionsPerDay(1), { 1: 2 });
+assert.deepEqual(artificerInfusionsPerDay(5), { 1: 3, 2: 3, 3: 1 });
+assert.equal(artificerInfusionsPerDay(20)[6], 4);
+
+assert.equal(essentiaCapacity(1), 1);
+assert.equal(essentiaCapacity(6), 2);
+assert.equal(essentiaCapacity(12), 3);
+assert.equal(essentiaCapacity(18), 4);
+
+const incarnate = meldshaperProfile("incarnate", 1, { conScore: 12, characterLevel: 1 });
+assert.equal(incarnate.soulmelds, 2);
+assert.equal(incarnate.soulmeldLimit, 2);
+assert.equal(incarnate.essentia, 1);
+assert.equal(incarnate.ability, "wis");
+assert.equal(meldshaperProfile("incarnate", 1, { conScore: 10, characterLevel: 1 }).soulmeldLimit, 0);
+assert.equal(meldshaperProfile("incarnate", 1, { conScore: 11, characterLevel: 1 }).soulmeldLimit, 1);
+assert.equal(meldshaperProfile("soulborn", 4, { conScore: 14, characterLevel: 4 }).meldshaperLevel, 2);
+assert.equal(meldshaperProfile("totemist", 2, { conScore: 16, characterLevel: 2 }).binds, 1);
+assert.ok(meldshaperProfile("totemist", 2, { conScore: 16, characterLevel: 2 }).chakras.includes("totem"));
+assert.equal(soulmeldSaveDc({ essentia: 2, abilityMod: 3 }), 15);
+
+const warlockSystem = { spellcasting: { type: "none", ability: "" }, requirements: { req_alignment: "Chaotic, Evil" } };
+hydrateSpecialClassSystem("Warlock", warlockSystem);
+assert.equal(warlockSystem.spellcasting.type, "invocation");
+assert.equal(warlockSystem.spellcasting.ability, "cha");
+assert.equal(warlockSystem.requirements.req_alignment, "any");
+assert.equal(maxSpellLevelForClass(warlockSystem, 1), 2);
+assert.equal(preparationForClass("Warlock", warlockSystem.spellcasting.type), "invocation");
+assert.equal(preparationForSpecialClass("Artificer", "arcane"), "infusion");
+
+const artificerSystem = { spellcasting: { type: "arcane", ability: "int", progression: {} } };
+hydrateSpecialClassSystem("Artificer", artificerSystem);
+assert.equal(artificerSystem.spellcasting.type, "infusion");
+assert.equal(maxSpellLevelForClass(artificerSystem, 1), 1);
+assert.equal(preparationForClass("Artificer", "infusion"), "infusion");
+
+assert.ok(soulmeldsForClass("incarnate", "ng").some((row) => row.name === "Crystal Helm"));
+assert.ok(soulmeldsForClass("incarnate", "ng").some((row) => row.name === "Armguards of Disruption"));
+assert.equal(soulmeldsForClass("incarnate", "ng").some((row) => row.name === "Necrocarnum Circlet"), false);
+assert.ok(soulmeldsForClass("incarnate", "ne").some((row) => row.name === "Necrocarnum Circlet"));
+assert.ok(soulmeldsForClass("totemist", "tn").some((row) => row.name === "Sphinx Claws"));
+
+const actor = {
+  items: [
+    { type: "class", name: "Warlock", system: { level: 5 } },
+    { type: "class", name: "Artificer", system: { level: 3 } },
+    { type: "class", name: "Incarnate", system: { level: 2 } },
+  ],
+};
+const state = buildSpecialClassState(actor, {
+  details: { level: { value: 10 }, alignment: "ng" },
+  abilities: { con: { effective: 14 }, wis: { mod: 2 } },
+  spellcasting: { craftReserve: { level: 3, current: 12 }, warlock: { energyTypes: ["fire", "cold"] } },
+  incarnum: { shaped: [{ name: "Crystal Helm", essentia: 1 }] },
+});
+assert.equal(state.warlock.blast.damage, "3d6");
+assert.equal(state.warlock.invocationsKnown, 3);
+assert.equal(state.artificer.craftReserve, 12);
+assert.equal(state.meldshapers[0].soulmelds, 3);
+assert.equal(state.essentiaPool, 2);
+assert.equal(state.essentiaFree, 1);
+
+console.log("special class tests passed");

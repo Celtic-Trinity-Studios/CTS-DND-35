@@ -13,6 +13,12 @@ import { classHasDomainSpellSlots, collectDomainSpellRows, getDomainAllowanceFor
 import { getClassFeatureGrants, normalizeClassSkillKeys } from "./progression-rules.mjs";
 import { isVariantClass } from "./srd-variant-classes.mjs";
 import { preparationForClass } from "./table-combat.mjs";
+import {
+  findSoulmeld,
+  hydrateSpecialClassSystem,
+  specialClassKind,
+  soulmeldSaveDc,
+} from "./special-classes.mjs";
 
 const BAB_RATE_LABELS = {
   high: "High (1/lvl)",
@@ -102,6 +108,8 @@ export function buildClassTabEntries({
   features = [],
   spells = [],
   spellcastingSummary = [],
+  specialClasses = null,
+  actorSystem = {},
   config = CTSDND35,
 } = {}) {
   const safeClasses = Array.isArray(classes) ? classes : [];
@@ -116,13 +124,14 @@ export function buildClassTabEntries({
     const raw = String(cls?.system?.spellcasting?.type || "").trim();
     const clsName = String(cls?.name || "").trim();
     const clsKey = slugifyClassKey(clsName) || "class";
-    const hasType = raw.length > 0 && raw.toLowerCase() !== "none";
+    const hasType = raw.length > 0 && raw.toLowerCase() !== "none" && raw.toLowerCase() !== "incarnum";
     const hasRow = Boolean(findSpellcastingSummary(spellcastingSummary, clsName, clsKey));
     return count + (hasType || hasRow ? 1 : 0);
   }, 0);
 
   const entries = safeClasses.map((cls) => {
     const sys = cls?.system || {};
+    hydrateSpecialClassSystem(cls?.name, sys);
     const id = String(cls?._id ?? cls?.id ?? "").trim();
     const name = String(cls?.name || "Class").trim() || "Class";
     const lowerName = name.toLowerCase();
@@ -194,7 +203,7 @@ export function buildClassTabEntries({
     const rawSpellType = String(sys.spellcasting?.type || "").trim();
     const classKey = slugifyClassKey(name) || "class";
     const summaryRow = findSpellcastingSummary(spellcastingSummary, name, classKey);
-    const hasSpellType = rawSpellType.length > 0 && rawSpellType.toLowerCase() !== "none";
+    const hasSpellType = rawSpellType.length > 0 && !["none", "incarnum"].includes(rawSpellType.toLowerCase());
     let spellcasting = null;
     if (hasSpellType || summaryRow) {
       const resolvedKey = summaryRow?.key || classKey;
@@ -202,7 +211,9 @@ export function buildClassTabEntries({
       const type = summaryRow?.type || (hasSpellType ? rawSpellType : "") || "spellcaster";
       const preparation = summaryRow?.preparation || preparationForClass(name, type) || "";
       const isPrepared = preparation === "prepared";
-      const isSpontaneous = preparation === "spontaneous";
+      const isSpontaneous = preparation === "spontaneous" || preparation === "infusion";
+      const isInvocation = preparation === "invocation";
+      const isInfusion = preparation === "infusion";
       const customSpells = Array.isArray(sys.spellcasting?.customSpells) ? sys.spellcasting.customSpells : [];
       const rawPerDay = Array.isArray(summaryRow?.perDay) ? summaryRow.perDay : [];
 
@@ -300,11 +311,15 @@ export function buildClassTabEntries({
         });
 
       const isWizard = lowerName === "wizard" || lowerName.startsWith("wizard ");
-      const spellsHeading = isPrepared
-        ? (isWizard ? "Spellbook & Preparation" : "Prepared Spells")
-        : isSpontaneous
-          ? "Spells Known"
-          : "Spells";
+      const spellsHeading = isInvocation
+        ? "Invocations"
+        : isInfusion
+          ? "Infusions"
+          : isPrepared
+            ? (isWizard ? "Spellbook & Preparation" : "Prepared Spells")
+            : isSpontaneous
+              ? "Spells Known"
+              : "Spells";
 
       spellcasting = {
         key: resolvedKey,
@@ -316,6 +331,8 @@ export function buildClassTabEntries({
         preparation,
         isPrepared,
         isSpontaneous,
+        isInvocation,
+        isInfusion,
         perDay,
         spellLists: String(sys.spellcasting?.spellLists || "").trim(),
         customSpellCount: customSpells.length,
@@ -341,6 +358,18 @@ export function buildClassTabEntries({
       (m, s) => (Number(s.total) > 0 || Number(s.base) > 0 ? Math.max(m, Number(s.level) || 0) : m),
       0
     ) ?? 0;
+    const kind = specialClassKind(name);
+    const special = buildClassSpecialPanel({
+      kind,
+      name,
+      level,
+      spellcasting,
+      specialClasses,
+      actorSystem,
+      spells: safeSpells,
+      features: safeFeatures,
+      customSpells: Array.isArray(sys.spellcasting?.customSpells) ? sys.spellcasting.customSpells : [],
+    });
     const domainSpellRows = ownedDomains.length > 0 && maxCastableLevel > 0
       ? collectDomainSpellRows(
           ownedDomains.map((d) => ({ name: d.name, system: { grantedPower: d.grantedPower, domainSpells: d.domainSpells } })),
@@ -381,6 +410,7 @@ export function buildClassTabEntries({
       hasFeatures,
       classSkills,
       spellcasting,
+      special,
       rawDescription,
       enrichedDescription: "",
       hasDescription,
@@ -396,6 +426,133 @@ export function buildClassTabEntries({
   });
 
   return entries;
+}
+
+function buildClassSpecialPanel({ kind, name, level, spellcasting, specialClasses, actorSystem, spells, features, customSpells }) {
+  if (!kind || kind === "dragonfire") return null;
+  if (kind === "warlock") {
+    const warlock = specialClasses?.warlock;
+    if (!warlock) return null;
+    const known = [];
+    const seen = new Set();
+    for (const item of [...(spells || []), ...(features || [])]) {
+      const school = String(item?.system?.school || "").toLowerCase();
+      const caster = String(item?.system?.casterClass || "").toLowerCase();
+      const invocation = school === "invocation" || caster === "warlock" || /\((least|lesser|greater|dark);/i.test(item?.name || "");
+      if (!invocation) continue;
+      const key = String(item?.name || "").trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      known.push({
+        _id: String(item._id ?? item.id ?? ""),
+        name: String(item.name || "Invocation"),
+        level: Math.max(1, Math.floor(Number(item.system?.spellLevel) || 1)),
+      });
+    }
+    return {
+      kind,
+      title: "Invocations & Eldritch Blast",
+      warlock: {
+        ...warlock,
+        knownCount: known.length,
+        known,
+        energyChoices: ["acid", "cold", "electricity", "fire", "sonic"],
+        blastDc: 10 + (warlock.blast?.spellLevel || 1) + (Number(actorSystem?.abilities?.cha?.mod) || 0),
+      },
+    };
+  }
+  if (kind === "artificer") {
+    const artificer = specialClasses?.artificer;
+    if (!artificer) return null;
+    const owned = new Map();
+    for (const spell of spells || []) {
+      const caster = String(spell?.system?.casterClass || "").toLowerCase();
+      const school = String(spell?.system?.school || "").toLowerCase();
+      if (caster && caster !== "artificer" && school !== "infusion") continue;
+      if (!caster && school !== "infusion" && spellcasting?.key) {
+        const dKey = String(spell?.system?.derived?.classKey || "");
+        if (dKey && dKey !== spellcasting.key) continue;
+      }
+      owned.set(String(spell.name || "").trim().toLowerCase(), spell);
+    }
+    const maxLevel = Object.keys(artificer.infusions || {}).reduce((max, key) => Math.max(max, Number(key) || 0), 0);
+    const rows = [];
+    const seen = new Set();
+    for (const entry of customSpells || []) {
+      const infusionLevel = Math.max(1, Math.floor(Number(entry?.level) || 1));
+      if (infusionLevel > maxLevel) continue;
+      const key = String(entry?.name || "").trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const spell = owned.get(key);
+      rows.push({
+        name: entry.name,
+        level: infusionLevel,
+        uuid: entry.uuid || "",
+        itemId: spell ? String(spell._id ?? spell.id ?? "") : "",
+        ready: Boolean(spell),
+      });
+    }
+    for (const [key, spell] of owned) {
+      if (seen.has(key)) continue;
+      rows.push({
+        name: spell.name,
+        level: Math.max(1, Math.floor(Number(spell.system?.spellLevel) || 1)),
+        uuid: "",
+        itemId: String(spell._id ?? spell.id ?? ""),
+        ready: true,
+      });
+    }
+    rows.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+    return {
+      kind,
+      title: "Craft Reserve & Infusions",
+      artificer: {
+        ...artificer,
+        infusionsKnown: rows,
+      },
+    };
+  }
+  if (kind === "incarnate" || kind === "soulborn" || kind === "totemist") {
+    const profile = (specialClasses?.meldshapers || []).find((row) => row.kind === kind);
+    if (!profile) return null;
+    const abilityMod = Number(actorSystem?.abilities?.[profile.ability]?.mod) || 0;
+    const ownedShaped = (specialClasses?.shaped || [])
+      .map((row, index) => ({ row, index }))
+      .filter(({ row }) => {
+        const owner = String(row?.className || "").trim().toLowerCase();
+        return !owner || owner === name.toLowerCase();
+      });
+    const shaped = ownedShaped.map(({ row, index }) => {
+      const catalog = findSoulmeld(kind, row.name);
+      return {
+        index,
+        name: row.name,
+        chakra: row.chakra || "",
+        bind: row.bind || "",
+        essentia: Math.max(0, Math.floor(Number(row.essentia) || 0)),
+        dc: soulmeldSaveDc({ essentia: row.essentia, abilityMod }),
+        chakras: catalog?.chakras || profile.chakras || [],
+      };
+    });
+    const shapedCount = ownedShaped.length;
+    return {
+      kind,
+      title: "Meldshaping",
+      meldshaper: {
+        ...profile,
+        abilityMod,
+        shaped,
+        shapedCount,
+        essentiaPool: specialClasses?.essentiaPool || 0,
+        essentiaFree: specialClasses?.essentiaFree || 0,
+        essentiaCapacity: specialClasses?.essentiaCapacity || 1,
+        canShapeMore: shapedCount < profile.soulmeldLimit,
+        bindChoices: profile.chakras || [],
+      },
+    };
+  }
+  return null;
 }
 
 /**

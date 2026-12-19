@@ -63,7 +63,7 @@ export const CLASS_STARTING_GOLD = Object.freeze({
   "dragon shaman":  { dice: 5, sides: 4, multiplier: 10 },
   "dragonfire adept": { dice: 4, sides: 4, multiplier: 10 },
   healer:           { dice: 4, sides: 4, multiplier: 10 },
-  incarnate:        { dice: 4, sides: 4, multiplier: 10 },
+  incarnate:        { dice: 5, sides: 4, multiplier: 10 },
   soulborn:         { dice: 6, sides: 4, multiplier: 10 },
   totemist:         { dice: 2, sides: 4, multiplier: 10 },
   shadowcaster:     { dice: 3, sides: 4, multiplier: 10 },

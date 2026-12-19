@@ -12,6 +12,11 @@ import {
 } from "../helpers/skill-specialties.mjs";
 import { getAdjustedCarryingLimits, getLoadBandFromWeight } from "../helpers/carrying-capacity.mjs";
 import { classHasDomainSpellSlots, getActorDomains, resolveDomainData } from "../helpers/domains.mjs";
+import {
+  applySpecialClassDefenses,
+  buildSpecialClassState,
+  hydrateSpecialClassSystem,
+} from "../helpers/special-classes.mjs";
 import { slowFlawSpeed } from "../helpers/flaws.mjs";
 import { summarizeCritFumbleModifiers } from "../helpers/crit-fumble.mjs";
 import {
@@ -292,6 +297,7 @@ export class CTSDND35Actor extends Actor {
     this._applyRoundModifiers(systemData);
     this._prepareSkills(systemData, nl);
     this._prepareSpellcasting(systemData);
+    this._prepareSpecialClasses(systemData);
     this._prepareAttacksAndSpells(systemData);
     systemData.attributes.typeNotes = creatureTypeNotes(systemData.details?.creatureType || systemData.traits?.type);
 
@@ -1241,8 +1247,9 @@ export class CTSDND35Actor extends Actor {
     }
     for (const item of this.items) {
       if (item.type !== "class") continue;
+      hydrateSpecialClassSystem(item.name, item.system);
       const type = String(item.system.spellcasting?.type || "none").toLowerCase();
-      if (!type || type === "none") continue;
+      if (!type || type === "none" || type === "incarnum") continue;
       const progression = resolveClassCombatProgression(item.name, item.system);
       const key = slugifyClassKey(item.name) || "class";
       const level = Math.max(0, Math.floor(Number(item.system.level) || 0));
@@ -1339,6 +1346,7 @@ export class CTSDND35Actor extends Actor {
         abilityMod,
         casterLevel: Math.floor(Number(row.casterLevel ?? row.classLevel) || 0),
         preparation: preparationForClass(row.className || key, row.type),
+        atWill: preparationForClass(row.className || key, row.type) === "invocation",
         hasDomainSlots: Boolean(row.hasDomainSlots),
         domainExpended: row.domainExpended || {},
         domainPerDay,
@@ -1386,6 +1394,21 @@ export class CTSDND35Actor extends Actor {
       expended: systemData.attributes.turning?.expended || 0,
     });
     systemData.attributes.turning = { ...systemData.attributes.turning, ...turning };
+  }
+
+  _prepareSpecialClasses(systemData) {
+    systemData.incarnum ??= {};
+    if (!Array.isArray(systemData.incarnum.shaped)) systemData.incarnum.shaped = [];
+    const special = buildSpecialClassState(this, systemData);
+    systemData.specialClasses = special;
+    if (special.artificer) {
+      systemData.spellcasting.craftReserve = {
+        level: special.artificer.level,
+        current: special.artificer.craftReserve,
+        max: special.artificer.craftReserveMax,
+      };
+    }
+    applySpecialClassDefenses(systemData, special);
   }
 
   _prepareAttacksAndSpells(systemData) {

@@ -17,6 +17,12 @@ import { MerchantApp, resolveDefaultMerchantBuyer } from "../apps/merchant-app.m
 import { CompendiumSearchApp } from "../apps/compendium-search-app.mjs";
 import { buildClassTabEntries, formatClassLevelSummary } from "../helpers/class-tabs.mjs";
 import {
+  essentiaCapacity,
+  findSoulmeld,
+  infusionItemData,
+  specialClassKind,
+} from "../helpers/special-classes.mjs";
+import {
   clampPreparedSpellCount,
   formatPreparedLimitMessage,
   getPreparedSpellAllowance,
@@ -298,6 +304,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         features: [...(context.items.features || []), ...(context.items.domains || [])],
         spells: flatSpells,
         spellcastingSummary: context.system.spellcasting?.summary ?? [],
+        specialClasses: context.system.specialClasses ?? null,
+        actorSystem: context.system,
         config: CTSDND35,
       });
       await Promise.all(
@@ -1114,6 +1122,179 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       if (updates.length) await this.actor.updateEmbeddedDocuments("Item", updates);
     });
 
+    html.on("click", ".cts-warlock-blast", async (ev) => {
+      ev.preventDefault();
+      await this._rollEldritchBlast();
+    });
+    html.on("click", ".cts-warlock-resilience", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const warlock = this.actor.system.specialClasses?.warlock;
+      if (!warlock?.resilience || warlock.resilienceUsed) return;
+      await this.actor.update({ "system.spellcasting.warlock.resilienceUsed": true });
+      await ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ actor: this.actor }),
+        content: `<p><strong>Fiendish resilience</strong>: fast healing ${warlock.resilience} for 2 minutes.</p>`,
+      });
+    });
+    html.on("change", ".cts-warlock-energy", async (ev) => {
+      if (!this.isEditable) return;
+      const selects = [...html[0].querySelectorAll(".cts-warlock-energy")];
+      const energyTypes = selects.map((el) => String(el.value || "").trim()).filter(Boolean).slice(0, 2);
+      await this.actor.update({ "system.spellcasting.warlock.energyTypes": energyTypes });
+    });
+    html.on("click", ".cts-craft-reserve-use", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const panel = ev.currentTarget.closest(".cts-special-class");
+      const amount = Math.max(0, Math.floor(Number(panel?.querySelector(".cts-craft-reserve-spend")?.value) || 0));
+      const artificer = this.actor.system.specialClasses?.artificer;
+      if (!artificer || amount <= 0) return;
+      if (amount > artificer.craftReserve) {
+        ui.notifications.warn(`Craft reserve has only ${artificer.craftReserve} points left.`);
+        return;
+      }
+      await this.actor.update({
+        "system.spellcasting.craftReserve": {
+          level: artificer.level,
+          current: artificer.craftReserve - amount,
+          max: artificer.craftReserveMax,
+        },
+      });
+    });
+    html.on("click", ".cts-infusion-ready", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const name = String(ev.currentTarget.dataset.name || "").trim();
+      const level = Math.max(1, Math.floor(Number(ev.currentTarget.dataset.level) || 1));
+      const uuid = String(ev.currentTarget.dataset.uuid || "").trim();
+      if (!name) return;
+      if (this.actor.items.some((item) => item.type === "spell" && item.name.toLowerCase() === name.toLowerCase())) return;
+      let data = null;
+      if (uuid) {
+        try {
+          const doc = await fromUuid(uuid);
+          if (doc) {
+            data = doc.toObject();
+            data.system = data.system || {};
+            data.system.spellLevel = level;
+            data.system.casterClass = "Artificer";
+            data.system.school = data.system.school || "infusion";
+          }
+        } catch {
+          data = null;
+        }
+      }
+      if (!data) data = infusionItemData({ name, level, uuid });
+      await this.actor.createEmbeddedDocuments("Item", [data]);
+    });
+    html.on("click", ".cts-soulmeld-shape", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const className = String(ev.currentTarget.dataset.className || "").trim();
+      const panel = ev.currentTarget.closest(".cts-special-class");
+      const chosen = String(panel?.querySelector(".cts-soulmeld-choice")?.value || "").trim();
+      const custom = String(panel?.querySelector(".cts-soulmeld-custom")?.value || "").trim();
+      const meldName = custom || chosen;
+      if (!meldName) return;
+      const kind = specialClassKind(className);
+      const profile = (this.actor.system.specialClasses?.meldshapers || []).find((row) => row.kind === kind);
+      if (!profile) return;
+      const shaped = foundry.utils.deepClone(this.actor.system.incarnum?.shaped || []);
+      const owned = shaped.filter((row) => !row.className || String(row.className).toLowerCase() === className.toLowerCase());
+      if (owned.length >= profile.soulmeldLimit) {
+        ui.notifications.warn(`You can keep ${profile.soulmeldLimit} soulmeld(s) shaped.`);
+        return;
+      }
+      if (shaped.some((row) => String(row.name || "").toLowerCase() === meldName.toLowerCase())) {
+        ui.notifications.warn(`${meldName} is already shaped.`);
+        return;
+      }
+      const catalog = findSoulmeld(kind, meldName);
+      if (catalog && !profile.soulmeldChoices?.some((row) => row.name === catalog.name) && catalog.alignment) {
+        ui.notifications.warn(`${meldName} does not match this character's alignment.`);
+        return;
+      }
+      const occupied = new Set(shaped.map((row) => String(row.chakra || "").toLowerCase()).filter(Boolean));
+      const chakra = (catalog?.chakras || []).find((key) => !occupied.has(key)) || "";
+      if (catalog && !chakra) {
+        ui.notifications.warn(`No free chakra is available for ${meldName}.`);
+        return;
+      }
+      shaped.push({ name: meldName, className, chakra, bind: "", essentia: 0 });
+      await this.actor.update({ "system.incarnum.shaped": shaped });
+    });
+    html.on("click", ".cts-soulmeld-unshape", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const index = Number(ev.currentTarget.dataset.index);
+      const shaped = foundry.utils.deepClone(this.actor.system.incarnum?.shaped || []);
+      if (!Number.isInteger(index) || index < 0 || index >= shaped.length) return;
+      shaped.splice(index, 1);
+      await this.actor.update({ "system.incarnum.shaped": shaped });
+    });
+    html.on("click", ".cts-soulmeld-essentia", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const index = Number(ev.currentTarget.dataset.index);
+      const delta = Number(ev.currentTarget.dataset.delta) || 0;
+      const shaped = foundry.utils.deepClone(this.actor.system.incarnum?.shaped || []);
+      const row = shaped[index];
+      if (!row) return;
+      const current = Math.max(0, Math.floor(Number(row.essentia) || 0));
+      const next = Math.max(0, current + delta);
+      const capacity = essentiaCapacity(this.actor.system.details?.level?.value || 1);
+      if (next > capacity) {
+        ui.notifications.warn(`Essentia capacity is ${capacity}.`);
+        return;
+      }
+      const invested = shaped.reduce((sum, entry, i) => sum + (i === index ? next : Math.max(0, Math.floor(Number(entry.essentia) || 0))), 0);
+      const pool = Math.max(0, Math.floor(Number(this.actor.system.specialClasses?.essentiaPool) || 0));
+      if (invested > pool) {
+        ui.notifications.warn("Not enough free essentia.");
+        return;
+      }
+      row.essentia = next;
+      await this.actor.update({ "system.incarnum.shaped": shaped });
+    });
+    html.on("change", ".cts-soulmeld-bind", async (ev) => {
+      if (!this.isEditable) return;
+      const index = Number(ev.currentTarget.dataset.index);
+      const bind = String(ev.currentTarget.value || "").trim().toLowerCase();
+      const shaped = foundry.utils.deepClone(this.actor.system.incarnum?.shaped || []);
+      const row = shaped[index];
+      if (!row) return;
+      const className = String(row.className || "");
+      const kind = specialClassKind(className);
+      const profile = (this.actor.system.specialClasses?.meldshapers || []).find((entry) => entry.kind === kind);
+      if (bind) {
+        if (!profile?.chakras?.includes(bind) && !(kind === "totemist" && bind === "totem")) {
+          ui.notifications.warn(`${bind} is not an unlocked chakra.`);
+          ev.currentTarget.value = row.bind || "";
+          return;
+        }
+        const catalog = findSoulmeld(kind, row.name);
+        if (catalog && bind !== "totem" && !catalog.chakras.includes(bind)) {
+          ui.notifications.warn(`${row.name} cannot bind to the ${bind} chakra.`);
+          ev.currentTarget.value = row.bind || "";
+          return;
+        }
+        const bindsUsed = shaped.filter((entry, i) => i !== index && entry.bind).length;
+        if (bindsUsed >= (profile?.binds || 0)) {
+          ui.notifications.warn(`You can maintain ${profile?.binds || 0} chakra bind(s).`);
+          ev.currentTarget.value = row.bind || "";
+          return;
+        }
+        if (bind !== "totem" && shaped.some((entry, i) => i !== index && entry.bind === bind)) {
+          ui.notifications.warn(`The ${bind} chakra is already bound.`);
+          ev.currentTarget.value = row.bind || "";
+          return;
+        }
+      }
+      row.bind = bind;
+      await this.actor.update({ "system.incarnum.shaped": shaped });
+    });
+
     html.on("change", "input[type='checkbox'][data-condition-key]", async (ev) => {
       if (!this.isEditable) return;
       const key = ev.currentTarget.dataset.conditionKey;
@@ -1513,6 +1694,27 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     }
     if (!confirmed) return;
     await this.actor.update({ [`system.skills.-=${skillKey}`]: null });
+  }
+
+  async _rollEldritchBlast() {
+    const warlock = this.actor.system.specialClasses?.warlock;
+    if (!warlock?.blast) return;
+    const bab = Math.floor(Number(this.actor.system.attributes?.bab?.total) || 0);
+    const dex = Math.floor(Number(this.actor.system.abilities?.dex?.mod) || 0);
+    const attack = new Roll(`1d20 + ${bab + dex}`);
+    const damage = new Roll(warlock.blast.damage);
+    await attack.evaluate();
+    await damage.evaluate();
+    const cha = Math.floor(Number(this.actor.system.abilities?.cha?.mod) || 0);
+    const dc = 10 + warlock.blast.spellLevel + cha;
+    await attack.toMessage({
+      speaker: ChatMessage.getSpeaker({ actor: this.actor }),
+      flavor: `Eldritch blast ranged touch (CL ${warlock.blast.casterLevel}, DC ${dc}, ${warlock.blast.rangeFt} ft)`,
+    });
+    await damage.toMessage({
+      speaker: ChatMessage.getSpeaker({ actor: this.actor }),
+      flavor: `Eldritch blast damage (${warlock.blast.damage})`,
+    });
   }
 
   /**
