@@ -94,6 +94,7 @@ export class LevelUpWizard extends BaseApplication {
     this.state = {
       step: "class",
       selectedClassUuid: "",
+      divineWarlock: false,
       classSearch: "",
       classTypeFilter: "all",
       expandedClassParents: {},
@@ -675,6 +676,15 @@ export class LevelUpWizard extends BaseApplication {
     return this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid) || null;
   }
 
+  _needsDivineWarlockChoice(cls = this._selectedClass()) {
+    if (getHouseRules().divineHealingWarlock !== true) return false;
+    if (specialClassKind(cls?.name) !== "warlock") return false;
+    if (this.actor.system?.spellcasting?.warlock?.divineLocked === true) return false;
+    return !this.actor.items.some((item) => item.type === "class"
+      && specialClassKind(item.name) === "warlock"
+      && (Number(item.system?.level) || 0) > 0);
+  }
+
   async _classDocument() {
     const cls = this._selectedClass();
     if (!cls?.uuid) return null;
@@ -1008,6 +1018,8 @@ export class LevelUpWizard extends BaseApplication {
     context.domainsComplete = domainInfo.total <= 0 || context.selectedDomainCount >= domainInfo.total;
     const selectedClassObj = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
     context.selectedClassName = selectedClassObj?.name || "";
+    context.showDivineWarlockChoice = this._needsDivineWarlockChoice(selectedClassObj);
+    context.divineWarlock = this.state.divineWarlock === true;
     context.classLevelXp = useClassLevelXp;
     context.isGM = isGM;
     context.requireTrainerForNewClass = requireTrainer;
@@ -1558,6 +1570,10 @@ export class LevelUpWizard extends BaseApplication {
       this._setLevelUpClass(this.state.activeClassUuid);
     });
 
+    html.find("input[name='divineWarlock']").change((ev) => {
+      this.state.divineWarlock = String(ev.currentTarget.value || "") === "divine";
+    });
+
     html.find(".start-class-training").click(async (ev) => {
       ev.preventDefault();
       await this._startClassTraining(this.state.activeClassUuid);
@@ -1794,6 +1810,7 @@ export class LevelUpWizard extends BaseApplication {
 
     if (!cls) return;
     if (!classDoc) return;
+    const warlockChoice = this._needsDivineWarlockChoice(cls);
 
     const savedActor = actorForPersist(this.actor);
     if (!savedActor) {
@@ -1897,7 +1914,11 @@ export class LevelUpWizard extends BaseApplication {
       if (nextXp > 0) updates["system.details.xpValue"] = nextXp;
       npcCrXpNote = nextXp > 0 ? ` (CR ${nextCr}, ${nextXp} XP)` : ` (CR ${nextCr})`;
     }
-    await this.actor.update(updates);
+    if (warlockChoice) {
+      updates["system.spellcasting.warlock.divine"] = this.state.divineWarlock === true;
+      updates["system.spellcasting.warlock.divineLocked"] = true;
+    }
+    await this.actor.update(updates, warlockChoice ? { ctsWarlockDivineChoice: true } : {});
 
     const pendingFeatures = getClassFeatureGrants(classDoc.system, oldClassLevel, newClassLevel);
     if (pendingFeatures.length) {

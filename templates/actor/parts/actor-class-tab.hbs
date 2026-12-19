@@ -343,6 +343,18 @@
       {{#if this.special.warlock.resilience}}<div class="cts-stat-box"><span>Fiendish Resilience</span><strong>Fast healing {{this.special.warlock.resilience}}</strong></div>{{/if}}
     </div>
     <p class="cts-tab-hint">{{#if this.special.warlock.divine}}Eldritch heal automatically affects a creature within {{this.special.warlock.blast.rangeFt}} ft.{{else}}Eldritch blast is a {{this.special.warlock.blast.rangeFt}} ft ranged touch attack.{{/if}} Equivalent spell level {{this.special.warlock.blast.spellLevel}}, caster level {{this.special.warlock.blast.casterLevel}}.{{#if this.special.warlock.divine}} Invocations are divine. Eldritch heal restores the same dice to a living creature, damages undead, and has no effect on constructs.{{/if}}{{#if this.special.warlock.detectMagic}} Detect magic at will.{{/if}}{{#if this.special.warlock.deceiveItem}} Deceive item: take 10 on Use Magic Device even if threatened.{{/if}}</p>
+    {{#if this.special.warlock.divineAllowed}}
+    {{#if @root.isGM}}
+    <label class="cts-special-actions">
+      <input type="checkbox" class="cts-warlock-divine" {{#if this.special.warlock.divine}}checked{{/if}} />
+      Divine warlock (GM)
+    </label>
+    {{else if this.special.warlock.divine}}
+    <p class="cts-tab-hint">Divine warlock. Eldritch Blast is Eldritch Heal. Only the GM can change this.</p>
+    {{else}}
+    <p class="cts-tab-hint">Standard warlock. Eldritch Blast deals damage. Only the GM can change this.</p>
+    {{/if}}
+    {{/if}}
     <div class="cts-special-actions">
       <button type="button" class="cts-btn secondary cts-warlock-blast" title="{{#if this.special.warlock.divine}}Roll eldritch heal{{else}}Roll eldritch blast{{/if}}">
         {{#if this.special.warlock.divine}}<i class="fas fa-heart"></i> Eldritch Heal{{else}}<i class="fas fa-bolt"></i> Eldritch Blast{{/if}}

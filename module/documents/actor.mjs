@@ -16,6 +16,7 @@ import {
   applySpecialClassDefenses,
   buildSpecialClassState,
   hydrateSpecialClassSystem,
+  specialClassKind,
 } from "../helpers/special-classes.mjs";
 import { slowFlawSpeed } from "../helpers/flaws.mjs";
 import { summarizeCritFumbleModifiers } from "../helpers/crit-fumble.mjs";
@@ -77,6 +78,25 @@ export class CTSDND35Actor extends Actor {
     if (!this.system) return;
     this._ensureSystemData(this.system);
     resetActorEffectBuckets(this.system);
+  }
+
+  /** @override */
+  async _preUpdate(changed, options, user) {
+    const divineChanged = foundry.utils.hasProperty(changed, "system.spellcasting.warlock.divine")
+      || foundry.utils.hasProperty(changed, "system.spellcasting.warlock.divineLocked");
+    if (divineChanged) {
+      const userDoc = user?.isGM != null ? user : game.users?.get(user?.id ?? user);
+      const hasWarlock = this.items?.some((item) => item.type === "class" && specialClassKind(item.name) === "warlock");
+      const locked = this.system?.spellcasting?.warlock?.divineLocked === true || hasWarlock;
+      const creationChoice = options?.ctsWarlockDivineChoice === true
+        && this.system?.spellcasting?.warlock?.divineLocked !== true;
+      if (locked && !userDoc?.isGM && !creationChoice) {
+        foundry.utils.deleteProperty(changed, "system.spellcasting.warlock.divine");
+        foundry.utils.deleteProperty(changed, "system.spellcasting.warlock.divineLocked");
+        ui.notifications?.warn("Only the GM can change a warlock's divine choice.");
+      }
+    }
+    return super._preUpdate(changed, options, user);
   }
 
   _ensureSystemData(systemData) {
@@ -207,6 +227,9 @@ export class CTSDND35Actor extends Actor {
     systemData.spellcasting.classes ??= {};
     systemData.spellcasting.arcaneSpellFailureTotal ??= 0;
     systemData.spellcasting.summary ??= [];
+    systemData.spellcasting.warlock ??= {};
+    systemData.spellcasting.warlock.divine ??= false;
+    systemData.spellcasting.warlock.divineLocked ??= false;
     systemData.attributes.encumbrance ??= {};
     if (!Array.isArray(systemData.attributes.dr)) systemData.attributes.dr = [];
     systemData.attributes.energy ??= {};
@@ -1403,7 +1426,9 @@ export class CTSDND35Actor extends Actor {
     if (special.warlock) {
       const allowed = Boolean(getHouseRules().divineHealingWarlock);
       special.warlock.divineAllowed = allowed;
-      special.warlock.divine = allowed;
+      special.warlock.divine = allowed && special.warlock.divine === true;
+      special.warlock.divineLocked = special.warlock.divineLocked === true
+        || systemData.spellcasting?.warlock?.divineLocked === true;
       for (const row of systemData.spellcasting?.summary || []) {
         if (row?.preparation === "invocation" || String(row?.className || "").toLowerCase() === "warlock") {
           row.divine = special.warlock.divine;

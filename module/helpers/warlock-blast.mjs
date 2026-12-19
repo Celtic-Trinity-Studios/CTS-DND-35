@@ -76,15 +76,14 @@ function divineHealingWarlockRule() {
 
 export function warlockIsDivine(actor) {
   if (warlockLevelOf(actor) <= 0) return false;
+  const chosen = actor?.system?.specialClasses?.warlock?.divine === true
+    || actor?.system?.spellcasting?.warlock?.divine === true;
   const rule = divineHealingWarlockRule();
-  if (rule === true) return true;
   if (rule === false) return false;
+  if (rule === true) return chosen;
   const prepared = actor?.system?.specialClasses?.warlock;
-  if (prepared && typeof prepared === "object") {
-    if (prepared.divineAllowed === false) return false;
-    if (prepared.divine === true) return true;
-  }
-  return actor?.system?.spellcasting?.warlock?.divine === true;
+  if (prepared && typeof prepared === "object" && prepared.divineAllowed === false) return false;
+  return chosen;
 }
 
 /** Display name for the warlock's blast. Divine warlocks use Eldritch Heal. */

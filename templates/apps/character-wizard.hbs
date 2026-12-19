@@ -277,6 +277,20 @@
           {{#if domainAllowance}}
           <div class="notes wizard-class-limit-note">This class grants domains. Open <strong>Domains</strong> under Class to choose them and read their descriptions. ({{selectedDomainCount}} / {{domainAllowance}} chosen)</div>
           {{/if}}
+          {{#if showDivineWarlockChoice}}
+          <div class="wizard-selected-classes" style="margin-top:8px;">
+            <div class="wizard-selected-classes-head"><strong>Warlock blast</strong></div>
+            <p class="notes">Choose once. After creation, only the GM can change this.</p>
+            <label class="cts-special-actions">
+              <input type="radio" name="divineWarlock" value="standard" {{#unless divineWarlock}}checked{{/unless}} />
+              Standard warlock — Eldritch Blast deals damage
+            </label>
+            <label class="cts-special-actions">
+              <input type="radio" name="divineWarlock" value="divine" {{#if divineWarlock}}checked{{/if}} />
+              Divine warlock — Eldritch Heal restores hit points
+            </label>
+          </div>
+          {{/if}}
         </div>
       </div>
       {{/if}}

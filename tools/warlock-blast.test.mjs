@@ -108,11 +108,16 @@ globalThis.game = {
   },
 };
 try {
-  assert.equal(warlockBlastDisplayName(warlock), "Eldritch Heal");
-  assert.equal(buildWarlockAttackRows(warlock)[0].name, "Eldritch Heal");
-  assert.equal(buildWarlockAttackRows(warlock)[0].healingBlast, true);
-  assert.equal(buildWarlockCastEntries(warlock)[0].name, "Eldritch Heal");
-  assert.equal(warlockSpellCastKind({ name: "Eldritch Blast" }, warlock), "heal");
+  assert.equal(warlockBlastDisplayName(warlock), "Eldritch Blast");
+  assert.equal(buildWarlockAttackRows(warlock)[0].name, "Eldritch Blast");
+  assert.equal(buildWarlockAttackRows(warlock)[0].healingBlast, false);
+  assert.equal(buildWarlockCastEntries(warlock)[0].name, "Eldritch Blast");
+  assert.equal(warlockSpellCastKind({ name: "Eldritch Blast" }, warlock), "blast");
+  assert.equal(warlockBlastDisplayName(divineWarlock), "Eldritch Heal");
+  assert.equal(buildWarlockAttackRows(divineWarlock)[0].name, "Eldritch Heal");
+  assert.equal(buildWarlockAttackRows(divineWarlock)[0].healingBlast, true);
+  assert.equal(buildWarlockCastEntries(divineWarlock)[0].name, "Eldritch Heal");
+  assert.equal(warlockSpellCastKind({ name: "Eldritch Blast" }, divineWarlock), "heal");
 } finally {
   delete globalThis.game;
 }

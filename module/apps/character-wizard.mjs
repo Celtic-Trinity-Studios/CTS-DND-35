@@ -206,6 +206,7 @@ export class CharacterWizard extends BaseApplication {
         secondary: 0
       },
       selectedClasses: [],
+      divineWarlock: false,
       classSearch: "",
       classTypeFilter: "all",
       expandedClassParents: {},
@@ -503,6 +504,8 @@ export class CharacterWizard extends BaseApplication {
       level: entry.level
     }));
     context.totalCharacterLevel = this._getTotalCharacterLevel(allowGestalt);
+    context.showDivineWarlockChoice = getHouseRules().divineHealingWarlock === true && this._chosenIncludesWarlock(chosenClasses);
+    context.divineWarlock = this.state.divineWarlock === true;
 
     // Cleric / Class Domains (lazy-loaded only when a domain-granting class is chosen or actor already has domains)
     const domainInfo = this._getDomainAllowance(allowGestalt);
@@ -1668,6 +1671,13 @@ export class CharacterWizard extends BaseApplication {
     return new Set(keys);
   }
 
+  _chosenIncludesWarlock(chosenClasses = this._getChosenClasses()) {
+    return (chosenClasses || []).some((entry) => {
+      const cls = this.classChoices.find((c) => c.uuid === entry.uuid);
+      return specialClassKind(cls?.name || this._classLabel(entry.uuid)) === "warlock";
+    });
+  }
+
   _getChosenClasses(allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
     if (this.state.level0Mode) return [];
     if (allowGestalt) {
@@ -2353,6 +2363,10 @@ export class CharacterWizard extends BaseApplication {
     html.find(".add-class").click((ev) => {
       ev.preventDefault();
       this._addClass(this.state.activeClassUuid || (this.state.selectedClasses || [])[0]?.uuid || "");
+    });
+
+    html.find("input[name='divineWarlock']").change((ev) => {
+      this.state.divineWarlock = String(ev.currentTarget.value || "") === "divine";
     });
 
     html.find(".class-level-inc").click((ev) => {
@@ -3138,7 +3152,11 @@ export class CharacterWizard extends BaseApplication {
         postClassUpdates["system.attributes.hp.value"] = startingHp;
       }
     }
-    await this.actor.update(postClassUpdates);
+    if (!isLevel0 && getHouseRules().divineHealingWarlock && this._chosenIncludesWarlock(chosenClasses)) {
+      postClassUpdates["system.spellcasting.warlock.divine"] = this.state.divineWarlock === true;
+      postClassUpdates["system.spellcasting.warlock.divineLocked"] = true;
+    }
+    await this.actor.update(postClassUpdates, { ctsWarlockDivineChoice: true });
 
     const featItems = [];
     const existingFeatNames = new Set(this.actor.items.filter((i) => i.type === "feat").map((i) => i.name.toLowerCase()));
