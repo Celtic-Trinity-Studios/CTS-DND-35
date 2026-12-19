@@ -10,9 +10,11 @@ import {
   findNextActiveTurn,
   formatCombatChatSentence,
   getTargetDefense,
+  isAttackOutOfReach,
   isCombatantForAttacker,
   isCombatantTurnSkipped,
   parseManualRollValue,
+  resolveActorReachFt,
   resolveIncomingDamage,
   tokenDistanceFt,
 } from "../module/helpers/combat-resolution.mjs";
@@ -165,6 +167,15 @@ assert.equal(tokenDistanceFt({ x: 0, y: 0, width: 1, height: 1 }, { x: 100, y: 0
 assert.equal(tokenDistanceFt({ x: 0, y: 0, width: 1, height: 1 }, { x: 100, y: 100, width: 1, height: 1 }, 100, 5), 5);
 assert.equal(tokenDistanceFt({ x: 0, y: 0, width: 1, height: 1 }, { x: 200, y: 200, width: 1, height: 1 }, 100, 5), 15);
 assert.equal(tokenDistanceFt({ x: 0, y: 0, width: 2, height: 2 }, { x: 200, y: 0, width: 1, height: 1 }, 100, 5), 5);
+
+assert.equal(resolveActorReachFt({ system: { traits: { reachFt: 10 } } }), 10);
+assert.equal(resolveActorReachFt({ system: { traits: { reachFt: 0 } } }), 5);
+assert.equal(resolveActorReachFt({}), 5);
+assert.equal(isAttackOutOfReach({ isRanged: false, distanceFt: 25, reachFt: 5 }), true);
+assert.equal(isAttackOutOfReach({ isRanged: false, distanceFt: 5, reachFt: 5 }), false);
+assert.equal(isAttackOutOfReach({ isRanged: false, distanceFt: 10, reachFt: 10 }), false);
+assert.equal(isAttackOutOfReach({ isRanged: true, distanceFt: 25, reachFt: 5 }), false);
+assert.equal(isAttackOutOfReach({ isRanged: false, distanceFt: null, reachFt: 5 }), false);
 
 // 9. describeHealthState
 assert.equal(describeHealthState(20, 20).label, "Uninjured");

@@ -186,11 +186,11 @@
             {{/if}}
           </div>
           <div class="cts-cw-atk-actions">
-            <button type="button" class="cts-btn cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="false" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} title="Roll a single attack ({{this.adjustedPrimaryLabel}})">
+            <button type="button" class="cts-btn cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="false" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} {{#if this.outOfReach}}disabled{{/if}} title="{{#if this.outOfReach}}Target is farther than {{this.reachFt}} ft reach{{else}}Roll a single attack ({{this.adjustedPrimaryLabel}}){{/if}}">
               <i class="fas fa-swords"></i> Attack
             </button>
             {{#if this.canFullAttack}}
-            <button type="button" class="cts-btn secondary cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="true" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} title="Roll all iterative attacks ({{this.adjustedLabel}})">
+            <button type="button" class="cts-btn secondary cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="true" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} {{#if this.outOfReach}}disabled{{/if}} title="{{#if this.outOfReach}}Target is farther than {{this.reachFt}} ft reach{{else}}Roll all iterative attacks ({{this.adjustedLabel}}){{/if}}">
               Full ({{this.attackBonuses.length}})
             </button>
             {{/if}}

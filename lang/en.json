@@ -315,6 +315,7 @@
     "CombatWindow.ManualPromptPlaceholder": "Prompt",
     "CombatWindow.ManualPromptUse": "Use Value",
     "CombatWindow.ManualPromptRoll": "Roll In-Game",
+    "CombatWindow.OutOfReach": "{name} is out of reach ({distance} ft away, reach {reach} ft).",
 
     "SpellWindow.Title": "Spellcasting",
     "SpellWindow.OpenHud": "Open Spellcasting Window",

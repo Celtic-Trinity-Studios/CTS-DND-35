@@ -5164,6 +5164,7 @@ button.cts-open-system-help {
 
 .cts-cw-attack-row.out-of-reach {
   border-left: 3px solid var(--cts-warning);
+  opacity: 0.72;
 }
 
 .cts-cw-attack-row.out-of-ammo {

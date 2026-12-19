@@ -527,6 +527,37 @@ export function tokenDistanceFt(a, b, gridSize = 100, gridDistanceFt = 5) {
 }
 
 /**
+ * Melee reach in feet for combat checks. Missing values fall back to 5 ft.
+ * @param {object|null} actor
+ * @param {number} [fallback=5]
+ * @returns {number}
+ */
+export function resolveActorReachFt(actor, fallback = 5) {
+  const raw = actor?.system?.traits?.reachFt;
+  const n = Math.floor(Number(raw));
+  if (raw === null || raw === undefined || raw === "" || !Number.isFinite(n)) {
+    return Math.max(0, Math.floor(Number(fallback) || 5));
+  }
+  return Math.max(5, n);
+}
+
+/**
+ * Whether a melee attack cannot legally strike a target at the given distance.
+ * Ranged attacks and missing distance (no target / no tokens) are never blocked.
+ * @param {{ isRanged?: boolean, distanceFt?: number|null, reachFt?: number }} [opts]
+ * @returns {boolean}
+ */
+export function isAttackOutOfReach({ isRanged = false, distanceFt = null, reachFt = 5 } = {}) {
+  if (isRanged) return false;
+  if (distanceFt === null || distanceFt === undefined || distanceFt === "") return false;
+  const dist = Number(distanceFt);
+  if (!Number.isFinite(dist)) return false;
+  const reach = Number(reachFt);
+  const reachLimit = Number.isFinite(reach) ? Math.max(0, reach) : 5;
+  return dist > reachLimit;
+}
+
+/**
  * Qualitative health label for targets the player doesn't own/observe.
  * @param {number} value
  * @param {number} max

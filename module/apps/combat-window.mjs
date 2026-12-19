@@ -12,8 +12,10 @@ import {
   formatCombatChatSentence,
   formatSigned,
   getTargetDefense,
+  isAttackOutOfReach,
   isCombatantForAttacker,
   parseManualRollValue,
+  resolveActorReachFt,
   resolveIncomingDamage,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
@@ -282,7 +284,7 @@ export class CombatWindow extends BaseApplication {
     const attackerTemp =
       Math.max(0, Math.floor(Number(attackerHp.temp) || 0)) +
       Math.max(0, Math.floor(Number(attackerHp.tempSourcesSum) || 0));
-    const reachFt = Math.max(5, Math.floor(Number(attacker.system?.traits?.reachFt) || 5));
+    const reachFt = resolveActorReachFt(attacker);
     const cannotAttack = Boolean(
       attacker.system?.attributes?.conditionFlags?.cannotAttack ||
         attacker.system?.attributes?.round?.cannotAttack,
@@ -344,8 +346,11 @@ export class CombatWindow extends BaseApplication {
       const flankBonus = !atk.mode.isRanged && flanking && !sheetFlanking ? flankAmt : 0;
       const totalModShift = tempAttack + flankBonus;
       const adjustedBonuses = atk.attackBonuses.map((b) => b + totalModShift);
-      const outOfReach =
-        !atk.mode.isRanged && distanceFt !== null && distanceFt > reachFt;
+      const outOfReach = isAttackOutOfReach({
+        isRanged: Boolean(atk.mode?.isRanged),
+        distanceFt,
+        reachFt,
+      });
       const effectiveDamage = composeDamageFormula(atk.damageFormula, tempDamage, 1);
 
       return {
@@ -774,6 +779,27 @@ export class CombatWindow extends BaseApplication {
       const attackerName = attackerToken?.name || attacker.name;
       const targetToken = this._getTargetToken();
       const target = targetToken?.actor ?? null;
+      const reachFt = resolveActorReachFt(attacker);
+      const gridSize = canvas?.grid?.size || 100;
+      const gridDist = Number(canvas?.scene?.grid?.distance) || 5;
+      const distanceFt =
+        attackerToken && targetToken ? tokenDistanceFt(attackerToken, targetToken, gridSize, gridDist) : null;
+      if (
+        isAttackOutOfReach({
+          isRanged: Boolean(attack.mode?.isRanged),
+          distanceFt,
+          reachFt,
+        })
+      ) {
+        const warn =
+          game.i18n?.format?.("CTSDND35.CombatWindow.OutOfReach", {
+            name: attack.name,
+            distance: distanceFt,
+            reach: reachFt,
+          }) || `${attack.name} is out of reach (${distanceFt} ft away, reach ${reachFt} ft).`;
+        ui.notifications?.warn(warn);
+        return;
+      }
       const targetName = targetToken?.name || target?.name || "";
       const visibleTargetName = target ? (getVisibleCreatureName(target, { token: targetToken?.document ?? targetToken }) || targetName) : targetName;
       const targetNameHtml = targetName ? formatCreatureNameHtml(targetName, { actor: target, token: targetToken }) : "";

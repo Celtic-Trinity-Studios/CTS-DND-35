@@ -3,7 +3,12 @@
  * Extends the base Item class to implement system-specific logic.
  */
 
-import { classifyAttackMode } from "../helpers/combat-resolution.mjs";
+import {
+  classifyAttackMode,
+  isAttackOutOfReach,
+  resolveActorReachFt,
+  tokenDistanceFt,
+} from "../helpers/combat-resolution.mjs";
 import {
   applyEnergyToDamage,
   clampPreparedSpellCount,
@@ -251,6 +256,30 @@ export class CTSDND35Item extends Item {
     const showExactAc = Boolean(game.user?.isGM || targetActor?.isOwner);
 
     const attackMode = classifyAttackMode(this.system);
+    const attackerTokenForReach = actor.getActiveTokens?.()?.[0] ?? null;
+    const gridSize = canvas?.grid?.size || 100;
+    const gridDist = Number(canvas?.scene?.grid?.distance) || 5;
+    const distanceFt =
+      attackerTokenForReach && targetToken
+        ? tokenDistanceFt(attackerTokenForReach, targetToken, gridSize, gridDist)
+        : null;
+    const reachFt = resolveActorReachFt(actor);
+    if (
+      isAttackOutOfReach({
+        isRanged: Boolean(attackMode.isRanged),
+        distanceFt,
+        reachFt,
+      })
+    ) {
+      const warn =
+        game.i18n?.format?.("CTSDND35.CombatWindow.OutOfReach", {
+          name: this.name,
+          distance: distanceFt,
+          reach: reachFt,
+        }) || `${this.name} is out of reach (${distanceFt} ft away, reach ${reachFt} ft).`;
+      ui.notifications?.warn(warn);
+      return null;
+    }
     const flanked = !attackMode.isRanged && detectFlanking(actor);
     if (targetActor) {
       const acNote = showExactAc ? ` (${targetDefense.acLabel} ${targetDefense.ac})` : "";
@@ -269,7 +298,7 @@ export class CTSDND35Item extends Item {
     let critIgnoreDr = false;
     let critExtraDamage = 0;
     const critExtraDamageLabels = [];
-    const attackerToken = actor.getActiveTokens?.()?.[0] ?? null;
+    const attackerToken = attackerTokenForReach;
     const drawBtnAttrs =
       `data-cts-cf-attacker-uuid="${foundry.utils.escapeHTML(actor.uuid || "")}" ` +
       `data-cts-cf-item-uuid="${foundry.utils.escapeHTML(this.uuid || "")}" ` +
