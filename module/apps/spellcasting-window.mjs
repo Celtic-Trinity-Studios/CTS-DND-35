@@ -54,6 +54,8 @@ import {
   tokensInSquares,
 } from "../hooks/spell-areas.mjs";
 import { applySpellAutomation } from "../hooks/spell-automation.mjs";
+import { applyInfusionItemCast } from "../hooks/infusion-cast.mjs";
+import { grantArtificerInfusions } from "../helpers/artificer-infusions.mjs";
 import { resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
 import {
   buildWarlockCastEntries,
@@ -364,6 +366,13 @@ export class SpellcastingWindow extends BaseApplication {
   async getData(options = {}) {
     const context = await super.getData(options);
     const caster = await this._getCasterActor();
+    if (caster?.isOwner) {
+      try {
+        await grantArtificerInfusions(caster);
+      } catch (err) {
+        console.warn("CTS 3.5e SRD | Could not refresh artificer infusions.", err);
+      }
+    }
     const casterToken = this._getCasterToken();
     const targetToken = this._getTargetToken();
     const target = targetToken?.actor ?? null;
@@ -1432,6 +1441,14 @@ export class SpellcastingWindow extends BaseApplication {
         if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
         if (autoRes.lines?.length) lines.push(...autoRes.lines);
         if (autoRes.notes?.length) notes.push(...autoRes.notes);
+        const infusionRes = await applyInfusionItemCast({
+          spell,
+          caster,
+          targets: autoTargets,
+          casterLevel: effCl || 1,
+        });
+        if (infusionRes.lines?.length) lines.push(...infusionRes.lines);
+        if (infusionRes.notes?.length) notes.push(...infusionRes.notes);
       }
 
       const snippet = spellSummarySnippet(_rawDescription(spell), 220);

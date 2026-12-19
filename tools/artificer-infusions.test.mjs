@@ -49,5 +49,8 @@ assert.match(wizard, /Prepared caster mode: spell picks are optional references/
 assert.match(levelUp, /Newly available infusions are added automatically/);
 assert.match(wizardJs, /context\.infusionOnly/);
 assert.match(wizardJs, /grantArtificerInfusions/);
+const grantJs = fs.readFileSync(path.join(rootDir, "module/helpers/artificer-infusions.mjs"), "utf8");
+assert.match(grantJs, /dedupeArtificerInfusions/);
+assert.match(grantJs, /infusionGrants/);
 
 console.log("artificer infusion tests passed");

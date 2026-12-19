@@ -123,13 +123,61 @@ async function infusionItemFromEntry(entry) {
   return infusionItemData({ name, level, uuid });
 }
 
+function infusionNameKey(name) {
+  return String(name || "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function isArtificerInfusionItem(item) {
+  const caster = String(item?.system?.casterClass || "").trim().toLowerCase();
+  const school = String(item?.system?.school || "").trim().toLowerCase();
+  return caster === "artificer" || school === "infusion";
+}
+
+/**
+ * Remove extra copies of the same artificer infusion, keeping one item per name.
+ * @param {Actor} actor
+ * @returns {Promise<number>}
+ */
+export async function dedupeArtificerInfusions(actor) {
+  if (!actor?.items || typeof actor.deleteEmbeddedDocuments !== "function") return 0;
+  const groups = new Map();
+  for (const item of actor.items) {
+    if (item?.type !== "spell" || !isArtificerInfusionItem(item)) continue;
+    const key = infusionNameKey(item.name);
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  const remove = [];
+  for (const copies of groups.values()) {
+    if (copies.length < 2) continue;
+    copies.sort((a, b) => String(a.id || "").localeCompare(String(b.id || "")));
+    for (const extra of copies.slice(1)) remove.push(extra.id);
+  }
+  if (remove.length) await actor.deleteEmbeddedDocuments("Item", remove);
+  return remove.length;
+}
+
+const infusionGrants = new Map();
+
 /**
  * Add every infusion the actor's artificer can currently use and does not already own.
+ * Concurrent calls for the same actor share one grant, and leftover duplicates are removed.
  * @param {Actor} actor
  * @param {{ spells?: object[] }} [options]
  * @returns {Promise<number>} Number of infusion items created.
  */
 export async function grantArtificerInfusions(actor, { spells = [] } = {}) {
+  const key = String(actor?.id || actor?.uuid || "");
+  if (key && infusionGrants.has(key)) return infusionGrants.get(key);
+  const pending = grantArtificerInfusionsUnlocked(actor, { spells }).finally(() => {
+    if (key) infusionGrants.delete(key);
+  });
+  if (key) infusionGrants.set(key, pending);
+  return pending;
+}
+
+async function grantArtificerInfusionsUnlocked(actor, { spells = [] } = {}) {
   if (!actor?.items) return 0;
   const artificer = actor.items.find((item) => item.type === "class" && specialClassKind(item.name) === "artificer");
   if (!artificer) return 0;
@@ -147,15 +195,25 @@ export async function grantArtificerInfusions(actor, { spells = [] } = {}) {
     maxLevel,
     levelForSpell: (spell) => resolveSpellLevelForClass(spell, artificer),
   });
-  const existing = new Set(
-    actor.items.filter((item) => item.type === "spell").map((item) => String(item.name || "").trim().toLowerCase())
+  const ownedNames = () => new Set(
+    actor.items.filter((item) => item.type === "spell").map((item) => infusionNameKey(item.name))
   );
-  const created = [];
+  const missing = [];
+  const pendingNames = ownedNames();
   for (const entry of entries) {
-    if (existing.has(entry.name.toLowerCase())) continue;
-    created.push(await infusionItemFromEntry(entry));
-    existing.add(entry.name.toLowerCase());
+    const key = infusionNameKey(entry.name);
+    if (!key || pendingNames.has(key)) continue;
+    missing.push(await infusionItemFromEntry(entry));
+    pendingNames.add(key);
   }
-  if (created.length) await actor.createEmbeddedDocuments("Item", created);
-  return created.length;
+  const existing = ownedNames();
+  const creates = missing.filter((data) => {
+    const key = infusionNameKey(data?.name);
+    if (!key || existing.has(key)) return false;
+    existing.add(key);
+    return true;
+  });
+  if (creates.length) await actor.createEmbeddedDocuments("Item", creates);
+  await dedupeArtificerInfusions(actor);
+  return creates.length;
 }

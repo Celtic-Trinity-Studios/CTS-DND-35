@@ -27,7 +27,6 @@ import { executeApplyDamage } from "../utils/combat-damage.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 import { getItemAndActorFromHookArgs } from "../utils/item-hook-args.mjs";
-
 const FLAG_SCOPE = "cts-dnd-35";
 const FLAG_BUFF_KEY = "spellAutomation";
 const FLAG_BASE_TOKEN_SIZE = "baseTokenSize";
@@ -398,6 +397,50 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
   }
 }
 
+export async function restoreInfusionItemsForBuff(actor, buffId) {
+  if (!actor?.items || !buffId) return;
+  for (const item of actor.items) {
+    const flag = item.getFlag?.("cts-dnd-35", "infusionItem");
+    if (!flag || flag.buffId !== buffId) continue;
+    const current = Math.max(0, Math.floor(Number(item.system?.enhancement) || 0));
+    const applied = Math.max(0, Math.floor(Number(flag.appliedEnhancement) || 0));
+    const patch = { "flags.cts-dnd-35.-=infusionItem": null };
+    if (flag.previousEnhancement != null && current === applied) {
+      patch["system.enhancement"] = Math.max(0, Math.floor(Number(flag.previousEnhancement) || 0));
+    }
+    await item.update(patch);
+  }
+}
+
+export async function writeInfusionItemChange(actor, change) {
+  const item = actor?.items?.get(change?.itemId);
+  if (!item) return { ok: false, error: "Target item not found." };
+  const patch = {};
+  if (change.enhancement != null) {
+    patch["system.enhancement"] = Math.max(0, Math.floor(Number(change.enhancement) || 0));
+    if (item.type === "weapon") patch["system.magic"] = true;
+  }
+  const prev = item.getFlag?.("cts-dnd-35", "infusionItem") || {};
+  patch["flags.cts-dnd-35.infusionItem"] = {
+    previousEnhancement: change.previousEnhancement ?? prev.previousEnhancement ?? null,
+    appliedEnhancement: change.enhancement ?? prev.appliedEnhancement ?? null,
+    buffId: change.buffId ?? prev.buffId ?? null,
+    spellName: change.spellName ?? prev.spellName ?? "",
+  };
+  await item.update(patch);
+  return { ok: true };
+}
+
+export async function dispatchInfusionItemChange(actor, change) {
+  if (!actor || !change?.itemId) return { ok: false, error: "Missing infusion item." };
+  if (game.user?.isGM || actor.isOwner) return writeInfusionItemChange(actor, change);
+  return _emitGmRequest({
+    action: "infusionItemChange",
+    targetActorUuid: actor.uuid,
+    change,
+  });
+}
+
 export async function executeRemoveSpellBuff({ targetActorUuid, buffId }) {
   try {
     const { actor } = await _resolveActorAndToken(targetActorUuid, null);
@@ -406,6 +449,7 @@ export async function executeRemoveSpellBuff({ targetActorUuid, buffId }) {
     if (!item || item.type !== "buff") return { ok: true, alreadyRemoved: true };
     const hadSize = Math.trunc(Number(item.system?.modifiers?.sizeSteps) || 0) !== 0;
     const name = item.name;
+    await restoreInfusionItemsForBuff(actor, buffId);
     await item.delete();
     if (hadSize) await syncActorTokenSizes(actor);
     return { ok: true, name, targetName: actor.name };
@@ -777,6 +821,7 @@ async function _advanceSpellBuffDurations(combat) {
     }
     if (toDelete.length) {
       try {
+        for (const buffId of toDelete) await restoreInfusionItemsForBuff(actor, buffId);
         await actor.deleteEmbeddedDocuments("Item", toDelete);
         if (hadSizeChange) await syncActorTokenSizes(actor);
         for (const name of expiredNames) {
@@ -809,7 +854,8 @@ export function registerSpellAutomationSockets() {
     if (
       data.action !== "spellAutomationApply" &&
       data.action !== "spellAutomationRemoveBuff" &&
-      data.action !== "spellAutomationSyncSize"
+      data.action !== "spellAutomationSyncSize" &&
+      data.action !== "infusionItemChange"
     ) {
       return;
     }
@@ -852,6 +898,13 @@ export function registerSpellAutomationSockets() {
         buffId: data.buffId,
       });
       reply(result);
+      return;
+    }
+
+    if (data.action === "infusionItemChange") {
+      const { actor } = await _resolveActorAndToken(data.targetActorUuid, null);
+      if (actor) await writeInfusionItemChange(actor, data.change || {});
+      reply({ ok: Boolean(actor) });
       return;
     }
 

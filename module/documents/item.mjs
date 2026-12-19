@@ -47,6 +47,7 @@ import {
   tokensInSquares,
 } from "../hooks/spell-areas.mjs";
 import { applySpellAutomation } from "../hooks/spell-automation.mjs";
+import { applyInfusionItemCast } from "../hooks/infusion-cast.mjs";
 import { postWarlockBlastChat, resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
 import { isWarlockBlastName, warlockBlastDisplayName, warlockSpellCastKind } from "../helpers/warlock-blast.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
@@ -875,6 +876,13 @@ export class CTSDND35Item extends Item {
       });
       if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
       if (autoRes.lines?.length) lines.push(...autoRes.lines);
+      const infusionRes = await applyInfusionItemCast({
+        spell: this,
+        caster: actor,
+        targets: autoTargets,
+        casterLevel: casterLevel || 1,
+      });
+      if (infusionRes.lines?.length) lines.push(...infusionRes.lines);
     }
     const rendered = lines.map((line) => (/^<(div|ul|button)\b/i.test(String(line).trim()) ? line : `<p>${line}</p>`)).join("");
     return ChatMessageDoc.create({
