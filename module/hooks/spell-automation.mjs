@@ -12,8 +12,8 @@
  */
 
 import { CTSDND35 } from "../helpers/config.mjs";
-import { applyEnergyToDamage } from "../helpers/combat-rules.mjs";
 import { isCombatantForAttacker } from "../helpers/combat-resolution.mjs";
+import { describeDamageRoll, resolveEnergyDamage } from "../helpers/damage-breakdown.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel } from "../helpers/size-rules.mjs";
 import { formatRemainingDuration } from "../helpers/spell-area.mjs";
 import {
@@ -329,25 +329,33 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
 
     // 3. Damage
     if (payload.damage && Number(payload.damage.amount) > 0) {
-      const rawAmt = Math.max(0, Math.floor(Number(payload.damage.amount)));
+      const rolledAmt = Math.max(0, Math.floor(Number(payload.damage.rolled ?? payload.damage.amount)));
       const damageType = String(payload.damage.damageType || "").trim().toLowerCase();
       const nonlethal = Boolean(payload.damage.nonlethal);
       const targetEnergy = actor.system?.attributes?.energy ?? {};
-      const energyRes = damageType ? applyEnergyToDamage(rawAmt, damageType, targetEnergy) : { amount: rawAmt, note: "" };
-      const finalAmt = Math.max(0, Math.floor(Number(energyRes.amount) || 0));
-      const dmgRes = await executeApplyDamage({
-        targetActorUuid: actor.uuid,
-        amount: finalAmt,
-        nonlethal,
+      const energyRes = resolveEnergyDamage({
+        rolled: rolledAmt,
+        damageType,
+        energy: targetEnergy,
+        halved: Boolean(payload.damage.halved),
       });
+      const finalAmt = Math.max(0, Math.floor(Number(energyRes.finalAmount) || 0));
+      const dmgRes = finalAmt > 0
+        ? await executeApplyDamage({
+            targetActorUuid: actor.uuid,
+            amount: finalAmt,
+            nonlethal,
+          })
+        : { ok: true, tempAbsorbed: 0, statusAdded: [] };
       if (!dmgRes?.ok) {
         return { ok: false, error: dmgRes?.error || "Failed to apply spell damage." };
       }
       const typeLabel = damageType ? ` ${_esc(damageType)}` : "";
       const nlLabel = nonlethal ? " nonlethal" : "";
-      const resistNote = energyRes.note ? ` (${_esc(energyRes.note)})` : "";
+      const breakdownNote = energyRes.breakdown ? ` (${_esc(energyRes.breakdown)})` : "";
       const tempNote = dmgRes.tempAbsorbed ? ` (${dmgRes.tempAbsorbed} absorbed by temp HP)` : "";
-      applied.push(`Took <strong>${finalAmt}</strong>${typeLabel}${nlLabel} damage${resistNote}${tempNote}`);
+      applied.push(`Took <strong>${finalAmt}</strong>${typeLabel}${nlLabel} damage${breakdownNote}${tempNote}`);
+      if (energyRes.breakdown) applied.damageBreakdown = energyRes.breakdown;
       if (dmgRes.statusAdded?.length) {
         applied.push(`Now ${_esc(dmgRes.statusAdded.join(", "))}`);
       }
@@ -612,8 +620,10 @@ export async function applySpellAutomation({
       };
       const typeLabel = baseDamage.damageType ? ` ${_esc(baseDamage.damageType)}` : "";
       const empLabel = baseDamage.empowered ? " (empowered ×1.5)" : "";
-      lines.push(`Spell damage: <strong>${total}</strong>${typeLabel} <small>(${_esc(baseDamage.formula)}${empLabel})</small>`);
-      notes.push(`Dmg ${total}${baseDamage.damageType ? ` ${baseDamage.damageType}` : ""}`);
+      const rollDetail = describeDamageRoll(roll, { formula: baseDamage.formula, total: roll.total });
+      baseDamage.rollDetail = rollDetail;
+      lines.push(`Spell damage: <strong>${total}</strong>${typeLabel} <small>(${_esc(rollDetail)}${empLabel})</small>`);
+      notes.push(`Dmg ${rollDetail}${baseDamage.damageType ? ` ${baseDamage.damageType}` : ""}`);
     } catch (err) {
       console.warn(`CTS 3.5e SRD | Could not roll spell damage formula "${plan.damage.formula}":`, err);
     }
@@ -727,7 +737,9 @@ export async function applySpellAutomation({
           continue;
         }
         if (plan.save.half && payload.damage) {
-          payload.damage.amount = Math.floor(payload.damage.amount / 2);
+          payload.damage.rolled = Math.max(0, Math.floor(Number(payload.damage.rolled ?? payload.damage.amount) || 0));
+          payload.damage.amount = Math.floor(payload.damage.rolled / 2);
+          payload.damage.halved = true;
           // Half-damage spells also suppress secondary conditions/debuffs on a save
           payload.conditions = [];
           payload.buff = null;
@@ -744,6 +756,7 @@ export async function applySpellAutomation({
           : "";
       targetLines.push(`<li><strong>${_esc(tName)}</strong>: ${savePrefix}${summary}${removeBtn}</li>`);
       if (resolvedBuff) notes.push(`Applied to ${tName}`);
+      if (res?.applied?.damageBreakdown) notes.push(`${tName}: ${res.applied.damageBreakdown}`);
     } else {
       targetLines.push(`<li><strong>${_esc(tName)}</strong>: <span class="notes">Could not apply (${_esc(res?.error || "unknown error")}).</span></li>`);
     }

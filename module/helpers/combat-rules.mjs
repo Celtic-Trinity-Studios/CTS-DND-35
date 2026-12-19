@@ -681,18 +681,55 @@ const ENERGY_KEYS = ["fire", "cold", "acid", "electricity", "sonic"];
 export function applyEnergyToDamage(amount, damageType, energy = {}) {
   const type = String(damageType || "").toLowerCase();
   const hit = ENERGY_KEYS.find((key) => type.includes(key));
-  if (!hit) return { amount, note: "", isEnergy: false };
-  if (energy.immune?.[hit]) return { amount: 0, note: `Immune to ${hit}`, isEnergy: true };
-  let next = Math.floor(Number(amount) || 0);
+  const raw = Math.max(0, Math.floor(Number(amount) || 0));
+  if (!hit) {
+    return {
+      amount: raw,
+      note: "",
+      isEnergy: false,
+      rawAmount: raw,
+      energyKey: "",
+      immune: false,
+      vulnerable: false,
+      afterVulnerability: raw,
+      resistance: 0,
+    };
+  }
+  if (energy.immune?.[hit]) {
+    return {
+      amount: 0,
+      note: `Immune to ${hit}`,
+      isEnergy: true,
+      rawAmount: raw,
+      energyKey: hit,
+      immune: true,
+      vulnerable: false,
+      afterVulnerability: raw,
+      resistance: 0,
+    };
+  }
+  let next = raw;
   let note = "";
-  if (energy.vulnerable?.[hit]) {
+  const vulnerable = Boolean(energy.vulnerable?.[hit]);
+  if (vulnerable) {
     next = Math.floor(next * 1.5);
     note = `${hit} vulnerability`;
   }
+  const afterVulnerability = next;
   const resist = Math.max(0, Math.floor(Number(energy.resist?.[hit]) || 0));
   if (resist) {
     next = Math.max(0, next - resist);
     note = note ? `${note}, resistance ${resist}` : `${hit} resistance ${resist}`;
   }
-  return { amount: next, note, isEnergy: true };
+  return {
+    amount: next,
+    note,
+    isEnergy: true,
+    rawAmount: raw,
+    energyKey: hit,
+    immune: false,
+    vulnerable,
+    afterVulnerability,
+    resistance: resist,
+  };
 }

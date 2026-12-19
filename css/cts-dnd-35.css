@@ -5603,6 +5603,13 @@ button.cts-open-system-help {
   font-size: 11px;
 }
 
+.cts-cw-dmg-breakdown {
+  font-size: 11px;
+  color: var(--cts-text);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
 .cts-cw-log-notes {
   font-size: 11px;
   color: var(--cts-text-light);

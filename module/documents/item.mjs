@@ -7,10 +7,14 @@ import {
   classifyAttackMode,
   isAttackOutOfReach,
   resolveActorReachFt,
+  resolveIncomingDamage,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
 import {
-  applyEnergyToDamage,
+  describeDamageRoll,
+  mitigationSteps,
+} from "../helpers/damage-breakdown.mjs";
+import {
   clampPreparedSpellCount,
   getPreparedSpellAllowance,
   resolveClassCombatProgression,
@@ -23,7 +27,6 @@ import {
 } from "../helpers/crit-fumble.mjs";
 import { concealmentNote } from "../helpers/lighting.mjs";
 import { normalizeTemplateSystem, parseDrString } from "../helpers/creature-templates.mjs";
-import { applyDamageReduction } from "../helpers/open-rules.mjs";
 import { normalizeCustomClassSpells } from "../helpers/spell-list.mjs";
 import {
   hydrateSpecialClassSystem,
@@ -555,23 +558,23 @@ export class CTSDND35Item extends Item {
         const damage = new foundry.dice.Roll(derived.damageFormula);
         await damage.evaluate();
         rolls.push(damage);
-        const targetEnergy = targetActor?.system?.attributes?.energy ?? {};
-        const targetDr = targetActor?.system?.attributes?.dr ?? [];
-        const applied = applyEnergyToDamage(damage.total, derived.damageType, targetEnergy);
-        const reduced = applied.isEnergy
-          ? { amount: applied.amount, applied: 0, bypass: "" }
-          : applyDamageReduction(applied.amount, {
-              magic: derived.magic,
-              material: derived.material,
-              alignment: derived.alignment,
+        const targetDefense = targetActor
+          ? { dr: targetActor.system?.attributes?.dr ?? [], energy: targetActor.system?.attributes?.energy ?? {} }
+          : null;
+        const reduced = targetDefense
+          ? resolveIncomingDamage({
+              rawAmount: damage.total,
               damageType: derived.damageType,
-              dr: targetDr,
-            });
+              derived,
+              targetDefense,
+            })
+          : { finalAmount: Math.max(0, Math.floor(Number(damage.total) || 0)), notes: [] };
         const typeNote = derived.damageType ? ` ${esc(derived.damageType)}` : "";
-        const resistNote = applied.note ? ` (${esc(applied.note)})` : "";
-        const drNote = reduced.applied ? ` after DR ${reduced.applied}/${esc(reduced.bypass || "—")}` : "";
         const lethal = derived.nonlethal ? " nonlethal" : "";
-        lines.push(`Damage${typeNote}${lethal}: <strong>${reduced.amount}</strong>${resistNote}${drNote}`);
+        const rollDetail = describeDamageRoll(damage, { formula: derived.damageFormula, total: damage.total });
+        const steps = targetDefense ? mitigationSteps(reduced) : [];
+        const breakdown = [rollDetail, ...steps, `Total ${reduced.finalAmount}`].filter(Boolean).join(" · ");
+        lines.push(`Damage${typeNote}${lethal}: <strong>${reduced.finalAmount}</strong> <small>(${esc(breakdown)})</small>`);
 
         if (anyNat20Crit && (derived.multiplier ?? 2) > 1) {
           const critMult = Math.max(2, Math.floor(Number(derived.multiplier) || 2)) + critExtraMult;
@@ -581,24 +584,22 @@ export class CTSDND35Item extends Item {
           const critDamage = new foundry.dice.Roll(critFormula);
           await critDamage.evaluate();
           rolls.push(critDamage);
-          const critApplied = applyEnergyToDamage(critDamage.total + critExtraDamage, derived.damageType, targetEnergy);
-          const critReduced = critIgnoreDr || critApplied.isEnergy
-            ? { amount: critApplied.amount, applied: 0, bypass: "" }
-            : applyDamageReduction(critApplied.amount, {
-                magic: derived.magic,
-                material: derived.material,
-                alignment: derived.alignment,
+          const critRaw = Math.max(0, Math.floor(Number(critDamage.total) || 0)) + critExtraDamage;
+          const critReduced = targetDefense
+            ? resolveIncomingDamage({
+                rawAmount: critRaw,
                 damageType: derived.damageType,
-                dr: targetDr,
-              });
-          const critResistNote = critApplied.note ? ` (${esc(critApplied.note)})` : "";
-          const critDrNote = critIgnoreDr
-            ? " (DR ignored)"
-            : critReduced.applied
-              ? ` after DR ${critReduced.applied}/${esc(critReduced.bypass || "—")}`
-              : "";
-          const critExtraNote = critExtraDamageLabels.length ? ` (includes ${critExtraDamageLabels.map(esc).join(", ")})` : "";
-          lines.push(`Critical Damage (×${critMult})${typeNote}${lethal}: <strong>${critReduced.amount}</strong>${critExtraNote}${critResistNote}${critDrNote}`);
+                derived: critIgnoreDr ? { ...derived, ignoreDr: true } : derived,
+                targetDefense,
+              })
+            : { finalAmount: critRaw };
+          const critRollDetail = describeDamageRoll(critDamage, { formula: critFormula, total: critDamage.total });
+          const critSteps = targetDefense ? mitigationSteps(critReduced) : [];
+          const critExtraNote = critExtraDamageLabels.length ? critExtraDamageLabels.join(", ") : "";
+          const critBreakdown = [critRollDetail, critExtraNote, ...critSteps, critIgnoreDr ? "DR ignored" : "", `Total ${critReduced.finalAmount}`]
+            .filter(Boolean)
+            .join(" · ");
+          lines.push(`Critical Damage (×${critMult})${typeNote}${lethal}: <strong>${critReduced.finalAmount}</strong> <small>(${esc(critBreakdown)})</small>`);
         }
       } catch (err) {
         lines.push(`Damage formula could not be rolled (${esc(derived.damageFormula)}).`);

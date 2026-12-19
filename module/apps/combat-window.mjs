@@ -16,9 +16,13 @@ import {
   isCombatantForAttacker,
   parseManualRollValue,
   resolveActorReachFt,
-  resolveIncomingDamage,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
+import {
+  damagePartsForAttack,
+  describeDamageRoll,
+  resolveAttackDamage,
+} from "../helpers/damage-breakdown.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
 import {
   evaluateNat1Sequence,
@@ -1209,54 +1213,57 @@ export class CombatWindow extends BaseApplication {
 
         let finalDamage = 0;
         let damageSummary = "";
+        let damageBreakdown = "";
         let applyResult = null;
         const dmgMult = confirmedCrit ? attack.multiplier + critExtraMult : 1;
 
         if (evalRes.hit && !autoKilled) {
-          const baseDmg = attack.derived?.damageFormulaNoSneak || attack.damageFormula;
-          const sneakDmg = attack.derived?.sneakDamageFormula || "";
-          const dmgFormula = composeDamageFormula(baseDmg, tempDamage, dmgMult, sneakDmg, cfSettings.critDamageMode);
+          const parts = damagePartsForAttack(attack);
+          const sneakJoin = parts.map((part) => part.sneakFormula).filter((formula) => formula && formula !== "0").join(" + ");
+          const baseJoin = parts.map((part) => part.formula).filter((formula) => formula && formula !== "0").join(" + ");
+          const dmgFormula = composeDamageFormula(baseJoin || attack.damageFormula, tempDamage, dmgMult, sneakJoin, cfSettings.critDamageMode);
           if (dmgFormula && dmgFormula !== "0") {
             try {
               const hitHeadline = confirmedCrit ? `CRIT ×${dmgMult}` : target ? "HIT" : "Damage";
-              const dmgRes = await this._resolveDieRoll({
-                formula: dmgFormula,
-                rollData,
+              const rolled = await this._rollAttackDamageParts({
+                attack,
+                parts,
+                tempDamage,
+                dmgMult,
+                critDamageMode: cfSettings.critDamageMode,
                 manualMode,
-                presetValue: i === 0 ? presetDamage : null,
-                min: 0,
-                max: 999999,
-                title: `${attack.name}${swingTag} — ${hitHeadline} Damage`,
-                label: `Total damage rolled (${dmgFormula})`,
-                hint: `Enter total rolled damage. DR and resistances still apply.`,
+                presetDamage: i === 0 ? presetDamage : null,
+                rollData,
                 rolls,
+                title: `${attack.name}${swingTag} — ${hitHeadline} Damage`,
+                combinedFormula: dmgFormula,
               });
-              if (dmgRes.manual) notes.push("Manual dmg");
-              const rawWithExtra = Math.max(0, Math.floor(Number(dmgRes.value) || 0)) + critExtraDamage;
+              if (rolled.manual) notes.push("Manual dmg");
               if (critExtraDamage > 0) {
-                notes.push(`+${critExtraDamage} ${critExtraDamageLabel}`);
-              }
-              if (critIgnoreDr) {
-                notes.push("DR ignored");
-              }
-              if (attack.healingBlast) {
-                finalDamage = rawWithExtra;
-              } else if (defense) {
-                const effectiveDefense = critIgnoreDr ? { ...defense, dr: [] } : defense;
-                const mitigated = resolveIncomingDamage({
-                  rawAmount: rawWithExtra,
-                  damageType: attack.damageType,
-                  derived: attack.derived,
-                  targetDefense: effectiveDefense,
+                const anchor = rolled.parts[0] || parts[0] || {};
+                rolled.parts.push({
+                  key: "crit-extra",
+                  label: critExtraDamageLabel || "extra",
+                  formula: String(critExtraDamage),
+                  detail: `+${critExtraDamage}`,
+                  rolled: critExtraDamage,
+                  damageType: anchor.damageType || attack.damageType || "",
+                  derived: anchor.derived || attack.derived || {},
+                  ignoreDr: Boolean(anchor.ignoreDr),
+                  group: anchor.group || "weapon",
                 });
-                finalDamage = mitigated.finalAmount;
-                for (const mn of mitigated.notes) notes.push(mn);
-              } else {
-                finalDamage = rawWithExtra;
               }
-              const typeStr = attack.healingBlast ? " healing" : attack.damageType ? ` ${attack.damageType}` : "";
-              const nlStr = attack.nonlethal ? " nonlethal" : "";
-              damageSummary = `${finalDamage}${typeStr}${nlStr}`;
+              if (critIgnoreDr) notes.push("DR ignored");
+              const resolvedDamage = resolveAttackDamage({
+                parts: rolled.parts,
+                targetDefense: attack.healingBlast ? null : defense,
+                ignoreDr: critIgnoreDr,
+                healing: Boolean(attack.healingBlast),
+                nonlethal: Boolean(attack.nonlethal),
+              });
+              finalDamage = resolvedDamage.finalAmount;
+              damageSummary = resolvedDamage.summary;
+              damageBreakdown = resolvedDamage.breakdown;
             } catch (err) {
               console.warn("CTS 3.5e SRD | Combat damage roll failed", err);
               notes.push(`Damage formula error (${dmgFormula})`);
@@ -1354,6 +1361,7 @@ export class CombatWindow extends BaseApplication {
           outcomeLabel,
           damage: finalDamage,
           damageSummary,
+          damageBreakdown,
           nonlethal: attack.nonlethal,
           notesText: notes.join(" · "),
           applied: Boolean(applyResult?.ok),
@@ -1378,13 +1386,14 @@ export class CombatWindow extends BaseApplication {
           rollTotal: atkTotal,
         });
         const appliedNote = applyResult?.ok ? " · damage applied" : "";
+        const breakdownChat = damageBreakdown ? ` · ${_escapeHtml(damageBreakdown)}` : "";
         const noteChat = notes.length ? ` · ${notes.join("; ")}` : "";
         const rollNote = healingBlast
           ? "automatic hit"
           : `<strong>${atkTotal}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(acText)}`;
         chatLines.push(
           `<p class="cts-chat-narrative">${swingPrefix ? `<strong>${swingPrefix}</strong>` : ""}${_escapeHtml(sentence)}</p>` +
-            `<p class="notes"><strong>${outcomeLabel}</strong> — ${rollNote}${_escapeHtml(appliedNote)}${_escapeHtml(noteChat)}</p>`,
+            `<p class="notes"><strong>${outcomeLabel}</strong> — ${rollNote}${breakdownChat}${_escapeHtml(appliedNote)}${_escapeHtml(noteChat)}</p>`,
         );
         for (const block of extraChatHtml) chatLines.push(block);
 
@@ -1503,6 +1512,89 @@ export class CombatWindow extends BaseApplication {
       entry._pending = false;
       if (this.rendered) this.render(false);
     }
+  }
+
+  /**
+   * Roll each damage part separately so the log can show dice, sneak attack, and mixed sources.
+   * Manual entry stays one total, then DR and resistances still apply to that total.
+   */
+  async _rollAttackDamageParts({
+    attack,
+    parts,
+    tempDamage = 0,
+    dmgMult = 1,
+    critDamageMode = "standard",
+    manualMode = false,
+    presetDamage = null,
+    rollData = {},
+    rolls,
+    title,
+    combinedFormula,
+  }) {
+    if (manualMode) {
+      const dmgRes = await this._resolveDieRoll({
+        formula: combinedFormula,
+        rollData,
+        manualMode,
+        presetValue: presetDamage,
+        min: 0,
+        max: 999999,
+        title,
+        label: `Total damage rolled (${combinedFormula})`,
+        hint: `Enter total rolled damage. DR and resistances still apply.`,
+        rolls,
+      });
+      return {
+        manual: Boolean(dmgRes.manual),
+        parts: [{
+          key: "manual",
+          label: "",
+          formula: combinedFormula,
+          detail: describeDamageRoll(dmgRes.roll, { formula: combinedFormula, total: dmgRes.value, manual: dmgRes.manual }),
+          rolled: Math.max(0, Math.floor(Number(dmgRes.value) || 0)),
+          damageType: attack.damageType || "",
+          derived: attack.derived || {},
+          ignoreDr: Boolean(attack.derived?.ignoreDr),
+          group: "manual",
+        }],
+      };
+    }
+
+    const rolledParts = [];
+    let first = true;
+    for (const part of parts) {
+      const bonus = first ? tempDamage : 0;
+      first = false;
+      const formula = composeDamageFormula(part.formula, bonus, dmgMult, "", critDamageMode);
+      if (formula && formula !== "0") {
+        const roll = new foundry.dice.Roll(formula, rollData);
+        await roll.evaluate();
+        rolls.push(roll);
+        rolledParts.push({
+          ...part,
+          formula,
+          detail: describeDamageRoll(roll, { formula, total: roll.total }),
+          rolled: Math.max(0, Math.floor(Number(roll.total) || 0)),
+        });
+      }
+      if (part.sneakFormula && part.sneakFormula !== "0") {
+        const sneakRoll = new foundry.dice.Roll(part.sneakFormula, rollData);
+        await sneakRoll.evaluate();
+        rolls.push(sneakRoll);
+        rolledParts.push({
+          key: "sneak",
+          label: "Sneak attack",
+          formula: part.sneakFormula,
+          detail: describeDamageRoll(sneakRoll, { formula: part.sneakFormula, total: sneakRoll.total }),
+          rolled: Math.max(0, Math.floor(Number(sneakRoll.total) || 0)),
+          damageType: part.damageType || "",
+          derived: part.derived || {},
+          ignoreDr: Boolean(part.ignoreDr),
+          group: part.group || "weapon",
+        });
+      }
+    }
+    return { manual: false, parts: rolledParts };
   }
 
   _pushHistory(entry) {

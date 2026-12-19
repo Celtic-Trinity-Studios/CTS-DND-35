@@ -1528,8 +1528,8 @@ export class SpellcastingWindow extends BaseApplication {
       targetName: targetName || "No target",
       outcomeClass: result.hit ? "hit" : "miss",
       outcomeLabel: result.hit ? "HIT" : "MISS",
-      summary: `<span>${_escapeHtml((result.notes || []).join(" · ") || blastName)}</span>`,
-      notesText: (result.notes || []).join(" · "),
+      summary: `<span>${result.hit ? `${/\bHeal \d+/.test(result.breakdown || "") ? "Heal" : "Dmg"} ${Math.max(0, Math.floor(Number(result.amount) || 0))}` : _escapeHtml((result.notes || []).join(" · ") || blastName)}</span>`,
+      notesText: result.breakdown || (result.notes || []).join(" · "),
     });
 
     const flavor = targetName

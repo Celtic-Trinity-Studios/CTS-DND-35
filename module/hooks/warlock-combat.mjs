@@ -3,12 +3,17 @@
  */
 
 import {
+  composeDamageFormula,
   evaluateAttackRoll,
   formatSigned,
   getTargetDefense,
-  resolveIncomingDamage,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
+import {
+  damagePartsForAttack,
+  describeDamageRoll,
+  resolveAttackDamage,
+} from "../helpers/damage-breakdown.mjs";
 import { healingBlastEffect, warlockEldritchBlast } from "../helpers/special-classes.mjs";
 import {
   buildWarlockAttackRows,
@@ -202,40 +207,65 @@ export async function resolveWarlockBlastCast({
   }
 
   const dmgMult = confirmedCrit ? attack.multiplier : 1;
-  const dmgFormula = dmgMult > 1 ? Array.from({ length: dmgMult }, () => `(${attack.damageFormula})`).join(" + ") : attack.damageFormula;
-  const dmgRoll = await rollFormula(dmgFormula);
-  rolls.push(dmgRoll);
-  let amount = Math.max(0, Math.floor(Number(dmgRoll.total) || 0));
+  const sourceParts = damagePartsForAttack(attack);
+  const rolledParts = [];
+  for (const part of sourceParts) {
+    const formula = composeDamageFormula(part.formula, 0, dmgMult, "", "standard");
+    if (formula && formula !== "0") {
+      const partRoll = await rollFormula(formula);
+      rolls.push(partRoll);
+      rolledParts.push({
+        ...part,
+        formula,
+        detail: describeDamageRoll(partRoll, { formula, total: partRoll.total }),
+        rolled: Math.max(0, Math.floor(Number(partRoll.total) || 0)),
+      });
+    }
+    if (part.sneakFormula && part.sneakFormula !== "0") {
+      const sneakRoll = await rollFormula(part.sneakFormula);
+      rolls.push(sneakRoll);
+      rolledParts.push({
+        key: "sneak",
+        label: "Sneak attack",
+        formula: part.sneakFormula,
+        detail: describeDamageRoll(sneakRoll, { formula: part.sneakFormula, total: sneakRoll.total }),
+        rolled: Math.max(0, Math.floor(Number(sneakRoll.total) || 0)),
+        damageType: part.damageType || "",
+        derived: part.derived || {},
+        ignoreDr: Boolean(part.ignoreDr),
+        group: part.group || "weapon",
+      });
+    }
+  }
+
+  const resolvedDamage = resolveAttackDamage({
+    parts: rolledParts,
+    targetDefense: healing ? null : defense,
+    healing,
+    nonlethal: false,
+  });
+  const amount = resolvedDamage.finalAmount;
+  const breakdown = resolvedDamage.breakdown;
 
   if (healing) {
-    lines.push(`${esc(label)}: <strong>${amount}</strong> <small>(${esc(attack.damageFormula)})</small>`);
-    notes.push(`Heal ${amount}`);
+    lines.push(`${esc(label)}: <strong>${amount}</strong> <small>(${esc(breakdown || attack.damageFormula)})</small>`);
+    notes.push(breakdown || `Heal ${amount}`);
     if (targetActor && getHouseRules().autoApplySpellEffects !== false) {
       const healRes = await applyHealingBlast(targetActor, amount, caster.name, label);
       lines.push(healRes.line);
     } else if (!targetActor) {
       lines.push(`Target a creature to apply ${esc(label)}.`);
     }
-    return { ok: true, hit: true, lines, notes, rolls, amount };
+    return { ok: true, hit: true, lines, notes, rolls, amount, breakdown };
   }
 
-  if (defense) {
-    const mitigated = resolveIncomingDamage({
-      rawAmount: amount,
-      damageType: attack.damageType,
-      derived: attack.derived,
-      targetDefense: defense,
-    });
-    amount = mitigated.finalAmount;
-    for (const note of mitigated.notes) notes.push(note);
-  }
-
+  const typeLabel = resolvedDamage.summary.replace(String(amount), "").trim();
   lines.push(
     `<strong>${confirmedCrit ? `CRIT ×${dmgMult}` : "HIT"}</strong> — damage <strong>${amount}</strong>` +
-      (attack.damageType ? ` ${esc(attack.damageType)}` : "") +
-      ` <small>(${esc(dmgFormula)})</small>`,
+      (typeLabel ? ` ${esc(typeLabel)}` : "") +
+      (breakdown ? ` <small>(${esc(breakdown)})</small>` : ""),
   );
-  notes.push(`Dmg ${amount}`);
+  notes.push(breakdown || `Dmg ${amount}`);
 
   if (targetActor && amount > 0) {
     const applied = await applyDamageToTarget(targetActor, {
@@ -249,7 +279,7 @@ export async function resolveWarlockBlastCast({
     lines.push("Target a creature to apply the damage.");
   }
 
-  return { ok: true, hit: true, lines, notes, rolls, amount };
+  return { ok: true, hit: true, lines, notes, rolls, amount, breakdown };
 }
 
 export async function postWarlockBlastChat({ caster, casterToken = null, title, result }) {

@@ -242,10 +242,15 @@ export function resolveIncomingDamage({ rawAmount, damageType = "", derived = {}
     notes.push(`DR ${drRes.applied}/${drRes.bypass || "—"}`);
   }
 
+  const finalAmount = Math.max(0, Math.floor(Number(drRes.amount) || 0));
   return {
     rawAmount: raw,
-    finalAmount: Math.max(0, Math.floor(Number(drRes.amount) || 0)),
+    finalAmount,
     notes,
+    energy: energyRes,
+    drApplied: Math.max(0, Math.floor(Number(drRes.applied) || 0)),
+    drBypass: drRes.bypass || "",
+    afterEnergy: Math.max(0, Math.floor(Number(energyRes.amount) || 0)),
   };
 }
 

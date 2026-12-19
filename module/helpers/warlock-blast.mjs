@@ -293,6 +293,28 @@ export function buildWarlockAttackRows(actor) {
     );
     rows[rows.length - 1].damageType = melee.damageType;
     rows[rows.length - 1].derived.damageType = melee.damageType;
+    rows[rows.length - 1].damageParts = [
+      {
+        key: "weapon",
+        label: melee.name,
+        formula: melee.derived?.damageFormulaNoSneak || melee.damageFormula || "0",
+        sneakFormula: melee.derived?.sneakDamageFormula || "",
+        damageType: melee.damageType || "",
+        derived: melee.derived || {},
+        ignoreDr: Boolean(melee.derived?.ignoreDr),
+        group: "weapon",
+      },
+      {
+        key: "blast",
+        label: "Eldritch blast",
+        formula: blast.damage || "0",
+        sneakFormula: "",
+        damageType: "",
+        derived: { ignoreDr: true, magic: true },
+        ignoreDr: true,
+        group: "blast",
+      },
+    ];
   }
 
   return rows;
