@@ -8,6 +8,7 @@
     <div class="cts-line item cts-inventory-row" data-item-id="{{this._id}}">
       <img class="item-img" src="{{this.img}}" alt="" />
       <span class="item-name item-roll">{{this.name}}</span>
+      {{#if this.statusText}}<span class="cts-item-status-badge" title="{{this.statusText}}">{{this.statusText}}</span>{{/if}}
       <span class="cts-inventory-meta" title="{{this.system.derived.damageFormula}}">{{this.system.derived.attackLabel}}</span>
       <label class="cts-inventory-equip" title="{{localize 'CTSDND35.Equipped'}}">
         <input type="checkbox" class="cts-item-equipped" data-item-id="{{this._id}}" {{#if this.equippedChecked}}checked{{/if}} {{#unless @root.editable}}disabled{{/unless}} />
@@ -29,6 +30,7 @@
     <div class="cts-line item cts-inventory-row" data-item-id="{{this._id}}">
       <img class="item-img" src="{{this.img}}" alt="" />
       <span class="item-name item-roll">{{this.name}}</span>
+      {{#if this.statusText}}<span class="cts-item-status-badge" title="{{this.statusText}}">{{this.statusText}}</span>{{/if}}
       <span class="cts-inventory-meta">{{this.system.armorType}} {{#if this.system.acBonus}}+{{this.system.acBonus}} AC{{/if}}</span>
       <label class="cts-inventory-equip" title="{{localize 'CTSDND35.Equipped'}}">
         <input type="checkbox" class="cts-item-equipped" data-item-id="{{this._id}}" {{#if this.equippedChecked}}checked{{/if}} {{#unless @root.editable}}disabled{{/unless}} />
@@ -50,6 +52,7 @@
     <div class="cts-line item cts-inventory-row" data-item-id="{{this._id}}">
       <img class="item-img" src="{{this.img}}" alt="" />
       <span class="item-name item-roll">{{this.name}}</span>
+      {{#if this.statusText}}<span class="cts-item-status-badge" title="{{this.statusText}}">{{this.statusText}}</span>{{/if}}
       <span class="cts-inventory-meta">x{{this.system.quantity}}</span>
       <label class="cts-inventory-equip" title="{{localize 'CTSDND35.Equipped'}}">
         <input type="checkbox" class="cts-item-equipped" data-item-id="{{this._id}}" {{#if this.equippedChecked}}checked{{/if}} {{#unless @root.editable}}disabled{{/unless}} />

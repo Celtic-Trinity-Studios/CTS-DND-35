@@ -10394,5 +10394,69 @@ body.cts-touch-mode .cts-cb-picker-row {
   }
 }
 
+.cts-item-status-badge {
+  flex: 0 1 auto;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #e4c56a;
+  font-size: 11px;
+}
+
+.cts-item-status-block {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(188, 161, 88, 0.35);
+}
+
+.cts-item-status-list {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+}
+
+.cts-item-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+}
+
+.cts-item-status-label {
+  flex: 1 1 auto;
+}
+
+.cts-item-status-add-row {
+  gap: 6px;
+  align-items: center;
+}
+
+.cts-item-status-add-row select,
+.cts-item-status-add-row input {
+  flex: 1 1 auto;
+}
+
+.cts-infusion-gear-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.cts-infusion-gear-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cts-infusion-gear-name {
+  flex: 1 1 auto;
+}
+
+.cts-infusion-choice {
+  margin-top: 8px;
+}
+
 
 

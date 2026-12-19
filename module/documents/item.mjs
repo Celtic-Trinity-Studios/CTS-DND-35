@@ -50,7 +50,12 @@ import {
   tokensInSquares,
 } from "../hooks/spell-areas.mjs";
 import { applySpellAutomation } from "../hooks/spell-automation.mjs";
-import { applyInfusionItemCast } from "../hooks/infusion-cast.mjs";
+import {
+  applyInfusionItemCast,
+  infusionCastNeedsGearChoice,
+  promptInfusionGearChoice,
+} from "../hooks/infusion-cast.mjs";
+import { effectiveItemEnhancement, itemCanHaveStatuses, itemHasInfusionChoice, itemHasStatus, normalizeItemStatuses } from "../helpers/item-status.mjs";
 import { postWarlockBlastChat, resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
 import { isWarlockBlastName, warlockBlastDisplayName, warlockSpellCastKind } from "../helpers/warlock-blast.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
@@ -125,6 +130,12 @@ export class CTSDND35Item extends Item {
       Object.assign(systemData, normalizeTemplateSystem(systemData));
     }
 
+    if (itemCanHaveStatuses(itemData.type)) {
+      systemData.statuses = normalizeItemStatuses(systemData.statuses);
+      systemData.effectiveEnhancement = effectiveItemEnhancement(systemData);
+      systemData.broken = itemHasStatus(systemData, "broken");
+    }
+
     if (itemData.type === "armor") {
       systemData.equipped = systemData.equipped === true || systemData.equipped === "true";
       systemData.acBonus ??= 0;
@@ -167,7 +178,7 @@ export class CTSDND35Item extends Item {
     systemData.masterwork = asBool(systemData.masterwork);
     systemData.double = asBool(systemData.double);
     systemData.returning = asBool(systemData.returning);
-    systemData.keen = asBool(systemData.keen);
+    systemData.keen = asBool(systemData.keen) || itemHasInfusionChoice(systemData, "Keen");
     systemData.magic = asBool(systemData.magic);
     systemData.nonlethal = asBool(systemData.nonlethal);
     systemData.consumeAmmo = asBool(systemData.consumeAmmo);
@@ -770,6 +781,19 @@ export class CTSDND35Item extends Item {
     if (derived.halfOnSave) lines.push("A successful save deals half damage.");
     if (derived.forbiddenSchool) lines.push("This school is forbidden for the specialist.");
     if (derived.grappledSomatic) lines.push("Grappled with a somatic component: Concentration DC 20 + spell level, or use Still Spell.");
+    let infusionSelections = null;
+    if (infusionCastNeedsGearChoice(this)) {
+      const gearTargets = [...(globalThis.game?.user?.targets ?? [])]
+        .filter((t) => t?.actor)
+        .map((t) => ({ actor: t.actor, token: t }));
+      infusionSelections = await promptInfusionGearChoice({
+        spell: this,
+        targets: gearTargets,
+        casterLevel: casterLevel || 1,
+      });
+      if (!infusionSelections) return null;
+    }
+
     if (derived.preparation === "prepared") {
       const count = Math.max(0, Math.floor(Number(derived.prepared) || 0));
       if (count <= 0) lines.push("Not prepared.");
@@ -882,6 +906,7 @@ export class CTSDND35Item extends Item {
         caster: actor,
         targets: autoTargets,
         casterLevel: casterLevel || 1,
+        selections: infusionSelections,
       });
       if (infusionRes.lines?.length) lines.push(...infusionRes.lines);
     }

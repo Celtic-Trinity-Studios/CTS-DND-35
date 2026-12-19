@@ -17,6 +17,11 @@ import { describeDamageRoll, resolveEnergyDamage } from "../helpers/damage-break
 import { getSizeIndex, getSizeKey, getSizeLabel } from "../helpers/size-rules.mjs";
 import { formatRemainingDuration } from "../helpers/spell-area.mjs";
 import {
+  normalizeItemStatuses,
+  removeItemStatus,
+  upsertItemStatus,
+} from "../helpers/item-status.mjs";
+import {
   buildSpellBuffPayload,
   computeHealingApplication,
   formatModifierSummary,
@@ -449,6 +454,67 @@ export async function dispatchInfusionItemChange(actor, change) {
   });
 }
 
+export async function writeItemStatusChange(actor, change) {
+  const item = actor?.items?.get(change?.itemId);
+  if (!item) return { ok: false, error: "Target item not found." };
+  let statuses = normalizeItemStatuses(item.system?.statuses);
+  if (change.addStatus) statuses = upsertItemStatus(statuses, change.addStatus);
+  if (change.removeStatusId) statuses = removeItemStatus(statuses, change.removeStatusId);
+  if (Array.isArray(change.statuses)) statuses = normalizeItemStatuses(change.statuses);
+  await item.update({ "system.statuses": statuses });
+  return { ok: true };
+}
+
+export async function dispatchItemStatusChange(actor, change) {
+  if (!actor || !change?.itemId) return { ok: false, error: "Missing item." };
+  if (game.user?.isGM || actor.isOwner) return writeItemStatusChange(actor, change);
+  return _emitGmRequest({
+    action: "itemStatusChange",
+    targetActorUuid: actor.uuid,
+    change,
+  });
+}
+
+async function _advanceItemStatusDurations(actor, combat) {
+  if (!actor?.items || !combat?.started || !combat.combatant) return;
+  const current = combat.combatant;
+  const updates = [];
+  const expired = [];
+  for (const item of actor.items) {
+    const statuses = normalizeItemStatuses(item.system?.statuses);
+    if (!statuses.length) continue;
+    let changed = false;
+    const next = [];
+    for (const status of statuses) {
+      if (status.roundsRemaining == null) {
+        next.push(status);
+        continue;
+      }
+      const isCasterTurn = isCombatantForAttacker(current, {
+        actorId: status.casterActorId,
+        actorUuid: status.casterActorUuid,
+        tokenId: status.casterTokenId,
+      });
+      if (!isCasterTurn || (status.createdRound != null && combat.round <= status.createdRound)) {
+        next.push(status);
+        continue;
+      }
+      const left = Math.max(0, Math.floor(Number(status.roundsRemaining) || 0) - 1);
+      changed = true;
+      if (left <= 0) expired.push(`${status.label} on ${item.name}`);
+      else next.push({ ...status, roundsRemaining: left });
+    }
+    if (changed) updates.push({ _id: item.id, "system.statuses": next });
+  }
+  if (!updates.length) return;
+  try {
+    await actor.updateEmbeddedDocuments("Item", updates);
+    for (const name of expired) ui.notifications?.info(`${name} has expired.`);
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Failed to tick item status duration.", err);
+  }
+}
+
 export async function executeRemoveSpellBuff({ targetActorUuid, buffId }) {
   try {
     const { actor } = await _resolveActorAndToken(targetActorUuid, null);
@@ -832,6 +898,8 @@ async function _advanceSpellBuffDurations(combat) {
         console.warn("CTS 3.5e SRD | Failed to tick spell buff duration.", err);
       }
     }
+    await _advanceItemStatusDurations(actor, combat);
+
     if (toDelete.length) {
       try {
         for (const buffId of toDelete) await restoreInfusionItemsForBuff(actor, buffId);
@@ -868,7 +936,8 @@ export function registerSpellAutomationSockets() {
       data.action !== "spellAutomationApply" &&
       data.action !== "spellAutomationRemoveBuff" &&
       data.action !== "spellAutomationSyncSize" &&
-      data.action !== "infusionItemChange"
+      data.action !== "infusionItemChange" &&
+      data.action !== "itemStatusChange"
     ) {
       return;
     }
@@ -917,7 +986,16 @@ export function registerSpellAutomationSockets() {
     if (data.action === "infusionItemChange") {
       const { actor } = await _resolveActorAndToken(data.targetActorUuid, null);
       if (actor) await writeInfusionItemChange(actor, data.change || {});
-      reply({ ok: Boolean(actor) });
+      reply({ ok: true });
+      return;
+    }
+
+    if (data.action === "itemStatusChange") {
+      const { actor } = await _resolveActorAndToken(data.targetActorUuid, null);
+      const result = actor
+        ? await writeItemStatusChange(actor, data.change || {})
+        : { ok: false, error: "Target actor not found." };
+      reply(result);
       return;
     }
 

@@ -3,6 +3,7 @@ import {
   infusionEnhancementBonus,
   infusionTargetNeed,
   isArtificerInfusion,
+  listInfusionItems,
   pickInfusionItem,
   targetIsConstruct,
 } from "../module/helpers/infusion-items.mjs";
@@ -43,6 +44,7 @@ assert.equal(pickInfusionItem(items, "armor").item.name, "Breastplate");
 assert.equal(pickInfusionItem(items, "armorOrShield").item.name, "Breastplate");
 assert.equal(pickInfusionItem(items.filter((item) => item.id !== "a2"), "armor").item, null);
 assert.equal(pickInfusionItem(items.filter((item) => item.id !== "a2"), "armor").owned.length, 1);
+assert.equal(listInfusionItems(items, "armorOrShield").length, 3);
 assert.equal(targetIsConstruct({ system: { details: { creatureType: "Construct" } } }), true);
 assert.equal(targetIsConstruct({ system: { details: { race: "Warforged", creatureType: "Humanoid" } } }), true);
 assert.equal(targetIsConstruct({ system: { details: { race: "Human", creatureType: "Humanoid" } } }), false);

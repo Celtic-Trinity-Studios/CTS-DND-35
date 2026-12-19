@@ -72,13 +72,23 @@ function itemMatchesNeed(item, kind) {
 }
 
 /**
+ * Gear the infusion can be placed on, equipped or not.
+ * @param {Iterable<object>} items
+ * @param {string} kind
+ * @returns {object[]}
+ */
+export function listInfusionItems(items, kind) {
+  return Array.from(items || []).filter((item) => itemMatchesNeed(item, kind));
+}
+
+/**
  * Prefer an equipped matching item. Armor is preferred over a shield when both qualify.
  * @param {Iterable<object>} items
  * @param {string} kind
  * @returns {{ item: object|null, owned: object[], equipped: object[] }}
  */
 export function pickInfusionItem(items, kind) {
-  const owned = Array.from(items || []).filter((item) => itemMatchesNeed(item, kind));
+  const owned = listInfusionItems(items, kind);
   const equipped = owned.filter((item) => itemIsEquipped(item));
   const rank = (item) => {
     if (kind !== "armorOrShield") return 0;

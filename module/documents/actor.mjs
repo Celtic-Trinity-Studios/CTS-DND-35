@@ -47,6 +47,7 @@ import {
 import { critImmuneType, flurryPenalty, monkUnarmedDamage, skillTypedBonus, weaponSizePenalty } from "../helpers/phb-rest.mjs";
 import { getClassFeatureGrants, normalizeClassSkillKeys } from "../helpers/progression-rules.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel, getSizeMods, getSizeReachFt } from "../helpers/size-rules.mjs";
+import { armorCheckPenaltyMagnitude, armorPieceAcBonus } from "../helpers/item-status.mjs";
 import {
   bonusSpellsForScore,
   buildSpellDerived,
@@ -649,7 +650,7 @@ export class CTSDND35Actor extends Actor {
     for (const armor of this.items.filter((i) => i.type === "armor")) {
       if (!armor.system.equipped) continue;
       if (armor.system.armorType === "shield") {
-        acpSum += CTSDND35Actor._normalizeCheckPenaltyMag(armor.system.checkPenalty);
+        acpSum += armorCheckPenaltyMagnitude(armor.system);
         asfSum += Math.max(0, Math.min(100, Number(armor.system.arcaneSpellFailure) || 0));
         continue;
       }
@@ -658,7 +659,7 @@ export class CTSDND35Actor extends Actor {
         const cap = Math.max(0, Number(md));
         if (cap < lowestMaxDex) lowestMaxDex = cap;
       }
-      acpSum += CTSDND35Actor._normalizeCheckPenaltyMag(armor.system.checkPenalty);
+      acpSum += armorCheckPenaltyMagnitude(armor.system);
       asfSum += Math.max(0, Math.min(100, Number(armor.system.arcaneSpellFailure) || 0));
     }
     return { lowestMaxDex, acpSum, asfSum };
@@ -1102,7 +1103,7 @@ export class CTSDND35Actor extends Actor {
     const armorItems = this.items.filter((i) => i.type === "armor");
     for (const armor of armorItems) {
       if (!armor.system.equipped) continue;
-      const bonus = (armor.system.acBonus || 0) + (armor.system.enhancement || 0);
+      const bonus = armorPieceAcBonus(armor.system);
       if (armor.system.armorType === "shield") {
         shieldBonus = combineTypedBonus(shieldBonus, bonus, { stackAll });
       } else {

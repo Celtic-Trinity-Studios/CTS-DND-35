@@ -5,6 +5,15 @@
 
 import { ItemWizard } from "../apps/item-wizard.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
+import {
+  ITEM_STATUS_PRESETS,
+  itemCanHaveStatuses,
+  normalizeItemStatuses,
+  removeItemStatus,
+  upsertItemStatus,
+} from "../helpers/item-status.mjs";
+import { formatRemainingDuration } from "../helpers/spell-area.mjs";
+import { dispatchItemStatusChange } from "../hooks/spell-automation.mjs";
 import { getCompendiumItemIndex } from "../helpers/compendium-packs.mjs";
 import { isDomainItem, resolveDomainData } from "../helpers/domains.mjs";
 import { BONUS_TYPE_LABELS } from "../helpers/house-rules.mjs";
@@ -97,6 +106,15 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     );
 
     context.config = CTSDND35;
+    if (itemCanHaveStatuses(this.item.type)) {
+      context.itemStatusPresets = ITEM_STATUS_PRESETS;
+      context.itemStatuses = normalizeItemStatuses(this.item.system?.statuses).map((status) => ({
+        ...status,
+        durationText: status.roundsRemaining != null
+          ? formatRemainingDuration(status.roundsRemaining, status.durationLabel)
+          : status.durationLabel,
+      }));
+    }
 
     if (this.item.type === "spell") {
       context.spellClassEntries = getSpellClassLevelEntries(this.item).map((entry, index) => ({
@@ -210,6 +228,10 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     html.on("click", ".cts-faction-member-open", this._onFactionMemberOpen.bind(this));
     html.on("change", ".cts-faction-member-select", (ev) => ev.stopPropagation());
     html.on("click", ".cts-class-spell-open", this._onClassSpellOpen.bind(this));
+    if (this.isEditable) {
+      html.on("click", ".cts-item-status-add", this._onItemStatusAdd.bind(this));
+      html.on("click", ".cts-item-status-remove", this._onItemStatusRemove.bind(this));
+    }
 
     // Everything below here is only for editable sheets
     if (!this.isEditable) return;
@@ -525,6 +547,45 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       if (!Number.isNaN(n)) snap.system.gearPct = n;
     }
     return snap;
+  }
+
+  async _writeItemStatuses(statuses) {
+    const actor = this.item.parent;
+    if (actor?.documentName === "Actor") {
+      const result = await dispatchItemStatusChange(actor, { itemId: this.item.id, statuses });
+      if (result?.ok === false) ui.notifications?.warn(result.error || "Could not update item status.");
+      return;
+    }
+    await this.item.update({ "system.statuses": statuses });
+  }
+
+  async _onItemStatusAdd(event) {
+    event.preventDefault();
+    if (!this.isEditable || !itemCanHaveStatuses(this.item.type)) return;
+    const root = event.currentTarget.closest(".cts-item-status-block");
+    const preset = String(root?.querySelector?.(".cts-item-status-preset")?.value || "custom");
+    const custom = String(root?.querySelector?.(".cts-item-status-custom")?.value || "").trim();
+    const chosen = ITEM_STATUS_PRESETS.find((entry) => entry.key === preset);
+    const label = preset === "custom" ? custom : (chosen?.label || custom);
+    if (!label) {
+      ui.notifications?.warn("Enter a status label.");
+      return;
+    }
+    const key = preset === "custom" ? label : preset;
+    const next = upsertItemStatus(this.item.system?.statuses, {
+      key,
+      label,
+      source: "manual",
+    });
+    await this._writeItemStatuses(next);
+  }
+
+  async _onItemStatusRemove(event) {
+    event.preventDefault();
+    if (!this.isEditable) return;
+    const statusId = event.currentTarget?.dataset?.statusId || event.currentTarget?.closest?.("[data-status-id]")?.dataset?.statusId;
+    if (!statusId) return;
+    await this._writeItemStatuses(removeItemStatus(this.item.system?.statuses, statusId));
   }
 
   /**

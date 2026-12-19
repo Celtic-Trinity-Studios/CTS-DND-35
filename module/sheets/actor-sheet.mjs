@@ -23,6 +23,7 @@ import {
   specialClassKind,
 } from "../helpers/special-classes.mjs";
 import { grantArtificerInfusions } from "../helpers/artificer-infusions.mjs";
+import { statusSummary } from "../helpers/item-status.mjs";
 import { postWarlockBlastChat, resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
 import {
   clampPreparedSpellCount,
@@ -387,6 +388,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         i.type === "weapon"
           ? equipped !== false && equipped !== "false"
           : equipped === true || equipped === "true";
+      i.statusText = statusSummary(item.system).join(", ");
 
       switch (i.type) {
         case "weapon": items.weapons.push(i); break;

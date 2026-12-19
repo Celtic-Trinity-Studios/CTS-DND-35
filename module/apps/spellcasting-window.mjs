@@ -54,7 +54,11 @@ import {
   tokensInSquares,
 } from "../hooks/spell-areas.mjs";
 import { applySpellAutomation } from "../hooks/spell-automation.mjs";
-import { applyInfusionItemCast } from "../hooks/infusion-cast.mjs";
+import {
+  applyInfusionItemCast,
+  infusionCastNeedsGearChoice,
+  promptInfusionGearChoice,
+} from "../hooks/infusion-cast.mjs";
 import { grantArtificerInfusions } from "../helpers/artificer-infusions.mjs";
 import { resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
 import {
@@ -1287,6 +1291,25 @@ export class SpellcastingWindow extends BaseApplication {
         notes.push("Grappled somatic");
       }
 
+      let infusionSelections = null;
+      if (infusionCastNeedsGearChoice(spell)) {
+        const userTargets = [...(game.user?.targets ?? [])].filter((t) => t?.actor);
+        let gearTargets = [];
+        if (targetToken && target) {
+          gearTargets = userTargets.length > 1 && userTargets.some((t) => t.id === targetToken.id)
+            ? userTargets.map((t) => ({ actor: t.actor, token: t }))
+            : [{ actor: target, token: targetToken }];
+        } else if (userTargets.length) {
+          gearTargets = userTargets.map((t) => ({ actor: t.actor, token: t }));
+        }
+        infusionSelections = await promptInfusionGearChoice({
+          spell,
+          targets: gearTargets,
+          casterLevel: effCl || 1,
+        });
+        if (!infusionSelections) return;
+      }
+
       if (this.state.spendSlot) {
         if (derived.preparation === "domain" && derived.classKey) {
           const remaining = Math.max(0, Math.floor(Number(spell._domain?.remaining) || 0));
@@ -1446,6 +1469,7 @@ export class SpellcastingWindow extends BaseApplication {
           caster,
           targets: autoTargets,
           casterLevel: effCl || 1,
+          selections: infusionSelections,
         });
         if (infusionRes.lines?.length) lines.push(...infusionRes.lines);
         if (infusionRes.notes?.length) notes.push(...infusionRes.notes);

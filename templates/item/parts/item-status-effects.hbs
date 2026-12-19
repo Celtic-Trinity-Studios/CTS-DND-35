@@ -1,0 +1,28 @@
+<div class="cts-item-status-block">
+  <h3>Status effects</h3>
+  <p class="notes">Conditions and infusions stay on this item. Broken armor gives half its AC bonus and double its armor check penalty. A broken weapon takes −2 on attack and damage.</p>
+  <ul class="cts-item-status-list">
+    {{#each itemStatuses}}
+    <li class="cts-item-status-row" data-status-id="{{this.id}}">
+      <span class="cts-item-status-label">{{this.label}}</span>
+      {{#if this.durationText}}<span class="cts-inventory-meta">{{this.durationText}}</span>{{/if}}
+      {{#if ../editable}}
+      <a class="cts-item-status-remove" data-status-id="{{this.id}}" title="Remove status"><i class="fas fa-times"></i></a>
+      {{/if}}
+    </li>
+    {{else}}
+    <li class="cts-inventory-empty">No status effects.</li>
+    {{/each}}
+  </ul>
+  {{#if editable}}
+  <div class="flexrow cts-item-status-add-row">
+    <select class="cts-item-status-preset">
+      {{#each itemStatusPresets}}
+      <option value="{{this.key}}">{{this.label}}</option>
+      {{/each}}
+    </select>
+    <input type="text" class="cts-item-status-custom" placeholder="Custom label" />
+    <button type="button" class="cts-item-status-add"><i class="fas fa-plus"></i> Add</button>
+  </div>
+  {{/if}}
+</div>

@@ -297,7 +297,8 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   if (!ranged && finesse && (Number(ctx.dexMod) || 0) > atkAbility) atkAbility = Number(ctx.dexMod) || 0;
   if (override && mods[override] != null) atkAbility = Number(mods[override]) || 0;
 
-  const enhancement = Math.floor(Number(system.enhancement) || 0);
+  const enhancement = Math.floor(Number(system.effectiveEnhancement ?? system.enhancement) || 0);
+  const broken = system.broken === true || system.broken === "true";
   const misc = Math.floor(Number(system.attackMisc ?? (typeof system.attackBonus === "number" ? system.attackBonus : 0)) || 0);
   const bab = Math.floor(Number(ctx.bab) || 0);
   const sizeAttack = Math.floor(Number(ctx.sizeAttack) || 0);
@@ -308,7 +309,8 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   const nonprof = proficient ? 0 : 4;
   const sizeFit = weaponSizePenalty(ctx.sizeKey || "med", system.weaponSize || ctx.sizeKey || "med");
   const masterwork = (system.masterwork === true || system.masterwork === "true") && (enhancement <= 0 || ctx.stackAllBonuses) ? 1 : 0;
-  const full = bab + atkAbility + sizeAttack + enhancement + masterwork + misc - attackPenalty - rangeAttackPenalty - nonprof - sizeFit.penalty;
+  let full = bab + atkAbility + sizeAttack + enhancement + masterwork + misc - attackPenalty - rangeAttackPenalty - nonprof - sizeFit.penalty;
+  if (broken) full -= 2;
 
   let attackBonuses;
   if (natural) attackBonuses = [secondary ? full - 5 : full];
@@ -324,8 +326,10 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   }
   damageAbility += enhancement;
   damageAbility -= Math.floor(Number(ctx.damagePenalty) || 0);
+  if (broken) damageAbility -= 2;
 
   const notes = [];
+  if (broken) notes.push("Broken −2 attack and damage");
   const unarmed = /unarmed/i.test(String(ctx.itemName || "")) || system.weaponType === "unarmed";
   if (sizeFit.note) notes.push(sizeFit.note);
   if (ctx.underwater && !natural && !/pierc/i.test(String(system.damageType || ""))) {

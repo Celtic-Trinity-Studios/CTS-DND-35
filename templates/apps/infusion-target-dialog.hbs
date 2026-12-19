@@ -1,0 +1,30 @@
+<div class="cts-infusion-target-dialog">
+  <p class="notes">Choose the {{needLabel}} this infusion is placed on.</p>
+  <div class="cts-infusion-gear-list">
+    {{#each items}}
+    <label class="cts-infusion-gear-row">
+      <input type="radio" name="infusion-item" value="{{this.id}}" {{#if this.selected}}checked{{/if}} />
+      <span class="cts-infusion-gear-name">{{this.name}}</span>
+      <span class="cts-inventory-meta">{{this.kindLabel}}{{#if this.equipped}} · equipped{{else}} · not equipped{{/if}}</span>
+    </label>
+    {{else}}
+    <p>No eligible gear.</p>
+    {{/each}}
+  </div>
+  {{#if showChoices}}
+  <div class="form-group cts-infusion-choice">
+    <label>Infusion option</label>
+    <select name="infusion-choice">
+      <option value="">Select an option</option>
+      {{#each choiceGroups}}
+      <optgroup label="{{this.label}}">
+        {{#each this.options}}
+        <option value="{{this.name}}">{{this.name}} (+{{this.equivalent}})</option>
+        {{/each}}
+      </optgroup>
+      {{/each}}
+    </select>
+    <p class="notes">The option must be valid for the selected piece of gear.</p>
+  </div>
+  {{/if}}
+</div>
