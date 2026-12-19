@@ -81,6 +81,46 @@ export function getBonusDomainsForClass(classDocOrName) {
 }
 
 /**
+ * Build a domain-allowance stub from a class choice, Item, or plain object.
+ * A stored `domainSlots` of 0 is treated as unset so name-based Cleric defaults still apply.
+ * @param {object|string} classDocOrName
+ * @returns {object|string}
+ */
+export function domainClassStub(classDocOrName) {
+  if (!classDocOrName || typeof classDocOrName === "string") return classDocOrName;
+  const slots = Number(
+    classDocOrName.system?.spellcasting?.domainSlots ??
+    classDocOrName.system?.domainSlots ??
+    classDocOrName.domainSlots
+  );
+  const stub = { name: classDocOrName.name || "" };
+  if (Number.isFinite(slots) && slots > 0) {
+    stub.domainSlots = slots;
+    stub.system = { spellcasting: { domainSlots: slots } };
+  }
+  return stub;
+}
+
+/**
+ * Sum domain slots granted by a set of classes at their given levels.
+ * @param {Array<object>} classes
+ * @returns {{ total: number, bonusDomains: string[] }}
+ */
+export function sumDomainAllowance(classes = []) {
+  let total = 0;
+  const bonusSet = new Set();
+  for (const cls of classes || []) {
+    if (!cls) continue;
+    const level = Math.max(0, Math.floor(Number(cls.level) || 0));
+    if (level <= 0) continue;
+    const stub = domainClassStub(cls);
+    total += getDomainAllowanceForClass(stub, level);
+    for (const bonus of getBonusDomainsForClass(stub)) bonusSet.add(bonus);
+  }
+  return { total, bonusDomains: Array.from(bonusSet) };
+}
+
+/**
  * Return true if the class receives +1 bonus domain spell slot per spell level (1st–9th).
  * @param {object|string} classDocOrName
  * @returns {boolean}

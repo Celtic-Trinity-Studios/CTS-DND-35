@@ -8,6 +8,7 @@ import {
   getBonusDomainsForClass,
   getDomainAllowanceForClass,
   isDomainItem,
+  sumDomainAllowance,
   parseDomainFromDescription,
   resolveDomainData,
 } from "../module/helpers/domains.mjs";
@@ -26,6 +27,15 @@ assert.deepEqual(getBonusDomainsForClass({ name: "Cloistered Cleric" }), ["Knowl
 assert.deepEqual(getBonusDomainsForClass({ name: "Cleric" }), []);
 assert.equal(classHasDomainSpellSlots({ name: "Cleric" }), true);
 assert.equal(classHasDomainSpellSlots({ name: "Wizard" }), false);
+assert.deepEqual(sumDomainAllowance([{ name: "Cleric", level: 1 }]), { total: 2, bonusDomains: [] });
+assert.deepEqual(sumDomainAllowance([{ name: "Cleric", level: 1, domainSlots: 0 }]), { total: 2, bonusDomains: [] });
+assert.deepEqual(sumDomainAllowance([{ name: "Cloistered Cleric", level: 1, domainSlots: 3 }]), { total: 3, bonusDomains: ["Knowledge"] });
+assert.deepEqual(sumDomainAllowance([{ name: "Domain Wizard", level: 1, domainSlots: 1 }]), { total: 1, bonusDomains: [] });
+assert.deepEqual(sumDomainAllowance([{ name: "Cleric", level: 0 }, { name: "Fighter", level: 5 }]), { total: 0, bonusDomains: [] });
+assert.deepEqual(
+  sumDomainAllowance([{ name: "Cleric", level: 5 }, { name: "Wizard", level: 3 }]),
+  { total: 2, bonusDomains: [] }
+);
 
 // Parsing SRD HTML
 const srdHtml = `

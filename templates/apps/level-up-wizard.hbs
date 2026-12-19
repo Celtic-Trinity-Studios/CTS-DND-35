@@ -53,7 +53,13 @@
       {{#if isStep1}}
       <div class="wizard-step-head">
         <h3>{{#if classLevelXp}}{{#if selectedClassName}}{{selectedClassName}} Level {{classLevelAfterGain}} Advancement{{else}}Class Level Advancement{{/if}}{{else}}Level {{nextLevel}} Advancement{{/if}}</h3>
-        {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
+        <div class="wizard-availability-toggle" role="group" aria-label="Which classes to list">
+          <button type="button" class="set-availability-view{{#if showUnavailableOptions}} active{{/if}}" data-show-unavailable="true" title="Include classes you do not yet qualify for">Show All</button>
+          <button type="button" class="set-availability-view{{#unless showUnavailableOptions}} active{{/unless}}" data-show-unavailable="false" title="Show only classes you qualify for">Available</button>
+          <span class="wizard-toggle-divider" aria-hidden="true"></span>
+          <button type="button" class="set-class-type-filter{{#if (cts-eq classTypeFilter "base")}} active{{/if}}" data-class-type-filter="base" title="Filter to base classes (click again to show both Base and Prestige)">Base</button>
+          <button type="button" class="set-class-type-filter{{#if (cts-eq classTypeFilter "prestige")}} active{{/if}}" data-class-type-filter="prestige" title="Filter to prestige classes (click again to show both Base and Prestige)">Prestige</button>
+        </div>
       </div>
       {{#if isFreeLevel1}}
       <div class="wizard-level0-banner wizard-level0-banner--compact">
@@ -75,24 +81,55 @@
 
       <div class="form-group">
         <label>Class Search</label>
-        <input type="text" data-prop="classSearch" value="{{state.classSearch}}" placeholder="Type here to search classes" />
+        <input type="text" data-prop="classSearch" value="{{state.classSearch}}" placeholder="Type here to search classes or subclasses" />
       </div>
-      <div class="wizard-split">
+      <div class="wizard-split{{#if domainAllowance}} has-domain-panel{{/if}}">
         <div class="wizard-scroll-list wizard-choice-list">
           {{#if currentClassChoices.length}}
           <div class="wizard-class-category-label">Current Classes</div>
           {{#each currentClassChoices as |c|}}
-          <div class="class-choice wizard-choice-button {{#if c.isActive}}active{{/if}}{{#if c.isSelected}} class-choice-primary{{/if}}{{#unless c.available}} is-unavailable{{/unless}}" data-uuid="{{c.uuid}}">
-            <span class="class-choice-name">
-              <strong>{{c.name}}</strong>
-              {{#if c.source}}<span class="wizard-source-tag">{{c.source}}</span>{{/if}}
-            </span>
-            <span class="class-choice-tags">
-              {{#unless c.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
-              {{#if c.isReadyToLevelUp}}<span class="wizard-class-tag wizard-class-tag-ready">{{#if c.isApprentice}}Unlock Ready{{else}}Ready{{/if}}</span>{{/if}}
-              {{#if c.isApprentice}}<span class="wizard-class-tag wizard-class-tag-secondary">Training</span>{{else}}<span class="wizard-class-tag wizard-class-tag-secondary">Lvl {{c.currentLevel}}</span>{{/if}}
-              {{#if c.isSelected}}<span class="wizard-class-tag">Selected</span>{{/if}}
-            </span>
+          <div class="class-choice-group">
+            <div class="class-choice wizard-choice-button {{#if c.isActive}}active{{/if}}{{#if c.isSelected}} class-choice-primary{{/if}}{{#unless c.available}} is-unavailable{{/unless}}" data-uuid="{{c.uuid}}">
+              <span class="class-choice-name">
+                <strong>{{c.name}}</strong>
+                {{#if c.source}}<span class="wizard-source-tag">{{c.source}}</span>{{/if}}
+              </span>
+              <span class="class-choice-tags">
+                {{#if c.hasVariants}}
+                <button type="button" class="class-variant-toggle" data-parent-uuid="{{c.uuid}}" aria-expanded="{{#if c.expanded}}true{{else}}false{{/if}}" title="{{#if c.expanded}}Hide{{else}}Show{{/if}} {{c.variantCount}} subclass{{#unless (cts-eq c.variantCount 1)}}es{{/unless}}">
+                  {{#if c.expanded}}▾{{else}}▸{{/if}} {{c.variantCount}} {{#if (cts-eq c.variantCount 1)}}subclass{{else}}subclasses{{/if}}
+                </button>
+                {{/if}}
+                {{#if c.isOrphanVariant}}<span class="wizard-source-tag" title="Subclass of {{c.variantOf}}">Subclass: {{c.variantOf}}</span>{{/if}}
+                {{#unless c.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
+                {{#if c.isCurrentClass}}
+                  {{#if c.isReadyToLevelUp}}<span class="wizard-class-tag wizard-class-tag-ready">{{#if c.isApprentice}}Unlock Ready{{else}}Ready{{/if}}</span>{{/if}}
+                  {{#if c.isApprentice}}<span class="wizard-class-tag wizard-class-tag-secondary">Training</span>{{else}}<span class="wizard-class-tag wizard-class-tag-secondary">Lvl {{c.currentLevel}}</span>{{/if}}
+                {{/if}}
+                {{#if c.isSelected}}<span class="wizard-class-tag">Selected</span>{{/if}}
+              </span>
+            </div>
+            {{#if c.expanded}}
+            <div class="class-variant-children">
+              {{#each c.variants as |v|}}
+              <div class="class-choice class-choice-variant wizard-choice-button {{#if v.isActive}}active{{/if}}{{#if v.isSelected}} class-choice-primary{{/if}}{{#unless v.available}} is-unavailable{{/unless}}" data-uuid="{{v.uuid}}">
+                <span class="class-choice-name">
+                  <strong>{{v.name}}</strong>
+                  {{#if v.source}}<span class="wizard-source-tag">{{v.source}}</span>{{/if}}
+                </span>
+                <span class="class-choice-tags">
+                  <span class="wizard-source-tag" title="Subclass of {{c.name}}">Subclass</span>
+                  {{#unless v.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
+                  {{#if v.isCurrentClass}}
+                    {{#if v.isReadyToLevelUp}}<span class="wizard-class-tag wizard-class-tag-ready">{{#if v.isApprentice}}Unlock Ready{{else}}Ready{{/if}}</span>{{/if}}
+                    {{#if v.isApprentice}}<span class="wizard-class-tag wizard-class-tag-secondary">Training</span>{{else}}<span class="wizard-class-tag wizard-class-tag-secondary">Lvl {{v.currentLevel}}</span>{{/if}}
+                  {{/if}}
+                  {{#if v.isSelected}}<span class="wizard-class-tag">Selected</span>{{/if}}
+                </span>
+              </div>
+              {{/each}}
+            </div>
+            {{/if}}
           </div>
           {{/each}}
           {{#if otherClassChoices.length}}
@@ -100,15 +137,40 @@
           {{/if}}
           {{/if}}
           {{#each otherClassChoices as |c|}}
-          <div class="class-choice wizard-choice-button {{#if c.isActive}}active{{/if}}{{#if c.isSelected}} class-choice-primary{{/if}}{{#unless c.available}} is-unavailable{{/unless}}" data-uuid="{{c.uuid}}">
-            <span class="class-choice-name">
-              <strong>{{c.name}}</strong>
-              {{#if c.source}}<span class="wizard-source-tag">{{c.source}}</span>{{/if}}
-            </span>
-            <span class="class-choice-tags">
-              {{#unless c.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
-              {{#if c.isSelected}}<span class="wizard-class-tag">Selected</span>{{/if}}
-            </span>
+          <div class="class-choice-group">
+            <div class="class-choice wizard-choice-button {{#if c.isActive}}active{{/if}}{{#if c.isSelected}} class-choice-primary{{/if}}{{#unless c.available}} is-unavailable{{/unless}}" data-uuid="{{c.uuid}}">
+              <span class="class-choice-name">
+                <strong>{{c.name}}</strong>
+                {{#if c.source}}<span class="wizard-source-tag">{{c.source}}</span>{{/if}}
+              </span>
+              <span class="class-choice-tags">
+                {{#if c.hasVariants}}
+                <button type="button" class="class-variant-toggle" data-parent-uuid="{{c.uuid}}" aria-expanded="{{#if c.expanded}}true{{else}}false{{/if}}" title="{{#if c.expanded}}Hide{{else}}Show{{/if}} {{c.variantCount}} subclass{{#unless (cts-eq c.variantCount 1)}}es{{/unless}}">
+                  {{#if c.expanded}}▾{{else}}▸{{/if}} {{c.variantCount}} {{#if (cts-eq c.variantCount 1)}}subclass{{else}}subclasses{{/if}}
+                </button>
+                {{/if}}
+                {{#if c.isOrphanVariant}}<span class="wizard-source-tag" title="Subclass of {{c.variantOf}}">Subclass: {{c.variantOf}}</span>{{/if}}
+                {{#unless c.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
+                {{#if c.isSelected}}<span class="wizard-class-tag">Selected</span>{{/if}}
+              </span>
+            </div>
+            {{#if c.expanded}}
+            <div class="class-variant-children">
+              {{#each c.variants as |v|}}
+              <div class="class-choice class-choice-variant wizard-choice-button {{#if v.isActive}}active{{/if}}{{#if v.isSelected}} class-choice-primary{{/if}}{{#unless v.available}} is-unavailable{{/unless}}" data-uuid="{{v.uuid}}">
+                <span class="class-choice-name">
+                  <strong>{{v.name}}</strong>
+                  {{#if v.source}}<span class="wizard-source-tag">{{v.source}}</span>{{/if}}
+                </span>
+                <span class="class-choice-tags">
+                  <span class="wizard-source-tag" title="Subclass of {{c.name}}">Subclass</span>
+                  {{#unless v.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
+                  {{#if v.isSelected}}<span class="wizard-class-tag">Selected</span>{{/if}}
+                </span>
+              </div>
+              {{/each}}
+            </div>
+            {{/if}}
           </div>
           {{/each}}
           {{#unless classChoicesForSelect.length}}
@@ -117,7 +179,17 @@
         </div>
         <div class="wizard-detail-column">
           <h4>{{#if activeClass}}{{activeClass.name}}{{else}}Select a class{{/if}}</h4>
-          {{#if activeClass.source}}<div class="wizard-detail-source">Source: {{activeClass.source}}</div>{{/if}}
+          {{#if activeClassParentName}}<div class="wizard-detail-source">Subclass of {{activeClassParentName}}{{#if activeClass.source}} · {{activeClass.source}}{{/if}}</div>{{else if activeClass.source}}<div class="wizard-detail-source">Source: {{activeClass.source}}</div>{{/if}}
+          {{#if activeClassFamily.length}}
+          <div class="wizard-subclass-strip" role="group" aria-label="Class and subclasses">
+            <span class="wizard-subclass-strip-label">Subclasses:</span>
+            {{#each activeClassFamily as |fam|}}
+            <button type="button" class="wizard-subclass-pill{{#if fam.isActive}} active{{/if}}{{#unless fam.available}} is-unavailable{{/unless}}" data-uuid="{{fam.uuid}}" title="{{fam.name}}{{#unless fam.available}} (Requirements not met){{/unless}}">
+              {{fam.label}}
+            </button>
+            {{/each}}
+          </div>
+          {{/if}}
           {{#if activeClass}}
           {{#unless activeClassIsAvailable}}
           <div class="wizard-class-requirements wizard-class-requirements--unmet">
@@ -143,6 +215,50 @@
           </div>
         </div>
       </div>
+
+      {{#if domainAllowance}}
+      <div class="wizard-selected-classes wizard-domain-panel">
+        <div class="wizard-selected-classes-head">
+          <strong><i class="fas fa-sun"></i> {{domainPanelTitle}} ({{selectedDomainCount}} / {{domainAllowance}})</strong>
+          {{#if bonusDomainsHint}}<span class="notes">{{bonusDomainsHint}}</span>{{/if}}
+        </div>
+        {{#if selectedDomains.length}}
+          {{#each selectedDomains as |dom|}}
+          <div class="wizard-selected-class-row">
+            <span class="wizard-selected-class-name">
+              <strong>{{dom.name}}</strong>{{#if dom.source}} <span class="wizard-source-tag">{{dom.source}}</span>{{/if}}
+              {{#if dom.bonusSkillsLabel}}<span class="notes"> (Class skills: {{dom.bonusSkillsLabel}})</span>{{/if}}
+              {{#if dom.grantedPower}}<div class="notes" style="margin-top:2px;">{{dom.grantedPower}}</div>{{/if}}
+            </span>
+            {{#if dom.canRemove}}
+            <button type="button" class="cts-btn secondary wizard-remove-domain-btn" data-uuid="{{dom.uuid}}" title="Remove domain">Remove</button>
+            {{/if}}
+          </div>
+          {{/each}}
+        {{else}}
+          <div class="notes">No domains selected yet. Choose {{domainAllowance}} to finish this level.</div>
+        {{/if}}
+        {{#if canAddMoreDomains}}
+          {{#if totalDomainsLoaded}}
+          <div class="wizard-domain-picker-row">
+            <input type="text" class="wizard-domain-search" data-prop="domainSearch" value="{{state.domainSearch}}" placeholder="Filter domains..." />
+            <select class="wizard-domain-select" aria-label="Choose a domain">
+              <option value="">-- Select Domain ({{availableDomainChoices.length}}) --</option>
+              {{#each availableDomainChoices as |dom|}}
+              <option value="{{dom.uuid}}">{{dom.name}}{{#if dom.source}} ({{dom.source}}){{/if}}</option>
+              {{/each}}
+            </select>
+            <button type="button" class="cts-btn wizard-add-domain-btn"><i class="fas fa-plus"></i> Add Domain</button>
+          </div>
+          {{else}}
+          <div class="notes">No domains found in enabled compendiums. Enable a domain pack or create a Feature item with type <code>domain</code>.</div>
+          {{/if}}
+        {{/if}}
+        {{#unless domainsComplete}}
+        <div class="notes">Choose the remaining domains before applying this level.</div>
+        {{/unless}}
+      </div>
+      {{/if}}
 
       <div class="wizard-levelup-hp-panel">
         <div class="wizard-levelup-hp-row">

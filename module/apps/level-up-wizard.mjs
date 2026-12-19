@@ -55,6 +55,14 @@ import {
   getNextClassUnlockCost,
   syncActorTotalXpFromClasses,
 } from "../utils/class-xp.mjs";
+import {
+  domainClassStub,
+  getDomainAllowanceForClass,
+  isDomainItem,
+  resolveDomainData,
+  sumDomainAllowance,
+} from "../helpers/domains.mjs";
+import { groupClassesWithVariants, isVariantClass } from "../helpers/srd-variant-classes.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -68,12 +76,21 @@ export class LevelUpWizard extends BaseApplication {
     this.classSkillMap = {};
     this.featChoices = [];
     this.spellChoices = [];
+    this.domainChoices = [];
+    this._domainsLoaded = false;
+    this._domainsHydrated = false;
     this.state = {
       step: "class",
       selectedClassUuid: "",
       classSearch: "",
+      classTypeFilter: "all",
+      expandedClassParents: {},
       activeClassUuid: "",
       showUnavailable: false,
+      selectedDomainUuids: [],
+      ownedDomainUuids: [],
+      unmatchedOwnedDomainNames: [],
+      domainSearch: "",
       skillFilter: "all",
       hpMethod: (this._isFreeLevel1() || getHouseRules().levelUpHpRule === "max") ? "max" : "fixed",
       hpManual: 1,
@@ -179,6 +196,9 @@ export class LevelUpWizard extends BaseApplication {
       source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
       rawSource: doc.system?.source || "",
       classType: doc.system?.classType || "",
+      isVariant: isVariantClass(doc),
+      variantOf: doc.system?.variantOf || "",
+      domainSlots: Number(doc.system?.spellcasting?.domainSlots) || 0,
       description: this._descriptionText(doc.system?.description),
       hitDie: doc.system?.hitDie || "d8",
       skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
@@ -225,6 +245,113 @@ export class LevelUpWizard extends BaseApplication {
       classLevels: String(doc.system?.classLevels || ""),
       description: this._descriptionText(doc.system?.description)
     })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async _loadDomainChoices() {
+    if (this._domainsLoaded) return;
+    this._domainsLoaded = true;
+    const docs = [];
+    const seen = new Set();
+    const packs = Array.from(game.packs ?? [])
+      .filter((p) => (p.documentName === "Item" || p.metadata?.type === "Item") && /domain/i.test(String(p.collection || p.metadata?.id || p.metadata?.name || "")))
+      .sort((a, b) => {
+        const aCore = a.collection === "cts-dnd-35.srd-domains" ? 0 : 1;
+        const bCore = b.collection === "cts-dnd-35.srd-domains" ? 0 : 1;
+        return aCore - bCore || String(a.collection).localeCompare(String(b.collection));
+      });
+    for (const pack of packs) {
+      try {
+        const packDocs = await pack.getDocuments();
+        for (const d of packDocs) {
+          if (!isDomainItem(d)) continue;
+          const key = `${String(d.name || "").trim().toLowerCase()}::${String(d.system?.source || "").trim().toLowerCase()}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          docs.push(d);
+        }
+      } catch (err) {
+        console.warn(`CTS 3.5e | Failed loading domain pack ${pack.collection}:`, err);
+      }
+    }
+    for (const d of Array.from(game.items ?? [])) {
+      if (!isDomainItem(d)) continue;
+      docs.push(d);
+    }
+    this.domainChoices = docs
+      .map((doc) => {
+        const resolved = resolveDomainData(doc, CTSDND35.skills);
+        return {
+          uuid: doc.uuid,
+          name: doc.name,
+          source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
+          grantedPower: resolved.grantedPower || "",
+          bonusClassSkills: resolved.bonusClassSkills || [],
+          bonusSkillsLabel: (resolved.bonusClassSkills || [])
+            .map((k) => CTSDND35.skills[k]?.label || k)
+            .join(", ")
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async _hydrateActorDomains() {
+    if (this._domainsHydrated) return;
+    this._domainsHydrated = true;
+    const actorDomains = Array.from(this.actor?.items ?? []).filter(isDomainItem);
+    if (!actorDomains.length) return;
+    await this._loadDomainChoices();
+    const matched = [];
+    const unmatched = [];
+    for (const dom of actorDomains) {
+      const hit = this.domainChoices.find((d) => d.name.toLowerCase() === String(dom.name || "").trim().toLowerCase());
+      if (hit) matched.push(hit.uuid);
+      else unmatched.push(String(dom.name || "").trim());
+    }
+    this.state.selectedDomainUuids = [...new Set(matched)];
+    this.state.ownedDomainUuids = [...this.state.selectedDomainUuids];
+    this.state.unmatchedOwnedDomainNames = unmatched.filter(Boolean);
+  }
+
+  _domainClassForAllowance() {
+    return this._selectedClass()
+      || this.classChoices.find((c) => c.uuid === this.state.activeClassUuid)
+      || null;
+  }
+
+  _classesForDomainAllowance() {
+    const selected = this._domainClassForAllowance();
+    const selectedKey = String(selected?.name || "").trim().toLowerCase();
+    const rows = [];
+    const seen = new Set();
+    for (const item of Array.from(this.actor?.items ?? []).filter((i) => i.type === "class")) {
+      const key = String(item.name || "").trim().toLowerCase();
+      if (!key) continue;
+      seen.add(key);
+      let level = Math.max(0, Math.floor(Number(item.system?.level) || 0));
+      if (selectedKey && key === selectedKey) level += 1;
+      const choice = this.classChoices.find((c) => String(c.name || "").trim().toLowerCase() === key);
+      rows.push({
+        name: item.name,
+        level,
+        domainSlots: choice?.domainSlots ?? item.system?.spellcasting?.domainSlots ?? 0
+      });
+    }
+    if (selected && selectedKey && !seen.has(selectedKey)) {
+      rows.push({
+        name: selected.name,
+        level: 1,
+        domainSlots: selected.domainSlots || 0
+      });
+    }
+    return rows;
+  }
+
+  _getDomainAllowance() {
+    return sumDomainAllowance(this._classesForDomainAllowance());
+  }
+
+  _selectedDomainCount() {
+    return (this.state.selectedDomainUuids || []).length + (this.state.unmatchedOwnedDomainNames || []).length;
   }
 
   _totalLevel() {
@@ -288,8 +415,20 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _isClassSkill(skillKey) {
-    const selectedClassSkills = this.classSkillMap[this.state.selectedClassUuid] || [];
+    const selectedClassSkills = this._selectedClassSkillKeys();
     return selectedClassSkills.includes(classSkillKeyFor(skillKey));
+  }
+
+  _selectedClassSkillKeys() {
+    const keys = new Set(this.classSkillMap[this.state.selectedClassUuid] || []);
+    const cls = this._selectedClass();
+    if (cls && getDomainAllowanceForClass(domainClassStub(cls), 1) > 0) {
+      for (const uuid of this.state.selectedDomainUuids || []) {
+        const dom = this.domainChoices.find((d) => d.uuid === uuid);
+        for (const skill of dom?.bonusClassSkills || []) keys.add(skill);
+      }
+    }
+    return [...keys];
   }
 
   _skillPointCostFor(skillKey, rankDelta) {
@@ -476,6 +615,7 @@ export class LevelUpWizard extends BaseApplication {
     await this._loadClassChoices();
     await this._loadFeatChoices();
     await this._loadSpellChoices();
+    await this._hydrateActorDomains();
 
     const context = super.getData() ?? {};
     const showUnavailable = this.state.showUnavailable === true;
@@ -578,7 +718,11 @@ export class LevelUpWizard extends BaseApplication {
       this.state.selectedSpellUuids = [];
       this.state.activeSpellUuid = "";
     }
-    const selectedClassSkills = this.classSkillMap[this.state.selectedClassUuid] || [];
+    const domainInfo = this._getDomainAllowance();
+    if (domainInfo.total > 0 || (this.state.selectedDomainUuids || []).length > 0 || (this.state.unmatchedOwnedDomainNames || []).length > 0) {
+      await this._loadDomainChoices();
+    }
+    const selectedClassSkills = this._selectedClassSkillKeys();
     const budget = this._skillPointBudget();
     const spent = this._skillSpent();
 
@@ -650,31 +794,116 @@ export class LevelUpWizard extends BaseApplication {
     context.isStep2 = this.state.step === "skills";
     context.isStep3 = this.state.step === "feats";
     context.isStep4 = this.state.step === "spells";
-    const classSearch = this.state.classSearch.toLowerCase().trim();
-    context.classChoicesForSelect = (showUnavailable ? allClassChoices : allClassChoices.filter((c) => c.available || c.canStartTraining || c.isOwned))
-      .filter((c) => !classSearch || c.name.toLowerCase().includes(classSearch))
-      .map((c) => ({
-        ...c,
-        isSelected: c.uuid === this.state.selectedClassUuid,
-        isActive: c.uuid === (this.state.activeClassUuid || this.state.selectedClassUuid)
-      }));
-    context.currentClassChoices = context.classChoicesForSelect
-      .filter((c) => c.isCurrentClass)
-      .sort((a, b) => (b.currentLevel - a.currentLevel) || a.name.localeCompare(b.name));
-    context.otherClassChoices = context.classChoicesForSelect.filter((c) => !c.isCurrentClass);
+    let visibleClassChoices = showUnavailable
+      ? allClassChoices
+      : allClassChoices.filter((c) => c.available || c.canStartTraining || c.isOwned);
+    const rawTypeFilter = this.state.classTypeFilter || "all";
+    const classTypeFilter = ["all", "base", "prestige"].includes(rawTypeFilter) ? rawTypeFilter : "all";
+    context.classTypeFilter = classTypeFilter;
+    if (classTypeFilter === "base") {
+      visibleClassChoices = visibleClassChoices.filter((c) => c.isOwned || String(c.classType || "base").toLowerCase() !== "prestige");
+    } else if (classTypeFilter === "prestige") {
+      visibleClassChoices = visibleClassChoices.filter((c) => c.isOwned || String(c.classType || "").toLowerCase() === "prestige");
+    }
+    const annotatedClassChoices = visibleClassChoices.map((c) => ({
+      ...c,
+      isSelected: c.uuid === this.state.selectedClassUuid,
+      isActive: c.uuid === (this.state.activeClassUuid || this.state.selectedClassUuid)
+    }));
+    const ownedUuids = new Set(annotatedClassChoices.filter((c) => c.isOwned).map((c) => c.uuid));
+    if (this.state.selectedClassUuid) ownedUuids.add(this.state.selectedClassUuid);
+    const groupedClassChoices = groupClassesWithVariants(annotatedClassChoices, {
+      searchQuery: this.state.classSearch || "",
+      expandedParents: this.state.expandedClassParents || {},
+      activeUuid: this.state.activeClassUuid || this.state.selectedClassUuid || "",
+      selectedUuids: ownedUuids
+    });
+    const groupIsCurrent = (group) => Boolean(group.isCurrentClass || (group.variants || []).some((v) => v.isCurrentClass));
+    const groupCurrentLevel = (group) => Math.max(
+      Number(group.currentLevel) || 0,
+      ...(group.variants || []).map((v) => Number(v.currentLevel) || 0)
+    );
+    context.classChoicesForSelect = groupedClassChoices;
+    context.currentClassChoices = groupedClassChoices
+      .filter(groupIsCurrent)
+      .sort((a, b) => (groupCurrentLevel(b) - groupCurrentLevel(a)) || a.name.localeCompare(b.name));
+    context.otherClassChoices = groupedClassChoices.filter((c) => !groupIsCurrent(c));
     const previewUuid = this.state.activeClassUuid || this.state.selectedClassUuid;
     const activeClassRaw = allClassChoices.find((c) => c.uuid === previewUuid) || null;
+    context.classListActiveUuid = previewUuid || "";
     if (activeClassRaw) {
       context.activeClass = { ...activeClassRaw, description: await this._enrichHtml(activeClassRaw.description) };
       context.activeClassIsAvailable = activeClassRaw.available;
       context.activeClassRequirementText = activeClassRaw.unavailableReason || "";
       context.activeClassIsSelected = activeClassRaw.uuid === this.state.selectedClassUuid;
+      context.activeClassParentName = activeClassRaw.isVariant ? (activeClassRaw.variantOf || "") : "";
+      const parentNameKey = activeClassRaw.isVariant && activeClassRaw.variantOf
+        ? activeClassRaw.variantOf.trim().toLowerCase()
+        : String(activeClassRaw.name || "").trim().toLowerCase();
+      const parentDoc = visibleBaseClasses.find(
+        (c) => !c.isVariant && String(c.name || "").trim().toLowerCase() === parentNameKey
+      );
+      const familyVariants = visibleBaseClasses
+        .filter((c) => c.isVariant && String(c.variantOf || "").trim().toLowerCase() === parentNameKey)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      if (parentDoc && familyVariants.length > 0) {
+        const makeMember = (cls, isParent) => ({
+          uuid: cls.uuid,
+          name: cls.name,
+          label: isParent ? `Standard ${cls.name}` : cls.name,
+          isParent,
+          isActive: cls.uuid === previewUuid,
+          available: allClassChoices.find((c) => c.uuid === cls.uuid)?.available !== false
+        });
+        context.activeClassFamily = [
+          makeMember(parentDoc, true),
+          ...familyVariants.map((v) => makeMember(v, false))
+        ];
+      } else {
+        context.activeClassFamily = [];
+      }
     } else {
       context.activeClass = null;
       context.activeClassIsAvailable = true;
       context.activeClassRequirementText = "";
       context.activeClassIsSelected = false;
+      context.activeClassParentName = "";
+      context.activeClassFamily = [];
     }
+    context.domainAllowance = domainInfo.total;
+    const selectedClassForDomains = this._domainClassForAllowance();
+    context.domainPanelTitle = selectedClassForDomains && /\bcleric\b/i.test(`${selectedClassForDomains.name} ${selectedClassForDomains.variantOf || ""}`)
+      ? "Cleric Domains"
+      : "Domains";
+    context.bonusDomainsHint = domainInfo.bonusDomains.length
+      ? `Bonus domain note: ${domainInfo.bonusDomains.join(", ")} is typically taken as a bonus domain.`
+      : "";
+    const selectedDomainSet = new Set(this.state.selectedDomainUuids || []);
+    const ownedDomainSet = new Set(this.state.ownedDomainUuids || []);
+    const domainQuery = String(this.state.domainSearch || "").trim().toLowerCase();
+    context.selectedDomains = [
+      ...(this.state.unmatchedOwnedDomainNames || []).map((name) => ({
+        uuid: "",
+        name,
+        source: "",
+        grantedPower: "",
+        bonusSkillsLabel: "",
+        canRemove: false
+      })),
+      ...(this.state.selectedDomainUuids || [])
+        .map((uuid) => this.domainChoices.find((d) => d.uuid === uuid))
+        .filter(Boolean)
+        .map((dom) => ({ ...dom, canRemove: !ownedDomainSet.has(dom.uuid) }))
+    ];
+    context.availableDomainChoices = this.domainChoices.filter((d) => {
+      if (selectedDomainSet.has(d.uuid)) return false;
+      if (!domainQuery) return true;
+      return d.name.toLowerCase().includes(domainQuery) || d.grantedPower.toLowerCase().includes(domainQuery);
+    });
+    context.totalDomainsLoaded = this.domainChoices.length;
+    context.selectedDomainCount = this._selectedDomainCount();
+    context.canAddMoreDomains = domainInfo.total > 0 && context.selectedDomainCount < domainInfo.total;
+    context.domainsComplete = domainInfo.total <= 0 || context.selectedDomainCount >= domainInfo.total;
     const selectedClassObj = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
     context.selectedClassName = selectedClassObj?.name || "";
     context.classLevelXp = useClassLevelXp;
@@ -1104,6 +1333,7 @@ export class LevelUpWizard extends BaseApplication {
       if (!prop) return;
       if (prop === "selectedClassUuid") this.state.selectedClassUuid = el.value;
       else if (prop === "classSearch") this.state.classSearch = el.value;
+      else if (prop === "domainSearch") this.state.domainSearch = el.value;
       else if (prop === "hpMethod") this.state.hpMethod = el.value;
       else if (prop === "hpManual") this.state.hpManual = Math.max(1, Number(el.value) || 1);
       else if (prop === "featSearch") this.state.featSearch = el.value;
@@ -1184,6 +1414,25 @@ export class LevelUpWizard extends BaseApplication {
       this.render();
     });
 
+    html.find(".class-variant-toggle").click((ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const uuid = ev.currentTarget.dataset.parentUuid || "";
+      if (!uuid) return;
+      const expanded = { ...(this.state.expandedClassParents || {}) };
+      expanded[uuid] = !expanded[uuid];
+      this.state.expandedClassParents = expanded;
+      this.render();
+    });
+
+    html.find(".wizard-subclass-pill").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      if (!uuid || this.state.activeClassUuid === uuid) return;
+      this.state.activeClassUuid = uuid;
+      this.render();
+    });
+
     html.find(".class-choice").click((ev) => {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid || "";
@@ -1213,6 +1462,37 @@ export class LevelUpWizard extends BaseApplication {
       if ((this.state.showUnavailable === true) === show && !resetSkill) return;
       this.state.showUnavailable = show;
       if (ev.currentTarget.dataset.resetSkillFilter === "true") this.state.skillFilter = "all";
+      this.render();
+    });
+
+    html.find(".set-class-type-filter").click((ev) => {
+      ev.preventDefault();
+      const filter = ev.currentTarget.dataset.classTypeFilter || "all";
+      const current = this.state.classTypeFilter || "all";
+      this.state.classTypeFilter = current === filter ? "all" : filter;
+      this.render();
+    });
+
+    html.find(".wizard-add-domain-btn").click((ev) => {
+      ev.preventDefault();
+      const sel = html.find(".wizard-domain-select")[0];
+      const uuid = sel?.value;
+      if (!uuid) {
+        ui.notifications?.warn("Select a domain from the dropdown first.");
+        return;
+      }
+      const allowance = this._getDomainAllowance().total;
+      const current = this.state.selectedDomainUuids || [];
+      if (current.includes(uuid) || (allowance > 0 && this._selectedDomainCount() >= allowance)) return;
+      this.state.selectedDomainUuids = [...current, uuid];
+      this.render();
+    });
+
+    html.find(".wizard-remove-domain-btn").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid;
+      if (!uuid || (this.state.ownedDomainUuids || []).includes(uuid)) return;
+      this.state.selectedDomainUuids = (this.state.selectedDomainUuids || []).filter((u) => u !== uuid);
       this.render();
     });
 
@@ -1298,6 +1578,19 @@ export class LevelUpWizard extends BaseApplication {
     if (!this.state.selectedClassUuid) {
       ui.notifications.warn("Select a class to level up.");
       return;
+    }
+    await this._hydrateActorDomains();
+    const domainInfo = this._getDomainAllowance();
+    if (domainInfo.total > 0) {
+      await this._loadDomainChoices();
+      if (this._selectedDomainCount() < domainInfo.total) {
+        ui.notifications.warn(
+          this.domainChoices.length
+            ? `Choose ${domainInfo.total} domain${domainInfo.total === 1 ? "" : "s"} before applying this level.`
+            : "This class needs domains, but no domain compendium is available."
+        );
+        return;
+      }
     }
     const abilityCfg = this._abilityPointsConfig();
     if (this._skillSpent() > this._skillPointBudget()) {
@@ -1510,6 +1803,25 @@ export class LevelUpWizard extends BaseApplication {
         const exists = this.actor.items.some((i) => i.type === "feat" && i.name.toLowerCase() === featDoc.name.toLowerCase());
         if (!exists) await this.actor.createEmbeddedDocuments("Item", [featDoc.toObject()]);
       }
+    }
+    if (domainInfo.total > 0 && (this.state.selectedDomainUuids || []).length) {
+      const existingDomainNames = new Set(
+        this.actor.items.filter(isDomainItem).map((i) => String(i.name || "").trim().toLowerCase())
+      );
+      const domainItems = [];
+      for (const uuid of this.state.selectedDomainUuids) {
+        const domDoc = await fromUuid(uuid);
+        if (!domDoc) continue;
+        const key = String(domDoc.name || "").trim().toLowerCase();
+        if (existingDomainNames.has(key)) continue;
+        existingDomainNames.add(key);
+        const domData = domDoc.toObject();
+        domData.type = "feature";
+        domData.system = domData.system || {};
+        domData.system.featureType = "domain";
+        domainItems.push(domData);
+      }
+      if (domainItems.length) await this.actor.createEmbeddedDocuments("Item", domainItems);
     }
     for (const uuid of this.state.selectedSpellUuids) {
       const spellDoc = await fromUuid(uuid);
