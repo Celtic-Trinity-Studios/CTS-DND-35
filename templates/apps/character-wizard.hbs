@@ -10,11 +10,11 @@
   </div>
   <div class="wizard-classic-body">
     <aside class="wizard-classic-nav">
+      <button type="button" class="step-indicator {{#if isStep5}}active{{/if}}" data-step="5">Abilities</button>
       <button type="button" class="step-indicator {{#if isStep1}}active{{/if}}" data-step="1">Gender</button>
       <button type="button" class="step-indicator {{#if isStep2}}active{{/if}}" data-step="2">Race</button>
       <button type="button" class="step-indicator {{#if isStep3}}active{{/if}}" data-step="3">Class</button>
       <button type="button" class="step-indicator {{#if isStep4}}active{{/if}}" data-step="4">Alignment</button>
-      <button type="button" class="step-indicator {{#if isStep5}}active{{/if}}" data-step="5">Abilities</button>
       <button type="button" class="step-indicator {{#if isStep6}}active{{/if}}" data-step="6">Templates</button>
       <button type="button" class="step-indicator {{#if isStep7}}active{{/if}}" data-step="7">Skills</button>
       <button type="button" class="step-indicator {{#if isStep8}}active{{/if}}" data-step="8">Feats</button>
@@ -44,24 +44,6 @@
             <div class="form-group">
               <label>Character Name</label>
               <input type="text" data-prop="basics.name" value="{{state.basics.name}}" />
-            </div>
-            <div class="wizard-origin-box">
-              <div class="wizard-origin-head">
-                <strong>Starting Mode</strong>
-                <div class="wizard-availability-toggle" role="group" aria-label="Starting mode">
-                  <button type="button" class="set-level0-mode{{#unless isLevel0}} active{{/unless}}" data-level0="false">Standard</button>
-                  <button type="button" class="set-level0-mode{{#if isLevel0}} active{{/if}}" data-level0="true">Zero to Hero</button>
-                </div>
-              </div>
-              {{#if isLevel0}}
-              <p class="notes" style="margin:6px 0 0;">
-                <strong>Zero to Hero (Level 0):</strong> Start at Level 0 with Commoner stats (all 10s, d4 HP, 0 BAB/saves). Lower stats down to 2 using symmetric 3.5e point buy to raise others or buy extra feats (2, 3, 4… pts). Racial bonuses apply afterward. Advance to Level 1 for free into a standard class (replacing Commoner), and gain <strong>+2 stat points per level</strong> up to Level 12 (max +1 per stat).
-              </p>
-              {{else}}
-              <p class="notes" style="margin:6px 0 0;">
-                Standard 3.5e SRD character creation starting at Level 1 or higher. Switch to <strong>Zero to Hero</strong> to start at Level 0 with custom progression overrides.
-              </p>
-              {{/if}}
             </div>
           </div>
         </div>
@@ -365,6 +347,24 @@
 
       {{#if isStep5}}
       <div class="wizard-step-head"><h3>Select Ability Scores for your Character</h3></div>
+      <div class="wizard-origin-box wizard-origin-box--abilities">
+        <div class="wizard-origin-head">
+          <strong>Starting Mode</strong>
+          <div class="wizard-availability-toggle" role="group" aria-label="Starting mode">
+            <button type="button" class="set-level0-mode{{#unless isLevel0}} active{{/unless}}" data-level0="false">Standard</button>
+            <button type="button" class="set-level0-mode{{#if isLevel0}} active{{/if}}" data-level0="true">Zero to Hero</button>
+          </div>
+        </div>
+        {{#if isLevel0}}
+        <p class="notes" style="margin:6px 0 0;">
+          <strong>Zero to Hero (Level 0):</strong> Start at Level 0 with Commoner stats (all 10s, d4 HP, 0 BAB/saves). Lower stats down to 2 using symmetric 3.5e point buy to raise others or buy extra feats (2, 3, 4… pts). Racial bonuses apply afterward. Advance to Level 1 for free into a standard class (replacing Commoner), and gain <strong>+2 stat points per level</strong> up to Level 12 (max +1 per stat).
+        </p>
+        {{else}}
+        <p class="notes" style="margin:6px 0 0;">
+          Standard 3.5e SRD character creation starting at Level 1 or higher. Switch to <strong>Zero to Hero</strong> to start at Level 0 with custom progression overrides.
+        </p>
+        {{/if}}
+      </div>
       {{#if isLevel0}}
       <div class="wizard-level0-banner wizard-level0-banner--compact">
         <strong>Zero to Hero — Symmetric 3.5e Point Buy:</strong> All base stats start at <strong>10</strong> with <strong>0 points</strong>. Lower a stat (min <strong>2</strong>) to earn points, raise stats (max <strong>18</strong>), or trade points for extra feats. Racial modifiers are applied afterward.

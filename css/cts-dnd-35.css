@@ -1279,6 +1279,11 @@
   border: 1px solid #3c3c46;
   border-radius: 4px;
 }
+.cts-dnd-35.wizard-classic .wizard-origin-box--abilities {
+  margin-top: 0;
+  margin-bottom: 8px;
+  flex: 0 0 auto;
+}
 .cts-dnd-35.wizard-classic .wizard-origin-head {
   display: flex;
   align-items: center;

@@ -142,7 +142,7 @@ export class CharacterWizard extends BaseApplication {
     this._availableSpellLevelsByUuid = {};
     this._hydratedFromActor = false;
     this.state = {
-      step: 1,
+      step: 5,
       level0Mode: false,
       boughtFeats: 0,
       basics: {
@@ -830,7 +830,15 @@ export class CharacterWizard extends BaseApplication {
         : (chosen.length
             ? chosen.map((c) => `${c.name} ${c.level}`).join(" / ")
             : "—");
+    const method = this.state.abilityMethod || "array";
     const chips = [
+      {
+        label: "Abilities",
+        value: isLevel0
+          ? `Pt Buy (${context.pointBuyRemaining})`
+          : method === "pointbuy" ? "Point buy" : method === "roll" ? "Roll" : method === "grid6x6" ? "6×6 Grid" : "Array",
+        step: 5
+      },
       { label: "Name", value: name, step: 1 },
       { label: "Gender", value: gender, step: 1 },
       { label: "Race", value: race, step: 2 },
@@ -844,14 +852,6 @@ export class CharacterWizard extends BaseApplication {
       chips.push({ label: "2nd", value: secondary, step: 3 });
     }
     chips.push({ label: "Align", value: align, step: 4 });
-    const method = this.state.abilityMethod || "array";
-    chips.push({
-      label: "Abilities",
-      value: isLevel0
-        ? `Pt Buy (${context.pointBuyRemaining})`
-        : method === "pointbuy" ? "Point buy" : method === "roll" ? "Roll" : method === "grid6x6" ? "6×6 Grid" : "Array",
-      step: 5
-    });
     const tplList = context.selectedTemplates || [];
     chips.push({
       label: "Templates",
@@ -1856,7 +1856,7 @@ export class CharacterWizard extends BaseApplication {
     // Navigation via clickable tabs
     html.find(".step-indicator").click((ev) => {
       ev.preventDefault();
-      const step = Number(ev.currentTarget.dataset.step) || 1;
+      const step = Number(ev.currentTarget.dataset.step) || 5;
       this.state.step = Math.min(9, Math.max(1, step));
       this.render();
     });
