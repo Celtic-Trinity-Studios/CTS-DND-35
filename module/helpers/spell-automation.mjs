@@ -89,6 +89,19 @@ export function normalizeSpellName(name) {
   return NAME_ALIASES[s] ?? s;
 }
 
+function invocationSpellAlias(spell, description = "") {
+  const school = String(spell?.system?.school || "").trim().toLowerCase();
+  const name = String(spell?.name || "");
+  const looksInvocation = school === "invocation" || /\((least|lesser|greater|dark);/i.test(name);
+  if (!looksInvocation) return "";
+  const plain = String(description || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const match = plain.match(/\b(?:functions?|works?)\s+(?:as|like)\s+(?:the\s+)?([a-z][a-z'’\-\s,]{2,40}?)\s+spell\b/i);
+  return match ? match[1].replace(/[’]/g, "'").trim() : "";
+}
+
 function decodeHtml(html) {
   return String(html ?? "")
     .replace(/&nbsp;/gi, " ")
@@ -1072,6 +1085,15 @@ export function resolveSpellAutomation(spell, casterLevel = 1, { extended = fals
   const normName = normalizeSpellName(spell.name);
   if (!spec && normName && Object.prototype.hasOwnProperty.call(SPELL_REGISTRY, normName)) {
     spec = SPELL_REGISTRY[normName](cl);
+  }
+
+  // 2b. Invocations that duplicate a spell ("functions as the darkness spell")
+  if (!spec) {
+    const alias = invocationSpellAlias(spell, descRaw);
+    const aliasKey = alias ? normalizeSpellName(alias) : "";
+    if (aliasKey && Object.prototype.hasOwnProperty.call(SPELL_REGISTRY, aliasKey)) {
+      spec = SPELL_REGISTRY[aliasKey](cl);
+    }
   }
 
   // 3. Explicit `system.damage.parts`

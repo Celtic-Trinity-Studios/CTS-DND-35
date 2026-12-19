@@ -100,6 +100,9 @@ assert.equal(magicHit.finalAmount, 8);
 const fireHit = resolveIncomingDamage({ rawAmount: 14, damageType: "fire", derived: { magic: true }, targetDefense: def });
 assert.equal(fireHit.finalAmount, 4);
 
+const blastHit = resolveIncomingDamage({ rawAmount: 8, damageType: "", derived: { ignoreDr: true }, targetDefense: def });
+assert.equal(blastHit.finalAmount, 8);
+
 // 6. computeDamageApplication (lethal with temp HP & tracked tempSources, nonlethal, negative HP)
 const lethalRes = computeDamageApplication({
   hp: { value: 20, max: 20, temp: 3, nonlethal: 0, tempSources: [{ label: "Aid", amount: 4 }] },
@@ -175,6 +178,8 @@ assert.equal(isAttackOutOfReach({ isRanged: false, distanceFt: 25, reachFt: 5 })
 assert.equal(isAttackOutOfReach({ isRanged: false, distanceFt: 5, reachFt: 5 }), false);
 assert.equal(isAttackOutOfReach({ isRanged: false, distanceFt: 10, reachFt: 10 }), false);
 assert.equal(isAttackOutOfReach({ isRanged: true, distanceFt: 25, reachFt: 5 }), false);
+assert.equal(isAttackOutOfReach({ isRanged: true, distanceFt: 65, rangeFt: 60 }), true);
+assert.equal(isAttackOutOfReach({ isRanged: true, distanceFt: 60, rangeFt: 60 }), false);
 assert.equal(isAttackOutOfReach({ isRanged: false, distanceFt: null, reachFt: 5 }), false);
 
 // 9. describeHealthState

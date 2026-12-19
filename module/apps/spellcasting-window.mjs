@@ -54,6 +54,13 @@ import {
   tokensInSquares,
 } from "../hooks/spell-areas.mjs";
 import { applySpellAutomation } from "../hooks/spell-automation.mjs";
+import { resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
+import {
+  buildWarlockCastEntries,
+  ELDRITCH_BLAST_ATTACK_ID,
+  HEALING_BLAST_ATTACK_ID,
+  warlockSpellCastKind,
+} from "../helpers/warlock-blast.mjs";
 import {
   resolveDefaultAttacker,
   resolveDefaultTarget,
@@ -526,7 +533,7 @@ export class SpellcastingWindow extends BaseApplication {
     const domainSpells = domainEntries.map((entry) => this._buildDomainSpellProxy(caster, entry, spellLookup, summary));
     this._domainSpellProxies = new Map(domainSpells.map((spell) => [spell.id, spell]));
 
-    const allSpells = [...ownedSpells, ...domainSpells]
+    const allSpells = [...ownedSpells, ...domainSpells, ...buildWarlockCastEntries(caster)]
       .sort((a, b) => {
         const la = Number(a.system?.spellLevel) || 0;
         const lb = Number(b.system?.spellLevel) || 0;
@@ -1115,6 +1122,11 @@ export class SpellcastingWindow extends BaseApplication {
       }
       const spell = await this._resolveCastSpell(caster, spellId);
       if (!spell) return;
+      const blastKind = warlockSpellCastKind(spell, caster);
+      if (blastKind) {
+        await this._castWarlockBlast(caster, spell, blastKind);
+        return;
+      }
       if (this.state.spendSlot && spell._domain && Math.max(0, Math.floor(Number(spell._domain.remaining) || 0)) <= 0) {
         ui.notifications.warn(`${spell.name} has already been cast today. Domain spells renew after rest.`);
         return;
@@ -1461,7 +1473,46 @@ export class SpellcastingWindow extends BaseApplication {
     };
   }
 
+  async _castWarlockBlast(caster, spell, kind) {
+    const casterToken = this._getCasterToken();
+    const targetToken = this._getTargetToken();
+    const result = await resolveWarlockBlastCast({
+      caster,
+      casterToken,
+      targetToken,
+      kind,
+      spellName: spell?.name || "Eldritch Blast",
+      asInvocation: Boolean(spell && !spell._warlockBlast),
+      spellLevel: Math.max(1, Math.floor(Number(spell?.system?.spellLevel) || 1)),
+    });
+    if (!result.ok && !result.lines.length) return;
+
+    const targetName = targetToken?.name || targetToken?.actor?.name || "";
+    this._pushHistory({
+      id: foundry.utils.randomID(),
+      title: spell?.name || "Eldritch Blast",
+      targetName: targetName || "No target",
+      outcomeClass: result.hit ? "hit" : "miss",
+      outcomeLabel: result.hit ? "HIT" : "MISS",
+      summary: `<span>${_escapeHtml((result.notes || []).join(" · ") || spell?.name || "Blast")}</span>`,
+      notesText: (result.notes || []).join(" · "),
+    });
+
+    const flavor = targetName
+      ? `${_escapeHtml(casterToken?.name || caster.name)} uses ${_escapeHtml(spell?.name || "Eldritch Blast")} on ${_escapeHtml(targetName)}`
+      : `${_escapeHtml(casterToken?.name || caster.name)} uses ${_escapeHtml(spell?.name || "Eldritch Blast")}`;
+    const rendered = (result.lines || []).map((line) => `<p>${line}</p>`).join("");
+    await this._postChat(caster, casterToken, {
+      flavor,
+      content: `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(spell?.name || "Eldritch Blast")}</h3>${rendered}</div>`,
+      rolls: result.rolls || [],
+    });
+  }
+
   async _resolveCastSpell(caster, spellId) {
+    if (spellId === ELDRITCH_BLAST_ATTACK_ID || spellId === HEALING_BLAST_ATTACK_ID) {
+      return buildWarlockCastEntries(caster).find((entry) => entry.id === spellId) || null;
+    }
     const owned = caster?.items?.get(spellId);
     if (owned) return owned;
     const parsed = parseDomainSpellEntryId(spellId);

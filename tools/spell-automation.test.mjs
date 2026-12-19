@@ -334,4 +334,14 @@ assert.deepEqual(formatModifierSummary({ sizeSteps: 1, str: 2, dex: -2 }), ["+1 
   );
 }
 
+const invocationAlias = resolveSpellAutomation({
+  name: "Walk Unseen (Least; 2nd)",
+  system: {
+    school: "invocation",
+    description: "<p>This invocation functions as the invisibility spell.</p>",
+  },
+}, 3);
+assert.ok(invocationAlias);
+assert.equal(invocationAlias.spellKey, "walk unseen");
+
 console.log("spell-automation tests passed");

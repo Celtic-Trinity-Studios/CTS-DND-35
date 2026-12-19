@@ -27,6 +27,9 @@ import {
 import { concealmentNote } from "../helpers/lighting.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
 import { formatCreatureNameHtml, getVisibleCreatureName } from "../hooks/monster-knowledge.mjs";
+import { healingBlastEffect } from "../helpers/special-classes.mjs";
+import { computeHealingApplication } from "../helpers/spell-automation.mjs";
+import { appendWarlockAttacks } from "../helpers/warlock-blast.mjs";
 import { applyDamageToTarget, undoDamageOnTarget } from "../utils/combat-damage.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
@@ -339,17 +342,19 @@ export class CombatWindow extends BaseApplication {
 
     const tempAttack = Math.floor(Number(this.state.tempAttack) || 0);
     const tempDamage = Math.floor(Number(this.state.tempDamage) || 0);
-    const attacks = collectAvailableAttacks(attacker).map((atk) => {
+    const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker)).map((atk) => {
       const sheetFlanking = (atk.notes || []).some((n) => String(n).includes("Flanking"));
       const hr = getHouseRules();
       const flankAmt = hr.flankingBonus ?? 2;
       const flankBonus = !atk.mode.isRanged && flanking && !sheetFlanking ? flankAmt : 0;
       const totalModShift = tempAttack + flankBonus;
       const adjustedBonuses = atk.attackBonuses.map((b) => b + totalModShift);
+      const rangeLimit = atk.rangeFt ?? reachFt;
       const outOfReach = isAttackOutOfReach({
         isRanged: Boolean(atk.mode?.isRanged),
         distanceFt,
         reachFt,
+        rangeFt: atk.rangeFt ?? null,
       });
       const effectiveDamage = composeDamageFormula(atk.damageFormula, tempDamage, 1);
 
@@ -360,7 +365,8 @@ export class CombatWindow extends BaseApplication {
         hasShift: totalModShift !== 0 || tempDamage !== 0,
         effectiveDamage,
         outOfReach,
-        reachFt,
+        reachFt: rangeLimit,
+        rangeFt: atk.rangeFt ?? null,
         notesText: (atk.notes || []).join(" · "),
       };
     });
@@ -771,7 +777,7 @@ export class CombatWindow extends BaseApplication {
         return;
       }
 
-      const attacks = collectAvailableAttacks(attacker);
+      const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker));
       const attack = attacks.find((a) => a.id === attackId);
       if (!attack) return;
 
@@ -789,14 +795,17 @@ export class CombatWindow extends BaseApplication {
           isRanged: Boolean(attack.mode?.isRanged),
           distanceFt,
           reachFt,
+          rangeFt: attack.rangeFt ?? null,
         })
       ) {
-        const warn =
-          game.i18n?.format?.("CTSDND35.CombatWindow.OutOfReach", {
-            name: attack.name,
-            distance: distanceFt,
-            reach: reachFt,
-          }) || `${attack.name} is out of reach (${distanceFt} ft away, reach ${reachFt} ft).`;
+        const limit = attack.rangeFt ?? reachFt;
+        const warn = attack.rangeFt
+          ? `${attack.name} is out of range (${distanceFt} ft away, range ${limit} ft).`
+          : game.i18n?.format?.("CTSDND35.CombatWindow.OutOfReach", {
+              name: attack.name,
+              distance: distanceFt,
+              reach: reachFt,
+            }) || `${attack.name} is out of reach (${distanceFt} ft away, reach ${reachFt} ft).`;
         ui.notifications?.warn(warn);
         return;
       }
@@ -1226,7 +1235,9 @@ export class CombatWindow extends BaseApplication {
               if (critIgnoreDr) {
                 notes.push("DR ignored");
               }
-              if (defense) {
+              if (attack.healingBlast) {
+                finalDamage = rawWithExtra;
+              } else if (defense) {
                 const effectiveDefense = critIgnoreDr ? { ...defense, dr: [] } : defense;
                 const mitigated = resolveIncomingDamage({
                   rawAmount: rawWithExtra,
@@ -1239,7 +1250,7 @@ export class CombatWindow extends BaseApplication {
               } else {
                 finalDamage = rawWithExtra;
               }
-              const typeStr = attack.damageType ? ` ${attack.damageType}` : "";
+              const typeStr = attack.healingBlast ? " healing" : attack.damageType ? ` ${attack.damageType}` : "";
               const nlStr = attack.nonlethal ? " nonlethal" : "";
               damageSummary = `${finalDamage}${typeStr}${nlStr}`;
             } catch (err) {
@@ -1248,7 +1259,28 @@ export class CombatWindow extends BaseApplication {
             }
           }
 
-          if (target && finalDamage > 0 && this.state.autoApplyDamage) {
+          if (target && finalDamage > 0 && this.state.autoApplyDamage && attack.healingBlast) {
+            const creatureType = target.system?.details?.creatureType || target.system?.traits?.type || "";
+            const effect = healingBlastEffect(creatureType);
+            if (effect === "none") {
+              notes.push("Healing blast has no effect");
+            } else if (effect === "damage") {
+              applyResult = await applyDamageToTarget(target, {
+                amount: finalDamage,
+                sourceActorName: attacker.name,
+                attackName: attack.name,
+              });
+              if (!applyResult.ok && applyResult.error) notes.push(`Damage not applied: ${applyResult.error}`);
+              else if (applyResult.ok) notes.push("Undead damaged");
+            } else if (!target.isOwner && !game.user?.isGM) {
+              notes.push(`Healing blast restores ${finalDamage} HP`);
+            } else {
+              const calc = computeHealingApplication({ hp: target.system?.attributes?.hp || {}, amount: finalDamage });
+              if (Object.keys(calc.patch).length) await target.update(calc.patch);
+              notes.push(`Healed ${calc.healed}`);
+              applyResult = { ok: true };
+            }
+          } else if (target && finalDamage > 0 && this.state.autoApplyDamage) {
             applyResult = await applyDamageToTarget(target, {
               amount: finalDamage,
               nonlethal: attack.nonlethal,

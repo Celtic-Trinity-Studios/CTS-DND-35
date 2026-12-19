@@ -1,0 +1,249 @@
+/**
+ * Runtime resolution for warlock eldritch blast, healing blast, and Hideous Blow.
+ */
+
+import {
+  evaluateAttackRoll,
+  formatSigned,
+  getTargetDefense,
+  resolveIncomingDamage,
+  tokenDistanceFt,
+} from "../helpers/combat-resolution.mjs";
+import { computeHealingApplication } from "../helpers/spell-automation.mjs";
+import { healingBlastEffect, warlockEldritchBlast } from "../helpers/special-classes.mjs";
+import {
+  buildWarlockAttackRows,
+  ELDRITCH_BLAST_ATTACK_ID,
+  HEALING_BLAST_ATTACK_ID,
+  HIDEOUS_BLOW_ATTACK_ID,
+  warlockBlastRangeFt,
+  warlockLevelOf,
+  warlockSpellCastKind,
+} from "../helpers/warlock-blast.mjs";
+import { applyDamageToTarget } from "../utils/combat-damage.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
+
+function esc(str) {
+  const fn = foundry?.utils?.escapeHTML;
+  if (typeof fn === "function") return fn(String(str ?? ""));
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function naturalFromRoll(roll) {
+  return roll?.terms?.find((t) => t.faces === 20)?.results?.[0]?.result ?? roll?.total ?? 0;
+}
+
+async function rollFormula(formula) {
+  const roll = new Roll(String(formula || "0"));
+  await roll.evaluate();
+  return roll;
+}
+
+function firstTargetToken(explicit = null) {
+  if (explicit?.actor) return explicit;
+  const targeted = [...(game.user?.targets ?? [])];
+  return targeted.find((t) => t?.actor) ?? null;
+}
+
+async function applyHealingBlast(targetActor, amount, sourceName) {
+  const creatureType = targetActor.system?.details?.creatureType || targetActor.system?.traits?.type || "";
+  const effect = healingBlastEffect(creatureType);
+  if (effect === "none") {
+    return { applied: false, line: `Healing blast has no effect on ${esc(targetActor.name)}.` };
+  }
+  if (effect === "damage") {
+    const applied = await applyDamageToTarget(targetActor, {
+      amount,
+      sourceActorName: sourceName,
+      attackName: "Healing blast",
+    });
+    if (!applied?.ok) return { applied: false, line: applied?.error || "Could not apply healing blast damage." };
+    return { applied: true, line: `Healing blast deals <strong>${amount}</strong> damage to undead ${esc(targetActor.name)}.` };
+  }
+  if (!targetActor.isOwner && !game.user?.isGM) {
+    return { applied: false, line: `Healing blast restores ${amount} HP to ${esc(targetActor.name)}.` };
+  }
+  const calc = computeHealingApplication({ hp: targetActor.system?.attributes?.hp || {}, amount });
+  if (Object.keys(calc.patch).length) await targetActor.update(calc.patch);
+  return { applied: true, line: `Healing blast restores <strong>${calc.healed}</strong> HP to ${esc(targetActor.name)}.` };
+}
+
+/**
+ * Roll and apply a warlock blast attack.
+ * @returns {Promise<{ ok: boolean, hit: boolean, lines: string[], notes: string[], rolls: Roll[], amount: number }>}
+ */
+export async function resolveWarlockBlastCast({
+  caster,
+  casterToken = null,
+  targetToken = null,
+  kind = "blast",
+  spellName = "",
+  asInvocation = false,
+  spellLevel = 1,
+} = {}) {
+  const empty = { ok: false, hit: false, lines: [], notes: [], rolls: [], amount: 0 };
+  if (!caster) return empty;
+  const level = warlockLevelOf(caster);
+  const blast = warlockEldritchBlast(level);
+  if (!blast) {
+    ui.notifications?.warn("This character has no eldritch blast.");
+    return empty;
+  }
+
+  const rows = buildWarlockAttackRows(caster);
+  const attackId =
+    kind === "heal" ? HEALING_BLAST_ATTACK_ID : kind === "hideous" ? HIDEOUS_BLOW_ATTACK_ID : ELDRITCH_BLAST_ATTACK_ID;
+  const attack = rows.find((row) => row.id === attackId) || rows.find((row) => row.id === ELDRITCH_BLAST_ATTACK_ID);
+  if (!attack) {
+    ui.notifications?.warn("Eldritch blast is not available.");
+    return empty;
+  }
+
+  const token = casterToken || caster.getActiveTokens?.()?.[0] || null;
+  const target = firstTargetToken(targetToken);
+  const targetActor = target?.actor ?? null;
+  const gridSize = canvas?.grid?.size || 100;
+  const gridDist = Number(canvas?.scene?.grid?.distance) || 5;
+  const distanceFt = token && target ? tokenDistanceFt(token, target, gridSize, gridDist) : null;
+  const rangeFt = kind === "hideous" ? Math.max(5, Math.floor(Number(caster.system?.traits?.reachFt) || 5)) : warlockBlastRangeFt(caster);
+  if (distanceFt != null && distanceFt > rangeFt) {
+    ui.notifications?.warn(`${attack.name} is out of range (${distanceFt} ft away, range ${rangeFt} ft).`);
+    return empty;
+  }
+
+  const rolls = [];
+  const lines = [];
+  const notes = [];
+  const label = spellName || attack.name;
+  const bonus = Math.floor(Number(attack.attackBonuses?.[0]) || 0);
+
+  const failureChance = Math.max(0, Math.floor(Number(caster.system?.spellcasting?.arcaneSpellFailureTotal) || 0));
+  const divine = caster.system?.specialClasses?.warlock?.divine === true;
+  if (asInvocation && !divine && failureChance > 0) {
+    const check = await rollFormula("1d100");
+    rolls.push(check);
+    const failed = check.total <= failureChance;
+    lines.push(`Failure chance ${failureChance}%: rolled <strong>${check.total}</strong> — ${failed ? "invocation fails" : "invocation succeeds"}`);
+    notes.push(`ASF ${check.total}/${failureChance}%`);
+    if (failed) return { ok: true, hit: false, lines, notes, rolls, amount: 0 };
+  }
+
+  const castDefensively = caster.system?.attributes?.combat?.castDefensively === true
+    || caster.system?.attributes?.combat?.castDefensively === "true";
+  if (asInvocation && castDefensively) {
+    const skill = Math.floor(Number(caster.system?.skills?.con?.total) || 0);
+    const dc = 15 + Math.max(1, Math.floor(Number(spellLevel) || 1));
+    const conc = await rollFormula(`1d20 ${skill >= 0 ? "+" : "-"} ${Math.abs(skill)}`);
+    rolls.push(conc);
+    const ok = conc.total >= dc;
+    lines.push(`Defensive casting: <strong>${conc.total}</strong> vs DC ${dc} — ${ok ? "maintained" : "invocation lost"}`);
+    notes.push(`Conc ${conc.total} vs ${dc}`);
+    if (!ok) return { ok: true, hit: false, lines, notes, rolls, amount: 0 };
+  }
+
+  const atkRoll = await rollFormula(`1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`);
+  rolls.push(atkRoll);
+  const natural = naturalFromRoll(atkRoll);
+  const defense = targetActor
+    ? getTargetDefense(targetActor.system, {
+        isRanged: Boolean(attack.mode?.isRanged),
+        isTouch: Boolean(attack.mode?.isTouch),
+        acMode: attack.mode?.isTouch ? "touch" : "auto",
+      })
+    : null;
+  const evalRes = evaluateAttackRoll({
+    total: atkRoll.total,
+    natural,
+    targetAc: defense ? defense.ac : null,
+    threat: attack.threat,
+    critImmune: defense?.critImmune ?? false,
+  });
+
+  const acText = defense ? ` vs ${defense.ac} ${defense.acLabel}` : "";
+  const targetLabel = targetActor ? esc(target?.name || targetActor.name) : "no target";
+  lines.push(
+    `${esc(label)}: <strong>${atkRoll.total}</strong> (d20: ${natural}, ${formatSigned(bonus)})${acText}` +
+      (targetActor ? ` against <strong>${targetLabel}</strong>` : ""),
+  );
+
+  if (!evalRes.hit) {
+    lines.push(targetActor ? "<strong>MISS</strong>" : "Attack rolled. Target a creature to resolve the hit.");
+    notes.push("Miss");
+    return { ok: true, hit: false, lines, notes, rolls, amount: 0 };
+  }
+
+  let confirmedCrit = false;
+  if (evalRes.isThreat && targetActor && !defense?.critImmune) {
+    const conf = await rollFormula(`1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`);
+    rolls.push(conf);
+    const confNat = naturalFromRoll(conf);
+    confirmedCrit = confNat !== 1 && (confNat === 20 || conf.total >= defense.ac);
+    lines.push(`Critical confirmation: <strong>${conf.total}</strong> — ${confirmedCrit ? `crit ×${attack.multiplier}` : "not confirmed"}`);
+  }
+
+  const dmgMult = confirmedCrit ? attack.multiplier : 1;
+  const dmgFormula = dmgMult > 1 ? Array.from({ length: dmgMult }, () => `(${attack.damageFormula})`).join(" + ") : attack.damageFormula;
+  const dmgRoll = await rollFormula(dmgFormula);
+  rolls.push(dmgRoll);
+  let amount = Math.max(0, Math.floor(Number(dmgRoll.total) || 0));
+
+  if (kind === "heal") {
+    lines.push(`Healing blast: <strong>${amount}</strong> <small>(${esc(attack.damageFormula)})</small>`);
+    notes.push(`Heal ${amount}`);
+    if (targetActor && getHouseRules().autoApplySpellEffects !== false) {
+      const healRes = await applyHealingBlast(targetActor, amount, caster.name);
+      lines.push(healRes.line);
+    } else if (!targetActor) {
+      lines.push("Target a creature to apply the healing blast.");
+    }
+    return { ok: true, hit: true, lines, notes, rolls, amount };
+  }
+
+  if (defense) {
+    const mitigated = resolveIncomingDamage({
+      rawAmount: amount,
+      damageType: attack.damageType,
+      derived: attack.derived,
+      targetDefense: defense,
+    });
+    amount = mitigated.finalAmount;
+    for (const note of mitigated.notes) notes.push(note);
+  }
+
+  lines.push(
+    `<strong>${confirmedCrit ? `CRIT ×${dmgMult}` : "HIT"}</strong> — damage <strong>${amount}</strong>` +
+      (attack.damageType ? ` ${esc(attack.damageType)}` : "") +
+      ` <small>(${esc(dmgFormula)})</small>`,
+  );
+  notes.push(`Dmg ${amount}`);
+
+  if (targetActor && amount > 0) {
+    const applied = await applyDamageToTarget(targetActor, {
+      amount,
+      sourceActorName: caster.name,
+      attackName: label,
+    });
+    if (applied?.ok) lines.push(`Applied <strong>${amount}</strong> damage to ${esc(targetActor.name)}.`);
+    else if (applied?.error) lines.push(esc(applied.error));
+  } else if (!targetActor) {
+    lines.push("Target a creature to apply the damage.");
+  }
+
+  return { ok: true, hit: true, lines, notes, rolls, amount };
+}
+
+export async function postWarlockBlastChat({ caster, casterToken = null, title, result }) {
+  const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+  const rendered = (result?.lines || []).map((line) => `<p>${line}</p>`).join("");
+  return ChatMessageDoc.create({
+    speaker: ChatMessageDoc.getSpeaker({ actor: caster, token: casterToken?.document ?? casterToken }),
+    rolls: result?.rolls || [],
+    content: `<div class="cts-dnd-35 chat-card"><h3>${esc(title)}</h3>${rendered}</div>`,
+  });
+}
+
+export { warlockSpellCastKind };

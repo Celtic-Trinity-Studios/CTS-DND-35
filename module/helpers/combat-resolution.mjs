@@ -229,7 +229,7 @@ export function resolveIncomingDamage({ rawAmount, damageType = "", derived = {}
   const energyRes = applyEnergyToDamage(raw, damageType, targetDefense.energy || {});
   if (energyRes.note) notes.push(energyRes.note);
 
-  const drRes = energyRes.isEnergy
+  const drRes = energyRes.isEnergy || derived.ignoreDr
     ? { amount: energyRes.amount, applied: 0, bypass: "" }
     : applyDamageReduction(energyRes.amount, {
         magic: Boolean(derived.magic),
@@ -547,11 +547,16 @@ export function resolveActorReachFt(actor, fallback = 5) {
  * @param {{ isRanged?: boolean, distanceFt?: number|null, reachFt?: number }} [opts]
  * @returns {boolean}
  */
-export function isAttackOutOfReach({ isRanged = false, distanceFt = null, reachFt = 5 } = {}) {
-  if (isRanged) return false;
+export function isAttackOutOfReach({ isRanged = false, distanceFt = null, reachFt = 5, rangeFt = null } = {}) {
   if (distanceFt === null || distanceFt === undefined || distanceFt === "") return false;
   const dist = Number(distanceFt);
   if (!Number.isFinite(dist)) return false;
+  if (isRanged) {
+    if (rangeFt === null || rangeFt === undefined || rangeFt === "") return false;
+    const range = Number(rangeFt);
+    if (!Number.isFinite(range)) return false;
+    return dist > range;
+  }
   const reach = Number(reachFt);
   const reachLimit = Number.isFinite(reach) ? Math.max(0, reach) : 5;
   return dist > reachLimit;

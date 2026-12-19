@@ -1,0 +1,349 @@
+/**
+ * Warlock eldritch blast and blast-shape attacks for the combat and casting screens.
+ * Pure helpers so Node tests can cover attack lists without Foundry.
+ */
+
+import { buildWeaponDerived } from "./combat-rules.mjs";
+import { classifyAttackMode, formatSigned } from "./combat-resolution.mjs";
+import { getSizeMods } from "./size-rules.mjs";
+import {
+  classLevelsForSpecialClasses,
+  isInvocationFeature,
+  parseInvocationLabel,
+  warlockEldritchBlast,
+} from "./special-classes.mjs";
+import { analyzeFeats, resolveRoundModifiers } from "./table-combat.mjs";
+
+export const ELDRITCH_BLAST_ATTACK_ID = "__eldritch_blast__";
+export const HEALING_BLAST_ATTACK_ID = "__healing_blast__";
+export const HIDEOUS_BLOW_ATTACK_ID = "__hideous_blow__";
+
+export function actorItemList(actor) {
+  const items = actor?.items;
+  if (!items) return [];
+  if (Array.isArray(items)) return items;
+  try {
+    return [...items];
+  } catch {
+    return [];
+  }
+}
+
+export function warlockLevelOf(actor) {
+  return classLevelsForSpecialClasses({ items: actorItemList(actor) }).warlock;
+}
+
+export function actorInvocations(actor) {
+  return actorItemList(actor).filter((item) => {
+    if (item?.type !== "spell" && item?.type !== "feature") return false;
+    return Boolean(parseInvocationLabel(item.name) || isInvocationFeature(item));
+  });
+}
+
+export function invocationBaseName(itemOrName) {
+  const name = typeof itemOrName === "string" ? itemOrName : itemOrName?.name;
+  const parsed = parseInvocationLabel(name);
+  return String(parsed?.baseName || name || "")
+    .replace(/\s*\(.*\)\s*$/, "")
+    .trim()
+    .toLowerCase();
+}
+
+export function knownBlastShapes(actor) {
+  const shapes = new Set();
+  for (const item of actorInvocations(actor)) {
+    const parsed = parseInvocationLabel(item.name);
+    if (parsed?.blastShape || /blast shape/i.test(String(item.name || ""))) {
+      shapes.add(invocationBaseName(item));
+    }
+  }
+  return shapes;
+}
+
+export function warlockBlastRangeFt(actor) {
+  return knownBlastShapes(actor).has("eldritch spear") ? 250 : 60;
+}
+
+export function warlockIsDivine(actor) {
+  if (actor?.system?.specialClasses?.warlock?.divine === true) return true;
+  return actor?.system?.spellcasting?.warlock?.divine === true;
+}
+
+export function warlockSpellCastKind(spell, actor = null) {
+  if (!spell) return "";
+  if (spell._warlockBlast === "heal" || spell.id === HEALING_BLAST_ATTACK_ID) return "heal";
+  if (spell._warlockBlast === "damage" || spell.id === ELDRITCH_BLAST_ATTACK_ID) return "blast";
+  const base = invocationBaseName(spell);
+  if (base === "hideous blow") return "hideous";
+  const parsed = parseInvocationLabel(spell.name);
+  if (parsed?.blastShape || parsed?.eldritchEssence) return "blast";
+  if (actor && warlockLevelOf(actor) > 0 && /^(eldritch blast|healing blast)$/i.test(base)) {
+    return base === "healing blast" ? "heal" : "blast";
+  }
+  return "";
+}
+
+function attackContext(actor) {
+  const systemData = actor?.system || {};
+  const attrs = systemData.attributes || {};
+  const items = actorItemList(actor);
+  const feats = attrs.featProfile || analyzeFeats(items);
+  const bab = Math.floor(Number(attrs.bab?.total) || 0);
+  const round = resolveRoundModifiers(attrs.combat || {}, feats, bab);
+  const sizeKey = systemData.traits?.effectiveSize || systemData.traits?.size || "med";
+  const mods = {};
+  for (const [key, ability] of Object.entries(systemData.abilities || {})) {
+    mods[key] = Math.floor(Number(ability?.mod) || 0);
+  }
+  const buffAttack = Math.trunc(Number(attrs.buffAttackBonus) || 0);
+  const buffRanged = Math.trunc(Number(attrs.buffRangedAttackBonus) || 0);
+  return {
+    bab,
+    strMod: mods.str || 0,
+    dexMod: mods.dex || 0,
+    mods,
+    sizeAttack: getSizeMods(sizeKey).attack || 0,
+    attackPenalty: Math.floor(Number(attrs.attackRollPenalty) || 0) - buffAttack,
+    meleeAttackPenalty: feats.flawNoncombatant ? 2 : 0,
+    rangedAttackPenalty: (feats.flawShaky ? 2 : 0) - buffRanged,
+    damagePenalty: Math.floor(Number(attrs.damageRollPenalty) || 0),
+    pointBlank: Boolean(round.pointBlank),
+    sizeKey,
+    weaponFinesse: Boolean(feats.weaponFinesse),
+    feats,
+  };
+}
+
+function singleAttackDerived(derived) {
+  const bonus = Math.floor(Number(derived?.attackBonuses?.[0]) || 0);
+  return {
+    ...derived,
+    attackBonuses: [bonus],
+    attackLabel: formatSigned(bonus),
+  };
+}
+
+function attackRow({ id, name, img, modeSystem, derived, notes, rangeFt, healingBlast = false, ignoreDr = false }) {
+  const mode = classifyAttackMode(modeSystem);
+  const clean = singleAttackDerived(derived);
+  if (ignoreDr) clean.ignoreDr = true;
+  return {
+    id,
+    item: null,
+    name,
+    img,
+    itemType: "attack",
+    isUnarmedFallback: false,
+    warlock: true,
+    healingBlast,
+    rangeFt,
+    mode,
+    attackBonuses: [...clean.attackBonuses],
+    attackLabel: clean.attackLabel,
+    primaryBonus: clean.attackBonuses[0],
+    primaryBonusLabel: formatSigned(clean.attackBonuses[0]),
+    baseDamageFormula: clean.baseDamageFormula || clean.damageFormula || "0",
+    damageFormula: clean.damageFormula || "0",
+    damageType: clean.damageType || "",
+    threat: clean.threat ?? 20,
+    multiplier: clean.multiplier ?? 2,
+    critLabel: (clean.threat ?? 20) < 20 ? `${clean.threat}–20/×${clean.multiplier ?? 2}` : `20/×${clean.multiplier ?? 2}`,
+    nonlethal: false,
+    notes: [...notes, ...(Array.isArray(clean.notes) ? clean.notes : [])],
+    consumeAmmo: false,
+    quantity: 1,
+    outOfAmmo: false,
+    canFullAttack: false,
+    derived: clean,
+  };
+}
+
+function bestMeleeSource(actor) {
+  let best = null;
+  for (const item of actorItemList(actor)) {
+    if (item?.type !== "weapon" && item?.type !== "attack") continue;
+    const mode = classifyAttackMode(item.system || {});
+    if (mode.isRanged) continue;
+    const derived = item.system?.derived;
+    if (!derived?.attackBonuses?.length) continue;
+    const bonus = Math.floor(Number(derived.attackBonuses[0]) || 0);
+    if (!best || bonus > best.bonus) {
+      best = {
+        bonus,
+        name: item.name || "Melee attack",
+        derived,
+        damageFormula: derived.damageFormula || "0",
+        damageType: derived.damageType || "",
+      };
+    }
+  }
+  if (best) return best;
+
+  const ctx = attackContext(actor);
+  const derived = buildWeaponDerived(
+    {
+      weaponSubtype: "melee",
+      weaponType: "unarmed",
+      damageFormula: "1d3",
+      damageType: "bludgeoning",
+      proficient: true,
+      critRange: 20,
+      critMultiplier: 2,
+    },
+    { ...ctx, itemName: "Unarmed Strike" },
+  );
+  return {
+    bonus: Math.floor(Number(derived.attackBonuses?.[0]) || 0),
+    name: "Unarmed Strike",
+    derived,
+    damageFormula: derived.damageFormula || "1d3",
+    damageType: derived.damageType || "bludgeoning",
+  };
+}
+
+/**
+ * Synthetic attack rows for a warlock: Eldritch Blast, optional Healing Blast, Hideous Blow.
+ * @param {object} actor
+ * @returns {Array<object>}
+ */
+export function buildWarlockAttackRows(actor) {
+  const level = warlockLevelOf(actor);
+  const blast = warlockEldritchBlast(level);
+  if (!blast) return [];
+
+  const ctx = attackContext(actor);
+  const rangeFt = warlockBlastRangeFt(actor);
+  const blastSystem = {
+    weaponSubtype: "rangedTouch",
+    damageFormula: blast.damage,
+    damageType: "",
+    proficient: true,
+    critRange: 20,
+    critMultiplier: 2,
+  };
+  const blastDerived = buildWeaponDerived(blastSystem, { ...ctx, itemName: "Eldritch Blast" });
+  const rows = [
+    attackRow({
+      id: ELDRITCH_BLAST_ATTACK_ID,
+      name: "Eldritch Blast",
+      img: "icons/svg/explosion.svg",
+      modeSystem: blastSystem,
+      derived: blastDerived,
+      notes: [`Ranged touch, ${rangeFt} ft`, `${blast.damage} eldritch`],
+      rangeFt,
+      ignoreDr: true,
+    }),
+  ];
+
+  if (warlockIsDivine(actor)) {
+    const healDerived = buildWeaponDerived(
+      { ...blastSystem, damageFormula: blast.damage },
+      { ...ctx, itemName: "Healing Blast" },
+    );
+    rows.push(
+      attackRow({
+        id: HEALING_BLAST_ATTACK_ID,
+        name: "Healing Blast",
+        img: "icons/svg/heal.svg",
+        modeSystem: blastSystem,
+        derived: healDerived,
+        notes: [`Ranged touch, ${rangeFt} ft`, `Heals ${blast.damage}`],
+        rangeFt,
+        healingBlast: true,
+        ignoreDr: true,
+      }),
+    );
+  }
+
+  if (knownBlastShapes(actor).has("hideous blow")) {
+    const melee = bestMeleeSource(actor);
+    const damageFormula = `${melee.damageFormula} + ${blast.damage}`;
+    const derived = {
+      ...melee.derived,
+      damageFormula,
+      damageFormulaNoSneak: melee.derived?.damageFormulaNoSneak
+        ? `${melee.derived.damageFormulaNoSneak} + ${blast.damage}`
+        : damageFormula,
+      baseDamageFormula: melee.derived?.baseDamageFormula || melee.damageFormula,
+    };
+    rows.push(
+      attackRow({
+        id: HIDEOUS_BLOW_ATTACK_ID,
+        name: "Hideous Blow",
+        img: "icons/svg/sword.svg",
+        modeSystem: { weaponSubtype: "melee" },
+        derived,
+        notes: [`Melee attack with ${melee.name}`, `Plus ${blast.damage} eldritch blast`],
+        rangeFt: null,
+      }),
+    );
+    rows[rows.length - 1].damageType = melee.damageType;
+    rows[rows.length - 1].derived.damageType = melee.damageType;
+  }
+
+  return rows;
+}
+
+export function appendWarlockAttacks(actor, rows = []) {
+  return [...rows, ...buildWarlockAttackRows(actor)];
+}
+
+export function buildWarlockCastEntries(actor) {
+  const level = warlockLevelOf(actor);
+  const blast = warlockEldritchBlast(level);
+  if (!blast) return [];
+  const rangeFt = warlockBlastRangeFt(actor);
+  const entries = [
+    {
+      id: ELDRITCH_BLAST_ATTACK_ID,
+      name: "Eldritch Blast",
+      img: "icons/svg/explosion.svg",
+      type: "spell",
+      _warlockBlast: "damage",
+      system: {
+        spellLevel: blast.spellLevel,
+        school: "invocation",
+        casterClass: "Warlock",
+        castingTime: "1 standard action",
+        range: { value: `${rangeFt} ft` },
+        description:
+          `<p>Eldritch blast is a ${rangeFt} ft ranged touch attack that deals ${blast.damage}. Equivalent spell level ${blast.spellLevel}, caster level ${blast.casterLevel}.</p>`,
+        derived: {
+          preparation: "invocation",
+          casterLevel: blast.casterLevel,
+          dc: null,
+          className: "Warlock",
+          classKey: "warlock",
+          slotLevel: blast.spellLevel,
+        },
+      },
+    },
+  ];
+  if (warlockIsDivine(actor)) {
+    entries.push({
+      id: HEALING_BLAST_ATTACK_ID,
+      name: "Healing Blast",
+      img: "icons/svg/heal.svg",
+      type: "spell",
+      _warlockBlast: "heal",
+      system: {
+        spellLevel: blast.spellLevel,
+        school: "invocation",
+        casterClass: "Warlock",
+        castingTime: "1 standard action",
+        range: { value: `${rangeFt} ft` },
+        description:
+          `<p>Healing blast is a ${rangeFt} ft ranged touch attack. It heals a living creature for ${blast.damage}, deals that damage to undead, and has no effect on constructs or objects.</p>`,
+        derived: {
+          preparation: "invocation",
+          casterLevel: blast.casterLevel,
+          dc: null,
+          className: "Warlock",
+          classKey: "warlock",
+          slotLevel: blast.spellLevel,
+        },
+      },
+    });
+  }
+  return entries;
+}
