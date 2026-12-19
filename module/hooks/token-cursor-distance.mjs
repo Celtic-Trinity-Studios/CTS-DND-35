@@ -252,6 +252,11 @@ function safeRefresh() {
 }
 
 function onPointerMove(ev) {
+  if (ev?.pointerType === "touch") {
+    pointerOverCanvas = false;
+    hideCursorDistance();
+    return;
+  }
   const view = getCanvasView();
   if (!view || ev.target !== view) {
     pointerOverCanvas = false;

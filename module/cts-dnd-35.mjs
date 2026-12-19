@@ -33,7 +33,12 @@ import {
   resolveDefaultAttacker,
   resolveHotkeyTarget,
 } from "./apps/combat-window.mjs";
+import { CombatBar, registerCombatBarHooks } from "./apps/combat-bar.mjs";
 import { SpellcastingWindow, registerSpellcastingWindowHooks } from "./apps/spellcasting-window.mjs";
+import {
+  registerTouchInteractionHooks,
+  syncTouchBodyClass,
+} from "./hooks/touch-interactions.mjs";
 import {
   clearSpellAreas,
   getActiveSpellAreas,
@@ -502,6 +507,40 @@ Hooks.once("init", function () {
     default: false,
   });
 
+  game.settings.register("cts-dnd-35", "touchMode", {
+    name: game.i18n.localize("CTSDND35.Touch.ModeName"),
+    hint: game.i18n.localize("CTSDND35.Touch.ModeHint"),
+    scope: "client",
+    config: true,
+    type: String,
+    choices: {
+      auto: game.i18n.localize("CTSDND35.Touch.ModeAuto"),
+      on: game.i18n.localize("CTSDND35.Touch.ModeOn"),
+      off: game.i18n.localize("CTSDND35.Touch.ModeOff"),
+    },
+    default: "auto",
+    onChange: () => {
+      syncTouchBodyClass();
+      CombatBar.refresh();
+    },
+  });
+
+  game.settings.register("cts-dnd-35", "combatBarVisibility", {
+    name: game.i18n.localize("CTSDND35.CombatBar.VisibilityName"),
+    hint: game.i18n.localize("CTSDND35.CombatBar.VisibilityHint"),
+    scope: "client",
+    config: true,
+    type: String,
+    choices: {
+      always: game.i18n.localize("CTSDND35.CombatBar.VisibilityAlways"),
+      combat: game.i18n.localize("CTSDND35.CombatBar.VisibilityCombat"),
+      touch: game.i18n.localize("CTSDND35.CombatBar.VisibilityTouch"),
+      off: game.i18n.localize("CTSDND35.CombatBar.VisibilityOff"),
+    },
+    default: "always",
+    onChange: () => CombatBar.refresh(),
+  });
+
   game.settings.register("cts-dnd-35", "enableCritFumbleRules", {
     name: game.i18n.localize("CTSDND35.CritFumble.EnableName"),
     hint: game.i18n.localize("CTSDND35.CritFumble.EnableHint"),
@@ -611,6 +650,8 @@ Hooks.once("init", function () {
   registerCombatTrackerHooks();
   registerCombatWindowHooks();
   registerSpellcastingWindowHooks();
+  registerTouchInteractionHooks();
+  registerCombatBarHooks();
   registerSpellAreaHooks();
   registerSpellAutomationHooks();
 
@@ -786,6 +827,9 @@ Hooks.once("ready", async function () {
     faction: game.i18n.localize("CTSDND35.ItemTypeFaction"),
     template: game.i18n.localize("CTSDND35.ItemTypeTemplate"),
   });
+
+  syncTouchBodyClass();
+  CombatBar.refresh();
 
   if (!game.user?.isGM) return;
 

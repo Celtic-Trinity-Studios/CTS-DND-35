@@ -1,0 +1,158 @@
+{{#if visible}}
+<div class="cts-combat-bar{{#if collapsed}} is-collapsed{{/if}}{{#if targetMode}} is-target-mode{{/if}}{{#if turn.isAttackersTurn}} is-my-turn{{/if}}" role="toolbar" aria-label="{{localize 'CTSDND35.CombatBar.Label'}}">
+  {{#if collapsed}}
+    <button type="button" class="cts-cb-pill" data-cb-action="expand" title="{{localize 'CTSDND35.CombatBar.ExpandHint'}}">
+      {{#if actor}}
+        <img class="cts-cb-pill-img" src="{{actor.img}}" alt="{{actor.name}}" />
+      {{else}}
+        <i class="fas fa-swords"></i>
+      {{/if}}
+      <span class="cts-cb-pill-label">
+        {{#if turn.isAttackersTurn}}
+          {{localize "CTSDND35.CombatBar.YourTurn"}}
+        {{else if actor}}
+          {{actor.name}}
+        {{else}}
+          {{localize "CTSDND35.CombatBar.ShortLabel"}}
+        {{/if}}
+      </span>
+      <i class="fas fa-chevron-up cts-cb-pill-caret"></i>
+    </button>
+  {{else}}
+    {{#if pickerOpen}}
+      <div class="cts-cb-picker" role="listbox" aria-label="{{localize 'CTSDND35.CombatBar.PickTarget'}}">
+        <div class="cts-cb-picker-head">
+          <span>{{localize "CTSDND35.CombatBar.PickTarget"}}</span>
+          <button type="button" class="cts-cb-icon-btn" data-cb-action="close-picker" title="{{localize 'CTSDND35.CombatBar.Close'}}">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        {{#if targetCandidates.length}}
+          <ul class="cts-cb-picker-list">
+            {{#each targetCandidates}}
+              <li>
+                <button type="button" class="cts-cb-picker-row{{#if targeted}} is-targeted{{/if}}{{#if isEnemy}} is-enemy{{/if}}" data-cb-action="pick-target" data-token-id="{{id}}" role="option" aria-selected="{{targeted}}">
+                  <img src="{{img}}" alt="" />
+                  <span class="cts-cb-picker-name">{{name}}</span>
+                  {{#if distanceLabel}}
+                    <span class="cts-cb-picker-dist">{{distanceLabel}}</span>
+                  {{/if}}
+                  {{#if targeted}}
+                    <i class="fas fa-crosshairs cts-cb-picker-check"></i>
+                  {{/if}}
+                </button>
+              </li>
+            {{/each}}
+          </ul>
+        {{else}}
+          <div class="cts-cb-picker-empty">{{localize "CTSDND35.CombatBar.NoTargets"}}</div>
+        {{/if}}
+      </div>
+    {{/if}}
+
+    <div class="cts-cb-inner">
+      {{!-- Active actor & HP --}}
+      {{#if actor}}
+        <button type="button" class="cts-cb-actor" data-cb-action="open-sheet" title="{{localize 'CTSDND35.CombatBar.OpenSheetHint'}}">
+          <img class="cts-cb-portrait" src="{{actor.img}}" alt="{{actor.name}}" />
+          <div class="cts-cb-actor-meta">
+            <span class="cts-cb-actor-name">{{actor.name}}</span>
+            <div class="cts-cb-hp-track" title="{{actor.hpLabel}}">
+              <div class="cts-cb-hp-fill{{#if actor.hpLow}} is-low{{/if}}" style="width: {{actor.hpPct}}%;"></div>
+              <span class="cts-cb-hp-text">{{actor.hpLabel}}</span>
+            </div>
+          </div>
+        </button>
+        {{#if actor.hasToken}}
+          <button type="button" class="cts-cb-icon-btn cts-cb-center-btn" data-cb-action="center-token" title="{{localize 'CTSDND35.CombatBar.CenterTokenHint'}}">
+            <i class="fas fa-location-crosshairs"></i>
+          </button>
+        {{/if}}
+      {{else}}
+        <div class="cts-cb-empty-actor" title="{{localize 'CTSDND35.CombatBar.NoActorHint'}}">
+          <i class="fas fa-user-slash"></i>
+          <span>{{localize "CTSDND35.CombatBar.NoActor"}}</span>
+        </div>
+      {{/if}}
+
+      <span class="cts-cb-sep" aria-hidden="true"></span>
+
+      {{!-- Target chip --}}
+      <div class="cts-cb-target-group{{#if targetMode}} is-armed{{/if}}{{#if target}} has-target{{/if}}">
+        <button type="button" class="cts-cb-target-btn" data-cb-action="toggle-target-mode" aria-pressed="{{targetMode}}" title="{{localize 'CTSDND35.CombatBar.TargetModeHint'}}">
+          {{#if target}}
+            <img class="cts-cb-target-img" src="{{target.img}}" alt="" />
+            <span class="cts-cb-target-meta">
+              <span class="cts-cb-target-name">{{target.name}}</span>
+              {{#if target.distanceLabel}}
+                <span class="cts-cb-target-dist">{{target.distanceLabel}}</span>
+              {{/if}}
+            </span>
+          {{else}}
+            <i class="fas fa-crosshairs"></i>
+            <span class="cts-cb-target-placeholder">{{#if targetMode}}{{localize "CTSDND35.CombatBar.TapTarget"}}{{else}}{{localize "CTSDND35.CombatBar.Target"}}{{/if}}</span>
+          {{/if}}
+        </button>
+        {{#if target}}
+          <button type="button" class="cts-cb-target-sub" data-cb-action="clear-target" title="{{localize 'CTSDND35.CombatBar.ClearTarget'}}">
+            <i class="fas fa-times"></i>
+          </button>
+        {{/if}}
+        <button type="button" class="cts-cb-target-sub" data-cb-action="toggle-picker" aria-expanded="{{pickerOpen}}" title="{{localize 'CTSDND35.CombatBar.PickTargetHint'}}">
+          <i class="fas fa-caret-up"></i>
+        </button>
+      </div>
+
+      <span class="cts-cb-sep" aria-hidden="true"></span>
+
+      {{!-- Primary actions --}}
+      <div class="cts-cb-actions">
+        <button type="button" class="cts-cb-btn cts-cb-btn-attack" data-cb-action="open-combat" {{#unless actor}}disabled{{/unless}} title="{{localize 'CTSDND35.CombatBar.AttackHint'}}">
+          <i class="fas fa-swords"></i>
+          <span class="cts-cb-btn-label">{{localize "CTSDND35.CombatBar.Attack"}}</span>
+        </button>
+        <button type="button" class="cts-cb-btn cts-cb-btn-cast{{#unless actor.hasSpells}} is-muted{{/unless}}" data-cb-action="open-spells" {{#unless actor}}disabled{{/unless}} title="{{localize 'CTSDND35.CombatBar.CastHint'}}">
+          <i class="fas fa-hat-wizard"></i>
+          <span class="cts-cb-btn-label">{{localize "CTSDND35.CombatBar.Cast"}}</span>
+        </button>
+      </div>
+
+      {{!-- 3.5e Action Economy pips --}}
+      {{#if actions}}
+        <span class="cts-cb-sep cts-cb-hide-xs" aria-hidden="true"></span>
+        <div class="cts-cb-pips cts-cb-hide-xs" aria-label="{{localize 'CTSDND35.CombatBar.ActionsLabel'}}">
+          <button type="button" class="cts-cb-pip{{#unless actions.standard}} is-spent{{/unless}}" data-cb-action="toggle-pip" data-pip="standardLeft" title="{{localize 'CTSDND35.CombatBar.PipStandard'}}">STD</button>
+          <button type="button" class="cts-cb-pip{{#unless actions.move}} is-spent{{/unless}}" data-cb-action="toggle-pip" data-pip="moveLeft" title="{{localize 'CTSDND35.CombatBar.PipMove'}}">MOV</button>
+          <button type="button" class="cts-cb-pip{{#unless actions.swift}} is-spent{{/unless}}" data-cb-action="toggle-pip" data-pip="swiftLeft" title="{{localize 'CTSDND35.CombatBar.PipSwift'}}">SWF</button>
+          {{#if actions.showAoo}}
+            <button type="button" class="cts-cb-pip cts-cb-pip-aoo{{#if actions.aooDepleted}} is-spent{{/if}}" data-cb-action="cycle-aoo" title="{{localize 'CTSDND35.CombatBar.PipAoo'}}">AoO {{actions.aooLabel}}</button>
+          {{/if}}
+        </div>
+      {{/if}}
+
+      {{!-- Combat turn / initiative --}}
+      {{#if turn.hasCombat}}
+        <span class="cts-cb-sep" aria-hidden="true"></span>
+        {{#if turn.needsInitiative}}
+          <button type="button" class="cts-cb-btn cts-cb-btn-init" data-cb-action="roll-init" title="{{localize 'CTSDND35.CombatBar.RollInitHint'}}">
+            <i class="fas fa-dice-d20"></i>
+            <span class="cts-cb-btn-label">{{localize "CTSDND35.CombatBar.RollInit"}}</span>
+          </button>
+        {{else if turn.canEndTurn}}
+          <button type="button" class="cts-cb-btn cts-cb-btn-endturn{{#if turn.isAttackersTurn}} is-highlight{{/if}}" data-cb-action="end-turn" title="{{turn.buttonTitle}}">
+            <i class="fas fa-forward-step"></i>
+            <span class="cts-cb-btn-label">{{turn.buttonLabel}}</span>
+          </button>
+        {{else if turn.statusLabel}}
+          <span class="cts-cb-turn-status" title="{{turn.statusLabel}}">{{turn.statusLabel}}</span>
+        {{/if}}
+      {{/if}}
+
+      {{!-- Collapse --}}
+      <button type="button" class="cts-cb-icon-btn cts-cb-collapse-btn" data-cb-action="collapse" title="{{localize 'CTSDND35.CombatBar.CollapseHint'}}">
+        <i class="fas fa-chevron-down"></i>
+      </button>
+    </div>
+  {{/if}}
+</div>
+{{/if}}

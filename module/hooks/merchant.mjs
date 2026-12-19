@@ -7,6 +7,8 @@
 
 import { MerchantApp, resolveDefaultMerchantBuyer } from "../apps/merchant-app.mjs";
 import { isActorLootable, isWithinClickDragThreshold } from "../helpers/loot.mjs";
+import { tapThresholdForEvent } from "../helpers/touch.mjs";
+import { isTargetModeActive } from "./touch-interactions.mjs";
 import {
   findUnownedMerchantTokenAt,
   isActorMerchant,
@@ -102,7 +104,12 @@ function _bindUnownedCanvasInteractions() {
   // Track left-click on window so players can click an unowned merchant token to open the shop.
   // Capture the currently selected buyer on pointerdown in case Foundry clears token selection.
   _windowPointerDownHandler = (ev) => {
-    if (ev.target !== view || ev.button !== 0 || _hasModifierKey(ev)) {
+    if (_leftDown && _leftDown.pointerId !== ev.pointerId) {
+      // Cancel pending tap when a second finger touches down (pinch-zoom / two-finger pan).
+      _leftDown = null;
+      return;
+    }
+    if (isTargetModeActive() || ev.target !== view || ev.button !== 0 || _hasModifierKey(ev)) {
       _leftDown = null;
       return;
     }
@@ -132,8 +139,8 @@ function _bindUnownedCanvasInteractions() {
     if (!down || down.pointerId !== ev.pointerId) return;
     _leftDown = null;
 
-    if (ev.button !== 0 || ev.target !== view || _hasModifierKey(ev)) return;
-    if (!isWithinClickDragThreshold(down, { x: ev.clientX, y: ev.clientY })) return;
+    if (isTargetModeActive() || ev.button !== 0 || ev.target !== view || _hasModifierKey(ev)) return;
+    if (!isWithinClickDragThreshold(down, { x: ev.clientX, y: ev.clientY }, tapThresholdForEvent(ev))) return;
     if (!_isPlayerTokenSelectReady()) return;
 
     const token = findUnownedMerchantTokenAt(canvas.tokens?.placeables, _canvasPointFromEvent(ev));
