@@ -15,6 +15,12 @@
       <span class="wizard-summary-chip-label">{{#if isFreeLevel1}}New HP{{else}}HP Gain{{/if}}</span>
       <span class="wizard-summary-chip-value">{{#if isFreeLevel1}}{{hpGainPreview}}{{else}}+{{hpGainPreview}}{{/if}}</span>
     </button>
+    {{#if showDomainStep}}
+    <button type="button" class="wizard-summary-chip{{#if isStepDomains}} active{{/if}}" data-step="domains" title="Go to Domains">
+      <span class="wizard-summary-chip-label">Domains</span>
+      <span class="wizard-summary-chip-value">{{selectedDomainCount}}/{{domainAllowance}}</span>
+    </button>
+    {{/if}}
     {{#if hasAbilityStep}}
     <button type="button" class="wizard-summary-chip{{#if isStepAbilities}} active{{/if}}" data-step="abilities" title="Go to Ability Points">
       <span class="wizard-summary-chip-label">Abilities</span>
@@ -38,6 +44,9 @@
   <div class="wizard-classic-body">
     <aside class="wizard-classic-nav">
       <button type="button" class="step-indicator {{#if isStep1}}active{{/if}}" data-step="class">Class &amp; HP</button>
+      {{#if showDomainStep}}
+      <button type="button" class="step-indicator {{#if isStepDomains}}active{{/if}}" data-step="domains">Domains</button>
+      {{/if}}
       {{#if hasAbilityStep}}
       <button type="button" class="step-indicator {{#if isStepAbilities}}active{{/if}}" data-step="abilities">Abilities{{#if abilityPointsRemaining}} ({{abilityPointsRemaining}}){{/if}}</button>
       {{/if}}
@@ -83,7 +92,7 @@
         <label>Class Search</label>
         <input type="text" data-prop="classSearch" value="{{state.classSearch}}" placeholder="Type here to search classes or subclasses" />
       </div>
-      <div class="wizard-split{{#if domainAllowance}} has-domain-panel{{/if}}">
+      <div class="wizard-split">
         <div class="wizard-scroll-list wizard-choice-list">
           {{#if currentClassChoices.length}}
           <div class="wizard-class-category-label">Current Classes</div>
@@ -217,47 +226,7 @@
       </div>
 
       {{#if domainAllowance}}
-      <div class="wizard-selected-classes wizard-domain-panel">
-        <div class="wizard-selected-classes-head">
-          <strong><i class="fas fa-sun"></i> {{domainPanelTitle}} ({{selectedDomainCount}} / {{domainAllowance}})</strong>
-          {{#if bonusDomainsHint}}<span class="notes">{{bonusDomainsHint}}</span>{{/if}}
-        </div>
-        {{#if selectedDomains.length}}
-          {{#each selectedDomains as |dom|}}
-          <div class="wizard-selected-class-row">
-            <span class="wizard-selected-class-name">
-              <strong>{{dom.name}}</strong>{{#if dom.source}} <span class="wizard-source-tag">{{dom.source}}</span>{{/if}}
-              {{#if dom.bonusSkillsLabel}}<span class="notes"> (Class skills: {{dom.bonusSkillsLabel}})</span>{{/if}}
-              {{#if dom.grantedPower}}<div class="notes" style="margin-top:2px;">{{dom.grantedPower}}</div>{{/if}}
-            </span>
-            {{#if dom.canRemove}}
-            <button type="button" class="cts-btn secondary wizard-remove-domain-btn" data-uuid="{{dom.uuid}}" title="Remove domain">Remove</button>
-            {{/if}}
-          </div>
-          {{/each}}
-        {{else}}
-          <div class="notes">No domains selected yet. Choose {{domainAllowance}} to finish this level.</div>
-        {{/if}}
-        {{#if canAddMoreDomains}}
-          {{#if totalDomainsLoaded}}
-          <div class="wizard-domain-picker-row">
-            <input type="text" class="wizard-domain-search" data-prop="domainSearch" value="{{state.domainSearch}}" placeholder="Filter domains..." />
-            <select class="wizard-domain-select" aria-label="Choose a domain">
-              <option value="">-- Select Domain ({{availableDomainChoices.length}}) --</option>
-              {{#each availableDomainChoices as |dom|}}
-              <option value="{{dom.uuid}}">{{dom.name}}{{#if dom.source}} ({{dom.source}}){{/if}}</option>
-              {{/each}}
-            </select>
-            <button type="button" class="cts-btn wizard-add-domain-btn"><i class="fas fa-plus"></i> Add Domain</button>
-          </div>
-          {{else}}
-          <div class="notes">No domains found in enabled compendiums. Enable a domain pack or create a Feature item with type <code>domain</code>.</div>
-          {{/if}}
-        {{/if}}
-        {{#unless domainsComplete}}
-        <div class="notes">Choose the remaining domains before applying this level.</div>
-        {{/unless}}
-      </div>
+      <div class="notes wizard-class-limit-note">This class grants domains. Open <strong>Domains</strong> under Class to choose them and read their descriptions. ({{selectedDomainCount}} / {{domainAllowance}} chosen)</div>
       {{/if}}
 
       <div class="wizard-levelup-hp-panel">
@@ -291,6 +260,10 @@
         </p>
         {{/if}}
       </div>
+      {{/if}}
+
+      {{#if isStepDomains}}
+      {{> "systems/cts-dnd-35/templates/apps/wizard-domain-step.hbs"}}
       {{/if}}
 
       {{#if isStepAbilities}}

@@ -1,0 +1,94 @@
+<div class="wizard-step-head">
+  <h3>Select {{domainPanelTitle}}</h3>
+</div>
+{{#if bonusDomainsHint}}
+<p class="notes">{{bonusDomainsHint}}</p>
+{{/if}}
+<p class="notes">Choose {{domainAllowance}} domain{{#unless (cts-eq domainAllowance 1)}}s{{/unless}} ({{selectedDomainCount}} / {{domainAllowance}}). Click a domain to read its granted power, bonus class skills, and domain spells.</p>
+{{#unless totalDomainsLoaded}}
+<div class="notes">No domains found in enabled compendiums. Enable a domain pack or create a Feature item with type <code>domain</code>.</div>
+{{else}}
+<div class="wizard-split wizard-feat-split">
+  <div class="wizard-feat-left">
+    <div class="form-group">
+      <label>Search</label>
+      <input type="text" data-prop="domainSearch" value="{{state.domainSearch}}" placeholder="Type here to search domains" />
+    </div>
+    <div class="wizard-scroll-list">
+      {{#if domainChoicesForList.length}}
+        {{#each domainChoicesForList as |dom|}}
+        <div class="domain-choice class-choice wizard-choice-button {{#if (cts-eq dom.uuid ../activeDomainUuid)}}active{{/if}}{{#if dom.selected}} class-choice-primary{{/if}}" data-uuid="{{dom.uuid}}">
+          <span class="class-choice-name">
+            <strong>{{dom.name}}</strong>
+            {{#if dom.source}}<span class="wizard-source-tag">{{dom.source}}</span>{{/if}}
+          </span>
+          <span class="class-choice-tags">
+            {{#if dom.selected}}<span class="wizard-class-tag">Added</span>{{/if}}
+          </span>
+        </div>
+        {{/each}}
+      {{else}}
+        <p class="notes" style="padding:8px;">No matching domains found.</p>
+      {{/if}}
+    </div>
+  </div>
+  <div class="wizard-detail-column">
+    <h4>{{#if activeDomain}}{{activeDomain.name}}{{else}}Select a domain{{/if}}</h4>
+    {{#if activeDomain.source}}<div class="wizard-detail-source">Source: {{activeDomain.source}}</div>{{/if}}
+    {{#if activeDomain.bonusSkillsLabel}}
+    <div class="wizard-template-badges">
+      <span class="wizard-template-badge">Class skills: {{activeDomain.bonusSkillsLabel}}</span>
+    </div>
+    {{/if}}
+    <div class="wizard-detail-body">
+      {{#if activeDomain}}
+        {{#if activeDomain.grantedPower}}
+        <p><strong>Granted Power:</strong> {{activeDomain.grantedPower}}</p>
+        {{/if}}
+        {{#if activeDomain.domainSpellRows.length}}
+        <p><strong>Domain Spells</strong></p>
+        <ul class="wizard-domain-spell-list">
+          {{#each activeDomain.domainSpellRows as |row|}}
+          <li><strong>{{row.level}}:</strong> {{row.name}}</li>
+          {{/each}}
+        </ul>
+        {{/if}}
+        {{#if activeDomain.description}}
+        {{{activeDomain.description}}}
+        {{else}}
+          {{#unless activeDomain.grantedPower}}
+          <p class="notes">No description is available for this domain.</p>
+          {{/unless}}
+        {{/if}}
+      {{else}}
+        <p class="notes">Select a domain from the list to preview its granted power and domain spells.</p>
+      {{/if}}
+    </div>
+    <div class="wizard-inline-actions" style="margin-top:8px;">
+      <button type="button" class="cts-btn wizard-add-domain-btn"{{#unless activeDomain}} disabled{{/unless}}{{#if activeDomain.selected}} disabled{{/if}}{{#unless canAddMoreDomains}}{{#unless activeDomain.selected}} disabled{{/unless}}{{/unless}}>
+        <i class="fas fa-plus"></i> {{#if activeDomain.selected}}Domain Added{{else}}Add Domain{{/if}}
+      </button>
+    </div>
+    <div class="wizard-selected-classes">
+      <div class="wizard-selected-classes-head">
+        <strong>Selected Domains ({{selectedDomainCount}} / {{domainAllowance}})</strong>
+      </div>
+      {{#if selectedDomains.length}}
+        {{#each selectedDomains as |dom|}}
+        <div class="wizard-selected-class-row">
+          <span class="wizard-selected-class-name">{{dom.name}}{{#if dom.source}} <span class="wizard-source-tag">{{dom.source}}</span>{{/if}}</span>
+          {{#if dom.canRemove}}
+          <button type="button" class="cts-btn secondary wizard-remove-domain-btn" data-uuid="{{dom.uuid}}" title="Remove domain">Remove</button>
+          {{/if}}
+        </div>
+        {{/each}}
+      {{else}}
+        <div class="notes">No domains selected yet.</div>
+      {{/if}}
+      {{#unless domainsComplete}}
+      <div class="notes">Choose the remaining domains to finish this step.</div>
+      {{/unless}}
+    </div>
+  </div>
+</div>
+{{/unless}}

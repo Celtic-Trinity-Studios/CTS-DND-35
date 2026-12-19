@@ -91,6 +91,7 @@ export class LevelUpWizard extends BaseApplication {
       ownedDomainUuids: [],
       unmatchedOwnedDomainNames: [],
       domainSearch: "",
+      activeDomainUuid: "",
       skillFilter: "all",
       hpMethod: (this._isFreeLevel1() || getHouseRules().levelUpHpRule === "max") ? "max" : "fixed",
       hpManual: 1,
@@ -288,10 +289,46 @@ export class LevelUpWizard extends BaseApplication {
           bonusClassSkills: resolved.bonusClassSkills || [],
           bonusSkillsLabel: (resolved.bonusClassSkills || [])
             .map((k) => CTSDND35.skills[k]?.label || k)
-            .join(", ")
+            .join(", "),
+          description: this._descriptionText(doc.system?.description),
+          domainSpellRows: Object.entries(resolved.domainSpells || {})
+            .map(([level, name]) => ({ level, name }))
+            .sort((a, b) => Number(a.level) - Number(b.level))
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  _domainMatchesSearch(domain, query) {
+    if (!query) return true;
+    const haystack = [
+      domain?.name,
+      domain?.source,
+      domain?.grantedPower,
+      domain?.bonusSkillsLabel,
+      String(domain?.description || "").replace(/<[^>]+>/g, " ")
+    ]
+      .map((value) => String(value || "").toLowerCase())
+      .join(" ");
+    return haystack.includes(query);
+  }
+
+  _allowedLevelUpSteps() {
+    const steps = ["class"];
+    if (this._getDomainAllowance().total > 0) steps.push("domains");
+    if (this._abilityPointsConfig().budget > 0) steps.push("abilities");
+    steps.push("skills", "feats", "spells");
+    return steps;
+  }
+
+  _addSelectedDomain(uuid) {
+    if (!uuid) return;
+    const allowance = this._getDomainAllowance().total;
+    const current = this.state.selectedDomainUuids || [];
+    if (current.includes(uuid) || (allowance > 0 && this._selectedDomainCount() >= allowance)) return;
+    this.state.selectedDomainUuids = [...current, uuid];
+    this.state.activeDomainUuid = uuid;
+    this.render();
   }
 
   async _hydrateActorDomains() {
@@ -730,9 +767,7 @@ export class LevelUpWizard extends BaseApplication {
     const isFreeLevel1 = this._isFreeLevel1();
     const abilityCfg = this._abilityPointsConfig();
     const hasAbilityStep = abilityCfg.budget > 0;
-    const validSteps = hasAbilityStep
-      ? ["class", "abilities", "skills", "feats", "spells"]
-      : ["class", "skills", "feats", "spells"];
+    const validSteps = this._allowedLevelUpSteps();
     if (!validSteps.includes(this.state.step)) this.state.step = "class";
 
     const classDoc = await this._classDocument();
@@ -790,10 +825,12 @@ export class LevelUpWizard extends BaseApplication {
     });
 
     context.isStep1 = this.state.step === "class";
+    context.isStepDomains = this.state.step === "domains";
     context.isStepAbilities = this.state.step === "abilities";
     context.isStep2 = this.state.step === "skills";
     context.isStep3 = this.state.step === "feats";
     context.isStep4 = this.state.step === "spells";
+    context.showDomainStep = domainInfo.total > 0;
     let visibleClassChoices = showUnavailable
       ? allClassChoices
       : allClassChoices.filter((c) => c.available || c.canStartTraining || c.isOwned);
@@ -895,11 +932,22 @@ export class LevelUpWizard extends BaseApplication {
         .filter(Boolean)
         .map((dom) => ({ ...dom, canRemove: !ownedDomainSet.has(dom.uuid) }))
     ];
-    context.availableDomainChoices = this.domainChoices.filter((d) => {
-      if (selectedDomainSet.has(d.uuid)) return false;
-      if (!domainQuery) return true;
-      return d.name.toLowerCase().includes(domainQuery) || d.grantedPower.toLowerCase().includes(domainQuery);
-    });
+    context.domainChoicesForList = this.state.step === "domains"
+      ? this.domainChoices
+          .filter((d) => this._domainMatchesSearch(d, domainQuery))
+          .map((d) => ({ ...d, selected: selectedDomainSet.has(d.uuid) }))
+      : [];
+    const listedDomainUuids = new Set(context.domainChoicesForList.map((d) => d.uuid));
+    if (this.state.step === "domains" && this.state.activeDomainUuid && !listedDomainUuids.has(this.state.activeDomainUuid)) {
+      this.state.activeDomainUuid = "";
+    }
+    const activeDomain = this.state.step === "domains"
+      ? (this.domainChoices.find((d) => d.uuid === this.state.activeDomainUuid) || context.domainChoicesForList[0] || null)
+      : null;
+    context.activeDomain = activeDomain
+      ? { ...activeDomain, selected: selectedDomainSet.has(activeDomain.uuid) }
+      : null;
+    context.activeDomainUuid = context.activeDomain?.uuid || "";
     context.totalDomainsLoaded = this.domainChoices.length;
     context.selectedDomainCount = this._selectedDomainCount();
     context.canAddMoreDomains = domainInfo.total > 0 && context.selectedDomainCount < domainInfo.total;
@@ -1294,10 +1342,7 @@ export class LevelUpWizard extends BaseApplication {
     html.find(".step-indicator").click((ev) => {
       ev.preventDefault();
       const step = String(ev.currentTarget.dataset.step || "class");
-      const allowed = this._abilityPointsConfig().budget > 0
-        ? ["class", "abilities", "skills", "feats", "spells"]
-        : ["class", "skills", "feats", "spells"];
-      if (!allowed.includes(step)) return;
+      if (!this._allowedLevelUpSteps().includes(step)) return;
       this.state.step = step;
       this.render();
     });
@@ -1406,10 +1451,7 @@ export class LevelUpWizard extends BaseApplication {
     html.find(".wizard-summary-chip").click((ev) => {
       ev.preventDefault();
       const step = String(ev.currentTarget.dataset.step || "");
-      const allowed = this._abilityPointsConfig().budget > 0
-        ? ["class", "abilities", "skills", "feats", "spells"]
-        : ["class", "skills", "feats", "spells"];
-      if (!allowed.includes(step)) return;
+      if (!this._allowedLevelUpSteps().includes(step)) return;
       this.state.step = step;
       this.render();
     });
@@ -1473,19 +1515,27 @@ export class LevelUpWizard extends BaseApplication {
       this.render();
     });
 
-    html.find(".wizard-add-domain-btn").click((ev) => {
+    html.find(".domain-choice").click((ev) => {
       ev.preventDefault();
-      const sel = html.find(".wizard-domain-select")[0];
-      const uuid = sel?.value;
-      if (!uuid) {
-        ui.notifications?.warn("Select a domain from the dropdown first.");
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      if (!uuid) return;
+      const wasActive = this.state.activeDomainUuid === uuid;
+      this.state.activeDomainUuid = uuid;
+      if (this._isDoubleClick("domain", uuid)) {
+        this._addSelectedDomain(uuid);
         return;
       }
-      const allowance = this._getDomainAllowance().total;
-      const current = this.state.selectedDomainUuids || [];
-      if (current.includes(uuid) || (allowance > 0 && this._selectedDomainCount() >= allowance)) return;
-      this.state.selectedDomainUuids = [...current, uuid];
-      this.render();
+      if (!wasActive) this.render();
+    });
+
+    html.find(".wizard-add-domain-btn").click((ev) => {
+      ev.preventDefault();
+      const uuid = this.state.activeDomainUuid || html.find(".domain-choice.active")[0]?.dataset?.uuid || "";
+      if (!uuid) {
+        ui.notifications?.warn("Select a domain from the list first.");
+        return;
+      }
+      this._addSelectedDomain(uuid);
     });
 
     html.find(".wizard-remove-domain-btn").click((ev) => {
@@ -1584,6 +1634,8 @@ export class LevelUpWizard extends BaseApplication {
     if (domainInfo.total > 0) {
       await this._loadDomainChoices();
       if (this._selectedDomainCount() < domainInfo.total) {
+        this.state.step = "domains";
+        this.render();
         ui.notifications.warn(
           this.domainChoices.length
             ? `Choose ${domainInfo.total} domain${domainInfo.total === 1 ? "" : "s"} before applying this level.`

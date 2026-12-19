@@ -138,6 +138,7 @@ const ALIGNMENT_DESCRIPTIONS = {
 };
 
 const WIZARD_LAST_STEP = 10;
+const WIZARD_DOMAIN_STEP = 11;
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -199,6 +200,7 @@ export class CharacterWizard extends BaseApplication {
       activeClassUuid: "",
       selectedDomainUuids: [],
       domainSearch: "",
+      activeDomainUuid: "",
       templateSearch: "",
       templateKindFilter: "all",
       selectedTemplateUuids: [],
@@ -287,6 +289,7 @@ export class CharacterWizard extends BaseApplication {
     context.isStep8 = this.state.step === 8;
     context.isStep9 = this.state.step === 9;
     context.isStep10 = this.state.step === 10;
+    context.isStep11 = this.state.step === WIZARD_DOMAIN_STEP;
     context.isLastStep = this.state.step === WIZARD_LAST_STEP;
     context.genderChoices = [
       { key: "male", label: "Male", selected: this.state.basics.gender === "male" },
@@ -503,18 +506,38 @@ export class CharacterWizard extends BaseApplication {
     if (domainInfo.total > 0 || (this.state.selectedDomainUuids || []).length > 0) {
       await this._loadDomainChoices();
     }
+    if (this.state.step === WIZARD_DOMAIN_STEP && domainInfo.total <= 0) {
+      this.state.step = 3;
+      context.isStep3 = true;
+      context.isStep11 = false;
+    }
+    context.showDomainStep = domainInfo.total > 0;
     const selectedDomainSet = new Set(this.state.selectedDomainUuids || []);
     const domainQuery = String(this.state.domainSearch || "").trim().toLowerCase();
     context.selectedDomains = (this.state.selectedDomainUuids || [])
       .map((uuid) => this.domainChoices.find((d) => d.uuid === uuid))
-      .filter(Boolean);
-    context.availableDomainChoices = this.domainChoices.filter((d) => {
-      if (selectedDomainSet.has(d.uuid)) return false;
-      if (!domainQuery) return true;
-      return d.name.toLowerCase().includes(domainQuery) || d.grantedPower.toLowerCase().includes(domainQuery);
-    });
+      .filter(Boolean)
+      .map((dom) => ({ ...dom, canRemove: true }));
+    context.domainChoicesForList = this.state.step === WIZARD_DOMAIN_STEP
+      ? this.domainChoices
+          .filter((d) => this._domainMatchesSearch(d, domainQuery))
+          .map((d) => ({ ...d, selected: selectedDomainSet.has(d.uuid) }))
+      : [];
+    const listedDomainUuids = new Set(context.domainChoicesForList.map((d) => d.uuid));
+    if (this.state.step === WIZARD_DOMAIN_STEP && this.state.activeDomainUuid && !listedDomainUuids.has(this.state.activeDomainUuid)) {
+      this.state.activeDomainUuid = "";
+    }
+    const activeDomain = this.state.step === WIZARD_DOMAIN_STEP
+      ? (this.domainChoices.find((d) => d.uuid === this.state.activeDomainUuid) || context.domainChoicesForList[0] || null)
+      : null;
+    context.activeDomain = activeDomain
+      ? { ...activeDomain, selected: selectedDomainSet.has(activeDomain.uuid) }
+      : null;
+    context.activeDomainUuid = context.activeDomain?.uuid || "";
     context.totalDomainsLoaded = this.domainChoices.length;
-    context.canAddMoreDomains = domainInfo.total > 0 && context.selectedDomains.length < domainInfo.total;
+    context.selectedDomainCount = context.selectedDomains.length;
+    context.canAddMoreDomains = domainInfo.total > 0 && context.selectedDomainCount < domainInfo.total;
+    context.domainsComplete = domainInfo.total <= 0 || context.selectedDomainCount >= domainInfo.total;
 
     context.startingGold = this._startingGoldContext({
       isLevel0,
@@ -856,6 +879,13 @@ export class CharacterWizard extends BaseApplication {
           : "—";
       chips.push({ label: "2nd", value: secondary, step: 3 });
     }
+    if (context.showDomainStep) {
+      chips.push({
+        label: "Domains",
+        value: `${context.selectedDomainCount || 0}/${context.domainAllowance || 0}`,
+        step: WIZARD_DOMAIN_STEP
+      });
+    }
     chips.push({ label: "Align", value: align, step: 4 });
     const tplList = context.selectedTemplates || [];
     chips.push({
@@ -1184,10 +1214,47 @@ export class CharacterWizard extends BaseApplication {
           bonusClassSkills: resolved.bonusClassSkills || [],
           bonusSkillsLabel: (resolved.bonusClassSkills || [])
             .map((k) => CTSDND35.skills[k]?.label || k)
-            .join(", ")
+            .join(", "),
+          description: this._descriptionText(doc.system?.description),
+          domainSpellRows: Object.entries(resolved.domainSpells || {})
+            .map(([level, name]) => ({ level, name }))
+            .sort((a, b) => Number(a.level) - Number(b.level))
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  _domainMatchesSearch(domain, query) {
+    if (!query) return true;
+    const haystack = [
+      domain?.name,
+      domain?.source,
+      domain?.grantedPower,
+      domain?.bonusSkillsLabel,
+      String(domain?.description || "").replace(/<[^>]+>/g, " ")
+    ]
+      .map((value) => String(value || "").toLowerCase())
+      .join(" ");
+    return haystack.includes(query);
+  }
+
+  _addSelectedDomain(uuid) {
+    if (!uuid) return;
+    const allowance = this._getDomainAllowance().total;
+    const current = this.state.selectedDomainUuids || [];
+    if (current.includes(uuid) || (allowance > 0 && current.length >= allowance)) return;
+    this.state.selectedDomainUuids = [...current, uuid];
+    this.state.activeDomainUuid = uuid;
+    this.render();
+  }
+
+  _goToWizardStep(step) {
+    let next = Number(step);
+    if (!Number.isFinite(next)) next = 5;
+    next = Math.min(WIZARD_DOMAIN_STEP, Math.max(1, next));
+    if (next === WIZARD_DOMAIN_STEP && this._getDomainAllowance().total <= 0) next = 3;
+    this.state.step = next;
+    this.render();
   }
 
   _getDomainAllowance(allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
@@ -2081,17 +2148,12 @@ export class CharacterWizard extends BaseApplication {
     // Navigation via clickable tabs
     html.find(".step-indicator").click((ev) => {
       ev.preventDefault();
-      const step = Number(ev.currentTarget.dataset.step) || 5;
-      this.state.step = Math.min(WIZARD_LAST_STEP, Math.max(1, step));
-      this.render();
+      this._goToWizardStep(ev.currentTarget.dataset.step);
     });
 
     html.find(".wizard-summary-chip").click((ev) => {
       ev.preventDefault();
-      const step = Number(ev.currentTarget.dataset.step);
-      if (!Number.isFinite(step)) return;
-      this.state.step = Math.min(WIZARD_LAST_STEP, Math.max(1, step));
-      this.render();
+      this._goToWizardStep(ev.currentTarget.dataset.step);
     });
 
     html.find(".gender-choice").click((ev) => {
@@ -2281,19 +2343,27 @@ export class CharacterWizard extends BaseApplication {
       this.render();
     });
 
-    html.find(".wizard-add-domain-btn").click((ev) => {
+    html.find(".domain-choice").click((ev) => {
       ev.preventDefault();
-      const sel = html.find(".wizard-domain-select")[0];
-      const uuid = sel?.value;
-      if (!uuid) {
-        ui.notifications?.warn("Select a domain from the dropdown first.");
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      if (!uuid) return;
+      const wasActive = this.state.activeDomainUuid === uuid;
+      this.state.activeDomainUuid = uuid;
+      if (this._isDoubleClick("domain", uuid)) {
+        this._addSelectedDomain(uuid);
         return;
       }
-      const allowance = this._getDomainAllowance().total;
-      const current = this.state.selectedDomainUuids || [];
-      if (current.includes(uuid) || (allowance > 0 && current.length >= allowance)) return;
-      this.state.selectedDomainUuids = [...current, uuid];
-      this.render();
+      if (!wasActive) this.render();
+    });
+
+    html.find(".wizard-add-domain-btn").click((ev) => {
+      ev.preventDefault();
+      const uuid = this.state.activeDomainUuid || html.find(".domain-choice.active")[0]?.dataset?.uuid || "";
+      if (!uuid) {
+        ui.notifications?.warn("Select a domain from the list first.");
+        return;
+      }
+      this._addSelectedDomain(uuid);
     });
 
     html.find(".set-template-kind-filter").click((ev) => {
