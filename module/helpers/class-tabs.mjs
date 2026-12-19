@@ -9,7 +9,9 @@ import {
   slugifyClassKey,
 } from "./combat-rules.mjs";
 import { CTSDND35 } from "./config.mjs";
+import { classHasDomainSpellSlots, collectDomainSpellRows, getDomainAllowanceForClass, isDomainItem, resolveDomainData } from "./domains.mjs";
 import { getClassFeatureGrants, normalizeClassSkillKeys } from "./progression-rules.mjs";
+import { isVariantClass } from "./srd-variant-classes.mjs";
 import { preparationForClass } from "./table-combat.mjs";
 
 const BAB_RATE_LABELS = {
@@ -140,8 +142,11 @@ export function buildClassTabEntries({
     const will = levelIdx >= 0 ? (saveTables[progression.saves.will]?.[levelIdx] ?? 0) : 0;
 
     // Embedded feature items belonging to this class
+    const domainAllowance = getDomainAllowanceForClass(cls, level);
+    const hasDomainSlots = classHasDomainSpellSlots(cls);
     const ownedFeatures = safeFeatures
       .filter((feat) => {
+        if (isDomainItem(feat)) return false;
         const fSys = feat?.system || {};
         const classSource = String(fSys.classSource || "").trim().toLowerCase();
         if (classSource) return classSource === lowerName;
@@ -154,6 +159,22 @@ export function buildClassTabEntries({
         name: String(feat.name || "Feature").trim() || "Feature",
         img: feat.img || "icons/svg/book.svg",
       }));
+
+    const ownedDomains = domainAllowance > 0
+      ? safeFeatures
+          .filter(isDomainItem)
+          .map((dom) => {
+            const data = resolveDomainData(dom, skillsCatalog);
+            return {
+              _id: String(dom._id ?? dom.id ?? ""),
+              name: String(dom.name || "Domain").trim() || "Domain",
+              img: dom.img || "icons/svg/aura.svg",
+              grantedPower: data.grantedPower,
+              domainSpells: data.domainSpells,
+            };
+          })
+          .sort((a, b) => a.name.localeCompare(b.name))
+      : [];
 
     const ownedNames = new Set(ownedFeatures.map((f) => f.name.toLowerCase()));
     const unlockedGrants = getClassFeatureGrants(sys, 0, level).filter(
@@ -314,6 +335,18 @@ export function buildClassTabEntries({
       : String(sys.description ?? "");
     const hasDescription = rawDescription.trim().length > 0;
     const hasFeatures = ownedFeatures.length > 0 || unlockedGrants.length > 0;
+    const variantOf = String(sys.variantOf || "").trim();
+    const isVariant = isVariantClass(cls);
+    const maxCastableLevel = spellcasting?.perDay?.reduce(
+      (m, s) => (Number(s.total) > 0 || Number(s.base) > 0 ? Math.max(m, Number(s.level) || 0) : m),
+      0
+    ) ?? 0;
+    const domainSpellRows = ownedDomains.length > 0 && maxCastableLevel > 0
+      ? collectDomainSpellRows(
+          ownedDomains.map((d) => ({ name: d.name, system: { grantedPower: d.grantedPower, domainSpells: d.domainSpells } })),
+          maxCastableLevel
+        )
+      : [];
 
     return {
       id,
@@ -325,6 +358,12 @@ export function buildClassTabEntries({
       hitDie,
       skillRanksPerLevel,
       source,
+      isVariant,
+      variantOf,
+      domainAllowance,
+      hasDomainSlots,
+      ownedDomains,
+      domainSpellRows,
       alignmentReq,
       bab,
       babRate: progression.bab,

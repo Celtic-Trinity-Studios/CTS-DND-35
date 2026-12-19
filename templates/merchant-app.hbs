@@ -15,6 +15,36 @@
     </div>
   </header>
 
+  {{#if services.length}}
+  <section class="cts-merchant-section cts-merchant-services-section">
+    <h3><i class="fas fa-hand-holding-medical"></i> {{localize "CTSDND35.MerchantServicesTitle"}}</h3>
+    <table class="cts-merchant-table">
+      <thead>
+        <tr>
+          <th></th>
+          <th>{{localize "CTSDND35.MerchantColService"}}</th>
+          <th>{{localize "CTSDND35.MerchantColStock"}}</th>
+          <th>{{localize "CTSDND35.MerchantColUnitBuy"}}</th>
+          <th>{{localize "CTSDND35.Quantity"}}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each services}}
+        <tr>
+          <td class="cts-merchant-img"><img src="{{this.img}}" alt="" /></td>
+          <td>{{this.name}}</td>
+          <td>{{#if this.unlimited}}∞{{else}}{{this.qty}}{{/if}}</td>
+          <td>{{cts-fixed2 this.unitBuyGp}} {{localize "CTSDND35.CurrencyGP"}}</td>
+          <td><input type="number" class="cts-merchant-qty" min="1" max="{{this.qty}}" value="1" data-buy-qty="{{this.id}}" /></td>
+          <td><button type="button" class="cts-merchant-btn" data-merchant-buy data-item-id="{{this.id}}">{{localize "CTSDND35.MerchantPurchaseService"}}</button></td>
+        </tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </section>
+  {{/if}}
+
   <section class="cts-merchant-section">
     <h3>{{localize "CTSDND35.MerchantBuyTitle"}}</h3>
     {{#if stock.length}}

@@ -33,6 +33,24 @@
           <input type="number" name="system.skillRanksPerLevel" value="{{system.skillRanksPerLevel}}" min="0" step="1" />
         </div>
       </div>
+      <div class="flexrow" style="gap:8px;">
+        <div class="form-group flex-grow">
+          <label>Class type</label>
+          <input type="text" name="system.classType" value="{{system.classType}}" placeholder="base, prestige, base, variant" />
+        </div>
+        <div class="form-group flex-grow">
+          <label>Variant of</label>
+          <input type="text" name="system.variantOf" value="{{system.variantOf}}" placeholder="Optional base class name" />
+        </div>
+        <div class="form-group flex-grow">
+          <label>Starting gold</label>
+          <input type="text" name="system.startingGold" value="{{system.startingGold}}" placeholder="e.g. 5d4*10" />
+        </div>
+        <div class="form-group flex-grow">
+          <label>Domains</label>
+          <input type="number" name="system.spellcasting.domainSlots" value="{{system.spellcasting.domainSlots}}" min="0" step="1" placeholder="0" />
+        </div>
+      </div>
       <div class="form-group">
         <label>BAB</label>
         <select name="system.bab">

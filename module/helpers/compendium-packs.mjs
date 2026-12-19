@@ -325,6 +325,7 @@ export const COMPENDIUM_SEARCH_CATEGORIES = [
   { key: "spell", label: "Spells" },
   { key: "feat", label: "Feats" },
   { key: "class", label: "Classes" },
+  { key: "domain", label: "Domains" },
   { key: "race", label: "Races" },
   { key: "template", label: "Templates" },
   { key: "gear", label: "Gear" },
@@ -357,7 +358,10 @@ export function getCompendiumEntryCategory(entry) {
   if (type === "class") return "class";
   if (type === "race") return "race";
   if (type === "template") return "template";
-  if (type === "feature") return "feature";
+  if (type === "feature") {
+    const ft = String(entry?.featureType ?? entry?.system?.featureType ?? "").trim().toLowerCase();
+    return ft === "domain" ? "domain" : "feature";
+  }
   if (GEAR_ITEM_TYPES.has(type)) return "gear";
   return "other";
 }
@@ -378,6 +382,11 @@ const DEFAULT_SEARCH_INDEX_FIELDS = [
   "system.source",
   "system.spellLevel",
   "system.featType",
+  "system.featureType",
+  "system.equipmentType",
+  "system.classType",
+  "system.isVariant",
+  "system.variantOf",
   "system.details.cr",
   "system.details.challengeRating",
 ];
@@ -453,6 +462,11 @@ export async function getCompendiumSearchIndex(
           ? Number(rawSpellLevel)
           : null;
       const featType = type === "feat" ? String(readNested(entry, ["system", "featType"]) || "").trim() : "";
+      const featureType = type === "feature" ? String(readNested(entry, ["system", "featureType"]) || "").trim() : "";
+      const equipmentType = type === "equipment" ? String(readNested(entry, ["system", "equipmentType"]) || "").trim() : "";
+      const classType = type === "class" ? String(readNested(entry, ["system", "classType"]) || "").trim() : "";
+      const isVariant = type === "class" && (readNested(entry, ["system", "isVariant"]) === true || /\bvariant\b/i.test(classType));
+      const variantOf = type === "class" ? String(readNested(entry, ["system", "variantOf"]) || "").trim() : "";
       const rawCr =
         readNested(entry, ["system", "details", "cr"]) ??
         readNested(entry, ["system", "details", "challengeRating"]);
@@ -473,6 +487,11 @@ export async function getCompendiumSearchIndex(
         packageType,
         spellLevel: Number.isFinite(spellLevel) ? spellLevel : null,
         featType,
+        featureType,
+        equipmentType,
+        classType,
+        isVariant,
+        variantOf,
         cr,
       };
       item.category = getCompendiumEntryCategory(item);

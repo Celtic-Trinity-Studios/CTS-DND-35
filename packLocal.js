@@ -522,12 +522,15 @@ async function packData() {
     const monstersOnly = process.argv.includes('--monsters-only');
     const featsOnly = process.argv.includes('--feats-only');
     const classesOnly = process.argv.includes('--classes-only');
+    const equipmentOnly = process.argv.includes('--equipment-only');
+    const domainsOnly = process.argv.includes('--domains-only');
     const templatesOnly = process.argv.includes('--templates-only');
+    const hasOnly = monstersOnly || featsOnly || classesOnly || equipmentOnly || domainsOnly || templatesOnly;
     const basePath = path.join(__dirname, 'packs');
     let batch;
 
     // ===================== SPELLS =====================
-    if (!monstersOnly && !featsOnly && !classesOnly && !templatesOnly) {
+    if (!hasOnly) {
     console.log("Packing Spells...");
     const spellsDb = await openFreshDb(path.join(basePath, 'srd-spells'));
     const rawSpells = readJson('raw_spells.json');
@@ -560,7 +563,7 @@ async function packData() {
     }
 
     // ===================== FEATS =====================
-    if (!monstersOnly && !classesOnly && !templatesOnly) {
+    if (!hasOnly || featsOnly) {
     console.log("Packing Feats...");
     const { UA_OGL_FLAWS } = await import('./module/helpers/flaws.mjs');
     const featsDb = await openFreshDb(path.join(basePath, 'srd-feats'));
@@ -613,7 +616,7 @@ async function packData() {
     }
 
     // ===================== MONSTERS =====================
-    if (!classesOnly && !templatesOnly) {
+    if (!hasOnly || monstersOnly) {
     console.log("Packing Monsters...");
     const {
         normalizeEquipmentIndex,
@@ -703,19 +706,32 @@ async function packData() {
     }
 
     // ===================== CLASSES =====================
-    if (!templatesOnly) {
+    if (!hasOnly || classesOnly) {
     console.log("Packing Classes...");
     const { parseClassProgressionTables } = await import('./module/helpers/progression-rules.mjs');
+    const { getStartingGoldSpec } = await import('./module/helpers/starting-gold.mjs');
+    const { SRD_VARIANT_CLASSES, deriveVariantSpellProgression } = await import('./module/helpers/srd-variant-classes.mjs');
+    const { getDomainAllowanceForClass } = await import('./module/helpers/domains.mjs');
     const classesDb = await openFreshDb(path.join(basePath, 'srd-classes'));
     const rawClasses = readJson('raw_classes.json');
     batch = classesDb.batch();
+    const baseSpellProgressions = new Map();
+    const seenClassNames = new Set();
     for (const row of rawClasses) {
         const hdMatch = row.hit_die ? row.hit_die.match(/d(\d+)/) : null;
         const progression = parseClassProgressionTables(row.full_text || "");
+        const classType = String(row.type || "base").trim();
+        const isPrestige = /\bprestige\b/i.test(classType);
+        const startGold = !isPrestige ? getStartingGoldSpec(row.name).formula : "";
+        const domainSlots = getDomainAllowanceForClass(row.name, 1);
+        baseSpellProgressions.set(String(row.name || "").trim().toLowerCase(), progression.spellsPerDayByLevel || {});
+        seenClassNames.add(String(row.name || "").trim().toLowerCase());
         const item = {
             _id: generateId(), name: row.name, type: "class", img: compendiumImageFor("classes", row),
             system: {
                 description: row.full_text || "", source: row.reference || "",
+                classType,
+                startingGold: startGold,
                 level: 0, hitDie: hdMatch ? `d${hdMatch[1]}` : "d8", bab: "med",
                 saves: { fort: "low", ref: "low", will: "low" },
                 skillRanksPerLevel: parseInt(row.skill_points) || 2,
@@ -737,6 +753,7 @@ async function packData() {
                 spellcasting: {
                     type: row.spell_type || "none",
                     ability: row.spell_stat || "",
+                    domainSlots: domainSlots || 0,
                     progression: progression.spellsPerDayByLevel
                 },
                 quantity: 1, weight: 0, price: 0, identified: true
@@ -744,18 +761,77 @@ async function packData() {
         };
         batch.put(`!items!${item._id}`, JSON.stringify(item));
     }
+    let variantCount = 0;
+    for (const vc of SRD_VARIANT_CLASSES) {
+        if (seenClassNames.has(vc.name.toLowerCase())) continue;
+        seenClassNames.add(vc.name.toLowerCase());
+        const sc = vc.spellcasting || { type: "none", ability: "" };
+        const baseProg = sc.inheritProgressionFrom
+            ? baseSpellProgressions.get(String(sc.inheritProgressionFrom).toLowerCase()) || {}
+            : {};
+        const derivedProg = deriveVariantSpellProgression(baseProg, sc.spellSlotDelta || 0);
+        const item = {
+            _id: generateId(),
+            name: vc.name,
+            type: "class",
+            img: compendiumImageFor("classes", vc),
+            system: {
+                description: vc.description || "",
+                source: vc.source || "SRD 3.5 Unearthed Arcana",
+                classType: "base, variant",
+                isVariant: true,
+                variantOf: vc.variantOf || "",
+                startingGold: vc.startingGold || getStartingGoldSpec(vc.variantOf || vc.name).formula,
+                level: 0,
+                hitDie: vc.hitDie || "d8",
+                bab: vc.bab || "med",
+                saves: vc.saves || { fort: "low", ref: "low", will: "low" },
+                skillRanksPerLevel: vc.skillRanksPerLevel ?? 2,
+                classSkills: Array.isArray(vc.classSkills) ? [...vc.classSkills] : [],
+                requirements: {
+                    req_base_attack_bonus: "",
+                    req_feat: "",
+                    req_race: "",
+                    req_skill: "",
+                    req_alignment: vc.alignment || "",
+                    req_spells: "",
+                    req_special: "",
+                    req_languages: "",
+                    req_psionics: "",
+                    req_weapon_proficiency: "",
+                    req_epic_feat: ""
+                },
+                featuresByLevel: vc.featuresByLevel || {},
+                spellcasting: {
+                    type: sc.type || "none",
+                    ability: sc.ability || "",
+                    spellLists: sc.spellLists || "",
+                    domainSlots: Number(sc.domainSlots) || 0,
+                    customSpells: Array.isArray(sc.customSpells) ? sc.customSpells : [],
+                    progression: derivedProg,
+                },
+                quantity: 1, weight: 0, price: 0, identified: true
+            }
+        };
+        batch.put(`!items!${item._id}`, JSON.stringify(item));
+        variantCount++;
+    }
     await batch.write(); await classesDb.close();
-    console.log(`  ${rawClasses.length} classes packed.`);
+    console.log(`  ${rawClasses.length} classes and ${variantCount} UA variant classes packed (${rawClasses.length + variantCount} total).`);
     if (classesOnly) {
         console.log("\n✅ Classes compendium packed successfully!");
         return;
     }
+    }
 
     // ===================== EQUIPMENT =====================
+    if (!hasOnly || equipmentOnly) {
     console.log("Packing Equipment...");
+    const { SRD_NPC_SERVICES, buildServiceItemData } = await import('./module/helpers/npc-services.mjs');
     const equipDb = await openFreshDb(path.join(basePath, 'srd-equipment'));
     const rawEquip = readJson('raw_equipment.json');
     batch = equipDb.batch();
+    const seenEquipNames = new Set();
     const hasEquipValue = (v) => v != null && String(v).trim() !== "" && !/^(none|—|-)$/i.test(String(v).trim());
     for (const row of rawEquip) {
         const cat = (row.category || "").toLowerCase();
@@ -776,18 +852,35 @@ async function packData() {
             const at = armorText.includes("light")?"light":armorText.includes("medium")?"medium":armorText.includes("heavy")?"heavy":armorText.includes("shield")?"shield":"light";
             extra = { armorType:at, acBonus:parseInt(row.armor_shield_bonus)||0, maxDex:hasEquipValue(row.maximum_dex_bonus)?parseInt(row.maximum_dex_bonus):null,
                 acp:parseInt(row.armor_check_penalty)||0, spellFailure:parseInt(row.arcane_spell_failure_chance)||0, enhancement:0, material:"", equipped:false, size:"med" };
+        } else if (cat.includes("service")) {
+            extra = { equipmentType: "service", service: { unlimited: true, effect: "none" } };
         }
         const item = {
             _id: generateId(), name: row.name, type, img: compendiumImageFor("equipment", row),
             system: { description: row.full_text||"", source: row.reference||"", quantity:1, weight:parseFloat(row.weight)||0,
                 price: row.cost ? parseFloat(row.cost.replace(/[^0-9.]/g,''))||0 : 0, identified:true, ...extra }
         };
+        seenEquipNames.add(String(row.name || "").trim().toLowerCase());
         batch.put(`!items!${item._id}`, JSON.stringify(item));
     }
+    let serviceCount = 0;
+    for (const preset of SRD_NPC_SERVICES) {
+        if (seenEquipNames.has(preset.name.toLowerCase())) continue;
+        seenEquipNames.add(preset.name.toLowerCase());
+        const item = { _id: generateId(), ...buildServiceItemData(preset) };
+        batch.put(`!items!${item._id}`, JSON.stringify(item));
+        serviceCount++;
+    }
     await batch.write(); await equipDb.close();
-    console.log(`  ${rawEquip.length} equipment items packed.`);
+    console.log(`  ${rawEquip.length} equipment items and ${serviceCount} NPC services packed (${rawEquip.length + serviceCount} total).`);
+    if (equipmentOnly) {
+        console.log("\n✅ Equipment compendium packed successfully!");
+        return;
+    }
+    }
 
     // ===================== MAGIC ITEMS =====================
+    if (!hasOnly) {
     console.log("Packing Magic Items...");
     const itemsDb = await openFreshDb(path.join(basePath, 'srd-items'));
     const rawItems = readJson('raw_items.json');
@@ -802,27 +895,42 @@ async function packData() {
     }
     await batch.write(); await itemsDb.close();
     console.log(`  ${rawItems.length} magic items packed.`);
+    }
 
     // ===================== DOMAINS =====================
+    if (!hasOnly || domainsOnly) {
     console.log("Packing Domains...");
+    const { normalizeDomainSpells, extractDomainClassSkills } = await import('./module/helpers/domains.mjs');
+    const { CTSDND35 } = await import('./module/helpers/config.mjs');
     const domainsDb = await openFreshDb(path.join(basePath, 'srd-domains'));
     const rawDomains = readJson('raw_domains.json');
     batch = domainsDb.batch();
     for (const row of rawDomains) {
+        const grantedPower = String(row.granted_powers || "").trim();
+        const domainSpells = normalizeDomainSpells(row);
+        const bonusClassSkills = extractDomainClassSkills(grantedPower, CTSDND35.skills);
         const item = {
             _id: generateId(), name: row.name, type: "feature", img: compendiumImageFor("domains", row),
-            system: { description: row.full_text||"", source: row.reference||"", featureType:"domain", classSource:"Cleric",
+            system: {
+                description: row.full_text||"", source: row.reference||"", featureType:"domain", classSource:"Cleric",
+                grantedPower, domainSpells, bonusClassSkills,
                 activation:{type:"",cost:1}, duration:{value:"",units:""}, range:{value:null,units:""}, target:{value:"",type:""},
                 uses:{value:0,max:0,per:""}, actionType:"", attackBonus:"", damage:{parts:[]}, save:{ability:"",dc:null},
-                critical:{range:20,multiplier:2}, quantity:1, weight:0, price:0, identified:true }
+                critical:{range:20,multiplier:2}, quantity:1, weight:0, price:0, identified:true
+            }
         };
         batch.put(`!items!${item._id}`, JSON.stringify(item));
     }
     await batch.write(); await domainsDb.close();
     console.log(`  ${rawDomains.length} domains packed.`);
+    if (domainsOnly) {
+        console.log("\n✅ Domains compendium packed successfully!");
+        return;
+    }
+    }
 
     // ===================== POWERS (Psionic) =====================
-    console.log("Packing Psionic Powers...");
+    if (!hasOnly) {
     const powersDb = await openFreshDb(path.join(basePath, 'srd-powers'));
     const rawPowers = readJson('raw_powers.json');
     batch = powersDb.batch();
@@ -847,6 +955,7 @@ async function packData() {
     }
 
     // ===================== TEMPLATES =====================
+    if (!hasOnly || templatesOnly) {
     console.log("Packing Creature Templates...");
     const { SRD_CREATURE_TEMPLATES } = await import('./module/helpers/srd-templates.mjs');
     const { DEFAULT_TEMPLATE_IMG, normalizeTemplateSystem } = await import('./module/helpers/creature-templates.mjs');
@@ -864,6 +973,7 @@ async function packData() {
     }
     await batch.write(); await templatesDb.close();
     console.log(`  ${SRD_CREATURE_TEMPLATES.length} creature templates packed.`);
+    }
 
     console.log("\n✅ All compendiums packed successfully!");
 }

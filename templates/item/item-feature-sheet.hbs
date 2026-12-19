@@ -30,6 +30,27 @@
         <label>Source</label>
         <input type="text" name="system.source" value="{{system.source}}" />
       </div>
+      {{#if isDomainFeature}}
+      <div class="cts-domain-details" style="margin-top:10px; padding-top:8px; border-top:1px solid var(--cts-border, #444);">
+        <h4><i class="fas fa-sun"></i> Cleric Domain Details</h4>
+        <div class="form-group">
+          <label>Granted Power</label>
+          <textarea name="system.grantedPower" rows="3" placeholder="Summary of the domain's granted power">{{domainData.grantedPower}}</textarea>
+        </div>
+        {{#if domainBonusSkillsLabel}}
+        <p class="notes"><strong>Auto-granted Class Skills:</strong> {{domainBonusSkillsLabel}}</p>
+        {{/if}}
+        <h5 style="margin-top:8px;">Domain Spells (1st–9th)</h5>
+        <div class="cts-domain-spells-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;">
+          {{#each domainSpellRows as |row|}}
+          <label style="display:flex; align-items:center; gap:6px;">
+            <span style="width:26px; font-weight:bold;">L{{row.level}}</span>
+            <input type="text" name="system.domainSpells.{{row.level}}" value="{{row.name}}" placeholder="Level {{row.level}} spell" style="flex:1;" />
+          </label>
+          {{/each}}
+        </div>
+      </div>
+      {{/if}}
     </div>
   </section>
 </form>

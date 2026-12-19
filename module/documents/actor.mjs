@@ -5,6 +5,7 @@
 
 import { CTSDND35 } from "../helpers/config.mjs";
 import { getAdjustedCarryingLimits, getLoadBandFromWeight } from "../helpers/carrying-capacity.mjs";
+import { classHasDomainSpellSlots, getActorDomains, resolveDomainData } from "../helpers/domains.mjs";
 import { slowFlawSpeed } from "../helpers/flaws.mjs";
 import { summarizeCritFumbleModifiers } from "../helpers/crit-fumble.mjs";
 import {
@@ -1157,6 +1158,10 @@ export class CTSDND35Actor extends Actor {
         classSkillSet.add(k);
       }
     }
+    for (const dom of getActorDomains(this.items)) {
+      const { bonusClassSkills } = resolveDomainData(dom, CTSDND35.skills);
+      for (const k of bonusClassSkills) classSkillSet.add(k);
+    }
 
     for (const [key, skillDef] of Object.entries(CTSDND35.skills)) {
       if (!systemData.skills[key]) {
@@ -1238,6 +1243,7 @@ export class CTSDND35Actor extends Actor {
         spellsPerDay,
         spellsKnown: existing.spellsKnown || {},
         expended: existing.expended || {},
+        hasDomainSlots: classHasDomainSpellSlots(item),
       };
     }
 
@@ -1263,6 +1269,7 @@ export class CTSDND35Actor extends Actor {
           total,
           expended,
           remaining: Math.max(0, total - expended),
+          domainSlot: Boolean(row.hasDomainSlots && level >= 1 && base > 0),
           dc: 10 + level + abilityMod,
         });
       }

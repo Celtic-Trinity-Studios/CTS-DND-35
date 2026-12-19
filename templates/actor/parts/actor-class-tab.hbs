@@ -6,6 +6,7 @@
       <div>
         <h3 class="cts-class-tab-name">{{this.name}} <span class="cts-class-tab-level-badge">Level {{this.level}}</span></h3>
         <div class="cts-class-tab-subtitle">
+          {{#if this.isVariant}}<span class="cts-class-variant-badge">Variant{{#if this.variantOf}} of {{this.variantOf}}{{/if}}</span>{{/if}}
           {{#if this.source}}<span>{{this.source}}</span>{{/if}}
           {{#if this.alignmentReq}}<span title="Alignment requirement">Alignment: {{this.alignmentReq}}</span>{{/if}}
         </div>
@@ -155,6 +156,38 @@
         </ul>
       </details>
       {{/if}}
+      {{#if this.domainAllowance}}
+      <div class="cts-class-domains-block" style="margin-top:12px;">
+        <h4><i class="fas fa-sun"></i> Domains ({{this.ownedDomains.length}} / {{this.domainAllowance}})</h4>
+        {{#if this.ownedDomains.length}}
+        <div class="cts-class-feature-list">
+          {{#each this.ownedDomains}}
+          <div class="cts-line item" data-item-id="{{this._id}}" title="{{this.grantedPower}}">
+            <span class="item-name item-roll"><strong>{{this.name}}</strong>{{#if this.grantedPower}} <span class="notes">— {{this.grantedPower}}</span>{{/if}}</span>
+            <span class="cts-line-controls">
+              {{#if @root.editable}}
+              <a class="item-edit" title="Edit domain"><i class="fas fa-edit"></i></a>
+              <a class="item-delete" title="Remove domain"><i class="fas fa-trash"></i></a>
+              {{/if}}
+            </span>
+          </div>
+          {{/each}}
+        </div>
+        {{else}}
+        <p class="cts-tab-hint">No domains chosen yet. Drag <strong>Domain</strong> items from the <strong>3.5e SRD Domains</strong> compendium (or use Compendium Search) onto this sheet.</p>
+        {{/if}}
+        {{#if this.domainSpellRows.length}}
+        <details class="cts-class-upcoming" style="margin-top:6px;">
+          <summary>Domain Spells Available ({{this.domainSpellRows.length}})</summary>
+          <ul class="cts-class-upcoming-list">
+            {{#each this.domainSpellRows}}
+            <li><span class="cts-class-grant-lvl">L{{this.level}}</span> {{this.name}} <span class="notes">({{this.domainName}})</span></li>
+            {{/each}}
+          </ul>
+        </details>
+        {{/if}}
+      </div>
+      {{/if}}
     </div>
 
     <div class="cts-column cts-class-right-col">
@@ -196,7 +229,7 @@
             <span class="cts-class-slot-dc" title="10 + spell level + ability mod">DC {{this.dc}}</span>
             {{#if this.total}}
             {{#if ../spellcasting.isPrepared}}
-            <span class="cts-class-slot-count {{#if this.overPrepared}}is-over{{/if}}" title="{{this.preparedCount}} prepared of {{this.total}} daily slots (Base {{this.base}} + bonus {{this.bonus}})">{{this.preparedCount}} / {{this.total}} prep</span>
+            <span class="cts-class-slot-count {{#if this.overPrepared}}is-over{{/if}}" title="{{this.preparedCount}} prepared of {{this.total}} daily slots (Base {{this.base}} + bonus {{this.bonus}}){{#if this.domainSlot}} + 1 domain slot{{/if}}">{{this.preparedCount}} / {{this.total}}{{#if this.domainSlot}} +1D{{/if}} prep</span>
             {{else}}
             <span class="cts-class-slot-count" title="Base {{this.base}} + bonus {{this.bonus}}">{{this.remaining}} / {{this.total}}</span>
             {{#if @root.editable}}

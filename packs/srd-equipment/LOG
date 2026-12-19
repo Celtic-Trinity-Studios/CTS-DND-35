@@ -1,5 +1,1 @@
-2026/05/04-07:49:33.403 db64 Recovering log #3
-2026/05/04-07:49:33.404 db64 Level-0 table #5: started
-2026/05/04-07:49:33.407 db64 Level-0 table #5: 106048 bytes OK
-2026/05/04-07:49:33.409 db64 Delete type=0 #3
-2026/05/04-07:49:33.410 db64 Delete type=3 #2
+2026/12/18-20:41:38.338 ccd4 Delete type=3 #1

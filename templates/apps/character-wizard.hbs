@@ -17,7 +17,7 @@
       <button type="button" class="step-indicator {{#if isStep5}}active{{/if}}" data-step="5">Abilities</button>
       <button type="button" class="step-indicator {{#if isStep6}}active{{/if}}" data-step="6">Skills</button>
       <button type="button" class="step-indicator {{#if isStep7}}active{{/if}}" data-step="7">Feats</button>
-      <button type="button" class="step-indicator {{#if isStep8}}active{{/if}}" data-step="8">Spells</button>
+      <button type="button" class="step-indicator {{#if isStep8}}active{{/if}}" data-step="8">Spells &amp; Gold</button>
       <div class="wizard-nav-spacer"></div>
       <button type="button" class="cts-btn secondary cancel-wizard">Cancel</button>
       {{#if isStep8}}
@@ -169,9 +169,17 @@
         </p>
       </div>
       {{else}}
-      <div class="form-group">
-        <label>Search</label>
-        <input type="text" data-prop="classSearch" value="{{state.classSearch}}" placeholder="Type here to search classes" />
+      <div class="wizard-race-head-controls" style="margin-bottom:8px; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <div class="form-group" style="flex:1 1 220px; margin:0;">
+          <label>Search</label>
+          <input type="text" data-prop="classSearch" value="{{state.classSearch}}" placeholder="Type here to search classes" />
+        </div>
+        <div class="wizard-availability-toggle" role="group" aria-label="Filter class type">
+          <button type="button" class="set-class-type-filter{{#if (cts-eq classTypeFilter "all")}} active{{/if}}" data-class-type-filter="all">All</button>
+          <button type="button" class="set-class-type-filter{{#if (cts-eq classTypeFilter "base")}} active{{/if}}" data-class-type-filter="base">Base</button>
+          <button type="button" class="set-class-type-filter{{#if (cts-eq classTypeFilter "variant")}} active{{/if}}" data-class-type-filter="variant">Variant</button>
+          <button type="button" class="set-class-type-filter{{#if (cts-eq classTypeFilter "prestige")}} active{{/if}}" data-class-type-filter="prestige">Prestige</button>
+        </div>
       </div>
       <div class="wizard-split">
         <div class="wizard-scroll-list">
@@ -182,6 +190,7 @@
               {{#if c.source}}<span class="wizard-source-tag">{{c.source}}</span>{{/if}}
             </span>
             <span class="class-choice-tags">
+              {{#if c.isVariant}}<span class="wizard-source-tag" title="Variant of {{c.variantOf}}">Variant</span>{{/if}}
               {{#unless c.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
               {{#if ../allowGestalt}}
                 {{#if c.isPrimary}}<span class="wizard-class-tag">Primary</span>{{/if}}
@@ -243,6 +252,40 @@
           {{/unless}}
         </div>
       </div>
+      {{#if domainAllowance}}
+      <div class="wizard-selected-classes" style="margin-top:10px;">
+        <div class="wizard-selected-classes-head">
+          <strong><i class="fas fa-sun"></i> Cleric Domains ({{selectedDomains.length}} / {{domainAllowance}})</strong>
+          {{#if bonusDomainsHint}}<span class="notes">{{bonusDomainsHint}}</span>{{/if}}
+        </div>
+        {{#if selectedDomains.length}}
+          {{#each selectedDomains as |dom|}}
+          <div class="wizard-selected-class-row">
+            <span class="wizard-selected-class-name">
+              <strong>{{dom.name}}</strong>{{#if dom.source}} <span class="wizard-source-tag">{{dom.source}}</span>{{/if}}
+              {{#if dom.bonusSkillsLabel}}<span class="notes"> (Class skills: {{dom.bonusSkillsLabel}})</span>{{/if}}
+              {{#if dom.grantedPower}}<div class="notes" style="margin-top:2px;">{{dom.grantedPower}}</div>{{/if}}
+            </span>
+            <button type="button" class="cts-btn secondary wizard-remove-domain-btn" data-uuid="{{dom.uuid}}" title="Remove domain">Remove</button>
+          </div>
+          {{/each}}
+        {{else}}
+          <div class="notes">No domains selected yet. Choose up to {{domainAllowance}}.</div>
+        {{/if}}
+        {{#if canAddMoreDomains}}
+        <div style="display:flex; gap:6px; align-items:center; margin-top:6px; flex-wrap:wrap;">
+          <input type="text" data-prop="domainSearch" value="{{state.domainSearch}}" placeholder="Filter domains..." style="flex:0 1 160px;" />
+          <select class="wizard-domain-select" style="flex:1 1 220px;">
+            <option value="">-- Select Domain --</option>
+            {{#each availableDomainChoices as |dom|}}
+            <option value="{{dom.uuid}}">{{dom.name}}{{#if dom.source}} ({{dom.source}}){{/if}}</option>
+            {{/each}}
+          </select>
+          <button type="button" class="cts-btn wizard-add-domain-btn"><i class="fas fa-plus"></i> Add Domain</button>
+        </div>
+        {{/if}}
+      </div>
+      {{/if}}
       {{/if}}
       {{/if}}
 
@@ -603,6 +646,34 @@
       {{/if}}
 
       {{#if isStep8}}
+      {{#unless isLevel0}}
+      <div class="wizard-selected-classes" style="margin-bottom:12px;">
+        <div class="wizard-selected-classes-head">
+          <strong><i class="fas fa-coins"></i> Starting Gold</strong>
+          <span class="notes">{{startingGold.sourceClass}}: <strong>{{startingGold.formulaDisplay}} gp</strong> (avg {{startingGold.averageGp}} gp) — Result: <strong>{{startingGold.gpLabel}}</strong></span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:6px;">
+          <div class="wizard-availability-toggle" role="group" aria-label="Starting gold method">
+            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "average")}} active{{/if}}" data-gold-mode="average">Average</button>
+            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "roll")}} active{{/if}}" data-gold-mode="roll">Roll</button>
+            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "max")}} active{{/if}}" data-gold-mode="max">Max</button>
+            {{#if startingGold.showWbl}}
+            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "wbl")}} active{{/if}}" data-gold-mode="wbl">WBL (Lvl {{totalCharacterLevel}})</button>
+            {{/if}}
+            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "custom")}} active{{/if}}" data-gold-mode="custom">Custom</button>
+            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "none")}} active{{/if}}" data-gold-mode="none">None</button>
+          </div>
+          {{#if (cts-eq startingGold.mode "roll")}}
+          <button type="button" class="cts-btn roll-starting-gold-btn" data-formula="{{startingGold.formula}}"><i class="fas fa-dice"></i> Roll {{startingGold.formulaDisplay}}</button>
+          {{/if}}
+          {{#if (cts-eq startingGold.mode "custom")}}
+          <label style="display:inline-flex; align-items:center; gap:4px; margin:0;">
+            <input type="number" data-prop="startingGold.customGp" value="{{startingGold.customGp}}" min="0" step="1" style="width:90px;" /> gp
+          </label>
+          {{/if}}
+        </div>
+      </div>
+      {{/unless}}
       <div class="wizard-step-head">
         <h3>Starting Spells</h3>
         {{#unless isLevel0}}

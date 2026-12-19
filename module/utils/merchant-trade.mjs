@@ -3,6 +3,7 @@
  */
 
 import { isActorLootable } from "../helpers/loot.mjs";
+import { isServiceItem } from "../helpers/npc-services.mjs";
 import { adjustedGearPrice } from "./trade-modifiers.mjs";
 
 /** Item types that appear in merchant stock / sell-back lists (loot-grade gear). */
@@ -13,6 +14,14 @@ export const MERCHANT_ITEM_TYPES = new Set(["weapon", "armor", "equipment", "con
  */
 export function isMerchantTradableItem(item) {
   return item && MERCHANT_ITEM_TYPES.has(item.type);
+}
+
+/**
+ * Return true if an item can be sold back to a merchant by a buyer (excludes services).
+ * @param {Item} item
+ */
+export function isMerchantSellableItem(item) {
+  return isMerchantTradableItem(item) && !isServiceItem(item);
 }
 
 function _parseMultiplier(raw, fallback) {

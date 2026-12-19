@@ -3,11 +3,13 @@
  */
 
 import { findStackableTargetItem } from "../helpers/loot.mjs";
+import { computeServiceActorUpdate, isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
 import { addCpToActorCurrency, gpToCp, subtractCpFromActorCurrency } from "./currency.mjs";
 import {
   computeBuyPriceGp,
   computeSellPriceGp,
   getMerchantSettings,
+  isMerchantSellableItem,
   isMerchantTradableItem,
 } from "./merchant-trade.mjs";
 import { actorForPersist } from "./persist-actor.mjs";
@@ -96,7 +98,9 @@ export function executeMerchantBuy(merchantId, buyerId, itemId, quantity, reques
       return { ok: false, error: "CTSDND35.MerchantErrorBadItem" };
     }
 
-    const maxQty = _itemQuantity(item);
+    const isService = isServiceItem(item);
+    const unlimited = isService && isUnlimitedService(item);
+    const maxQty = unlimited ? 99 : _itemQuantity(item);
     if (maxQty <= 0) return { ok: false, error: "CTSDND35.MerchantErrorBadItem" };
     const qty = clampQty(quantity, 1, maxQty);
 
@@ -111,6 +115,49 @@ export function executeMerchantBuy(merchantId, buyerId, itemId, quantity, reques
     }
 
     const newMerchantWallet = addCpToActorCurrency(merchant, totalCp);
+
+    if (isService) {
+      let rolledHeal = null;
+      const svc = item.system?.service || {};
+      if (svc.effect === "heal" && svc.healFormula && globalThis.foundry?.dice?.Roll) {
+        try {
+          let totalHeal = 0;
+          for (let i = 0; i < qty; i++) {
+            const r = new foundry.dice.Roll(String(svc.healFormula));
+            await r.evaluate();
+            totalHeal += Math.max(0, Number(r.total) || 0);
+          }
+          rolledHeal = totalHeal;
+        } catch (err) {
+          console.warn("CTS 3.5e SRD | Failed to roll service heal formula:", err);
+        }
+      }
+      const { updates: serviceUpdates, summary } = computeServiceActorUpdate(item, buyer, { rolledHeal, quantity: qty });
+      const buyerUpdate = { "system.currency": newBuyerWallet, ...serviceUpdates };
+      try {
+        await buyer.update(buyerUpdate);
+        if (!unlimited) {
+          const nextStock = _itemQuantity(item) - qty;
+          if (nextStock <= 0) {
+            await merchant.deleteEmbeddedDocuments("Item", [itemId]);
+          } else {
+            await item.update({ "system.quantity": nextStock });
+          }
+        }
+        await merchant.update({ "system.currency": newMerchantWallet });
+        if (globalThis.ChatMessage?.create) {
+          const qtyNote = qty > 1 ? ` ×${qty}` : "";
+          await ChatMessage.create({
+            speaker: ChatMessage.getSpeaker?.({ actor: merchant }) ?? { alias: merchant.name },
+            content: `<div class="cts-service-card"><h4><i class="fas fa-hand-holding-medical"></i> ${item.name}${qtyNote}</h4><p><strong>Recipient:</strong> ${buyer.name} &nbsp;|&nbsp; <strong>Cost:</strong> ${Number(totalGp).toFixed(2).replace(/\.00$/, "")} gp</p><p>${summary}</p></div>`,
+          });
+        }
+      } catch (err) {
+        console.error("CTS 3.5e SRD | Merchant service purchase failed", err);
+        return { ok: false, error: "CTSDND35.MerchantErrorGeneric" };
+      }
+      return { ok: true, totalGp, qty, isService: true, serviceName: item.name, summary };
+    }
 
     const itemData = item.toObject();
     itemData.system = foundry.utils.deepClone(itemData.system ?? {});
@@ -161,7 +208,7 @@ export function executeMerchantSell(merchantId, buyerId, itemId, quantity, reque
     if (!userMayTradeFor(user, buyer)) return { ok: false, error: "CTSDND35.MerchantErrorNoPermission" };
 
     const item = buyer.items.get(itemId);
-    if (!item || !isMerchantTradableItem(item)) {
+    if (!item || !isMerchantSellableItem(item)) {
       return { ok: false, error: "CTSDND35.MerchantErrorBadItem" };
     }
 

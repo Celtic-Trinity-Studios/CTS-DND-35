@@ -2,11 +2,13 @@
  * CTS 3.5e SRD — Merchant shop UI (buy/sell vs NPC inventory + gp pricing).
  */
 
+import { isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
 import { walletToCp } from "../utils/currency.mjs";
 import {
   computeBuyPriceGp,
   computeSellPriceGp,
   getMerchantSettings,
+  isMerchantSellableItem,
   isMerchantTradableItem,
 } from "../utils/merchant-trade.mjs";
 import { executeMerchantBuy, executeMerchantSell } from "../utils/merchant-transactions.mjs";
@@ -162,26 +164,34 @@ export class MerchantApp extends BaseApplication {
     this.buyer = buyer;
 
     const settings = getMerchantSettings(merchant);
+    const services = [];
     const stock = [];
     for (const item of merchant.items) {
       if (!isMerchantTradableItem(item)) continue;
-      const qty = _itemQty(item);
+      const isService = isServiceItem(item);
+      const unlimited = isService && isUnlimitedService(item);
+      const qty = unlimited ? 99 : _itemQty(item);
       if (qty <= 0) continue;
-      stock.push({
+      const row = {
         id: item.id,
         name: item.name,
         img: item.img || "icons/svg/item-bag.svg",
         type: item.type,
         qty,
+        unlimited,
+        isService,
         unitBuyGp: computeBuyPriceGp(item, buyer, merchant, settings),
-      });
+      };
+      if (isService) services.push(row);
+      else stock.push(row);
     }
+    services.sort((a, b) => a.name.localeCompare(b.name));
     stock.sort((a, b) => a.name.localeCompare(b.name));
 
     const sellRows = [];
     if (!settings.purchaseOnly) {
       for (const item of buyer.items) {
-        if (!isMerchantTradableItem(item)) continue;
+        if (!isMerchantSellableItem(item)) continue;
         const qty = _itemQty(item);
         if (qty <= 0) continue;
         sellRows.push({
@@ -204,6 +214,7 @@ export class MerchantApp extends BaseApplication {
       merchantName: merchant.name,
       buyerName: buyer.name,
       purchaseOnly: settings.purchaseOnly,
+      services,
       stock,
       sellRows,
       wallet: cur,
@@ -306,9 +317,18 @@ export class MerchantApp extends BaseApplication {
   _notify(result) {
     if (!result) return;
     if (result.ok) {
-      ui.notifications.info(
-        game.i18n.format("CTSDND35.MerchantTradeOk", { gp: Number(result.totalGp || 0).toFixed(2) }),
-      );
+      if (result.isService) {
+        ui.notifications.info(
+          game.i18n.format("CTSDND35.MerchantServiceOk", {
+            name: result.serviceName || "Service",
+            gp: Number(result.totalGp || 0).toFixed(2),
+          }),
+        );
+      } else {
+        ui.notifications.info(
+          game.i18n.format("CTSDND35.MerchantTradeOk", { gp: Number(result.totalGp || 0).toFixed(2) }),
+        );
+      }
     } else {
       const msg = game.i18n.localize(result.error || "CTSDND35.MerchantErrorGeneric");
       ui.notifications.warn(msg);

@@ -22,7 +22,9 @@ import {
   getPreparedSpellAllowance,
 } from "../helpers/combat-rules.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
+import { isDomainItem, resolveDomainData } from "../helpers/domains.mjs";
 import { findStackableTargetItem, isActorLootable } from "../helpers/loot.mjs";
+import { SRD_NPC_SERVICES, buildServiceItemData, isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
 import { isMerchantTradableItem } from "../utils/merchant-trade.mjs";
 import { findWorldMasterFaction, getFactionSourceUuids, resolveEffectiveFaction } from "../utils/faction-groups.mjs";
 import { addActorToFaction } from "../utils/faction-propagation.mjs";
@@ -159,6 +161,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const stock = [];
       for (const item of this.actor.items) {
         if (!isMerchantTradableItem(item)) continue;
+        const service = isServiceItem(item);
+        const unlimitedService = service && isUnlimitedService(item);
         const rawQty = item.system?.quantity;
         const qty = rawQty === undefined || rawQty === null || rawQty === "" ? 1 : Math.max(0, Math.floor(Number(rawQty) || 0));
         const price = Math.max(0, Number(item.system?.price) || 0);
@@ -167,13 +171,29 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
           name: item.name,
           img: item.img || "icons/svg/item-bag.svg",
           type: item.type,
-          typeLabel: typeLabels[item.type] ?? item.type,
+          typeLabel: service ? "Service" : (typeLabels[item.type] ?? item.type),
+          isService: service,
+          unlimitedService,
           qty,
           price,
         });
       }
-      stock.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+      stock.sort((a, b) => {
+        if (a.isService !== b.isService) return a.isService ? -1 : 1;
+        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+      });
       context.merchantStock = stock;
+
+      const existingServiceNames = new Set(
+        this.actor.items.filter(isServiceItem).map((i) => String(i.name || "").trim().toLowerCase())
+      );
+      context.availableMerchantServices = SRD_NPC_SERVICES
+        .filter((s) => !existingServiceNames.has(s.name.toLowerCase()))
+        .map((s) => ({
+          key: s.key,
+          name: s.name.replace(/^Service:\s*/i, ""),
+          priceLabel: `${Number(s.price).toLocaleString("en-US")} gp`,
+        }));
 
       context.availableMerchantWorldItems = (game.items ?? [])
         .filter((i) => isMerchantTradableItem(i))
@@ -251,7 +271,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     if (this.actor.type === "character" || this.actor.type === "npc") {
       const classTabs = buildClassTabEntries({
         classes: context.items.classes,
-        features: context.items.features,
+        features: [...(context.items.features || []), ...(context.items.domains || [])],
         spells: flatSpells,
         spellcastingSummary: context.system.spellcasting?.summary ?? [],
         config: CTSDND35,
@@ -313,6 +333,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       flaws: [],
       factions: [],
       templates: [],
+      domains: [],
       features: [],
       spells: {},
       classes: [],
@@ -339,7 +360,14 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
           break;
         case "faction": items.factions.push(i); break;
         case "template": items.templates.push(i); break;
-        case "feature": items.features.push(i); break;
+        case "feature":
+          if (isDomainItem(i)) {
+            i.domainData = resolveDomainData(i, CTSDND35.skills);
+            items.domains.push(i);
+          } else {
+            items.features.push(i);
+          }
+          break;
         case "class": {
           const xpRow = this.actor.system?.details?.classXp?.rows?.find((r) => r.id === i._id);
           if (xpRow) i.classXp = xpRow;
@@ -822,6 +850,25 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
           data.system.quantity = 1;
         }
         await this.actor.createEmbeddedDocuments("Item", [data]);
+      }
+      if (sel) sel.value = "";
+    });
+
+    html.on("change", ".cts-merchant-add-service-select", (ev) => ev.stopPropagation());
+    html.on("click", ".cts-merchant-add-service-btn", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable || this.actor.type !== "npc") return;
+      const row = ev.currentTarget.closest(".cts-merchant-add-row");
+      const sel = row?.querySelector(".cts-merchant-add-service-select");
+      const key = sel?.value;
+      if (!key) return;
+      const preset = SRD_NPC_SERVICES.find((s) => s.key === key);
+      if (!preset) return;
+      const existing = this.actor.items.find(
+        (i) => isServiceItem(i) && String(i.name || "").trim().toLowerCase() === preset.name.toLowerCase()
+      );
+      if (!existing) {
+        await this.actor.createEmbeddedDocuments("Item", [buildServiceItemData(preset)]);
       }
       if (sel) sel.value = "";
     });

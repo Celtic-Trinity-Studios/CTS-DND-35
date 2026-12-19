@@ -18,12 +18,29 @@
     <div class="tab" data-group="primary" data-tab="details">
       <div class="flexrow" style="gap:8px;">
         <div class="form-group flex-grow">
+          <label>Price (gp)</label>
+          <input type="number" name="system.price" value="{{system.price}}" step="any" min="0" />
+        </div>
+        <div class="form-group flex-grow">
           <label>{{localize "CTSDND35.Weight"}} (lb)</label>
           <input type="number" name="system.weight" value="{{system.weight}}" step="0.1" min="0" />
         </div>
         <div class="form-group flex-grow">
           <label>{{localize "CTSDND35.Quantity"}}</label>
-          <input type="number" name="system.quantity" value="{{system.quantity}}" step="1" min="1" />
+          <input type="number" name="system.quantity" value="{{system.quantity}}" step="1" min="0" />
+        </div>
+      </div>
+      <div class="flexrow" style="gap:8px; margin-top:6px;">
+        <div class="form-group flex-grow">
+          <label>Equipment type</label>
+          <select name="system.equipmentType">
+            <option value="" {{#unless system.equipmentType}}selected{{/unless}}>Standard Equipment</option>
+            <option value="service" {{#if (cts-eq system.equipmentType "service")}}selected{{/if}}>NPC Service</option>
+            <option value="wondrous" {{#if (cts-eq system.equipmentType "wondrous")}}selected{{/if}}>Wondrous Item</option>
+            <option value="ring" {{#if (cts-eq system.equipmentType "ring")}}selected{{/if}}>Ring</option>
+            <option value="rod" {{#if (cts-eq system.equipmentType "rod")}}selected{{/if}}>Rod</option>
+            <option value="staff" {{#if (cts-eq system.equipmentType "staff")}}selected{{/if}}>Staff</option>
+          </select>
         </div>
         <div class="form-group flex-grow">
           <label>Body slot</label>
@@ -31,6 +48,35 @@
         </div>
         <label class="flex-shrink"><input type="checkbox" name="system.equipped" {{#if system.equipped}}checked{{/if}} /> Equipped</label>
       </div>
+      {{#if isServiceItem}}
+      <div class="cts-service-details" style="margin-top:10px; padding-top:8px; border-top:1px solid var(--cts-border, #444);">
+        <h4><i class="fas fa-hand-holding-medical"></i> NPC Service Settings</h4>
+        <p class="notes">When sold by a merchant NPC, services are rendered directly to the buyer instead of added to inventory.</p>
+        <div class="flexrow" style="gap:8px;">
+          <div class="form-group flex-grow">
+            <label>Service effect</label>
+            <select name="system.service.effect">
+              {{#each serviceEffectOptions as |label key|}}
+              <option value="{{key}}" {{#if (cts-eq key ../serviceEffect)}}selected{{/if}}>{{label}}</option>
+              {{/each}}
+            </select>
+          </div>
+          <label class="flex-shrink" style="align-self:flex-end; padding-bottom:6px;">
+            <input type="checkbox" name="system.service.unlimited" {{#if serviceUnlimited}}checked{{/if}} /> Unlimited stock (∞)
+          </label>
+        </div>
+        <div class="flexrow" style="gap:8px; margin-top:6px;">
+          <div class="form-group flex-grow">
+            <label>Heal formula / cap</label>
+            <input type="text" name="system.service.healFormula" value="{{system.service.healFormula}}" placeholder="e.g. 1d8+1 or 110" />
+          </div>
+          <div class="form-group flex-grow">
+            <label>Conditions cleared (comma-separated)</label>
+            <input type="text" name="system.service.conditionsText" value="{{serviceConditionsText}}" placeholder="e.g. blinded, paralyzed" />
+          </div>
+        </div>
+      </div>
+      {{/if}}
     </div>
   </section>
 </form>

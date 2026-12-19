@@ -1,4 +1,17 @@
 import { CTSDND35 } from "../helpers/config.mjs";
+import {
+  getBonusDomainsForClass,
+  getDomainAllowanceForClass,
+  isDomainItem,
+  resolveDomainData
+} from "../helpers/domains.mjs";
+import {
+  computeStartingGold,
+  formatGp,
+  resolveStartingGoldSpecForClasses,
+  startingGoldToCurrency
+} from "../helpers/starting-gold.mjs";
+import { isVariantClass } from "../helpers/srd-variant-classes.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { createEmptyGridState, getGridLine, getLineSum, getLineValues } from "../helpers/ability-grid.mjs";
 import { AbilityGridApp } from "./ability-grid-app.mjs";
@@ -112,6 +125,8 @@ export class CharacterWizard extends BaseApplication {
     this.flawChoices = [];
     this.spellChoices = [];
     this.classChoices = [];
+    this.domainChoices = [];
+    this._domainsLoaded = false;
     this.classSkillMap = {};
     this._availableSpellLevelsByUuid = {};
     this._hydratedFromActor = false;
@@ -151,7 +166,15 @@ export class CharacterWizard extends BaseApplication {
       },
       selectedClasses: [],
       classSearch: "",
+      classTypeFilter: "all",
       activeClassUuid: "",
+      selectedDomainUuids: [],
+      domainSearch: "",
+      startingGold: {
+        mode: "average",
+        rolledGp: null,
+        customGp: 0
+      },
       showUnavailable: false,
       skillFilter: "all",
       skillRanks: {
@@ -347,6 +370,7 @@ export class CharacterWizard extends BaseApplication {
     const visibleBaseClasses = epicUnlocked
       ? this.classChoices
       : this.classChoices.filter((c) => !isEpicClass(c));
+    context.classTypeFilter = this.state.classTypeFilter || "all";
     context.classChoicesForSelect = this._filteredClassesList();
     const selectableClassChoices = visibleBaseClasses
       .map((c) => ({ c, check: this._isClassAvailable(c) }))
@@ -385,6 +409,57 @@ export class CharacterWizard extends BaseApplication {
       level: entry.level
     }));
     context.totalCharacterLevel = this._getTotalCharacterLevel(allowGestalt);
+
+    // Cleric Domains (lazy-loaded only when a domain-granting class is chosen or actor already has domains)
+    const domainInfo = this._getDomainAllowance(allowGestalt);
+    context.domainAllowance = domainInfo.total;
+    context.bonusDomainsHint = domainInfo.bonusDomains.length
+      ? `Bonus domain note: ${domainInfo.bonusDomains.join(", ")} is typically taken as a bonus domain.`
+      : "";
+    if (domainInfo.total > 0 || (this.state.selectedDomainUuids || []).length > 0) {
+      await this._loadDomainChoices();
+    }
+    const selectedDomainSet = new Set(this.state.selectedDomainUuids || []);
+    const domainQuery = String(this.state.domainSearch || "").trim().toLowerCase();
+    context.selectedDomains = (this.state.selectedDomainUuids || [])
+      .map((uuid) => this.domainChoices.find((d) => d.uuid === uuid))
+      .filter(Boolean);
+    context.availableDomainChoices = this.domainChoices.filter((d) => {
+      if (selectedDomainSet.has(d.uuid)) return false;
+      if (!domainQuery) return true;
+      return d.name.toLowerCase().includes(domainQuery) || d.grantedPower.toLowerCase().includes(domainQuery);
+    });
+    context.canAddMoreDomains = domainInfo.total > 0 && context.selectedDomains.length < domainInfo.total;
+
+    // Starting Gold
+    const chosenClassStubs = chosenClasses
+      .map((entry) => this.classChoices.find((c) => c.uuid === entry.uuid))
+      .filter(Boolean)
+      .map((c) => ({ name: c.name, system: { startingGold: c.startingGold, variantOf: c.variantOf } }));
+    const goldSpec = resolveStartingGoldSpecForClasses(chosenClassStubs);
+    const goldState = this.state.startingGold || { mode: "average", rolledGp: null, customGp: 0 };
+    const effectiveMode = goldState.mode === "wbl" && context.totalCharacterLevel < 2 ? "average" : (goldState.mode || "average");
+    const goldResult = computeStartingGold({
+      mode: effectiveMode,
+      classes: chosenClassStubs,
+      totalLevel: context.totalCharacterLevel || 1,
+      rolledGp: goldState.rolledGp,
+      customGp: goldState.customGp
+    });
+    context.startingGold = {
+      mode: effectiveMode,
+      formula: goldSpec.formula,
+      formulaDisplay: goldSpec.formula.replace(/\*/g, " × "),
+      sourceClass: chosenClassStubs[0]?.name || "Default",
+      averageGp: goldSpec.average,
+      maxGp: goldSpec.max,
+      gp: goldResult.gp,
+      gpLabel: effectiveMode === "none" ? "Keep existing" : `${formatGp(goldResult.gp)} gp`,
+      rolledGp: goldState.rolledGp,
+      hasRoll: goldState.rolledGp !== null && goldState.rolledGp !== undefined,
+      customGp: Number(goldState.customGp) || 0,
+      showWbl: context.totalCharacterLevel >= 2
+    };
     context.primaryClassLabel = isLevel0
       ? "Commoner"
       : allowGestalt
@@ -695,6 +770,13 @@ export class CharacterWizard extends BaseApplication {
       value: spellCap > 0 ? `${spellTaken}/${spellCap}` : spellTaken ? `${spellTaken}` : "—",
       step: 8
     });
+    if (!isLevel0 && context.startingGold) {
+      chips.push({
+        label: "Gold",
+        value: context.startingGold.mode === "none" ? "—" : context.startingGold.gpLabel,
+        step: 8
+      });
+    }
     return chips;
   }
 
@@ -750,6 +832,10 @@ export class CharacterWizard extends BaseApplication {
         source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
         rawSource: doc.system?.source || "",
         classType: doc.system?.classType || "",
+        isVariant: isVariantClass(doc),
+        variantOf: doc.system?.variantOf || "",
+        startingGold: doc.system?.startingGold || "",
+        domainSlots: Number(doc.system?.spellcasting?.domainSlots) || 0,
         description: this._descriptionText(doc.system?.description),
         skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
         classSkills: normalizeClassSkillKeys(doc.system?.classSkills, CTSDND35.skills),
@@ -759,6 +845,68 @@ export class CharacterWizard extends BaseApplication {
       .sort((a, b) => a.name.localeCompare(b.name));
 
     this.classSkillMap = Object.fromEntries(this.classChoices.map((c) => [c.uuid, c.classSkills]));
+  }
+
+  async _loadDomainChoices() {
+    if (this._domainsLoaded) return;
+    this._domainsLoaded = true;
+    const docs = [];
+    const seen = new Set();
+    const packs = Array.from(game.packs ?? [])
+      .filter((p) => p.documentName === "Item" && /domain/i.test(String(p.collection || p.metadata?.id || "")))
+      .sort((a, b) => {
+        const aCore = a.collection === "cts-dnd-35.srd-domains" ? 0 : 1;
+        const bCore = b.collection === "cts-dnd-35.srd-domains" ? 0 : 1;
+        return aCore - bCore || String(a.collection).localeCompare(String(b.collection));
+      });
+    for (const pack of packs) {
+      try {
+        const packDocs = await pack.getDocuments();
+        for (const d of packDocs) {
+          if (!isDomainItem(d)) continue;
+          const key = `${String(d.name || "").trim().toLowerCase()}::${String(d.system?.source || "").trim().toLowerCase()}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          docs.push(d);
+        }
+      } catch (err) {
+        console.warn(`CTS 3.5e | Failed loading domain pack ${pack.collection}:`, err);
+      }
+    }
+    for (const d of Array.from(game.items ?? [])) {
+      if (!isDomainItem(d)) continue;
+      docs.push(d);
+    }
+    this.domainChoices = docs
+      .map((doc) => {
+        const resolved = resolveDomainData(doc, CTSDND35.skills);
+        return {
+          uuid: doc.uuid,
+          name: doc.name,
+          source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
+          grantedPower: resolved.grantedPower || "",
+          bonusClassSkills: resolved.bonusClassSkills || [],
+          bonusSkillsLabel: (resolved.bonusClassSkills || [])
+            .map((k) => CTSDND35.skills[k] || k)
+            .join(", ")
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  _getDomainAllowance(allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
+    if (this.state.level0Mode) return { total: 0, bonusDomains: [] };
+    const chosen = this._getChosenClasses(allowGestalt);
+    let total = 0;
+    const bonusSet = new Set();
+    for (const entry of chosen) {
+      const cls = this.classChoices.find((c) => c.uuid === entry.uuid);
+      if (!cls) continue;
+      const stub = { name: cls.name, system: { spellcasting: { domainSlots: cls.domainSlots } } };
+      total += getDomainAllowanceForClass(stub);
+      for (const b of getBonusDomainsForClass(stub)) bonusSet.add(b);
+    }
+    return { total, bonusDomains: Array.from(bonusSet) };
   }
 
   async _loadSpellChoices() {
@@ -987,6 +1135,17 @@ export class CharacterWizard extends BaseApplication {
     this.state.selectedFlawUuids = [...new Set(selectedFlaws)];
     this.state.activeFlawUuid = this.state.selectedFlawUuids[0] || "";
 
+    const actorDomains = this.actor.items.filter(isDomainItem);
+    if (actorDomains.length) {
+      await this._loadDomainChoices();
+      const matchedDomains = [];
+      for (const dom of actorDomains) {
+        const hit = this.domainChoices.find((d) => d.name.toLowerCase() === String(dom.name || "").trim().toLowerCase());
+        if (hit) matchedDomains.push(hit.uuid);
+      }
+      this.state.selectedDomainUuids = [...new Set(matchedDomains)];
+    }
+
     this._hydratedFromActor = true;
   }
 
@@ -1045,11 +1204,22 @@ export class CharacterWizard extends BaseApplication {
     if (allowGestalt) {
       const uuid = which === "primary" ? this.state.classes.primary : this.state.classes.secondary;
       for (const s of this.classSkillMap[uuid] || []) set.add(s);
+      const cls = this.classChoices.find((c) => c.uuid === uuid);
+      if (cls && getDomainAllowanceForClass({ name: cls.name, system: { spellcasting: { domainSlots: cls.domainSlots } } }) > 0) {
+        for (const dUuid of this.state.selectedDomainUuids || []) {
+          const dom = this.domainChoices.find((d) => d.uuid === dUuid);
+          for (const s of dom?.bonusClassSkills || []) set.add(s);
+        }
+      }
       return set;
     }
     if (which !== "primary") return set;
     for (const entry of this._getChosenClasses(false)) {
       for (const s of this.classSkillMap[entry.uuid] || []) set.add(s);
+    }
+    for (const dUuid of this.state.selectedDomainUuids || []) {
+      const dom = this.domainChoices.find((d) => d.uuid === dUuid);
+      for (const s of dom?.bonusClassSkills || []) set.add(s);
     }
     return set;
   }
@@ -1282,6 +1452,14 @@ export class CharacterWizard extends BaseApplication {
       return { ...c, available: check.ok };
     });
     if (!showUnavailable) list = list.filter((c) => c.available);
+    const typeFilter = this.state.classTypeFilter || "all";
+    if (typeFilter === "variant") {
+      list = list.filter((c) => c.isVariant);
+    } else if (typeFilter === "base") {
+      list = list.filter((c) => !c.isVariant && String(c.classType || "base").toLowerCase() !== "prestige");
+    } else if (typeFilter === "prestige") {
+      list = list.filter((c) => String(c.classType || "").toLowerCase() === "prestige");
+    }
     const q = this.state.classSearch.toLowerCase().trim();
     return list.filter((c) => !q || c.name.toLowerCase().includes(q));
   }
@@ -1655,6 +1833,54 @@ export class CharacterWizard extends BaseApplication {
       this._setSecondaryClass(this.state.activeClassUuid);
     });
 
+    html.find(".set-class-type-filter").click((ev) => {
+      ev.preventDefault();
+      const filter = ev.currentTarget.dataset.classTypeFilter || "all";
+      if ((this.state.classTypeFilter || "all") === filter) return;
+      this.state.classTypeFilter = filter;
+      this.render();
+    });
+
+    html.find(".wizard-add-domain-btn").click((ev) => {
+      ev.preventDefault();
+      const sel = html.find(".wizard-domain-select")[0];
+      const uuid = sel?.value;
+      if (!uuid) return;
+      const allowance = this._getDomainAllowance().total;
+      const current = this.state.selectedDomainUuids || [];
+      if (current.includes(uuid) || (allowance > 0 && current.length >= allowance)) return;
+      this.state.selectedDomainUuids = [...current, uuid];
+      this.render();
+    });
+
+    html.find(".wizard-remove-domain-btn").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid;
+      this.state.selectedDomainUuids = (this.state.selectedDomainUuids || []).filter((u) => u !== uuid);
+      this.render();
+    });
+
+    html.find(".set-starting-gold-mode").click((ev) => {
+      ev.preventDefault();
+      const mode = ev.currentTarget.dataset.goldMode || "average";
+      this.state.startingGold = { ...(this.state.startingGold || {}), mode };
+      this.render();
+    });
+
+    html.find(".roll-starting-gold-btn").click(async (ev) => {
+      ev.preventDefault();
+      const formula = ev.currentTarget.dataset.formula || "4d4*10";
+      try {
+        const roll = new foundry.dice.Roll(formula);
+        await roll.evaluate();
+        const total = Math.max(0, Number(roll.total) || 0);
+        this.state.startingGold = { ...(this.state.startingGold || {}), mode: "roll", rolledGp: total };
+        this.render();
+      } catch (err) {
+        console.warn("CTS 3.5e | Failed rolling starting gold:", err);
+      }
+    });
+
     html.find(".feat-choice").click((ev) => {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid || "";
@@ -1792,6 +2018,11 @@ export class CharacterWizard extends BaseApplication {
           this.state.classLevels.secondary = Math.max(0, parseInt(el.value) || 0);
         } else if (prop === "classSearch") {
           this.state.classSearch = el.value;
+        } else if (prop === "domainSearch") {
+          this.state.domainSearch = el.value;
+        } else if (prop === "startingGold.customGp") {
+          const val = Math.max(0, Number(el.value) || 0);
+          this.state.startingGold = { ...(this.state.startingGold || {}), mode: "custom", customGp: val };
         } else if (prop === "featSearch") {
           this.state.featSearch = el.value;
         } else if (prop === "featTypeFilter") {
@@ -2092,6 +2323,28 @@ export class CharacterWizard extends BaseApplication {
       updates[`system.abilities.${a}.value`] = finalAbilities[a];
     }
 
+    if (!isLevel0) {
+      const goldState = this.state.startingGold || { mode: "average", rolledGp: null, customGp: 0 };
+      if (goldState.mode && goldState.mode !== "none") {
+        const chosenStubs = chosenClasses
+          .map((entry) => this.classChoices.find((c) => c.uuid === entry.uuid))
+          .filter(Boolean)
+          .map((c) => ({ name: c.name, system: { startingGold: c.startingGold, variantOf: c.variantOf } }));
+        const totalLvl = this._getTotalCharacterLevel(allowGestalt) || 1;
+        const effectiveMode = goldState.mode === "wbl" && totalLvl < 2 ? "average" : goldState.mode;
+        const goldRes = computeStartingGold({
+          mode: effectiveMode,
+          classes: chosenStubs,
+          totalLevel: totalLvl,
+          rolledGp: goldState.rolledGp,
+          customGp: goldState.customGp
+        });
+        if (goldRes.gp > 0) {
+          updates["system.currency"] = startingGoldToCurrency(goldRes.gp);
+        }
+      }
+    }
+
     for (const key of Object.keys(CTSDND35.skills)) {
       const secondaryRanks = allowGestalt ? (this.state.skillRanks.secondary[key] || 0) : 0;
       const ranks = (this.state.skillRanks.primary[key] || 0) + secondaryRanks;
@@ -2225,6 +2478,25 @@ export class CharacterWizard extends BaseApplication {
     }
     if (featItems.length) {
       await this.actor.createEmbeddedDocuments("Item", featItems);
+    }
+    if (!isLevel0 && (this.state.selectedDomainUuids || []).length) {
+      const existingDomainNames = new Set(
+        this.actor.items.filter(isDomainItem).map((i) => String(i.name || "").trim().toLowerCase())
+      );
+      const domainItems = [];
+      for (const uuid of this.state.selectedDomainUuids) {
+        const domDoc = await fromUuid(uuid);
+        if (!domDoc) continue;
+        const key = String(domDoc.name || "").trim().toLowerCase();
+        if (existingDomainNames.has(key)) continue;
+        existingDomainNames.add(key);
+        const domData = domDoc.toObject();
+        domData.type = "feature";
+        domData.system = domData.system || {};
+        domData.system.featureType = "domain";
+        domainItems.push(domData);
+      }
+      if (domainItems.length) await this.actor.createEmbeddedDocuments("Item", domainItems);
     }
     if (this.state.selectedSpellUuids.length) {
       const existingSpellNames = new Set(this.actor.items.filter((i) => i.type === "spell").map((i) => i.name.toLowerCase()));

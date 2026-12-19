@@ -6,7 +6,9 @@
 import { ItemWizard } from "../apps/item-wizard.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
 import { getCompendiumItemIndex } from "../helpers/compendium-packs.mjs";
+import { isDomainItem, resolveDomainData } from "../helpers/domains.mjs";
 import { BONUS_TYPE_LABELS } from "../helpers/house-rules.mjs";
+import { SERVICE_EFFECT_TYPES, isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
 import {
   DEFAULT_SPELL_CLASS_SUGGESTIONS,
   formatSpellClassLevelEntries,
@@ -110,6 +112,26 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       context.availableSpellNames = await this._getAvailableSpellNames();
     } else if (this.item.type === "buff") {
       context.bonusTypeOptions = BONUS_TYPE_LABELS;
+    } else if (this.item.type === "equipment") {
+      context.isServiceItem = isServiceItem(this.item);
+      context.serviceEffectOptions = SERVICE_EFFECT_TYPES;
+      context.serviceEffect = String(this.item.system?.service?.effect || "none");
+      context.serviceUnlimited = isUnlimitedService(this.item);
+      const conds = this.item.system?.service?.conditions;
+      context.serviceConditionsText = Array.isArray(conds) ? conds.join(", ") : String(conds || "");
+    } else if (this.item.type === "feature") {
+      context.isDomainFeature = isDomainItem(this.item);
+      if (context.isDomainFeature) {
+        const domainData = resolveDomainData(this.item, CTSDND35.skills);
+        context.domainData = domainData;
+        context.domainSpellRows = Array.from({ length: 9 }, (_, i) => ({
+          level: i + 1,
+          name: domainData.domainSpells[String(i + 1)] || "",
+        }));
+        context.domainBonusSkillsLabel = domainData.bonusClassSkills
+          .map((k) => CTSDND35.skills[k]?.label || k)
+          .join(", ");
+      }
     } else if (this.item.type === "template") {
       const tpl = normalizeTemplateSystem(this.item.system);
       context.system = tpl;

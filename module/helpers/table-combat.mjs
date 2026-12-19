@@ -195,8 +195,8 @@ export function resolveTwf(items = [], feats = {}) {
 
 export function preparationForClass(className, type = "") {
   const name = String(className || "").trim().toLowerCase();
-  if (["wizard", "cleric", "druid", "paladin", "ranger"].some((key) => name === key || name.startsWith(`${key} `))) return "prepared";
-  if (["sorcerer", "bard"].some((key) => name === key || name.startsWith(`${key} `))) return "spontaneous";
+  if (/\b(wizard|cleric|druid|druidic|paladin|ranger)\b/.test(name)) return "prepared";
+  if (/\b(sorcerer|bard|bardic)\b/.test(name)) return "spontaneous";
   const kind = String(type || "").toLowerCase();
   if (kind.includes("spontaneous")) return "spontaneous";
   if (kind.includes("prepared")) return "prepared";

@@ -75,6 +75,17 @@
         <i class="fas fa-plus"></i> Add Item
       </button>
       {{/if}}
+      {{#if availableMerchantServices.length}}
+      <select class="cts-merchant-add-service-select" aria-label="Choose an NPC service to add">
+        <option value="">— Add SRD NPC Service —</option>
+        {{#each availableMerchantServices}}
+        <option value="{{this.key}}">{{this.name}} ({{this.priceLabel}})</option>
+        {{/each}}
+      </select>
+      <button type="button" class="cts-btn secondary cts-merchant-add-service-btn">
+        <i class="fas fa-hand-holding-medical"></i> Add Service
+      </button>
+      {{/if}}
       <button type="button" class="cts-btn secondary cts-open-compendium-search" title="Search SRD compendiums to drag gear into stock">
         <i class="fas fa-book-open"></i> Browse Compendiums
       </button>
@@ -100,7 +111,9 @@
           <td><span class="item-name {{#if ../editable}}item-edit{{else}}item-roll{{/if}}" title="{{this.name}}">{{this.name}}</span></td>
           <td class="cts-col-type">{{this.typeLabel}}</td>
           <td class="cts-col-num">
-            {{#if ../editable}}
+            {{#if this.unlimitedService}}
+            <span title="Unlimited service (edit item to set limited stock)">∞</span>
+            {{else if ../editable}}
             <input type="number" class="cts-merchant-stock-qty" data-item-id="{{this.id}}" min="0" step="1" value="{{this.qty}}" aria-label="{{this.name}} quantity" />
             {{else}}
             {{this.qty}}

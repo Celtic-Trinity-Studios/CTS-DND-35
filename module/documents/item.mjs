@@ -72,6 +72,13 @@ export class CTSDND35Item extends Item {
         : [];
       foundry.utils.setProperty(changed, "system.dr", entries);
     }
+    if (this.type === "equipment" && foundry.utils.hasProperty(changed, "system.service.conditionsText")) {
+      const rawConds = String(foundry.utils.getProperty(changed, "system.service.conditionsText") || "").trim();
+      const list = rawConds
+        ? rawConds.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
+        : [];
+      foundry.utils.setProperty(changed, "system.service.conditions", list);
+    }
     return res;
   }
 
