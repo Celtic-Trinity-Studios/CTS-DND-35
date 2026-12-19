@@ -700,3 +700,101 @@ export function deriveVariantSpellProgression(baseProgression = {}, delta = 0) {
   }
   return out;
 }
+
+/**
+ * Group a list of annotated class entries so variant classes nest under their
+ * parent (`variantOf`) class as subclasses. Variants whose parent is not
+ * present in `classes` remain top-level entries with `isOrphanVariant: true`.
+ *
+ * @param {Array<object>} classes
+ * @param {object} [options]
+ * @param {string} [options.searchQuery=""]
+ * @param {Set<string>|Record<string, boolean>} [options.expandedParents]
+ * @param {string} [options.activeUuid=""]
+ * @param {Set<string>} [options.selectedUuids]
+ * @returns {Array<object>}
+ */
+export function groupClassesWithVariants(
+  classes,
+  { searchQuery = "", expandedParents = null, activeUuid = "", selectedUuids = null } = {}
+) {
+  const q = String(searchQuery || "").trim().toLowerCase();
+  const isExpanded = (uuid) => {
+    if (!expandedParents || !uuid) return false;
+    return expandedParents instanceof Set ? expandedParents.has(uuid) : Boolean(expandedParents[uuid]);
+  };
+  const isSelected = (uuid) => Boolean(uuid && selectedUuids instanceof Set && selectedUuids.has(uuid));
+
+  const mains = [];
+  const mainsByName = new Map();
+  const variants = [];
+
+  for (const cls of classes || []) {
+    if (!cls) continue;
+    const variantOf = String(cls.variantOf ?? cls.system?.variantOf ?? "").trim();
+    if (isVariantClass(cls) && variantOf) {
+      variants.push({ cls, parentKey: variantOf.toLowerCase() });
+    } else {
+      mains.push(cls);
+      const key = String(cls.name || "").trim().toLowerCase();
+      if (key && !mainsByName.has(key)) mainsByName.set(key, cls);
+    }
+  }
+
+  const variantsByParentUuid = new Map();
+  const orphans = [];
+  for (const { cls, parentKey } of variants) {
+    const parent = mainsByName.get(parentKey);
+    if (parent) {
+      const list = variantsByParentUuid.get(parent.uuid) || [];
+      list.push(cls);
+      variantsByParentUuid.set(parent.uuid, list);
+    } else {
+      orphans.push(cls);
+    }
+  }
+
+  const grouped = [];
+  for (const main of mains) {
+    const allSubs = (variantsByParentUuid.get(main.uuid) || []).sort((a, b) =>
+      String(a.name || "").localeCompare(String(b.name || ""))
+    );
+    const mainMatches = !q || String(main.name || "").toLowerCase().includes(q);
+    const matchingSubs = q
+      ? allSubs.filter((s) => String(s.name || "").toLowerCase().includes(q))
+      : allSubs;
+
+    if (q && !mainMatches && matchingSubs.length === 0) continue;
+
+    const visibleSubs = q && !mainMatches ? matchingSubs : allSubs;
+    const hasActiveOrSelectedSub = visibleSubs.some(
+      (s) => (activeUuid && s.uuid === activeUuid) || isSelected(s.uuid)
+    );
+    const expanded =
+      visibleSubs.length > 0 &&
+      (isExpanded(main.uuid) || hasActiveOrSelectedSub || (Boolean(q) && matchingSubs.length > 0));
+
+    grouped.push({
+      ...main,
+      variants: visibleSubs,
+      variantCount: allSubs.length,
+      hasVariants: allSubs.length > 0,
+      expanded,
+    });
+  }
+
+  for (const orphan of orphans) {
+    if (q && !String(orphan.name || "").toLowerCase().includes(q)) continue;
+    grouped.push({
+      ...orphan,
+      variants: [],
+      variantCount: 0,
+      hasVariants: false,
+      expanded: false,
+      isOrphanVariant: true,
+    });
+  }
+
+  grouped.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  return grouped;
+}

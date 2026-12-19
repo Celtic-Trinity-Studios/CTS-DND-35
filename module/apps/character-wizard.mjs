@@ -11,7 +11,9 @@ import {
   resolveStartingGoldSpecForClasses,
   startingGoldToCurrency
 } from "../helpers/starting-gold.mjs";
-import { isVariantClass } from "../helpers/srd-variant-classes.mjs";
+import { groupClassesWithVariants, isVariantClass } from "../helpers/srd-variant-classes.mjs";
+import { TEMPLATE_KINDS, formatTemplateSummary, normalizeTemplateSystem } from "../helpers/creature-templates.mjs";
+import { applyTemplateToActor } from "../utils/apply-template.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { createEmptyGridState, getGridLine, getLineSum, getLineValues } from "../helpers/ability-grid.mjs";
 import { AbilityGridApp } from "./ability-grid-app.mjs";
@@ -127,6 +129,8 @@ export class CharacterWizard extends BaseApplication {
     this.classChoices = [];
     this.domainChoices = [];
     this._domainsLoaded = false;
+    this.templateChoices = [];
+    this._templatesLoaded = false;
     this.classSkillMap = {};
     this._availableSpellLevelsByUuid = {};
     this._hydratedFromActor = false;
@@ -167,9 +171,15 @@ export class CharacterWizard extends BaseApplication {
       selectedClasses: [],
       classSearch: "",
       classTypeFilter: "all",
+      expandedClassParents: {},
       activeClassUuid: "",
       selectedDomainUuids: [],
       domainSearch: "",
+      templateSearch: "",
+      templateKindFilter: "all",
+      selectedTemplateUuids: [],
+      activeTemplateUuid: "",
+      templateRename: false,
       startingGold: {
         mode: "average",
         rolledGp: null,
@@ -217,7 +227,10 @@ export class CharacterWizard extends BaseApplication {
 
   async getData() {
     await this._hydrateFromActor();
-    if (this.state.step === 8 || this.state.selectedSpellUuids.length) {
+    if (this.state.step === 6 || (this.state.selectedTemplateUuids || []).length) {
+      await this._loadTemplateChoices();
+    }
+    if (this.state.step === 9 || this.state.selectedSpellUuids.length) {
       await this._loadSpellChoices();
     }
     const context = super.getData() ?? {};
@@ -238,6 +251,7 @@ export class CharacterWizard extends BaseApplication {
     context.isStep6 = this.state.step === 6;
     context.isStep7 = this.state.step === 7;
     context.isStep8 = this.state.step === 8;
+    context.isStep9 = this.state.step === 9;
     context.genderChoices = [
       { key: "male", label: "Male", selected: this.state.basics.gender === "male" },
       { key: "female", label: "Female", selected: this.state.basics.gender === "female" }
@@ -370,7 +384,8 @@ export class CharacterWizard extends BaseApplication {
     const visibleBaseClasses = epicUnlocked
       ? this.classChoices
       : this.classChoices.filter((c) => !isEpicClass(c));
-    context.classTypeFilter = this.state.classTypeFilter || "all";
+    const rawClassTypeFilter = this.state.classTypeFilter || "all";
+    context.classTypeFilter = ["all", "base", "prestige"].includes(rawClassTypeFilter) ? rawClassTypeFilter : "all";
     context.classChoicesForSelect = this._filteredClassesList();
     const selectableClassChoices = visibleBaseClasses
       .map((c) => ({ c, check: this._isClassAvailable(c) }))
@@ -397,6 +412,34 @@ export class CharacterWizard extends BaseApplication {
     const classPreviewUuid = this.state.activeClassUuid || chosenClasses[0]?.uuid || "";
     context.activeClass = classPreviewUuid ? visibleBaseClasses.find((c) => c.uuid === classPreviewUuid) : null;
     context.classListActiveUuid = classPreviewUuid || "";
+    context.activeClassParentName = context.activeClass?.isVariant ? (context.activeClass.variantOf || "") : "";
+    context.activeClassFamily = [];
+    if (context.activeClass) {
+      const parentNameKey = context.activeClass.isVariant && context.activeClass.variantOf
+        ? context.activeClass.variantOf.trim().toLowerCase()
+        : context.activeClass.name.trim().toLowerCase();
+      const parentDoc = visibleBaseClasses.find(
+        (c) => !c.isVariant && String(c.name || "").trim().toLowerCase() === parentNameKey
+      );
+      const familyVariants = visibleBaseClasses
+        .filter((c) => c.isVariant && String(c.variantOf || "").trim().toLowerCase() === parentNameKey)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      if (parentDoc && familyVariants.length > 0) {
+        const makeMember = (cls, isParent) => ({
+          uuid: cls.uuid,
+          name: cls.name,
+          label: isParent ? `Standard ${cls.name}` : cls.name,
+          isParent,
+          isActive: cls.uuid === classPreviewUuid,
+          available: this._isClassAvailable(cls).ok,
+          selectedLevel: chosenLevelMap.get(cls.uuid) || 0
+        });
+        context.activeClassFamily = [
+          makeMember(parentDoc, true),
+          ...familyVariants.map((v) => makeMember(v, false))
+        ];
+      }
+    }
     context.activeClassSelectedLevel = chosenLevelMap.get(classPreviewUuid) || 0;
     const hasOtherClassSelected = !allowGestalt && chosenClasses.length >= 1 && !context.activeClassSelectedLevel;
     context.addClassDisabled = hasOtherClassSelected;
@@ -410,9 +453,14 @@ export class CharacterWizard extends BaseApplication {
     }));
     context.totalCharacterLevel = this._getTotalCharacterLevel(allowGestalt);
 
-    // Cleric Domains (lazy-loaded only when a domain-granting class is chosen or actor already has domains)
+    // Cleric / Class Domains (lazy-loaded only when a domain-granting class is chosen or actor already has domains)
     const domainInfo = this._getDomainAllowance(allowGestalt);
     context.domainAllowance = domainInfo.total;
+    const hasClericChosen = chosenClasses.some((entry) => {
+      const cls = this.classChoices.find((c) => c.uuid === entry.uuid);
+      return cls && /\bcleric\b/i.test(`${cls.name} ${cls.variantOf || ""}`);
+    });
+    context.domainPanelTitle = hasClericChosen ? "Cleric Domains" : "Domains";
     context.bonusDomainsHint = domainInfo.bonusDomains.length
       ? `Bonus domain note: ${domainInfo.bonusDomains.join(", ")} is typically taken as a bonus domain.`
       : "";
@@ -429,6 +477,7 @@ export class CharacterWizard extends BaseApplication {
       if (!domainQuery) return true;
       return d.name.toLowerCase().includes(domainQuery) || d.grantedPower.toLowerCase().includes(domainQuery);
     });
+    context.totalDomainsLoaded = this.domainChoices.length;
     context.canAddMoreDomains = domainInfo.total > 0 && context.selectedDomains.length < domainInfo.total;
 
     // Starting Gold
@@ -470,15 +519,20 @@ export class CharacterWizard extends BaseApplication {
       .map((k) => CTSDND35.skills[k]?.label || k)
       .sort()
       .join(", ");
-    context.classChoicesForSelect = context.classChoicesForSelect.map((c) => {
+    const annotateClassChoice = (c) => {
       const selectedLevel = chosenLevelMap.get(c.uuid) || 0;
+      const variants = Array.isArray(c.variants) ? c.variants.map(annotateClassChoice) : [];
+      const hasSelectedVariant = variants.some((v) => v.selectedLevel > 0 || v.isPrimary || v.isSecondary);
       return {
         ...c,
         isPrimary: allowGestalt ? c.uuid === this.state.classes.primary : selectedLevel > 0,
         isSecondary: allowGestalt && c.uuid === this.state.classes.secondary,
-        selectedLevel
+        selectedLevel,
+        variants,
+        hasSelectedVariant
       };
-    });
+    };
+    context.classChoicesForSelect = context.classChoicesForSelect.map(annotateClassChoice);
     const activeClsForReq = this.classChoices.find((c) => c.uuid === classPreviewUuid);
     const activeClassCheck = activeClsForReq ? this._isClassAvailable(activeClsForReq) : { ok: true, reasons: [] };
     context.activeClassIsAvailable = activeClassCheck.ok;
@@ -539,7 +593,47 @@ export class CharacterWizard extends BaseApplication {
     if (!epicUnlocked && isEpicFeatType(this.state.featTypeFilter)) {
       this.state.featTypeFilter = "all";
     }
-    const onFeatStep = this.state.step === 7;
+    // Creature Templates (optional step 6, lazy-loaded when on step 6 or templates are already chosen)
+    const onTemplateStep = this.state.step === 6;
+    const templateKindFilter = this.state.templateKindFilter || "all";
+    const templateQuery = String(this.state.templateSearch || "").trim().toLowerCase();
+    const selectedTemplateSet = new Set(this.state.selectedTemplateUuids || []);
+    const estimatedHd = Math.max(1, (context.totalCharacterLevel || 1) + (Number(currentRace.rhd) || 0));
+    context.templateKindFilter = templateKindFilter;
+    context.templateRename = Boolean(this.state.templateRename);
+    context.selectedTemplates = (this.state.selectedTemplateUuids || [])
+      .map((uuid) => this.templateChoices.find((t) => t.uuid === uuid))
+      .filter(Boolean);
+    context.templateChoices = onTemplateStep
+      ? this.templateChoices
+          .filter((t) => {
+            if (templateKindFilter === "inherited" && t.kind !== "inherited" && t.kind !== "either") return false;
+            if (templateKindFilter === "acquired" && t.kind !== "acquired" && t.kind !== "either") return false;
+            if (!templateQuery) return true;
+            return (
+              t.name.toLowerCase().includes(templateQuery) ||
+              t.source.toLowerCase().includes(templateQuery) ||
+              t.badges.some((b) => b.toLowerCase().includes(templateQuery))
+            );
+          })
+          .map((t) => ({
+            ...t,
+            selected: selectedTemplateSet.has(t.uuid)
+          }))
+      : [];
+    const activeTpl = onTemplateStep
+      ? (this.templateChoices.find((t) => t.uuid === this.state.activeTemplateUuid) || context.templateChoices[0] || null)
+      : null;
+    context.activeTemplate = activeTpl
+      ? {
+          ...activeTpl,
+          badges: formatTemplateSummary(activeTpl.system, { hd: estimatedHd }),
+          selected: selectedTemplateSet.has(activeTpl.uuid)
+        }
+      : null;
+    context.activeTemplateUuid = activeTpl?.uuid || "";
+
+    const onFeatStep = this.state.step === 8;
     context.featChoices = onFeatStep
       ? this._filteredFeatsList(context.finalAbilities, knownFeatNames, showUnavailable)
       : [];
@@ -592,7 +686,7 @@ export class CharacterWizard extends BaseApplication {
     this.state.featSlots = context.featSlots;
     context.featsRemaining = context.featSlots - this.state.selectedFeatUuids.length;
     context.featsOverspent = context.featsRemaining < 0;
-    const onSpellStep = this.state.step === 8;
+    const onSpellStep = this.state.step === 9;
     const spellSearch = this.state.spellSearch.toLowerCase().trim();
     const castingDocs = chosenClassDocs.map((entry) => entry.doc);
     const activeCastingDocs = castingDocs.filter((doc) => {
@@ -747,12 +841,18 @@ export class CharacterWizard extends BaseApplication {
         : method === "pointbuy" ? "Point buy" : method === "roll" ? "Roll" : method === "grid6x6" ? "6×6 Grid" : "Array",
       step: 5
     });
+    const tplList = context.selectedTemplates || [];
+    chips.push({
+      label: "Templates",
+      value: tplList.length === 0 ? "—" : tplList.length === 1 ? tplList[0].name : `${tplList.length} selected`,
+      step: 6
+    });
     const skPri = context.skillBudget?.primary;
     const skRem = context.skillBudget?.primaryRemaining;
     chips.push({
       label: "Skills",
       value: skPri != null ? `${skRem}/${skPri}` : "—",
-      step: 6
+      step: 7
     });
     const featTaken = this.state.selectedFeatUuids?.length ?? 0;
     const featCap = context.featSlots ?? 0;
@@ -761,20 +861,20 @@ export class CharacterWizard extends BaseApplication {
     chips.push({
       label: "Feats",
       value: flawTaken > 0 ? `${featSummary} · ${flawTaken}F` : featSummary,
-      step: 7
+      step: 8
     });
     const spellTaken = this.state.selectedSpellUuids?.length ?? 0;
     const spellCap = context.spellPickCap ?? 0;
     chips.push({
       label: "Spells",
       value: spellCap > 0 ? `${spellTaken}/${spellCap}` : spellTaken ? `${spellTaken}` : "—",
-      step: 8
+      step: 9
     });
     if (!isLevel0 && context.startingGold) {
       chips.push({
         label: "Gold",
         value: context.startingGold.mode === "none" ? "—" : context.startingGold.gpLabel,
-        step: 8
+        step: 9
       });
     }
     return chips;
@@ -847,13 +947,42 @@ export class CharacterWizard extends BaseApplication {
     this.classSkillMap = Object.fromEntries(this.classChoices.map((c) => [c.uuid, c.classSkills]));
   }
 
+  async _loadTemplateChoices() {
+    if (this._templatesLoaded) return;
+    this._templatesLoaded = true;
+    const packDocs = await getCompendiumItemDocuments(game.packs, {
+      itemType: "template",
+      preferredIds: ["cts-dnd-35.srd-templates"]
+    });
+    const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "template");
+    const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
+    this.templateChoices = docs
+      .map((doc) => {
+        const sys = normalizeTemplateSystem(doc.system);
+        return {
+          uuid: doc.uuid,
+          name: doc.name,
+          img: doc.img || "",
+          source: formatSourceLabel(sys.source || doc.system?.source, { uuid: doc.uuid }),
+          kind: sys.templateKind,
+          kindLabel: TEMPLATE_KINDS[sys.templateKind] || "Inherited",
+          levelAdjustment: sys.levelAdjustment || "",
+          crAdjustment: sys.crAdjustment || (sys.crDelta ? `${sys.crDelta > 0 ? "+" : ""}${sys.crDelta}` : ""),
+          badges: formatTemplateSummary(sys, { hd: 1 }),
+          description: this._descriptionText(sys.description || doc.system?.description),
+          system: sys
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   async _loadDomainChoices() {
     if (this._domainsLoaded) return;
     this._domainsLoaded = true;
     const docs = [];
     const seen = new Set();
     const packs = Array.from(game.packs ?? [])
-      .filter((p) => p.documentName === "Item" && /domain/i.test(String(p.collection || p.metadata?.id || "")))
+      .filter((p) => (p.documentName === "Item" || p.metadata?.type === "Item") && /domain/i.test(String(p.collection || p.metadata?.id || p.metadata?.name || "")))
       .sort((a, b) => {
         const aCore = a.collection === "cts-dnd-35.srd-domains" ? 0 : 1;
         const bCore = b.collection === "cts-dnd-35.srd-domains" ? 0 : 1;
@@ -1144,6 +1273,18 @@ export class CharacterWizard extends BaseApplication {
         if (hit) matchedDomains.push(hit.uuid);
       }
       this.state.selectedDomainUuids = [...new Set(matchedDomains)];
+    }
+
+    const actorTemplates = this.actor.items.filter((i) => i.type === "template");
+    if (actorTemplates.length) {
+      await this._loadTemplateChoices();
+      const matchedTemplates = [];
+      for (const tpl of actorTemplates) {
+        const hit = this.templateChoices.find((t) => t.name.toLowerCase() === String(tpl.name || "").trim().toLowerCase());
+        if (hit) matchedTemplates.push(hit.uuid);
+      }
+      this.state.selectedTemplateUuids = [...new Set(matchedTemplates)];
+      this.state.activeTemplateUuid = this.state.selectedTemplateUuids[0] || "";
     }
 
     this._hydratedFromActor = true;
@@ -1451,17 +1592,23 @@ export class CharacterWizard extends BaseApplication {
       const check = this._isClassAvailable(c);
       return { ...c, available: check.ok };
     });
-    if (!showUnavailable) list = list.filter((c) => c.available);
-    const typeFilter = this.state.classTypeFilter || "all";
-    if (typeFilter === "variant") {
-      list = list.filter((c) => c.isVariant);
-    } else if (typeFilter === "base") {
-      list = list.filter((c) => !c.isVariant && String(c.classType || "base").toLowerCase() !== "prestige");
+    const rawTypeFilter = this.state.classTypeFilter || "all";
+    const typeFilter = ["all", "base", "prestige"].includes(rawTypeFilter) ? rawTypeFilter : "all";
+    if (typeFilter === "base") {
+      list = list.filter((c) => String(c.classType || "base").toLowerCase() !== "prestige");
     } else if (typeFilter === "prestige") {
       list = list.filter((c) => String(c.classType || "").toLowerCase() === "prestige");
+    } else if (!showUnavailable) {
+      list = list.filter((c) => c.available);
     }
-    const q = this.state.classSearch.toLowerCase().trim();
-    return list.filter((c) => !q || c.name.toLowerCase().includes(q));
+    const selectedUuids = new Set(this._getChosenClasses().map((c) => c.uuid));
+    const activeUuid = this.state.activeClassUuid || this._getChosenClasses()[0]?.uuid || "";
+    return groupClassesWithVariants(list, {
+      searchQuery: this.state.classSearch || "",
+      expandedParents: this.state.expandedClassParents || {},
+      activeUuid,
+      selectedUuids
+    });
   }
 
   _filteredFeatsList(finalAbilities, knownFeatNames, showUnavailable) {
@@ -1666,7 +1813,7 @@ export class CharacterWizard extends BaseApplication {
     html.find(".step-indicator").click((ev) => {
       ev.preventDefault();
       const step = Number(ev.currentTarget.dataset.step) || 1;
-      this.state.step = Math.min(8, Math.max(1, step));
+      this.state.step = Math.min(9, Math.max(1, step));
       this.render();
     });
 
@@ -1674,7 +1821,7 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       const step = Number(ev.currentTarget.dataset.step);
       if (!Number.isFinite(step)) return;
-      this.state.step = Math.min(8, Math.max(1, step));
+      this.state.step = Math.min(9, Math.max(1, step));
       this.render();
     });
 
@@ -1768,6 +1915,25 @@ export class CharacterWizard extends BaseApplication {
       this.render();
     });
 
+    html.find(".class-variant-toggle").click((ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const uuid = ev.currentTarget.dataset.parentUuid || "";
+      if (!uuid) return;
+      const expanded = { ...(this.state.expandedClassParents || {}) };
+      expanded[uuid] = !expanded[uuid];
+      this.state.expandedClassParents = expanded;
+      this.render();
+    });
+
+    html.find(".wizard-subclass-pill").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      if (!uuid || this.state.activeClassUuid === uuid) return;
+      this.state.activeClassUuid = uuid;
+      this.render();
+    });
+
     html.find(".class-choice").click((ev) => {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid || "";
@@ -1825,6 +1991,10 @@ export class CharacterWizard extends BaseApplication {
       this.state.selectedClasses = (this.state.selectedClasses || []).filter((c) => c.uuid !== uuid);
       this.state.selectedSpellUuids = [];
       this._syncPrimaryFromSelected();
+      const maxDomains = this._getDomainAllowance().total;
+      if ((this.state.selectedDomainUuids || []).length > maxDomains) {
+        this.state.selectedDomainUuids = (this.state.selectedDomainUuids || []).slice(0, maxDomains);
+      }
       this.render();
     });
 
@@ -1845,11 +2015,56 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       const sel = html.find(".wizard-domain-select")[0];
       const uuid = sel?.value;
-      if (!uuid) return;
+      if (!uuid) {
+        ui.notifications?.warn("Select a domain from the dropdown first.");
+        return;
+      }
       const allowance = this._getDomainAllowance().total;
       const current = this.state.selectedDomainUuids || [];
       if (current.includes(uuid) || (allowance > 0 && current.length >= allowance)) return;
       this.state.selectedDomainUuids = [...current, uuid];
+      this.render();
+    });
+
+    html.find(".set-template-kind-filter").click((ev) => {
+      ev.preventDefault();
+      const kind = ev.currentTarget.dataset.templateKind || "all";
+      if ((this.state.templateKindFilter || "all") === kind) return;
+      this.state.templateKindFilter = kind;
+      this.render();
+    });
+
+    html.find(".template-choice").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      if (!uuid) return;
+      const wasActive = this.state.activeTemplateUuid === uuid;
+      this.state.activeTemplateUuid = uuid;
+      if (this._isDoubleClick("template", uuid)) {
+        const cur = this.state.selectedTemplateUuids || [];
+        if (!cur.includes(uuid)) {
+          this.state.selectedTemplateUuids = [...cur, uuid];
+          this.render();
+        }
+        return;
+      }
+      if (!wasActive) this.render();
+    });
+
+    html.find(".add-template").click((ev) => {
+      ev.preventDefault();
+      const uuid = this.state.activeTemplateUuid || html.find(".template-choice.active")[0]?.dataset?.uuid || "";
+      if (!uuid) return;
+      const cur = this.state.selectedTemplateUuids || [];
+      if (cur.includes(uuid)) return;
+      this.state.selectedTemplateUuids = [...cur, uuid];
+      this.render();
+    });
+
+    html.find(".remove-template").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      this.state.selectedTemplateUuids = (this.state.selectedTemplateUuids || []).filter((u) => u !== uuid);
       this.render();
     });
 
@@ -2020,6 +2235,10 @@ export class CharacterWizard extends BaseApplication {
           this.state.classSearch = el.value;
         } else if (prop === "domainSearch") {
           this.state.domainSearch = el.value;
+        } else if (prop === "templateSearch") {
+          this.state.templateSearch = el.value;
+        } else if (prop === "templateRename") {
+          this.state.templateRename = Boolean(el.checked);
         } else if (prop === "startingGold.customGp") {
           const val = Math.max(0, Number(el.value) || 0);
           this.state.startingGold = { ...(this.state.startingGold || {}), mode: "custom", customGp: val };
@@ -2120,9 +2339,11 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       const show = ev.currentTarget.dataset.showUnavailable === "true";
       const resetSkill = ev.currentTarget.dataset.resetSkillFilter === "true" && this.state.skillFilter !== "all";
-      if ((this.state.showUnavailable === true) === show && !resetSkill) return;
+      const resetClass = ev.currentTarget.dataset.resetClassFilter === "true" && (this.state.classTypeFilter || "all") !== "all";
+      if ((this.state.showUnavailable === true) === show && !resetSkill && !resetClass) return;
       this.state.showUnavailable = show;
       if (ev.currentTarget.dataset.resetSkillFilter === "true") this.state.skillFilter = "all";
+      if (ev.currentTarget.dataset.resetClassFilter === "true") this.state.classTypeFilter = "all";
       this.render();
     });
 
@@ -2535,6 +2756,28 @@ export class CharacterWizard extends BaseApplication {
         });
       }
       if (featureItems.length) await this.actor.createEmbeddedDocuments("Item", featureItems);
+    }
+    if ((this.state.selectedTemplateUuids || []).length) {
+      const existingTemplateNames = new Set(
+        this.actor.items.filter((i) => i.type === "template").map((i) => String(i.name || "").trim().toLowerCase())
+      );
+      const shouldRename = Boolean(this.state.templateRename);
+      for (const uuid of this.state.selectedTemplateUuids) {
+        const tplDoc = await fromUuid(uuid);
+        if (!tplDoc || tplDoc.type !== "template") continue;
+        const key = String(tplDoc.name || "").trim().toLowerCase();
+        if (existingTemplateNames.has(key)) continue;
+        existingTemplateNames.add(key);
+        const tplData = tplDoc.toObject();
+        tplData.system = normalizeTemplateSystem(tplData.system);
+        tplData.system.applied = false;
+        tplData.system.snapshot = null;
+        const created = await this.actor.createEmbeddedDocuments("Item", [tplData]);
+        const embedded = created?.[0];
+        if (embedded) {
+          await applyTemplateToActor(this.actor, embedded, { rename: shouldRename, applyStats: true });
+        }
+      }
     }
 
     savedActor.sheet?.render(true);

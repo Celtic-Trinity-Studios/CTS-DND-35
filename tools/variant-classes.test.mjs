@@ -3,6 +3,7 @@ import {
   SRD_VARIANT_CLASSES,
   SRD_VARIANT_CLASS_NAMES,
   deriveVariantSpellProgression,
+  groupClassesWithVariants,
   isVariantClass,
 } from "../module/helpers/srd-variant-classes.mjs";
 import { preparationForClass } from "../module/helpers/table-combat.mjs";
@@ -33,5 +34,41 @@ assert.equal(preparationForClass("Druidic Avenger"), "prepared");
 assert.equal(preparationForClass("Battle Sorcerer"), "spontaneous");
 assert.equal(preparationForClass("Bardic Sage"), "spontaneous");
 assert.equal(preparationForClass("Divine Bard"), "spontaneous");
+
+// Grouping variants under their main parent class
+const sampleClasses = [
+  { uuid: "u-cleric", name: "Cleric", isVariant: false, variantOf: "" },
+  { uuid: "u-cloistered", name: "Cloistered Cleric", isVariant: true, variantOf: "Cleric" },
+  { uuid: "u-bard", name: "Bard", isVariant: false, variantOf: "" },
+  { uuid: "u-sage", name: "Bardic Sage", isVariant: true, variantOf: "Bard" },
+  { uuid: "u-savage", name: "Savage Bard", isVariant: true, variantOf: "Bard" },
+  { uuid: "u-fighter", name: "Fighter", isVariant: false, variantOf: "" },
+  { uuid: "u-freedom", name: "Paladin of Freedom", isVariant: true, variantOf: "Paladin" },
+];
+
+const grouped = groupClassesWithVariants(sampleClasses);
+assert.deepEqual(
+  grouped.map((g) => g.name),
+  ["Bard", "Cleric", "Fighter", "Paladin of Freedom"]
+);
+const bardGroup = grouped.find((g) => g.name === "Bard");
+assert.equal(bardGroup.hasVariants, true);
+assert.equal(bardGroup.variantCount, 2);
+assert.equal(bardGroup.expanded, false);
+assert.deepEqual(bardGroup.variants.map((v) => v.name), ["Bardic Sage", "Savage Bard"]);
+
+const orphan = grouped.find((g) => g.name === "Paladin of Freedom");
+assert.equal(orphan.isOrphanVariant, true);
+
+// Searching a variant matches and auto-expands its parent
+const searchGrouped = groupClassesWithVariants(sampleClasses, { searchQuery: "cloistered" });
+assert.deepEqual(searchGrouped.map((g) => g.name), ["Cleric"]);
+assert.equal(searchGrouped[0].expanded, true);
+assert.deepEqual(searchGrouped[0].variants.map((v) => v.name), ["Cloistered Cleric"]);
+
+// Active or selected variant auto-expands its parent
+const activeGrouped = groupClassesWithVariants(sampleClasses, { activeUuid: "u-savage" });
+assert.equal(activeGrouped.find((g) => g.name === "Bard").expanded, true);
+assert.equal(activeGrouped.find((g) => g.name === "Cleric").expanded, false);
 
 console.log("variant-classes.test.mjs passed!");
