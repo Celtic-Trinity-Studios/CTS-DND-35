@@ -63,6 +63,12 @@ import { LootApp } from "./apps/loot-app.mjs";
 import { MerchantApp } from "./apps/merchant-app.mjs";
 import { CTSDND35HelpApp } from "./apps/help-app.mjs";
 import { CTSDND35HelpMenuApp } from "./apps/help-menu-app.mjs";
+import {
+  ChangelogApp,
+  ChangelogMenuApp,
+  registerChangelogSetting,
+  showChangelogIfUpdated,
+} from "./apps/changelog-app.mjs";
 import { CritFumbleSettingsApp } from "./apps/crit-fumble-settings-app.mjs";
 import { HouseRulesApp } from "./apps/house-rules-app.mjs";
 import { HouseRulesWikiApp } from "./apps/house-rules-wiki-app.mjs";
@@ -204,6 +210,7 @@ Hooks.once("init", function () {
     openRestDialog: (actor, options) => RestDialog.open(actor, options),
     restActor: (actor, options) => applyActorRest(actor, options),
     openHelp: () => CTSDND35HelpApp.open(),
+    openChangelog: (options) => ChangelogApp.open(options),
     openHouseRules: () => HouseRulesApp.open(),
     openHouseRulesWiki: (options) => HouseRulesWikiApp.open(options),
     openItemWizard: (options) => ItemWizard.open(options),
@@ -288,6 +295,8 @@ Hooks.once("init", function () {
   registerCtsSidebarTabs();
 
   // System settings
+  registerChangelogSetting();
+
   game.settings.register("cts-dnd-35", "allowPlayerCharacterCreation", {
     name: game.i18n.localize("CTSDND35.UserConfig.AllowPlayerCreateName"),
     hint: game.i18n.localize("CTSDND35.UserConfig.AllowPlayerCreateHint"),
@@ -745,6 +754,19 @@ Hooks.once("init", function () {
     console.warn("CTS 3.5e SRD | Help settings menu failed to register; continuing.", err);
   }
 
+  try {
+    game.settings.registerMenu("cts-dnd-35", "systemChangelog", {
+      name: game.i18n.localize("CTSDND35.Changelog.MenuName"),
+      label: game.i18n.localize("CTSDND35.Changelog.MenuLabel"),
+      hint: game.i18n.localize("CTSDND35.Changelog.MenuHint"),
+      icon: "fas fa-clipboard-list",
+      type: ChangelogMenuApp,
+      restricted: false,
+    });
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Update Log settings menu failed to register; continuing.", err);
+  }
+
   // Register Actor sheet application classes
   foundry.documents.collections.Actors.unregisterSheet("core", foundry.appv1.sheets.ActorSheet);
   foundry.documents.collections.Actors.registerSheet("cts-dnd-35", CTSDND35ActorSheet, {
@@ -840,6 +862,12 @@ Hooks.once("ready", async function () {
 
   syncTouchBodyClass();
   CombatBar.refresh();
+
+  try {
+    await showChangelogIfUpdated();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Unable to open the update log after a version change.", err);
+  }
 
   if (!game.user?.isGM) return;
 

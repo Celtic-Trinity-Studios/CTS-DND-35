@@ -31,6 +31,36 @@ function _createHouseRulesSidebarButton(refBtn) {
   return btn;
 }
 
+function _createChangelogSidebarButton(refBtn) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "cts-dnd-35-changelog-sidebar";
+  btn.setAttribute("data-cts-action", "changelog");
+  btn.className = refBtn?.className || "button";
+
+  const icon = document.createElement("i");
+  icon.className = "fas fa-clipboard-list";
+  const span = document.createElement("span");
+  span.textContent = game.i18n.localize("CTSDND35.Changelog.SidebarLabel");
+  btn.append(icon, span);
+
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    game.ctsdnd35?.openChangelog?.();
+  });
+  return btn;
+}
+
+function _tryInjectChangelogSidebar() {
+  if (document.querySelector("#cts-dnd-35-changelog-sidebar")) return;
+  const wikiBtn = document.querySelector("#cts-dnd-35-house-rules-wiki-sidebar");
+  const helpBtn = document.querySelector("#cts-dnd-35-help-sidebar");
+  const anchor = wikiBtn || helpBtn;
+  if (anchor?.insertAdjacentElement) {
+    anchor.insertAdjacentElement("afterend", _createChangelogSidebarButton(anchor));
+  }
+}
+
 function _createHouseRulesWikiSidebarButton(refBtn) {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -61,6 +91,7 @@ function _tryInjectHouseRulesWikiSidebar() {
 
 function _tryInjectHouseRulesSidebar() {
   _tryInjectHouseRulesWikiSidebar();
+  _tryInjectChangelogSidebar();
   if (document.querySelector("#cts-dnd-35-house-rules-sidebar")) return;
   for (const root of _sidebarRoots()) {
     const gameSection =
@@ -82,7 +113,8 @@ function _tryInjectHouseRulesSidebar() {
 
 function _injectConfigureSettingsButton(html) {
   const $html = html instanceof HTMLElement ? $(html) : html;
-  if (!$html?.length || $html.find(".cts-open-system-help").length) return;
+  if (!$html?.length) return;
+  if ($html.find(".cts-open-system-help").length && $html.find(".cts-open-changelog").length) return;
 
   const label = game.i18n.localize("CTSDND35.Help.Open");
   const $btn = $(
@@ -93,9 +125,18 @@ function _injectConfigureSettingsButton(html) {
     game.ctsdnd35?.openHelp?.();
   });
 
+  const $changelogBtn = $(
+    `<button type="button" class="cts-open-changelog"><i class="fas fa-clipboard-list"></i> ${game.i18n.localize("CTSDND35.Changelog.OpenShort")}</button>`,
+  );
+  $changelogBtn.on("click", (ev) => {
+    ev.preventDefault();
+    game.ctsdnd35?.openChangelog?.();
+  });
+
   const $footer = $html.find("footer.form-footer, footer.dialog-footer, .window-footer").first();
   if ($footer.length) {
-    $footer.prepend($btn);
+    if (!$html.find(".cts-open-system-help").length) $footer.prepend($btn);
+    if (!$html.find(".cts-open-changelog").length) $footer.prepend($changelogBtn);
     if (!$html.find(".cts-open-house-rules").length) {
       const $hrBtn = $(
         `<button type="button" class="cts-open-house-rules"><i class="fas fa-scale-balanced"></i> House Rules</button>`,
@@ -109,11 +150,11 @@ function _injectConfigureSettingsButton(html) {
     return;
   }
   const $form = $html.find("form").first();
-  if ($form.length) {
-    $form.append($(`<div class="form-group cts-help-settings-group"></div>`).append($btn));
-  } else {
-    $html.append($(`<div class="form-group cts-help-settings-group"></div>`).append($btn));
-  }
+  const $group = $(`<div class="form-group cts-help-settings-group"></div>`);
+  if (!$html.find(".cts-open-system-help").length) $group.append($btn);
+  if (!$html.find(".cts-open-changelog").length) $group.append($changelogBtn);
+  if ($form.length) $form.append($group);
+  else $html.append($group);
 }
 
 /**
@@ -346,10 +387,12 @@ export function registerInGameHelpHooks() {
       ? foundry.utils.debounce(() => {
           _tryInjectCtsHelpSidebar();
           _tryInjectHouseRulesSidebar();
+          _tryInjectChangelogSidebar();
         }, 100)
       : () => {
           _tryInjectCtsHelpSidebar();
           _tryInjectHouseRulesSidebar();
+          _tryInjectChangelogSidebar();
         };
 
   Hooks.on("renderGameSettings", (_app, html) => {
@@ -371,6 +414,7 @@ export function registerInGameHelpHooks() {
     if (direct) {
       _injectSidebarHelpInto(direct);
       _tryInjectHouseRulesSidebar();
+      _tryInjectChangelogSidebar();
       return;
     }
     if (_isSettingsSidebarTab(app)) _injectSidebarHelpButton(element);
@@ -396,9 +440,9 @@ export function registerInGameHelpHooks() {
     _sidebarObserver.observe(watch, { childList: true, subtree: true });
     queueMicrotask(() => _debouncedInject());
     queueMicrotask(() => _tryInjectNearCommunityWikiGlobal());
-    window.setTimeout(() => { _tryInjectCtsHelpSidebar(); _tryInjectHouseRulesSidebar(); }, 500);
+    window.setTimeout(() => { _tryInjectCtsHelpSidebar(); _tryInjectHouseRulesSidebar(); _tryInjectChangelogSidebar(); }, 500);
     window.setTimeout(() => _tryInjectNearCommunityWikiGlobal(), 600);
-    window.setTimeout(() => { _tryInjectCtsHelpSidebar(); _tryInjectHouseRulesSidebar(); }, 2000);
+    window.setTimeout(() => { _tryInjectCtsHelpSidebar(); _tryInjectHouseRulesSidebar(); _tryInjectChangelogSidebar(); }, 2000);
     window.setTimeout(() => _tryInjectNearCommunityWikiGlobal(), 2200);
   });
 }

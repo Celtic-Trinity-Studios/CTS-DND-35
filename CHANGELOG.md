@@ -1,0 +1,1032 @@
+# Changelog
+
+Player-facing notes for each CTS 3.5e SRD release. Newest versions are first.
+
+GitHub Releases, Foundry's changelog link, and the in-game Update Log all use this file.
+When shipping a new version, add a section at the top before tagging.
+
+Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
+
+## [0.14.92] — 2026-12-19
+
+- Add a searchable update log for every release
+- Show those notes on GitHub Releases, in Foundry's changelog link, and in an in-game Update Log window
+- Backfill notes for earlier versions so past changes are easy to review
+
+## [0.14.91] — 2026-12-19
+
+- Choose infusion gear and store effects on item statuses
+
+## [0.14.90] — 2026-12-19
+
+- Let each warlock choose divine healing at creation
+
+## [0.14.89] — 2026-12-19
+
+- Break down combat damage and apply resistance and vulnerability
+
+## [0.14.88] — 2026-12-19
+
+- Stop doubled artificer infusions and apply them to equipped items
+
+## [0.14.87] — 2026-12-19
+
+- Make Eldritch Heal always hit
+
+## [0.14.86] — 2026-12-19
+
+- Apply Eldritch Heal to the target even when the caster does not own it
+
+## [0.14.85] — 2026-12-19
+
+- Make the divine warlock house rule rename Eldritch Blast to Eldritch Heal
+
+## [0.14.84] — 2026-12-19
+
+- Rename a divine warlock's blast to Eldritch Heal
+
+## [0.14.83] — 2026-12-19
+
+- Grant artificers every usable infusion and daily uses
+
+## [0.14.82] — 2026-12-19
+
+- Put eldritch blast and Hideous Blow on the attack and cast screens
+
+## [0.14.81] — 2026-12-19
+
+- Reroll 1s and 2s on 6x6 ability grid rolls
+
+## [0.14.80] — 2026-12-19
+
+- Bind Cast to C so Attack and Cast sit on A and C
+
+## [0.14.79] — 2026-12-19
+
+- Add a divine warlock variant whose blast can heal
+
+## [0.14.78] — 2026-12-19
+
+- Make warlock, artificer, and incarnum classes playable
+
+## [0.14.77] — 2026-12-19
+
+- Show domain spells on the casting screen as daily uses that renew after rest
+
+## [0.14.76] — 2026-12-19
+
+- Add a Domains wizard step so domain descriptions can be previewed
+
+## [0.14.75] — 2026-12-19
+
+- Nest variant classes and add domain picks in the Level Up Wizard
+
+## [0.14.74] — 2026-12-19
+
+- Make the combat bar movable, resizable, and lockable
+
+## [0.14.73] — 2026-12-19
+
+- Put starting-gear descriptions beside the wizard merchant list
+
+## [0.14.72] — 2026-12-19
+
+- Restyle character wizard starting equipment as an NPC-style merchant shop
+
+## [0.14.71] — 2026-12-19
+
+- Split character wizard spells from gold and add an affordable starting-equipment merchant
+
+## [0.14.70] — 2026-12-19
+
+- Honor ignore class alignment restrictions during character creation
+
+## [0.14.69] — 2026-12-19
+
+- Start character wizard on Abilities and keep starting mode with that first step
+
+## [0.14.68] — 2026-12-19
+
+- Block out-of-reach melee attacks so combat cannot hit beyond reach
+
+## [0.14.67] — 2026-12-19
+
+- Let players drag compendium gear onto character sheets
+
+## [0.14.66] — 2026-12-19
+
+- Add Craft, Perform, and Profession specialty skills
+
+## [0.14.65] — 2026-12-18
+
+- Allow independent Show All/Available and Base/Prestige class filters
+
+## [0.14.64] — 2026-12-18
+
+- Fix [object Object] domain bonus class skill labels in character wizard
+
+## [0.14.63] — 2026-12-18
+
+- Polish character wizard: unified class filter, nested variant subclasses, domain picker, gold styling, and templates step
+
+## [0.14.62] — 2026-12-18
+
+- Add cleric domains, starting gold, NPC merchant services, and UA variant classes
+
+## [0.14.61] — 2026-12-18
+
+- Add touch opening/targeting support and docked Combat Bar
+
+## [0.14.60] — 2026-12-18
+
+- Add creature template item type, SRD pack, and apply/revert workflow
+
+## [0.14.59] — 2026-12-18
+
+- Add Members tab to Faction sheet to add/remove players and NPCs
+
+## [0.14.58] — 2026-12-18
+
+- Sync faction changes dynamically across world actors, unlinked tokens, and shops
+
+## [0.14.57] — 2026-12-18
+
+- Break out Compendium Search gear filter by item type
+
+## [0.14.56] — 2026-12-18
+
+- Add top-level Merchant tab, faction picker, stock manager, and player click-to-shop
+
+## [0.14.55] — 2026-12-18
+
+- Move NPC Trade & Factions to top-level Character / Trade & Factions tabs
+
+## [0.14.54] — 2026-12-18
+
+- Keep Trade & Factions on top NPC tab row and fix cramped trade row inputs
+
+## [0.14.53] — 2026-12-18
+
+- Allow converting actors between Character and NPC
+
+## [0.14.52] — 2026-12-18
+
+- Extract and upload character portrait from MythWeaver PDF imports
+
+## [0.14.51] — 2026-12-18
+
+- Add MythWeaver 3.5e PDF character sheet importer
+
+## [0.14.50] — 2026-12-18
+
+- Detect AoE areas on headerless/HL spells and hide spell window while picking target
+
+## [0.14.49] — 2026-12-18
+
+- Fix AoE spells to place without a target and hit all tokens in area
+
+## [0.14.48] — 2026-12-18
+
+- Enforce prepared spell slot limits by class and level
+
+## [0.14.47] — 2026-12-18
+
+- Rename display branding from CTS DND 3.5 to CTS 3.5e SRD
+
+## [0.14.46] — 2026-12-18
+
+- Add spellbook preparation UI to class tabs and preserve Status Spells tab
+
+## [0.14.45] — 2026-12-18
+
+- Add player rest dialog for healing and ability recovery
+
+## [0.14.44] — 2026-12-18
+
+- Add per-player monster knowledge and default visible token names
+
+## [0.14.43] — 2026-12-18
+
+- Restrict Character Wizard to one class unless Gestalt is enabled
+
+## [0.14.42] — 2026-12-18
+
+- Enable character token vision and HP bar by default
+
+## [0.14.41] — 2026-12-18
+
+- Allow players to place owned characters on the map via button, toolbar, or drag
+
+## [0.14.40] — 2026-12-18
+
+- Avoid duplicate Scene#view call during cross-scene teleport pulls
+
+## [0.14.39] — 2026-12-18
+
+- Improve token status icon visibility with high-contrast badges and tints
+
+## [0.14.38] — 2026-12-18
+
+- Fix cross-scene teleport pads for Foundry v14 Scene Levels and Scene#pullUsers
+
+## [0.14.37] — 2026-12-18
+
+- Sync token dimensions with creature sizes across creation, updates, and SRD bestiary
+
+## [0.14.36] — 2026-12-18
+
+- Deduplicate in-combat characters in Combat XP dialog
+
+## [0.14.35] — 2026-12-18
+
+- Auto-calculate NPC XP on token drop and advance CR/XP on NPC level up
+
+## [0.14.34] — 2026-12-18
+
+- Treat NPC xpValue 0 as unset for CR-derived XP and preserve fractional CRs
+
+## [0.14.33] — 2026-12-18
+
+- Support classes, level-up, and card layout on NPC/monster sheets
+
+## [0.14.32] — 2026-12-18
+
+- Add Teleport Pads for same-scene and cross-scene token travel
+
+## [0.14.31] — 2026-12-18
+
+- Improve 6x6 ability grid assignment feedback and duplicate-score picking
+
+## [0.14.30] — 2026-12-18
+
+- Save edited Player Name before creating character in User Configuration
+
+## [0.14.29] — 2026-12-18
+
+- Remove unrelated in-progress typed-bonus test hunks from house-rules.test.mjs
+- Enforce typed bonus stacking for spell and buff modifiers
+
+## [0.14.28] — 2026-12-18
+
+- Restrict editing XP fields and adding XP to GM only
+
+## [0.14.27] — 2026-12-18
+
+- Add dedicated XP Split tab with +/- controls and Spell & Crafting Pool
+
+## [0.14.26] — 2026-12-18
+
+- Add searchable in-game House Rules Wiki and docs/HOUSE-RULES.md
+
+## [0.14.25] — 2026-12-18
+
+- Fix actorData ReferenceError breaking class XP splits and style unlock XP number input
+
+## [0.14.24] — 2026-12-18
+
+- Allow dragging spells onto Buffs & effects to apply as active buffs
+
+## [0.14.23] — 2026-12-18
+
+- Add PF1e XP curves, editable flat NPC XP, class-count multiplier, and trainer/XP unlock gates
+
+## [0.14.22] — 2026-12-18
+
+- Show class-level XP controls and XP tables on player character sheet
+
+## [0.14.21] — 2026-12-18
+
+- Auto-sync player login name to assigned character name
+
+## [0.14.20] — 2026-12-18
+
+- Hide hovered movement range on unowned tokens for players
+
+## [0.14.19] — 2026-12-18
+
+- Double-click to add wizard choices and hide selected unique items
+
+## [0.14.18] — 2026-12-18
+
+- Link Zero to Hero level-up ability points and optional feat trade
+
+## [0.14.17] — 2026-12-18
+
+- Hide epic feats, classes, and spells until combined level exceeds 20
+
+## [0.14.16] — 2026-12-18
+
+- Allow Zero to Hero stats down to 2 (-14 pts) and widen ability list layout
+
+## [0.14.15] — 2026-12-18
+
+- Show distance from selected token beneath mouse cursor
+
+## [0.14.14] — 2026-12-18
+
+- Add Zero to Hero (Level 0) character creation and advancement mode
+
+## [0.14.13] — 2026-12-18
+
+- Allow players to rename their user (login name) in User Configuration
+
+## [0.14.12] — 2026-12-18
+
+- Add separate class-level XP house rule with percentage splitting
+
+## [0.14.11] — 2026-12-18
+
+- Fix class spell progression table parsing and spontaneous spells-known picks
+
+## [0.14.10] — 2026-12-18
+
+- Separate Feats and Spells steps and group current classes in Level Up Wizard
+
+## [0.14.9] — 2026-12-18
+
+- Add interactive map square painter for shapeable spells like Caltrops
+
+## [0.14.8] — 2026-12-18
+
+- Add spell automation (buffs, size changes, conditions, damage, healing) and House Rules toggle
+
+## [0.14.7] — 2026-12-18
+
+- Open loot window when a player right-clicks a dead corpse
+
+## [0.14.6] — 2026-12-18
+
+- Add automatic Level Up status effect when character has enough XP
+
+## [0.14.5] — 2026-12-18
+
+- Remove Player Pronouns from User Configuration and enable player character creation
+
+## [0.14.4] — 2026-12-18
+
+- Add stackAllBonuses house rule to stack same-type bonuses
+
+## [0.14.3] — 2026-12-18
+
+- Scale weapon and attack damage dice by size using Pathfinder FAQ progression
+
+## [0.14.2] — 2026-12-18
+
+- Draw covered grid squares for persistent area spells cast on a square
+
+## [0.14.1] — 2026-12-18
+
+- Fix ReferenceError for armorPen in actor speed derivation breaking saves/AC/init/reach
+
+## [0.14.0] — 2026-12-18
+
+- Add House Rules window, button, and custom D&D 3.5 house ruleset
+
+## [0.13.5] — 2026-12-18
+
+- Fix Level Up Wizard UI layout and add spell sorting by level and class
+
+## [0.13.4] — 2026-12-18
+
+- Default wizard Show All / Available toggle to Available
+
+## [0.13.3] — 2026-12-18
+
+- Support unlimited Add Class multiclassing in Character Wizard and match Level Up Wizard dark theme
+
+## [0.13.2] — 2026-12-18
+
+- Add bonus totals to 6x6 grid line selectors and fix assign dropdown contrast
+
+## [0.13.1] — 2026-12-18
+
+- Fix Character Wizard UI issues and add 6x6 ability grid generation window
+
+## [0.13.0] — 2026-12-18
+
+- Add target ring, A/S attack & spellcasting hotkeys, spellcasting window, and non-standard/custom races
+
+## [0.12.8] — 2026-12-17
+
+- Comprehensive codebase audit fixes and v0.12.8 release
+
+## [0.12.7] — 2026-12-17
+
+- Add unified Compendium Search and hide raw system/companion packs in sidebar
+
+## [0.12.6] — 2026-12-17
+
+- Preserve scroll position across all apps/sheets and fix wizard render lag
+
+## [0.12.5] — 2026-12-17
+
+- Show sourcebook labels for classes, feats, and spells in wizards
+
+## [0.12.4] — 2026-12-17
+
+- Expand prerequisite parsing for non-SRD classes and feats
+
+## [0.12.3] — 2026-12-17
+
+- Let world and enabled module compendiums override SRD entries
+
+## [0.12.2] — 2026-12-17
+
+- Discover companion module and world Item compendiums in wizards
+
+## [0.12.1] — 2026-12-17
+
+- Remove Template tab from Item Wizard and fix flex spacing
+
+## [0.12.0] — 2026-12-17
+
+- Add guided Object & Item Wizard with Flaw pre-fill support
+
+## [0.11.1] — 2026-12-17
+
+- Add Flaw filter chip to Items sidebar directory
+
+## [0.11.0] — 2026-12-17
+
+- Automate built-in critical hit and fumble effects
+
+## [0.10.1] — 2026-12-17
+
+- Improve wizard dropdown legibility and make feat/spell lists compact
+
+## [0.10.0] — 2026-12-17
+
+- Add UA OGL character flaws, wizard picker, and world feat merging
+
+## [0.9.1] — 2026-12-17
+
+- Fix Combat Window attack log not posting to chat in Foundry v14
+
+## [0.9.0] — 2026-12-17
+
+- Populate SRD monster equipment and add lootable corpse containers
+
+## [0.8.1] — 2026-12-17
+
+- Skip dead and unconscious combatants when ending a turn
+
+## [0.8.0] — 2026-12-17
+
+- Add D&D 3.5 status effects and auto-apply HP/nonlethal conditions
+
+## [0.7.3] — 2026-12-17
+
+- Replace AI monster tokens with 100% human-made Game-icons.net SVGs (681/681); bump to 0.7.3
+
+## [0.7.2] — 2026-12-17
+
+- Add End Turn button and manual custom roll inputs to Combat Window
+
+## [0.7.1] — 2026-12-17
+
+- Add 25 TooManyTokens monster tokens (563/681 SRD mapped) and artwork credits; bump to 0.7.1
+
+## [0.7.0] — 2026-12-17
+
+- Fix initiative rolling and add encounter XP distribution
+
+## [0.6.13] — 2026-12-17
+
+- Map 60 more SRD monsters to Dread Menagerie tokens (543/681); bump to 0.6.13
+
+## [0.6.12] — 2026-12-17
+
+- Auto-group imported SRD NPCs into a folder for the current scene; bump to 0.6.12
+
+## [0.6.11] — 2026-12-17
+
+- Add CC0 Dread Menagerie monster tokens (483/681 SRD mapped); bump to 0.6.11
+
+## [0.6.10] — 2026-12-17
+
+- Roll random NPC HP from Hit Dice on token placement; bump to 0.6.10
+
+## [0.6.9] — 2026-12-17
+
+- Fix HP for SRD monsters, character wizard, duplicate sheet inputs, and token bars; bump to 0.6.9
+
+## [0.6.8] — 2026-12-17
+
+- Format combat chat messages as 'Name attacks Target with Weapon and ...'; bump to 0.6.8
+
+## [0.6.7] — 2026-12-17
+
+- Add Nat 20 critical/triple-20 auto-kill and Nat 1 fumble rules with card/table draws; bump to 0.6.7
+
+## [0.6.6] — 2026-12-17
+
+- Add Combat Window showing target, available attacks, and auto-damage; bump to 0.6.6
+
+## [0.6.5] — 2026-12-17
+
+- Fix SRD class skill matching and add Class/Cross-Class skill filters; bump to 0.6.5
+
+## [0.6.4] — 2026-12-17
+
+- Fix spell/class list add inputs cleared by submitOnChange; bump to 0.6.4
+
+## [0.6.3] — 2026-12-17
+
+- Add custom class spell lists and spell class-level editor; bump to 0.6.3
+
+## [0.6.2] — 2026-12-11
+
+- Add movement range overlay on token hover; bump to 0.6.2
+
+## [0.6.1] — 2026-12-11
+
+- Show threatened reach only on hover/select; fix reach distance; bump to 0.6.1
+
+## [0.6.0] — 2026-12-11
+
+- AI usage disclosure, character/level-up wizard and sheet updates, compendium pack rebuild
+
+## [0.5.8] — 2026-11-23
+
+- Add a Show All / Available switch to every character and level-up choice list
+
+## [0.5.7] — 2026-11-23
+
+- Show every compendium class in character generation
+
+## [0.5.6] — 2026-11-23
+
+- Save character generation onto the world actor when its token is gone
+
+## [0.5.5] — 2026-11-22
+
+- Finish the remaining checklist rows except the out-of-scope books
+
+## [0.5.4] — 2026-11-22
+
+- Add the rules panel and the sheet math still missing from the checklist
+
+## [0.5.3] — 2026-11-22
+
+- Compute the sheet math that was still missing or only a reminder
+
+## [0.5.2] — 2026-11-21
+
+- Pick scene light in plain words instead of raw sliders
+
+## [0.5.1] — 2026-11-21
+
+- Round combat options, feat bonuses, spell prep, and token reach
+
+## [0.5.0] — 2026-11-21
+
+- Clarify actor sheet has no Submit — blur or close to save
+- Wire class saves, attacks, spells, and condition penalties
+
+## [0.4.99] — 2026-05-05
+
+- Modifier pipeline, Active Effect buckets, armor ACP/ASF and encumbrance
+
+## [0.4.98] — 2026-05-05
+
+- Global Community Wiki fallback injection for sidebar button
+
+## [0.4.97] — 2026-05-05
+
+- Restore sidebar Help and Documentation launcher
+
+## [0.4.96] — 2026-05-05
+
+- Preload merchant partial and remove brittle sidebar help injection
+
+## [0.4.95] — 2026-05-05
+
+- Ensure merchant defaults in sheet data before render
+
+## [0.4.94] — 2026-05-05
+
+- Add direct launcher under CTS category in Game Settings
+
+## [0.4.93] — 2026-05-05
+
+- Prevent help feature failures from breaking sheet registration
+
+## [0.4.92] — 2026-05-05
+
+- Restore settings menu compatibility for appv1
+
+## [0.4.91] — 2026-05-05
+
+- Add CTS system-help menu under Configure Settings
+
+## [0.4.90] — 2026-05-04
+
+- Foundry v11 sidebar — h2 sibling wiki anchor + renderSidebarTab rescan
+
+## [0.4.89] — 2026-05-04
+
+- Robust v14 sidebar injection (wiki anchor, multi-root, renderSettings)
+
+## [0.4.88] — 2026-05-04
+
+- Inject sidebar help on Foundry v14 (renderApplicationV2)
+
+## [0.4.87] — 2026-05-04
+
+- Place system help button in Help and Documentation sidebar section
+
+## [0.4.86] — 2026-05-04
+
+- In-game system help window and UI entry points
+
+## [0.4.85] — 2026-05-04
+
+- Add world-facing guide for merchants, currency, and trade
+- Build: ship docs in system zip; bump to v0.4.85
+
+## [0.4.84] — 2026-05-04
+
+- Native NPC shop with buy/sell and socket GM relay
+
+## [0.4.83] — 2026-05-03
+
+- Rewrite directory filter toolbars as one consolidated module
+
+## [0.4.82] — 2026-05-03
+
+- Restore v0.4.77 working pattern for all directory chips
+
+## [0.4.81] — 2026-05-03
+
+- Restore reference chip grid layout and mount reliability
+
+## [0.4.80] — 2026-05-03
+
+- Match first working Items rail — root + class checks
+
+## [0.4.79] — 2026-05-03
+
+- Treat unset directoryTypeToolbars as on; prune legacy tabs
+
+## [0.4.78] — 2026-05-03
+
+- Unified directory chips; remove NPC/Spells/Factions tabs
+
+## [0.4.77] — 2026-05-03
+
+- Taller Items type toolbar so chips are not clipped
+
+## [0.4.76] — 2026-05-03
+
+- Type filter CSS scope, labels, and compact toolbar
+
+## [0.4.75] — 2026-05-03
+
+- Rename display brand to CTS DND 3.5
+
+## [0.4.74] — 2026-05-03
+
+- Read Item types from documentTypes object (not array)
+
+## [0.4.73] — 2026-05-03
+
+- Type rail on main Items tab; share row tagging module
+
+## [0.4.72] — 2026-05-03
+
+- Fix typed sidebar tabs for Foundry v14: directory rows use data-entry-id
+
+## [0.4.71] — 2026-05-03
+
+- Add CTS sidebar diagnostic logging on typed-panel render
+
+## [0.4.70] — 2026-05-03
+
+- Sidebar typed panels: tag rows + CSS attribute filter, MutationObserver, ui.cts* refresh
+
+## [0.4.69] — 2026-05-03
+
+- Fix faction tab empty: drop directory context mutation, stronger DOM filter
+
+## [0.4.68] — 2026-05-03
+
+- Fix faction (and foldered items) missing from CTS sidebar tabs
+
+## [0.4.67] — 2026-05-03
+
+- Fix CTS spell/faction tabs: filter directory render context and refresh on item changes
+
+## [0.4.66] — 2026-05-03
+
+- Fix CTS sidebar tabs: unique directory ids and item row filtering
+
+## [0.4.65] — 2026-05-03
+
+- Sidebar tabs (NPCs, spells, factions), sheet item drops, faction filter keys
+
+## [0.4.63] — 2026-05-03
+
+- Condition checkboxes were always disabled inside #each
+
+## [0.4.62] — 2026-05-03
+
+- Item drops on full actor form; spell compendium icons by school; clarify buff vs spell
+
+## [0.4.61] — 2026-05-03
+
+- Smoke line for condition checkboxes
+- Conditions/Spells sub-tabs, tighter condition grid
+
+## [0.4.60] — 2026-05-03
+
+- Condition checkbox grid (SRD-style list)
+
+## [0.4.59] — 2026-05-03
+
+- Status tab, readable dark-theme fields, buff active toggle
+
+## [0.4.58] — 2026-05-03
+
+- Tabbed PC character sheet (Main, Combat, Skills, Features, Inventory, Details)
+
+## [0.4.57] — 2026-05-03
+
+- D&D 3.5 mechanics gap analysis vs CTS-DND-35 (D35E 3.0 ref only)
+- Expand mechanics gap analysis to full single-pass SRD coverage
+- Deepen mechanics gap analysis (sections 1-20, expanded rows)
+- Character fundamentals, PC HP inputs, docs
+
+## [0.4.55] — 2026-05-02
+
+- Single-click faction push (suppress hooks during bulk)
+
+## [0.4.54] — 2026-05-02
+
+- Cursor rule — always tag GitHub release after system changes
+- Faction refresh pushes to all actors (GM)
+
+## [0.4.53] — 2026-05-02
+
+- Faction sheet button to refresh open actor sheets
+
+## [0.4.52] — 2026-05-02
+
+- Faction/feat sheet refresh, fix Item hook args, UI tweaks
+
+## [0.4.50] — 2026-05-02
+
+- Drop unused faction-row rules
+- Remove race trade panel from PC character sheet
+- Remove Add Feat/Faction/Item buttons (drag-drop only on PC card sheet)
+- Remove all inline Add Item buttons; drag-drop only
+
+## [0.4.49] — 2026-05-02
+
+- Faction type draggable onto actors; remove create-actor faction UI
+
+## [0.4.48] — 2026-05-02
+
+- Merchant race surcharges when selling (raceModsSelling)
+
+## [0.4.47] — 2026-05-02
+
+- Structured factions + race trade mods on sheets; remove sidebar dialog menu
+
+## [0.4.46] — 2026-05-02
+
+- Foundry 14 context menu + ApplicationV2 create dialog; wizard groups field
+
+## [0.4.45] — 2026-05-02
+
+- Sidebar group filter, context menu, create dialog presets
+
+## [0.4.44] — 2026-04-29
+
+- Add groups/factions field for PCs and NPCs
+
+## [0.4.43] — 2026-04-29
+
+- Allow add spell for prepared casters
+- Bump manifest to 0.4.43
+
+## [0.4.42] — 2026-04-29
+
+- Collapsible spell level groups in spell picker
+
+## [0.4.41] — 2026-04-29
+
+- Group spells by level and hide class level inputs
+
+## [0.4.40] — 2026-04-29
+
+- Normalize description fields for spell level parsing
+- Bump manifest to 0.4.40
+
+## [0.4.39] — 2026-04-28
+
+- Remove dead wizard/helpers code after refactors
+
+## [0.4.38] — 2026-04-28
+
+- Selection summary chips, class tags, requirements in detail pane
+
+## [0.4.37] — 2026-04-28
+
+- Angled/hex character sheet theme + client setting
+
+## [0.4.36] — 2026-04-28
+
+- Align skills controls with abilities and tighten spell filtering
+- Set system.json to v0.4.36
+
+## [0.4.35] — 2026-04-28
+
+- Point download URL at v0.4.34 release zip
+- Taller dialog, layout flex chain, unavailable default off
+
+## [0.4.34] — 2026-04-28
+
+- Inline classic steps, remove pop-out picker
+
+## [0.4.33] — 2026-04-28
+
+- Character wizard spells tab and pop-out list pickers
+
+## [0.4.32] — 2026-04-28
+
+- Prevent unavailable toggle overlapping wizard headings
+
+## [0.4.31] — 2026-04-28
+
+- Wizard larger window compact unavailable toggle scroll panels
+
+## [0.4.30] — 2026-04-28
+
+- Add in-wizard unavailable toggle and alignment any handling
+
+## [0.4.29] — 2026-04-28
+
+- Convert class selection to tabbed list UI and remove toggle checkbox
+
+## [0.4.28] — 2026-04-28
+
+- Add world-wide show unavailable options toggle
+
+## [0.4.27] — 2026-04-28
+
+- Enforce full class and feat requirement checks
+
+## [0.4.26] — 2026-04-28
+
+- Hide unavailable wizard options including class choices
+
+## [0.4.25] — 2026-04-28
+
+- Split prepared vs spontaneous spell selection behavior
+
+## [0.4.24] — 2026-04-28
+
+- Enforce spell picks by spell level buckets
+
+## [0.4.23] — 2026-04-28
+
+- Enforce spell pick caps in creation and level-up wizards
+
+## [0.4.22] — 2026-04-28
+
+- Add caster spell-pick workflow to creation and level-up wizards
+
+## [0.4.21] — 2026-04-28
+
+- Require bonus-feat selections during class progression
+
+## [0.4.20] — 2026-04-28
+
+- Derive class feature and spell progression in SRD packs
+
+## [0.4.19] — 2026-04-28
+
+- Auto-grant class features and persist spellcasting progression
+
+## [0.4.18] — 2026-04-28
+
+- Share progression validation across character and level-up wizards
+
+## [0.4.17] — 2026-04-28
+
+- Enforce skill costs/caps and feat prerequisites in level-up
+
+## [0.4.16] — 2026-04-28
+
+- Add full level-up wizard flow with class/skills/feat steps
+
+## [0.4.15] — 2026-04-28
+
+- Hide secondary class controls unless Gestalt is enabled
+
+## [0.4.14] — 2026-04-28
+
+- Harden actor data defaults to prevent create/render crashes
+
+## [0.4.13] — 2026-04-28
+
+- Hydrate wizard from actor state and apply class levels
+
+## [0.4.12] — 2026-04-28
+
+- Gate wizard button to level 0 and improve list usability
+
+## [0.4.11] — 2026-04-28
+
+- Redesign character sheet into compact card layout
+
+## [0.4.10] — 2026-04-28
+
+- Restore stable custom sheet registration after V2 regression
+
+## [0.4.9] — 2026-04-28
+
+- Complete V2 sheet migration with Handlebars mixin
+
+## [0.4.8] — 2026-04-28
+
+- Prefer V2 sheet classes to avoid V1 deprecation warnings
+
+## [0.4.7] — 2026-04-28
+
+- Make wizard tabs clickable and refresh visual theme
+
+## [0.4.6] — 2026-04-28
+
+- Add class-based skills grid and searchable feat picker
+
+## [0.4.5] — 2026-04-28
+
+- Expand character wizard with SRD feat and skills step
+
+## [0.4.4] — 2026-04-28
+
+- Resolve wizard app crash and restore custom actor sheet
+- Remove deprecated template manifest key for v14
+
+## [0.4.3] — 2026-04-28
+
+- Publish clean v0.1.1 manifest and release build
+- Bump release metadata to v0.1.2
+- Align release metadata with v0.4.3 tag
+
+## [0.4.2] — 2026-04-28
+
+- Add documentTypes to manifest to fix generic Actor rendering bug
+
+## [0.4.1] — 2026-04-28
+
+- Resolve template.json deprecation and manifest unknown keys
+
+## [0.4.0] — 2026-04-28
+
+- Create Character Wizard MVP (Basics & Abilities)
+
+## [0.3.0] — 2026-04-28
+
+- Computed AC/BAB/Grapple from armor items, class levels, size - read-only derived values
+
+## [0.2.6] — 2026-04-28
+
+- Eliminate all remaining deprecated globals (toPlainObject, Roll, ChatMessage, Item)
+
+## [0.2.5] — 2026-04-28
+
+- Plain text config values, v14 TextEditor, remove double-prepare ActiveEffect error
+
+## [0.2.4] — 2026-04-28
+
+- Replace toPlainObject with direct system access for v14 compatibility
+
+## [0.2.3] — 2026-04-28
+
+- Migrate all globals to v14 namespaces - ActorSheet, ItemSheet, Actors, Items, loadTemplates
+
+## [0.2.2] — 2026-04-28
+
+- Add types arrays to sheet registration for Foundry v14 compatibility
+
+## [0.2.1] — 2026-04-28
+
+- Complete SRD - classes, equipment, magic items, domains, psionic powers + character sheet fixes
+
+## [0.2.0] — 2026-04-28
+
+- Full character sheet with skills, CSS fixes, and skill rolls
+
+## [0.1.2] — 2026-04-28
+
+- Pack LevelDB databases natively using classic-level
+
+## [0.1.1] — 2026-04-28
+
+- Add full SRD database, packager, and release workflow
+
+## [0.1.0] — 2026-04-28
+
+- Initial scaffold: CTS DND 35 system for Foundry VTT v14

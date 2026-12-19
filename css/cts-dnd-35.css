@@ -10458,5 +10458,165 @@ body.cts-touch-mode .cts-cb-picker-row {
   margin-top: 8px;
 }
 
+/* --- In-game update log --- */
+.cts-dnd-35.cts-changelog-app .window-content {
+  overflow: hidden;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cts-changelog-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.cts-changelog-header {
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--cts-border);
+  background: var(--cts-bg-dark);
+}
+
+.cts-changelog-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cts-changelog-title-row h2 {
+  margin: 0;
+  font-family: var(--cts-font-heading);
+  font-size: 1.2em;
+  color: var(--cts-secondary);
+}
+
+.cts-changelog-badge,
+.cts-changelog-current {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--cts-border-dark);
+  background: var(--cts-bg);
+  font-size: 0.78em;
+  color: var(--cts-text);
+}
+
+.cts-changelog-intro,
+.cts-changelog-links {
+  margin: 6px 0 0;
+  color: var(--cts-text-light);
+  font-size: 0.92em;
+}
+
+.cts-changelog-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cts-changelog-search-wrap {
+  position: relative;
+  flex: 1 1 auto;
+}
+
+.cts-changelog-search-icon {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--cts-text-light);
+  pointer-events: none;
+}
+
+.cts-changelog-search {
+  width: 100%;
+  height: 30px;
+  padding: 4px 28px 4px 28px;
+}
+
+.cts-changelog-search-clear {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cts-changelog-count {
+  font-size: 0.8em;
+  color: var(--cts-text-light);
+  white-space: nowrap;
+}
+
+.cts-changelog-body {
+  overflow-y: auto;
+  padding: 10px 14px 16px;
+  flex: 1 1 auto;
+}
+
+.cts-changelog-release {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--cts-border);
+  border-radius: var(--cts-radius);
+  background: #fffaf0;
+}
+
+.cts-changelog-release.is-highlight {
+  border-color: var(--cts-accent);
+  box-shadow: 0 0 0 1px rgba(201, 168, 76, 0.35);
+}
+
+.cts-changelog-release h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-family: var(--cts-font-heading);
+  font-size: 1.05em;
+}
+
+.cts-changelog-release time {
+  color: var(--cts-text-light);
+  font-size: 0.85em;
+  font-family: var(--cts-font-body);
+}
+
+.cts-changelog-release ul {
+  margin: 0 0 0 1.2em;
+  padding: 0;
+}
+
+.cts-changelog-error,
+.cts-changelog-empty,
+.cts-changelog-empty-notes {
+  color: var(--cts-text-light);
+}
+
+.cts-help-changelog {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+
+.cts-help-changelog-btn {
+  width: auto;
+}
+
+button.cts-open-changelog {
+  margin-inline-end: 8px;
+}
+
 
 

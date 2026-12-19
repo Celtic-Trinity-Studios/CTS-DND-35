@@ -4,7 +4,7 @@ A clean, extensible Foundry VTT system for the 3.5e SRD, built from scratch by *
 
 ## Status
 
-**v0.6.0 (Beta)** — Ready for Foundry VTT v14 beta testing, including 8 built-in 3.5e SRD compendium packs, character & level-up wizards, merchant/trade tools, lighting & threat rings, and faction groups.
+**v0.14.92 (Beta)** — Ready for Foundry VTT v14 beta testing, including 8 built-in 3.5e SRD compendium packs, character & level-up wizards, merchant/trade tools, lighting & threat rings, and faction groups. See **[CHANGELOG.md](CHANGELOG.md)** for what changed in each release.
 
 ## Installation
 
@@ -28,9 +28,12 @@ Updates will appear automatically in Foundry when a new release is published.
 ## Releasing a New Version
 
 1. Update `version` in `system.json`
-2. Commit and push
-3. Tag the commit: `git tag v0.1.0 && git push origin v0.1.0`
-4. GitHub Actions automatically creates a release with the zip and updated manifest
+2. Add a matching section at the top of `CHANGELOG.md`
+3. Commit and push
+4. Tag the commit: `git tag v0.1.0 && git push origin v0.1.0`
+5. GitHub Actions creates a release whose notes come from that changelog section
+
+The same notes appear in Foundry through the system changelog link, and in-game from **Settings → Help and Documentation → CTS 3.5e SRD — Update Log** or `game.ctsdnd35.openChangelog()`.
 
 ## Project Structure
 
@@ -70,6 +73,7 @@ Written references (also bundled under `systems/cts-dnd-35/docs/` in the release
 
 - **[docs/HOUSE-RULES.md](docs/HOUSE-RULES.md)** — Complete House Rules Wiki (all 40 settings, presets, deep-dive guides, and XP/CR tables). Also searchable in-game via **House Rules → Wiki**, **Settings → Help and Documentation → House Rules Wiki**, or `game.ctsdnd35.openHouseRulesWiki()`.
 - **[docs/WORLD-FEATURES.md](docs/WORLD-FEATURES.md)** — World-facing features including merchants, coins, and trade rules.
+- **[CHANGELOG.md](CHANGELOG.md)** — Update log for every release.
 
 Mechanic gaps and audits stay under `docs/` as separate references.
 

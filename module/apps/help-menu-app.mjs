@@ -1,6 +1,8 @@
 /**
  * Settings menu wrapper so help appears under Configure Settings -> CTS 3.5e SRD.
  */
+import { bindHelpChangelogButton } from "./help-app.mjs";
+
 export class CTSDND35HelpMenuApp extends foundry.appv1.api.FormApplication {
   static get defaultOptions() {
     return foundry.utils.mergeObject(super.defaultOptions, {
@@ -15,6 +17,11 @@ export class CTSDND35HelpMenuApp extends foundry.appv1.api.FormApplication {
       resizable: true,
       scrollY: [".window-content", ".help-body"],
     });
+  }
+
+  activateListeners(html) {
+    super.activateListeners(html);
+    bindHelpChangelogButton(html);
   }
 
   async _updateObject(_event, _formData) {

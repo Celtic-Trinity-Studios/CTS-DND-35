@@ -1,0 +1,53 @@
+<div class="cts-changelog-shell">
+  <header class="cts-changelog-header">
+    <div class="cts-changelog-title-row">
+      <h2><i class="fas fa-clipboard-list"></i> {{localize "CTSDND35.Changelog.Heading"}}</h2>
+      {{#if currentVersion}}
+        <span class="cts-changelog-badge">{{localize "CTSDND35.Changelog.Installed"}} {{currentVersion}}</span>
+      {{/if}}
+    </div>
+    <p class="cts-changelog-intro">{{localize "CTSDND35.Changelog.Intro"}}</p>
+    <div class="cts-changelog-toolbar">
+      <div class="cts-changelog-search-wrap">
+        <i class="fas fa-magnifying-glass cts-changelog-search-icon"></i>
+        <input type="text" class="cts-changelog-search" value="{{searchQuery}}" placeholder="{{localize 'CTSDND35.Changelog.SearchPlaceholder'}}" />
+        <button type="button" class="cts-changelog-search-clear" title="{{localize 'CTSDND35.Changelog.ClearSearch'}}" {{#unless searchQuery}}hidden{{/unless}}>
+          <i class="fas fa-xmark"></i>
+        </button>
+      </div>
+      <span class="cts-changelog-count">{{visibleCount}} / {{totalCount}}</span>
+    </div>
+    <p class="cts-changelog-links">
+      <a href="{{githubUrl}}" target="_blank" rel="noopener">{{localize "CTSDND35.Changelog.OpenGithub"}}</a>
+      <span aria-hidden="true">·</span>
+      <a href="{{releasesUrl}}" target="_blank" rel="noopener">{{localize "CTSDND35.Changelog.OpenReleases"}}</a>
+    </p>
+  </header>
+
+  <div class="cts-changelog-body">
+    {{#if loadError}}
+      <p class="cts-changelog-error">{{loadError}}</p>
+    {{else if releases.length}}
+      {{#each releases}}
+        <section class="cts-changelog-release {{#if isHighlight}}is-highlight{{/if}}" data-changelog-version="{{version}}">
+          <h3>
+            <span>v{{version}}</span>
+            {{#if date}}<time datetime="{{date}}">{{date}}</time>{{/if}}
+            {{#if isCurrent}}<span class="cts-changelog-current">{{localize "CTSDND35.Changelog.Current"}}</span>{{/if}}
+          </h3>
+          {{#if items.length}}
+            <ul>
+              {{#each items}}
+                <li>{{this}}</li>
+              {{/each}}
+            </ul>
+          {{else}}
+            <p class="cts-changelog-empty-notes">{{localize "CTSDND35.Changelog.NoNotes"}}</p>
+          {{/if}}
+        </section>
+      {{/each}}
+    {{else}}
+      <p class="cts-changelog-empty">{{localize "CTSDND35.Changelog.NoMatches"}}</p>
+    {{/if}}
+  </div>
+</div>

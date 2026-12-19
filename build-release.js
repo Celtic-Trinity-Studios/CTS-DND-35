@@ -42,7 +42,7 @@ archive.pipe(output);
 
 // Top level files to include.
 // Intentionally exclude legacy template.json from release artifacts.
-const filesToInclude = ['system.json', 'README.md', 'LICENSE.txt', 'LICENSE'];
+const filesToInclude = ['system.json', 'README.md', 'CHANGELOG.md', 'LICENSE.txt', 'LICENSE'];
 filesToInclude.forEach(file => {
     if (fs.existsSync(path.join(__dirname, file))) {
         archive.file(path.join(__dirname, file), { name: file });

@@ -34,6 +34,7 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/apps/compendium-search.hbs",
     "systems/cts-dnd-35/templates/apps/house-rules.hbs",
     "systems/cts-dnd-35/templates/apps/house-rules-wiki.hbs",
+    "systems/cts-dnd-35/templates/apps/changelog-app.hbs",
     "systems/cts-dnd-35/templates/apps/teleport-pads-app.hbs",
     "systems/cts-dnd-35/templates/apps/rest-dialog.hbs",
     "systems/cts-dnd-35/templates/apps/pdf-import-dialog.hbs",

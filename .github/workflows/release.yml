@@ -31,6 +31,9 @@ jobs:
         with:
           node-version: 20
 
+      - name: Extract release notes
+        run: node tools/extract-changelog-notes.mjs "${{ steps.get_version.outputs.VERSION }}"
+
       - name: Build and Package
         run: |
           npm ci
@@ -42,4 +45,4 @@ jobs:
           files: |
             dist/CTS-DND-35.zip
             system.json
-          generate_release_notes: true
+          body_path: release-notes.md

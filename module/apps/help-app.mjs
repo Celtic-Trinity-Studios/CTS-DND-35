@@ -4,6 +4,14 @@
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
+export function bindHelpChangelogButton(html) {
+  const $html = html instanceof HTMLElement ? $(html) : html;
+  $html?.find?.("[data-cts-open-changelog]")?.on("click", (ev) => {
+    ev.preventDefault();
+    game.ctsdnd35?.openChangelog?.();
+  });
+}
+
 export class CTSDND35HelpApp extends BaseApplication {
 
   /** @override */
@@ -31,5 +39,10 @@ export class CTSDND35HelpApp extends BaseApplication {
     if (!this._instance) this._instance = new CTSDND35HelpApp();
     this._instance.render(true);
     return this._instance;
+  }
+
+  activateListeners(html) {
+    super.activateListeners(html);
+    bindHelpChangelogButton(html);
   }
 }
