@@ -153,10 +153,11 @@
         <h3>{{#if isLevel0}}Starting Class — Zero to Hero (Level 0){{else}}Select a Class for your Character{{/if}}</h3>
         {{#unless isLevel0}}
         <div class="wizard-availability-toggle" role="group" aria-label="Which classes to list">
-          <button type="button" class="set-availability-view{{#if (cts-eq classTypeFilter "all")}}{{#if showUnavailableOptions}} active{{/if}}{{/if}}" data-show-unavailable="true" data-reset-class-filter="true" title="List every class, including ones you do not qualify for">Show All</button>
-          <button type="button" class="set-availability-view{{#if (cts-eq classTypeFilter "all")}}{{#unless showUnavailableOptions}} active{{/unless}}{{/if}}" data-show-unavailable="false" data-reset-class-filter="true" title="List only classes you qualify for">Available</button>
-          <button type="button" class="set-class-type-filter{{#if (cts-eq classTypeFilter "base")}} active{{/if}}" data-class-type-filter="base" title="List all base classes (variants appear under their main class)">Base</button>
-          <button type="button" class="set-class-type-filter{{#if (cts-eq classTypeFilter "prestige")}} active{{/if}}" data-class-type-filter="prestige" title="List all prestige classes">Prestige</button>
+          <button type="button" class="set-availability-view{{#if showUnavailableOptions}} active{{/if}}" data-show-unavailable="true" title="Include classes you do not yet qualify for">Show All</button>
+          <button type="button" class="set-availability-view{{#unless showUnavailableOptions}} active{{/unless}}" data-show-unavailable="false" title="Show only classes you qualify for">Available</button>
+          <span class="wizard-toggle-divider" aria-hidden="true"></span>
+          <button type="button" class="set-class-type-filter{{#if (cts-eq classTypeFilter "base")}} active{{/if}}" data-class-type-filter="base" title="Filter to base classes (click again to show both Base and Prestige)">Base</button>
+          <button type="button" class="set-class-type-filter{{#if (cts-eq classTypeFilter "prestige")}} active{{/if}}" data-class-type-filter="prestige" title="Filter to prestige classes (click again to show both Base and Prestige)">Prestige</button>
         </div>
         {{/unless}}
       </div>

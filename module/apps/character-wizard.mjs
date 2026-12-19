@@ -1592,14 +1592,15 @@ export class CharacterWizard extends BaseApplication {
       const check = this._isClassAvailable(c);
       return { ...c, available: check.ok };
     });
+    if (!showUnavailable) {
+      list = list.filter((c) => c.available);
+    }
     const rawTypeFilter = this.state.classTypeFilter || "all";
     const typeFilter = ["all", "base", "prestige"].includes(rawTypeFilter) ? rawTypeFilter : "all";
     if (typeFilter === "base") {
       list = list.filter((c) => String(c.classType || "base").toLowerCase() !== "prestige");
     } else if (typeFilter === "prestige") {
       list = list.filter((c) => String(c.classType || "").toLowerCase() === "prestige");
-    } else if (!showUnavailable) {
-      list = list.filter((c) => c.available);
     }
     const selectedUuids = new Set(this._getChosenClasses().map((c) => c.uuid));
     const activeUuid = this.state.activeClassUuid || this._getChosenClasses()[0]?.uuid || "";
@@ -2006,8 +2007,8 @@ export class CharacterWizard extends BaseApplication {
     html.find(".set-class-type-filter").click((ev) => {
       ev.preventDefault();
       const filter = ev.currentTarget.dataset.classTypeFilter || "all";
-      if ((this.state.classTypeFilter || "all") === filter) return;
-      this.state.classTypeFilter = filter;
+      const current = this.state.classTypeFilter || "all";
+      this.state.classTypeFilter = current === filter ? "all" : filter;
       this.render();
     });
 

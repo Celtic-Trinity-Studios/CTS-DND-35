@@ -138,13 +138,20 @@
   background: #2b4764;
   color: #fff;
 }
-.cts-dnd-35.wizard .wizard-availability-toggle > button:last-child {
+.cts-dnd-35.wizard .wizard-availability-toggle > button:last-child,
+.cts-dnd-35.wizard .wizard-availability-toggle > button:has(+ .wizard-toggle-divider) {
   border-right: none;
 }
 .cts-dnd-35.wizard .wizard-availability-toggle > button.active {
   background: linear-gradient(180deg, #3d6d9a, #2a4d70);
   color: #fff;
   font-weight: 700;
+}
+.cts-dnd-35.wizard .wizard-availability-toggle > .wizard-toggle-divider {
+  width: 2px;
+  align-self: stretch;
+  background: #7aa2c7;
+  flex: 0 0 2px;
 }
 .cts-dnd-35.wizard .is-unavailable {
   opacity: 0.72;
