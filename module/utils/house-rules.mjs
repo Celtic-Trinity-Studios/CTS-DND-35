@@ -101,6 +101,16 @@ export function refreshWorldAfterHouseRulesChange() {
         }
       }
     }
+    for (const win of Object.values(ui?.windows ?? {})) {
+      if (win?.rendered && (win.id === "cts-combat-window" || win.id === "cts-spellcasting-window")) {
+        try { win.render(false); } catch { /* ignore stale windows */ }
+      }
+    }
+    for (const win of globalThis.foundry?.applications?.instances?.values?.() ?? []) {
+      if (win?.rendered && (win.id === "cts-combat-window" || win.id === "cts-spellcasting-window")) {
+        try { win.render(false); } catch { /* ignore stale windows */ }
+      }
+    }
   } catch (err) {
     console.warn("CTS 3.5e SRD | Error refreshing actors after house rule update.", err);
   }

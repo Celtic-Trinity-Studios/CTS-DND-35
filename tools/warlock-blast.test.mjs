@@ -101,4 +101,20 @@ const ruleOff = {
 assert.equal(warlockBlastDisplayName(ruleOff), "Eldritch Blast");
 assert.equal(buildWarlockCastEntries(ruleOff)[0]._warlockBlast, "damage");
 
+globalThis.game = {
+  settings: {
+    settings: { has: () => true },
+    get: () => ({ divineHealingWarlock: true }),
+  },
+};
+try {
+  assert.equal(warlockBlastDisplayName(warlock), "Eldritch Heal");
+  assert.equal(buildWarlockAttackRows(warlock)[0].name, "Eldritch Heal");
+  assert.equal(buildWarlockAttackRows(warlock)[0].healingBlast, true);
+  assert.equal(buildWarlockCastEntries(warlock)[0].name, "Eldritch Heal");
+  assert.equal(warlockSpellCastKind({ name: "Eldritch Blast" }, warlock), "heal");
+} finally {
+  delete globalThis.game;
+}
+
 console.log("warlock-blast tests passed");

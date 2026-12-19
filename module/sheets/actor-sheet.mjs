@@ -1137,11 +1137,6 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const divine = this.actor.system.specialClasses?.warlock?.divine === true;
       await this._rollEldritchBlast({ healing: divine });
     });
-    html.on("change", ".cts-warlock-divine", async (ev) => {
-      if (!this.isEditable) return;
-      if (!getHouseRules().divineHealingWarlock) return;
-      await this.actor.update({ "system.spellcasting.warlock.divine": ev.currentTarget.checked === true });
-    });
     html.on("click", ".cts-warlock-resilience", async (ev) => {
       ev.preventDefault();
       if (!this.isEditable) return;

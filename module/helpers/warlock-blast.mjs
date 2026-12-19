@@ -13,6 +13,7 @@ import {
   warlockEldritchBlast,
 } from "./special-classes.mjs";
 import { analyzeFeats, resolveRoundModifiers } from "./table-combat.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 
 export const ELDRITCH_BLAST_ATTACK_ID = "__eldritch_blast__";
 export const HEALING_BLAST_ATTACK_ID = "__healing_blast__";
@@ -64,12 +65,24 @@ export function warlockBlastRangeFt(actor) {
   return knownBlastShapes(actor).has("eldritch spear") ? 250 : 60;
 }
 
+function divineHealingWarlockRule() {
+  if (!globalThis.game?.settings) return null;
+  try {
+    return getHouseRules().divineHealingWarlock === true;
+  } catch {
+    return null;
+  }
+}
+
 export function warlockIsDivine(actor) {
+  if (warlockLevelOf(actor) <= 0) return false;
+  const rule = divineHealingWarlockRule();
+  if (rule === true) return true;
+  if (rule === false) return false;
   const prepared = actor?.system?.specialClasses?.warlock;
   if (prepared && typeof prepared === "object") {
     if (prepared.divineAllowed === false) return false;
     if (prepared.divine === true) return true;
-    if (prepared.divineAllowed === true) return actor?.system?.spellcasting?.warlock?.divine === true;
   }
   return actor?.system?.spellcasting?.warlock?.divine === true;
 }
