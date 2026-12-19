@@ -252,7 +252,7 @@ export class CharacterWizard extends BaseApplication {
       height: 760,
       title: "Create Character Wizard",
       resizable: true,
-      scrollY: [".wizard-scroll-list", ".wizard-detail-body", ".wizard-skill-table-wrap", ".wizard-merchant-cart", ".window-content"]
+      scrollY: [".wizard-scroll-list", ".wizard-detail-body", ".wizard-skill-table-wrap", ".wizard-merchant-table-wrap", ".wizard-merchant-inspect-body", ".window-content"]
     });
   }
 
@@ -991,6 +991,7 @@ export class CharacterWizard extends BaseApplication {
         return {
           uuid: line.uuid,
           name: item?.name || "Unknown item",
+          img: item?.img || "icons/svg/item-bag.svg",
           qty,
           priceLabel: `${formatGp(unit)} gp`,
           lineLabel: `${formatGp(unit * qty)} gp`
@@ -1247,6 +1248,7 @@ export class CharacterWizard extends BaseApplication {
           equipmentType: doc.system?.equipmentType || "",
           description
         };
+        row.img = row.img || "icons/svg/item-bag.svg";
         if (!isStartingGearItem(row)) continue;
         const key = `${row.type}:${String(row.name || "").trim().toLowerCase()}`;
         if (seen.has(key)) continue;
@@ -2354,16 +2356,12 @@ export class CharacterWizard extends BaseApplication {
     });
 
     html.find(".equipment-choice").click((ev) => {
+      if (ev.target.closest("input, button")) return;
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid || "";
       if (!uuid) return;
       const wasActive = this.state.activeEquipmentUuid === uuid;
       this.state.activeEquipmentUuid = uuid;
-      this.state.equipmentBuyQty = 1;
-      if (this._isDoubleClick("equipment", uuid)) {
-        this._buyStartingGear(uuid, 1);
-        return;
-      }
       if (!wasActive) this.render();
     });
 
@@ -2375,30 +2373,24 @@ export class CharacterWizard extends BaseApplication {
       this.render();
     });
 
-    html.find(".buy-starting-gear").click((ev) => {
+    html.find(".wizard-merchant-buy").click((ev) => {
       ev.preventDefault();
-      this._buyStartingGear(this.state.activeEquipmentUuid, this.state.equipmentBuyQty);
+      ev.stopPropagation();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const qty = html.find(`input[data-buy-qty="${uuid}"]`).val();
+      this._buyStartingGear(uuid, qty);
     });
 
-    html.find(".cart-qty-dec").click((ev) => {
+    html.find(".wizard-merchant-sell").click((ev) => {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid || "";
       const line = (this.state.startingPurchases || []).find((entry) => entry.uuid === uuid);
       if (!line) return;
-      this.state.startingPurchases = setPurchaseQty(this.state.startingPurchases, uuid, (Number(line.qty) || 1) - 1);
-      this.render();
-    });
-
-    html.find(".cart-qty-inc").click((ev) => {
-      ev.preventDefault();
-      const uuid = ev.currentTarget.dataset.uuid || "";
-      this._buyStartingGear(uuid, 1);
-    });
-
-    html.find(".remove-starting-gear").click((ev) => {
-      ev.preventDefault();
-      const uuid = ev.currentTarget.dataset.uuid || "";
-      this.state.startingPurchases = removePurchase(this.state.startingPurchases, uuid);
+      const qty = clampPurchaseQty(html.find(`input[data-sell-qty="${uuid}"]`).val()) || 1;
+      const nextQty = Math.max(0, (Number(line.qty) || 0) - qty);
+      this.state.startingPurchases = nextQty > 0
+        ? setPurchaseQty(this.state.startingPurchases, uuid, nextQty)
+        : removePurchase(this.state.startingPurchases, uuid);
       this.render();
     });
 

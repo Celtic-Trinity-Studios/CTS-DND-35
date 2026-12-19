@@ -939,11 +939,6 @@
           </label>
           {{/if}}
         </div>
-        <div class="wizard-merchant-wallet">
-          <span>Budget: <strong>{{startingEquipment.budgetLabel}}</strong></span>
-          <span>Spent: <strong>{{startingEquipment.spentLabel}}</strong></span>
-          <span class="wizard-starting-gold-result">Remaining: {{startingEquipment.remainingLabel}}</span>
-        </div>
         {{#if startingEquipment.overspent}}
         <p class="notes wizard-merchant-warning">Purchased gear costs more than your current gold. Sell something back or raise starting gold before clicking Play.</p>
         {{/if}}
@@ -951,20 +946,22 @@
         <p class="notes wizard-merchant-warning">Roll starting gold to open the merchant list.</p>
         {{/if}}
       </div>
-      <div class="wizard-step-head">
-        <h3>Starting Equipment</h3>
-        <div class="wizard-availability-toggle" role="group" aria-label="Filter starting gear">
-          {{#each startingEquipment.typeFilters as |filter|}}
-          <button type="button" class="set-equipment-type-filter{{#if (cts-eq filter.key ../equipmentTypeFilter)}} active{{/if}}" data-equipment-type="{{filter.key}}">{{filter.label}}</button>
-          {{/each}}
-        </div>
-      </div>
-      <p class="notes">Buy starting gear from the merchant. The list only shows items you can still afford.</p>
-      <div class="wizard-split wizard-merchant-split">
-        <div class="wizard-feat-left">
+      <div class="wizard-merchant-shop">
+        <header class="cts-merchant-header wizard-merchant-header">
+          <div>
+            <strong><i class="fas fa-store"></i> Starting Equipment Merchant</strong>
+            <div class="notes">Only items you can still afford are listed.</div>
+          </div>
+          <div class="cts-merchant-wallet wizard-merchant-wallet" title="Starting gold">
+            <span>Budget {{startingEquipment.budgetLabel}}</span>
+            <span>Spent {{startingEquipment.spentLabel}}</span>
+            <span class="cts-merchant-wallet-equiv">Remaining {{startingEquipment.remainingLabel}}</span>
+          </div>
+        </header>
+        <div class="wizard-merchant-toolbar">
           <div class="form-group">
             <label>Search</label>
-            <input type="text" data-prop="equipmentSearch" value="{{equipmentSearch}}" placeholder="Type here to search gear you can afford" />
+            <input type="text" data-prop="equipmentSearch" value="{{equipmentSearch}}" placeholder="Search gear you can afford" />
           </div>
           <div class="form-group">
             <label>Sort</label>
@@ -975,80 +972,103 @@
               <option value="type" {{#if (cts-eq equipmentSort "type")}}selected{{/if}}>Type</option>
             </select>
           </div>
-          <div class="wizard-scroll-list">
-            {{#if startingEquipment.list.length}}
-              {{#each startingEquipment.list as |item|}}
-              <div class="equipment-choice wizard-choice-button {{#if (cts-eq item.uuid ../startingEquipment.active.uuid)}}active{{/if}}" data-uuid="{{item.uuid}}">
-                <span class="class-choice-name">
-                  <strong>{{item.name}}</strong>
-                  <span class="wizard-source-tag">{{item.typeLabel}}</span>
-                  {{#if item.source}}<span class="wizard-source-tag">{{item.source}}</span>{{/if}}
-                </span>
-                <span class="wizard-merchant-price">{{item.priceLabel}}</span>
-              </div>
-              {{/each}}
-            {{else}}
-              <p class="notes" style="padding:8px;">
-                {{#if startingEquipment.needsRoll}}
-                Roll starting gold to see affordable gear.
-                {{else if startingEquipment.overspent}}
-                No gear listed while equipment spending is over budget.
-                {{else}}
-                No affordable gear matches this search.
-                {{/if}}
-              </p>
-            {{/if}}
+          <div class="wizard-availability-toggle" role="group" aria-label="Filter starting gear">
+            {{#each startingEquipment.typeFilters as |filter|}}
+            <button type="button" class="set-equipment-type-filter{{#if (cts-eq filter.key ../equipmentTypeFilter)}} active{{/if}}" data-equipment-type="{{filter.key}}">{{filter.label}}</button>
+            {{/each}}
           </div>
         </div>
-        <div class="wizard-detail-column">
-          <h4>{{#if startingEquipment.active}}{{startingEquipment.active.name}}{{else}}Select an item{{/if}}</h4>
-          {{#if startingEquipment.active}}
+        <section class="cts-merchant-section wizard-merchant-section">
+          <h3>Buy from merchant</h3>
+          <div class="wizard-merchant-table-wrap">
+            {{#if startingEquipment.list.length}}
+            <table class="cts-merchant-table wizard-merchant-table">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Item</th>
+                  <th>Type</th>
+                  <th>Unit (buy)</th>
+                  <th>Quantity</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {{#each startingEquipment.list as |item|}}
+                <tr class="equipment-choice {{#if (cts-eq item.uuid ../startingEquipment.active.uuid)}}active{{/if}}" data-uuid="{{item.uuid}}">
+                  <td class="cts-merchant-img"><img src="{{item.img}}" alt="" /></td>
+                  <td>
+                    <span class="wizard-merchant-item-name">{{item.name}}</span>
+                    {{#if item.source}}<div class="notes">{{item.source}}</div>{{/if}}
+                  </td>
+                  <td>{{item.typeLabel}}</td>
+                  <td>{{item.priceLabel}}</td>
+                  <td><input type="number" class="cts-merchant-qty" min="1" max="{{item.maxQty}}" value="1" data-buy-qty="{{item.uuid}}" /></td>
+                  <td><button type="button" class="cts-merchant-btn wizard-merchant-buy" data-uuid="{{item.uuid}}">Buy</button></td>
+                </tr>
+                {{/each}}
+              </tbody>
+            </table>
+            {{else}}
+            <p class="cts-hint">
+              {{#if startingEquipment.needsRoll}}
+              Roll starting gold to see affordable gear.
+              {{else if startingEquipment.overspent}}
+              No gear listed while equipment spending is over budget.
+              {{else}}
+              No affordable gear matches this search.
+              {{/if}}
+            </p>
+            {{/if}}
+          </div>
+        </section>
+        {{#if startingEquipment.active}}
+        <section class="wizard-merchant-inspect">
+          <h4>{{startingEquipment.active.name}}</h4>
           <div class="wizard-detail-source">
             {{startingEquipment.active.typeLabel}}
             · {{startingEquipment.active.priceLabel}}
             {{#if startingEquipment.active.weight}} · {{startingEquipment.active.weight}} lb{{/if}}
             {{#if startingEquipment.active.source}} · {{startingEquipment.active.source}}{{/if}}
           </div>
-          {{/if}}
-          <div class="wizard-detail-body">
-            {{#if startingEquipment.active}}
+          <div class="wizard-detail-body wizard-merchant-inspect-body">
             {{{startingEquipment.active.description}}}
-            {{else}}
-            <p class="notes">Choose gear from the merchant list. Only items you can afford are shown.</p>
-            {{/if}}
           </div>
-          <div class="wizard-merchant-buy-row">
-            <label class="wizard-merchant-qty">
-              Qty
-              <input type="number" data-prop="equipmentBuyQty" value="{{startingEquipment.buyQty}}" min="1" max="{{startingEquipment.maxQty}}" step="1" {{#unless startingEquipment.canBuy}}disabled{{/unless}} />
-            </label>
-            <button type="button" class="cts-btn buy-starting-gear" {{#unless startingEquipment.canBuy}}disabled{{/unless}}>
-              <i class="fas fa-shopping-basket"></i> Buy
-            </button>
-          </div>
-          <div class="wizard-selected-classes wizard-merchant-cart">
-            <div class="wizard-selected-classes-head">
-              <strong>Purchased Gear</strong>
-              <span class="notes">{{startingEquipment.cart.length}} line{{#unless (cts-eq startingEquipment.cart.length 1)}}s{{/unless}}</span>
-            </div>
-            {{#if startingEquipment.cart.length}}
+        </section>
+        {{/if}}
+        <section class="cts-merchant-section wizard-merchant-section">
+          <h3>Sell back to merchant</h3>
+          {{#if startingEquipment.cart.length}}
+          <div class="wizard-merchant-table-wrap wizard-merchant-sell-wrap">
+          <table class="cts-merchant-table wizard-merchant-table">
+            <thead>
+              <tr>
+                <th></th>
+                <th>Item</th>
+                <th>Owned</th>
+                <th>Unit (sell)</th>
+                <th>Quantity</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
               {{#each startingEquipment.cart as |line|}}
-              <div class="wizard-selected-class-row">
-                <span class="wizard-selected-class-name">{{line.name}} <span class="notes">({{line.priceLabel}})</span></span>
-                <div class="wizard-selected-class-ctl">
-                  <button type="button" class="wizard-skill-adjust cart-qty-dec" data-uuid="{{line.uuid}}" title="Sell one">−</button>
-                  <span class="wizard-selected-class-lvl">{{line.qty}}</span>
-                  <button type="button" class="wizard-skill-adjust cart-qty-inc" data-uuid="{{line.uuid}}" title="Buy one more">+</button>
-                  <span class="wizard-merchant-price">{{line.lineLabel}}</span>
-                  <button type="button" class="cts-btn secondary remove-starting-gear" data-uuid="{{line.uuid}}">Sell</button>
-                </div>
-              </div>
+              <tr>
+                <td class="cts-merchant-img"><img src="{{line.img}}" alt="" /></td>
+                <td>{{line.name}}</td>
+                <td>{{line.qty}}</td>
+                <td>{{line.priceLabel}}</td>
+                <td><input type="number" class="cts-merchant-qty" min="1" max="{{line.qty}}" value="1" data-sell-qty="{{line.uuid}}" /></td>
+                <td><button type="button" class="cts-merchant-btn wizard-merchant-sell" data-uuid="{{line.uuid}}">Sell</button></td>
+              </tr>
               {{/each}}
-            {{else}}
-              <div class="notes">No gear purchased yet. Remaining gold is kept when you click Play.</div>
-            {{/if}}
+            </tbody>
+          </table>
           </div>
-        </div>
+          {{else}}
+          <p class="cts-hint">No gear purchased yet. Remaining gold is kept when you click Play.</p>
+          {{/if}}
+        </section>
       </div>
       {{/if}}
     </section>
