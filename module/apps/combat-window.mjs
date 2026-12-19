@@ -28,9 +28,8 @@ import { concealmentNote } from "../helpers/lighting.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
 import { formatCreatureNameHtml, getVisibleCreatureName } from "../hooks/monster-knowledge.mjs";
 import { healingBlastEffect } from "../helpers/special-classes.mjs";
-import { computeHealingApplication } from "../helpers/spell-automation.mjs";
 import { appendWarlockAttacks } from "../helpers/warlock-blast.mjs";
-import { applyDamageToTarget, undoDamageOnTarget } from "../utils/combat-damage.mjs";
+import { applyDamageToTarget, applyHealingToTarget, undoDamageOnTarget } from "../utils/combat-damage.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
   applyAutoKill,
@@ -1272,13 +1271,17 @@ export class CombatWindow extends BaseApplication {
               });
               if (!applyResult.ok && applyResult.error) notes.push(`Damage not applied: ${applyResult.error}`);
               else if (applyResult.ok) notes.push("Undead damaged");
-            } else if (!target.isOwner && !game.user?.isGM) {
-              notes.push(`${attack.name} restores ${finalDamage} HP`);
             } else {
-              const calc = computeHealingApplication({ hp: target.system?.attributes?.hp || {}, amount: finalDamage });
-              if (Object.keys(calc.patch).length) await target.update(calc.patch);
-              notes.push(`Healed ${calc.healed}`);
-              applyResult = { ok: true };
+              applyResult = await applyHealingToTarget(target, { amount: finalDamage });
+              if (!applyResult?.ok) {
+                notes.push(applyResult?.error || "Healing not applied");
+              } else if (applyResult.healed > 0) {
+                notes.push(`Healed ${applyResult.healed}`);
+              } else if (applyResult.nonlethalRemoved > 0) {
+                notes.push(`Removed ${applyResult.nonlethalRemoved} nonlethal`);
+              } else {
+                notes.push("Already at full HP");
+              }
             }
           } else if (target && finalDamage > 0 && this.state.autoApplyDamage) {
             applyResult = await applyDamageToTarget(target, {

@@ -4,6 +4,7 @@
  */
 
 import { computeDamageApplication } from "../helpers/combat-resolution.mjs";
+import { computeHealingApplication } from "../helpers/spell-automation.mjs";
 import { AUTO_VITALITY_KEYS, vitalityLabel } from "../helpers/status-effects.mjs";
 import { actorForPersist } from "./persist-actor.mjs";
 
@@ -57,6 +58,35 @@ export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = 
   } catch (err) {
     console.warn("CTS 3.5e SRD | Failed to apply combat damage.", err);
     return { ok: false, error: err?.message || "Failed to apply damage." };
+  }
+}
+
+/**
+ * Apply magical healing locally (must be called on a client with permission to update target).
+ * @param {{ targetActorUuid: string, amount: number }} params
+ */
+export async function executeApplyHealing({ targetActorUuid, amount }) {
+  try {
+    const doc = await fromUuid(targetActorUuid);
+    const actor = doc?.documentName === "Token" ? doc.actor : doc;
+    if (!actor || actor.documentName !== "Actor") {
+      return { ok: false, error: "Target actor could not be found." };
+    }
+    const target = actorForPersist(actor) ?? actor;
+    const hp = target.system?.attributes?.hp || {};
+    const calc = computeHealingApplication({ hp, amount });
+    if (Object.keys(calc.patch).length) await target.update(calc.patch);
+    return {
+      ok: true,
+      targetName: target.name,
+      previousHp: calc.previousHp,
+      nextHp: calc.nextHp,
+      healed: calc.healed,
+      nonlethalRemoved: calc.nonlethalRemoved,
+    };
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Failed to apply healing.", err);
+    return { ok: false, error: err?.message || "Failed to apply healing." };
   }
 }
 
@@ -136,6 +166,24 @@ export async function applyDamageToTarget(targetActor, { amount, nonlethal = fal
     nonlethal,
     sourceActorName,
     attackName,
+  });
+}
+
+/**
+ * Apply healing to a target actor, using the GM socket if the current user doesn't own it.
+ * @param {Actor} targetActor
+ * @param {{ amount: number }} opts
+ */
+export async function applyHealingToTarget(targetActor, { amount } = {}) {
+  if (!targetActor) return { ok: false, error: "No target selected." };
+  const targetActorUuid = targetActor.uuid;
+  if (targetActor.isOwner || game.user?.isGM) {
+    return executeApplyHealing({ targetActorUuid, amount });
+  }
+  return _sendSocketRequest({
+    action: "combatApplyHealing",
+    targetActorUuid,
+    amount,
   });
 }
 

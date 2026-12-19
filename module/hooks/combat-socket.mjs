@@ -2,7 +2,7 @@
  * Socket bridge so players can deal (or undo) combat damage against GM-owned targets.
  */
 
-import { executeApplyDamage, executeUndoDamage, pendingCombatRequests } from "../utils/combat-damage.mjs";
+import { executeApplyDamage, executeApplyHealing, executeUndoDamage, pendingCombatRequests } from "../utils/combat-damage.mjs";
 
 export function registerCombatSockets() {
   game.socket.on("system.cts-dnd-35", async (data) => {
@@ -47,6 +47,30 @@ export function registerCombatSockets() {
         targetActorUuid: data.targetActorUuid,
         amount: Math.floor(amount),
         nonlethal: Boolean(data.nonlethal),
+      });
+      game.socket.emit("system.cts-dnd-35", {
+        type: "combatDamageResponse",
+        requestId: data.requestId,
+        targetUserId: data.userId,
+        result,
+      });
+      return;
+    }
+
+    if (data.action === "combatApplyHealing") {
+      const amount = Number(data.amount);
+      if (!Number.isFinite(amount) || amount < 0 || amount > 100000) {
+        game.socket.emit("system.cts-dnd-35", {
+          type: "combatDamageResponse",
+          requestId: data.requestId,
+          targetUserId: data.userId,
+          result: { ok: false, error: "Invalid healing amount." },
+        });
+        return;
+      }
+      const result = await executeApplyHealing({
+        targetActorUuid: data.targetActorUuid,
+        amount: Math.floor(amount),
       });
       game.socket.emit("system.cts-dnd-35", {
         type: "combatDamageResponse",

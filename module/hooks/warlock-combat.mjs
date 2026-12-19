@@ -9,7 +9,6 @@ import {
   resolveIncomingDamage,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
-import { computeHealingApplication } from "../helpers/spell-automation.mjs";
 import { healingBlastEffect, warlockEldritchBlast } from "../helpers/special-classes.mjs";
 import {
   buildWarlockAttackRows,
@@ -20,7 +19,7 @@ import {
   warlockLevelOf,
   warlockSpellCastKind,
 } from "../helpers/warlock-blast.mjs";
-import { applyDamageToTarget } from "../utils/combat-damage.mjs";
+import { applyDamageToTarget, applyHealingToTarget } from "../utils/combat-damage.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 
 function esc(str) {
@@ -65,12 +64,19 @@ async function applyHealingBlast(targetActor, amount, sourceName, attackName = "
     if (!applied?.ok) return { applied: false, line: applied?.error || `Could not apply ${esc(label)} damage.` };
     return { applied: true, line: `${esc(label)} deals <strong>${amount}</strong> damage to undead ${esc(targetActor.name)}.` };
   }
-  if (!targetActor.isOwner && !game.user?.isGM) {
-    return { applied: false, line: `${esc(label)} restores ${amount} HP to ${esc(targetActor.name)}.` };
+  const applied = await applyHealingToTarget(targetActor, { amount });
+  if (!applied?.ok) {
+    return { applied: false, line: applied?.error || `Could not apply ${esc(label)}.` };
   }
-  const calc = computeHealingApplication({ hp: targetActor.system?.attributes?.hp || {}, amount });
-  if (Object.keys(calc.patch).length) await targetActor.update(calc.patch);
-  return { applied: true, line: `${esc(label)} restores <strong>${calc.healed}</strong> HP to ${esc(targetActor.name)}.` };
+  const healed = Math.max(0, Math.floor(Number(applied.healed) || 0));
+  const nonlethalRemoved = Math.max(0, Math.floor(Number(applied.nonlethalRemoved) || 0));
+  if (healed <= 0 && nonlethalRemoved <= 0) {
+    return { applied: true, line: `${esc(targetActor.name)} is already at full hit points.` };
+  }
+  const parts = [];
+  if (healed > 0) parts.push(`restores <strong>${healed}</strong> HP to ${esc(targetActor.name)}`);
+  if (nonlethalRemoved > 0) parts.push(`removes <strong>${nonlethalRemoved}</strong> nonlethal`);
+  return { applied: true, line: `${esc(label)} ${parts.join(" and ")}.` };
 }
 
 /**
