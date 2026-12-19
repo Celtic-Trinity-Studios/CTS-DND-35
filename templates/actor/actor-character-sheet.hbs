@@ -198,21 +198,7 @@
     </div>
 
     <div class="tab" data-group="primary" data-tab="inventory">
-      <div class="cts-column">
-        <h3>Inventory</h3>
-        {{#each items.equipment}}
-        <div class="cts-line item" data-item-id="{{this._id}}">
-          <span class="item-name item-roll">{{this.name}}</span>
-          <span>x{{this.system.quantity}}</span>
-        </div>
-        {{/each}}
-        {{#each items.consumables}}
-        <div class="cts-line item" data-item-id="{{this._id}}">
-          <span class="item-name item-roll">{{this.name}}</span>
-          <span>x{{this.system.quantity}}</span>
-        </div>
-        {{/each}}
-      </div>
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-inventory.hbs"}}
     </div>
 
     <div class="tab" data-group="primary" data-tab="status">

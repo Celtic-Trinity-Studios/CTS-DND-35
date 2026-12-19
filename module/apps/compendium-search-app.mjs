@@ -14,6 +14,7 @@ import {
   filterCompendiumSearchEntries,
   getCompendiumSearchIndex,
 } from "../helpers/compendium-packs.mjs";
+import { buildCompendiumDragData } from "../helpers/compendium-drag.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -303,7 +304,14 @@ export class CompendiumSearchApp extends BaseApplication {
     });
 
     if (listEl instanceof HTMLElement) {
+      let draggedRow = false;
       listEl.addEventListener("click", async (ev) => {
+        if (draggedRow) {
+          draggedRow = false;
+          ev.preventDefault();
+          ev.stopPropagation();
+          return;
+        }
         const row = ev.target instanceof Element ? ev.target.closest(".cts-cs-row") : null;
         if (!(row instanceof HTMLElement)) return;
         const uuid = row.getAttribute("data-uuid");
@@ -320,15 +328,41 @@ export class CompendiumSearchApp extends BaseApplication {
       listEl.addEventListener("dragstart", (ev) => {
         const row = ev.target instanceof Element ? ev.target.closest(".cts-cs-row") : null;
         if (!(row instanceof HTMLElement) || !ev.dataTransfer) return;
-        const uuid = row.getAttribute("data-uuid");
-        const docName = row.getAttribute("data-document-name") || "Item";
-        if (!uuid) return;
+        const dragData = buildCompendiumDragData({
+          uuid: row.getAttribute("data-uuid"),
+          documentName: row.getAttribute("data-document-name") || "Item",
+        });
+        if (!dragData) return;
+        draggedRow = true;
+        row.classList.add("is-dragging");
         try {
           ev.dataTransfer.effectAllowed = "copy";
         } catch {
           /* ignore */
         }
-        ev.dataTransfer.setData("text/plain", JSON.stringify({ type: docName, uuid }));
+        const payload = JSON.stringify(dragData);
+        ev.dataTransfer.setData("text/plain", payload);
+        try {
+          ev.dataTransfer.setData("application/json", payload);
+        } catch {
+          /* some browsers only allow text/plain */
+        }
+        const img = row.querySelector(".cts-cs-img");
+        if (img instanceof HTMLImageElement && ev.dataTransfer.setDragImage) {
+          try {
+            ev.dataTransfer.setDragImage(img, 12, 12);
+          } catch {
+            /* ignore */
+          }
+        }
+      });
+
+      listEl.addEventListener("dragend", (ev) => {
+        const row = ev.target instanceof Element ? ev.target.closest(".cts-cs-row") : null;
+        row?.classList.remove("is-dragging");
+        window.setTimeout(() => {
+          draggedRow = false;
+        }, 0);
       });
     }
 

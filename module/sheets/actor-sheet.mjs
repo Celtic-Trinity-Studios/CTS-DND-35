@@ -24,6 +24,7 @@ import {
 import { isFlawItem } from "../helpers/flaws.mjs";
 import { isDomainItem, resolveDomainData } from "../helpers/domains.mjs";
 import { findStackableTargetItem, isActorLootable } from "../helpers/loot.mjs";
+import { normalizeActorSheetDropData } from "../helpers/compendium-drag.mjs";
 import { SRD_NPC_SERVICES, buildServiceItemData, isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
 import { isMerchantTradableItem } from "../utils/merchant-trade.mjs";
 import { findWorldMasterFaction, getFactionSourceUuids, resolveEffectiveFaction } from "../utils/faction-groups.mjs";
@@ -74,10 +75,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       height: 920,
       scrollY: [".sheet-body", ".tab", ".window-content"],
       /**
-       * One drop zone on the whole sheet `form` so compendium / sidebar Item drops work on the
-       * card header and all tabs (core default used `.sheet-body` only, which misses most of our UI).
+       * Accept Item drops on the whole sheet window so Compendium Search, the Items sidebar,
+       * and world items can be dropped onto the header, tabs, and empty inventory space.
        */
-      dragDrop: [{ dragSelector: ".item-list .item", dropSelector: "form" }],
+      dragDrop: [{ dragSelector: ".item[data-item-id]", dropSelector: null }],
     });
   }
 
@@ -371,6 +372,11 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         i.system ??= {};
         i.system.derived = item.system.derived;
       }
+      const equipped = i.system?.equipped;
+      i.equippedChecked =
+        i.type === "weapon"
+          ? equipped !== false && equipped !== "false"
+          : equipped === true || equipped === "true";
 
       switch (i.type) {
         case "weapon": items.weapons.push(i); break;
@@ -530,9 +536,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     super.activateListeners(html);
 
     const form = this.form;
-    if (form && !form.dataset.ctsDragAccept) {
-      form.dataset.ctsDragAccept = "1";
-      form.addEventListener(
+    const dropRoot = this.element?.[0] ?? form;
+    if (dropRoot && !dropRoot.dataset.ctsDragAccept) {
+      dropRoot.dataset.ctsDragAccept = "1";
+      dropRoot.addEventListener(
         "dragover",
         (ev) => {
           if (!this.isEditable) return;
@@ -571,6 +578,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     bindDropHighlight(".cts-status-buffs");
     bindDropHighlight(".cts-factions-column");
     bindDropHighlight(".cts-merchant-stock");
+    bindDropHighlight(".cts-inventory-tab");
 
     // Rollable ability checks
     html.on("click", ".ability-roll", this._onAbilityRoll.bind(this));
@@ -587,6 +595,16 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     html.on("click", ".skill-specialty-remove", this._onRemoveSkillSpecialty.bind(this));
 
     // Toggle buff active state
+    html.on("change", ".cts-item-equipped", async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!this.isEditable) return;
+      const itemId = ev.currentTarget.dataset.itemId;
+      const item = this.actor.items.get(itemId);
+      if (!item) return;
+      await item.update({ "system.equipped": Boolean(ev.currentTarget.checked) });
+    });
+
     html.on("click", ".cts-buff-toggle", async (ev) => {
       ev.preventDefault();
       if (!this.isEditable) return;
@@ -1276,25 +1294,56 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     });
   }
 
+  async _resolveDroppedItem(data) {
+    try {
+      const item = await Item.implementation.fromDropData(data);
+      if (item?.documentName === "Item") return item;
+    } catch {
+      /* fall through to UUID lookup */
+    }
+    if (data?.uuid) {
+      try {
+        const doc = await fromUuid(data.uuid);
+        if (doc?.documentName === "Item") return doc;
+      } catch {
+        /* ignore */
+      }
+    }
+    return null;
+  }
+
+  /** @override */
+  async _onDrop(event) {
+    const TextEditorImpl = foundry.applications?.ux?.TextEditor ?? globalThis.TextEditor;
+    let data = TextEditorImpl?.implementation?.getDragEventData?.(event)
+      ?? TextEditorImpl?.getDragEventData?.(event)
+      ?? {};
+    data = normalizeActorSheetDropData(data) ?? {};
+    const allowed = Hooks.call("dropActorSheetData", this.actor, this, data);
+    if (allowed === false) return;
+
+    switch (data.type) {
+      case "ActiveEffect":
+        return this._onDropActiveEffect(event, data);
+      case "Actor":
+        return this._onDropActor(event, data);
+      case "Item":
+        return this._onDropItem(event, data);
+      case "Folder":
+        return this._onDropFolder(event, data);
+      default:
+        return undefined;
+    }
+  }
+
   /** @override */
   async _onDropItem(event, data) {
     if (!this.actor.isOwner || !this.isEditable) return false;
+    data = normalizeActorSheetDropData(data) ?? data;
     const dropZone = event?.target instanceof Element ? event.target.closest(".cts-status-buffs") : null;
     if (dropZone) {
       dropZone.classList.remove("is-drag-over");
-      let item = null;
-      try {
-        item = await Item.implementation.fromDropData(data);
-      } catch {
-        item = null;
-      }
-      if (!item && data?.uuid) {
-        try {
-          item = await fromUuid(data.uuid);
-        } catch {
-          item = null;
-        }
-      }
+      const item = await this._resolveDroppedItem(data);
       if (item?.type === "spell") {
         const res = await applySpellAsBuff({
           targetActor: this.actor,
@@ -1315,20 +1364,9 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         return true;
       }
     }
-    let droppedItem = null;
-    try {
-      droppedItem = await Item.implementation.fromDropData(data);
-    } catch {
-      droppedItem = null;
-    }
-    if (!droppedItem && data?.uuid) {
-      try {
-        droppedItem = await fromUuid(data.uuid);
-      } catch {
-        droppedItem = null;
-      }
-    }
-    if (droppedItem?.type === "template" && droppedItem.parent?.id !== this.actor.id) {
+    const droppedItem = await this._resolveDroppedItem(data);
+    if (!droppedItem) return false;
+    if (droppedItem.type === "template" && droppedItem.parent?.id !== this.actor.id) {
       const itemData = droppedItem.toObject();
       delete itemData._id;
       itemData.system ??= {};
@@ -1341,7 +1379,19 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       }
       return created;
     }
-    return super._onDropItem(event, data);
+    if (this.actor.uuid === droppedItem.parent?.uuid) {
+      return this._onSortItem(event, droppedItem.toObject());
+    }
+    const itemData = droppedItem.toObject();
+    delete itemData._id;
+    const existing = findStackableTargetItem(this.actor.items, itemData);
+    if (existing) {
+      const addQty = Math.max(1, Math.floor(Number(itemData.system?.quantity) || 1));
+      const curQty = Math.max(0, Math.floor(Number(existing.system?.quantity) || 0));
+      await existing.update({ "system.quantity": curQty + addQty });
+      return [existing];
+    }
+    return this.actor.createEmbeddedDocuments("Item", [itemData]);
   }
 
   /**

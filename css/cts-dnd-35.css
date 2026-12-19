@@ -3844,10 +3844,83 @@ select.cts-actor-group-filter {
 
 .cts-status-buffs.is-drag-over,
 .cts-factions-column.is-drag-over,
-.cts-merchant-stock.is-drag-over {
+.cts-merchant-stock.is-drag-over,
+.cts-inventory-tab.is-drag-over {
   border-color: #c9a84c;
   box-shadow: 0 0 0 2px rgba(201, 168, 76, 0.35) inset;
   background-color: rgba(201, 168, 76, 0.08);
+}
+
+.cts-inventory-tab h3 {
+  margin: 10px 0 4px;
+  color: #ead7a5;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.cts-inventory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.cts-inventory-row {
+  gap: 8px;
+}
+
+.cts-inventory-row .item-img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex: 0 0 24px;
+  border: 1px solid rgba(188, 161, 88, 0.35);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.cts-inventory-row .item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cts-inventory-meta {
+  flex: 0 0 auto;
+  color: #c7b06a;
+  font-size: 11px;
+}
+
+.cts-inventory-equip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  color: #c7b06a;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.cts-inventory-empty {
+  margin: 0 0 6px;
+  color: rgba(231, 220, 192, 0.62);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.cts-card-sheet .cts-inventory-currency .stat-box {
+  background: rgba(23, 30, 52, 0.85);
+  border-color: #7d6a35;
+}
+
+.cts-card-sheet .cts-inventory-currency .stat-label {
+  color: #c7b06a;
+}
+
+.cts-card-sheet .cts-inventory-currency input {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: #67552a;
+  color: #ead7a5;
 }
 
 .cts-status-buffs .cts-line {
@@ -6612,8 +6685,13 @@ button.cts-open-system-help {
   gap: 8px;
   padding: 5px 8px;
   border-bottom: 1px solid var(--cts-bg-dark);
-  cursor: pointer;
+  cursor: grab;
   user-select: none;
+}
+
+.cts-cs-row.is-dragging {
+  opacity: 0.55;
+  cursor: grabbing;
 }
 
 .cts-cs-row:last-child {
