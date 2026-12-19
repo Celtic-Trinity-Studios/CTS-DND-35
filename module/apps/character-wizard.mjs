@@ -1501,6 +1501,7 @@ export class CharacterWizard extends BaseApplication {
         items: this.actor.items
       },
       knownFeatNames,
+      ignoreAlignmentRestrictions: getHouseRules().ignoreAlignmentRestrictions,
       skillCatalog: CTSDND35.skills,
       totalLevel: this._getTotalCharacterLevel(),
       source: classChoice?.rawSource ?? classChoice?.source ?? "",
@@ -1529,6 +1530,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _alignmentAvailability(alignmentKey) {
+    if (getHouseRules().ignoreAlignmentRestrictions) return { ok: true, reasons: [] };
     const reasons = [];
     for (const requirements of this._selectedClassRequirements()) {
       const reqAlign = String(requirements.req_alignment || "").trim();

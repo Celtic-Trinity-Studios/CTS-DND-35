@@ -90,6 +90,12 @@ test("clampTransferQuantity returns 0 when stock is 0", () => {
   assert.equal(clampTransferQuantity(0, 3), 1);
 });
 
+test("character wizard honors ignore class alignment house rule", () => {
+  const src = fs.readFileSync(path.resolve("module/apps/character-wizard.mjs"), "utf8");
+  assert.match(src, /ignoreAlignmentRestrictions:\s*getHouseRules\(\)\.ignoreAlignmentRestrictions/);
+  assert.match(src, /if \(getHouseRules\(\)\.ignoreAlignmentRestrictions\) return \{ ok: true, reasons: \[\] \}/);
+});
+
 test("alignmentRequirementMatches handles non- hyphenation and or lists", () => {
   assert.equal(alignmentRequirementMatches("any non-lawful", "cg"), true);
   assert.equal(alignmentRequirementMatches("any non-lawful", "lg"), false);

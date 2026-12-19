@@ -93,6 +93,14 @@ export function refreshWorldAfterHouseRulesChange() {
     import("../apps/house-rules-wiki-app.mjs")
       .then(({ HouseRulesWikiApp }) => HouseRulesWikiApp?.refreshIfOpen?.())
       .catch(() => {});
+    if (ui?.windows) {
+      for (const app of Object.values(ui.windows)) {
+        const name = app?.constructor?.name;
+        if (app?.rendered && (name === "CharacterWizard" || name === "LevelUpWizard")) {
+          try { app.render(false); } catch { /* ignore stale windows */ }
+        }
+      }
+    }
   } catch (err) {
     console.warn("CTS 3.5e SRD | Error refreshing actors after house rule update.", err);
   }

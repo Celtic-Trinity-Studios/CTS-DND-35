@@ -32,6 +32,26 @@ assert.equal(check("lg", lawful).ok, true);
 assert.equal(check("ln", nonlawful).ok, false);
 assert.equal(check("", nonlawful).ok, false);
 
+// House rule: ignore class alignment restrictions
+assert.equal(evaluateClassAvailability({
+  requirements: { req_alignment: lawful },
+  actor: { system: { details: { alignment: "tn", race: "Human" } }, items: [] },
+  knownFeatNames: new Set(),
+  ignoreAlignmentRestrictions: true
+}).ok, true);
+assert.equal(evaluateClassAvailability({
+  requirements: { req_alignment: "lawful good" },
+  actor: { system: { details: { alignment: "ce", race: "Human" } }, items: [] },
+  knownFeatNames: new Set(),
+  ignoreAlignmentRestrictions: true
+}).ok, true);
+assert.equal(evaluateClassAvailability({
+  requirements: { req_alignment: "lawful good" },
+  actor: { system: { details: { alignment: "ce", race: "Human" } }, items: [] },
+  knownFeatNames: new Set(),
+  ignoreAlignmentRestrictions: false
+}).ok, false);
+
 // Non-SRD class availability checks
 const skills = {
   con: { label: "Concentration" },
