@@ -353,7 +353,7 @@ When enabled, casting a spell with targets applies its parsed Active Effects/buf
 
 - **Key:** `divineHealingWarlock` | **RAW:** Disabled | **CTS Default:** Disabled
 
-When enabled, warlock invocations count as divine magic, so armor does not impose arcane spell failure. Eldritch Blast is renamed Eldritch Heal. It uses the same ranged touch attack and dice, heals a living creature for that amount, deals that damage to undead, and has no effect on constructs or objects.
+When enabled, warlock invocations count as divine magic, so armor does not impose arcane spell failure. Eldritch Blast is renamed Eldritch Heal. It automatically affects a creature in range, using the same dice. It heals a living creature for that amount, deals that damage to undead, and has no effect on constructs or objects.
 
 **RAW 3.5e:** Warlock invocations are arcane spell-like abilities, and eldritch blast deals damage. Healing blast is a divine gift used by the Eldritch Disciple prestige class.
 

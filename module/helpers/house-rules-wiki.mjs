@@ -327,7 +327,7 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     type: "boolean",
     summary: "Warlock invocations ignore arcane spell failure, and Eldritch Blast becomes Eldritch Heal.",
     details:
-      "When enabled, warlock invocations count as divine magic, so armor does not impose arcane spell failure. Eldritch Blast is renamed Eldritch Heal. It uses the same ranged touch attack and dice, heals a living creature for that amount, deals that damage to undead, and has no effect on constructs or objects.",
+      "When enabled, warlock invocations count as divine magic, so armor does not impose arcane spell failure. Eldritch Blast is renamed Eldritch Heal. It automatically affects a creature in range, using the same dice. It heals a living creature for that amount, deals that damage to undead, and has no effect on constructs or objects.",
     raw: "Warlock invocations are arcane spell-like abilities, and eldritch blast deals damage. Healing blast is a divine gift used by the Eldritch Disciple prestige class.",
     tags: ["warlock", "divine", "healing", "eldritch blast", "invocation", "variant"],
   },

@@ -323,7 +323,7 @@ export function buildWarlockCastEntries(actor) {
         castingTime: "1 standard action",
         range: { value: `${rangeFt} ft` },
         description: divine
-          ? `<p>Eldritch heal is a ${rangeFt} ft ranged touch attack. It heals a living creature for ${blast.damage}, deals that damage to undead, and has no effect on constructs or objects. Equivalent spell level ${blast.spellLevel}, caster level ${blast.casterLevel}.</p>`
+          ? `<p>Eldritch heal automatically affects a creature within ${rangeFt} ft. It heals a living creature for ${blast.damage}, deals that damage to undead, and has no effect on constructs or objects. Equivalent spell level ${blast.spellLevel}, caster level ${blast.casterLevel}.</p>`
           : `<p>Eldritch blast is a ${rangeFt} ft ranged touch attack that deals ${blast.damage}. Equivalent spell level ${blast.spellLevel}, caster level ${blast.casterLevel}.</p>`,
         derived: {
           preparation: "invocation",

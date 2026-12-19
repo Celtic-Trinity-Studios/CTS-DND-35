@@ -872,17 +872,20 @@ export class CombatWindow extends BaseApplication {
 
         const bonus = bonuses[i] + tempAttack + flankBonus;
         const swingTag = bonuses.length > 1 ? ` #${i + 1}` : "";
-        const atkRes = await this._resolveD20({
-          bonus,
-          rollData,
-          manualMode,
-          presetNatural: i === 0 ? presetD20 : null,
-          title: `${attack.name}${swingTag} — Attack Roll`,
-          label: `Natural d20 (1–20)`,
-          hint: `Attack bonus ${formatSigned(bonus)} will be added automatically.`,
-          allowCancel: true,
-          rolls,
-        });
+        const healingBlast = attack.healingBlast === true;
+        const atkRes = healingBlast
+          ? { cancelled: false, manual: false, natural: 20, total: 20 }
+          : await this._resolveD20({
+              bonus,
+              rollData,
+              manualMode,
+              presetNatural: i === 0 ? presetD20 : null,
+              title: `${attack.name}${swingTag} — Attack Roll`,
+              label: `Natural d20 (1–20)`,
+              hint: `Attack bonus ${formatSigned(bonus)} will be added automatically.`,
+              allowCancel: true,
+              rolls,
+            });
         if (atkRes.cancelled) break;
         const atkTotal = atkRes.total;
         const natural = atkRes.natural;
@@ -890,8 +893,8 @@ export class CombatWindow extends BaseApplication {
 
         let concealmentRollVal = null;
         let concealmentManual = false;
-        const wouldHit = natural !== 1 && (defense == null || natural === 20 || atkTotal >= defense.ac);
-        if (wouldHit && defense?.concealment > 0) {
+        const wouldHit = healingBlast || (natural !== 1 && (defense == null || natural === 20 || atkTotal >= defense.ac));
+        if (!healingBlast && wouldHit && defense?.concealment > 0) {
           const cRes = await this._resolveDieRoll({
             formula: "1d100",
             manualMode,
@@ -906,15 +909,17 @@ export class CombatWindow extends BaseApplication {
           concealmentManual = cRes.manual;
         }
 
-        const evalRes = evaluateAttackRoll({
-          total: atkTotal,
-          natural,
-          targetAc: defense ? defense.ac : null,
-          threat: attack.threat,
-          critImmune: defense?.critImmune ?? false,
-          concealmentPct: defense?.concealment ?? 0,
-          concealmentRoll: concealmentRollVal,
-        });
+        const evalRes = healingBlast
+          ? { hit: true, isThreat: false, isNat20: false, missReason: null }
+          : evaluateAttackRoll({
+              total: atkTotal,
+              natural,
+              targetAc: defense ? defense.ac : null,
+              threat: attack.threat,
+              critImmune: defense?.critImmune ?? false,
+              concealmentPct: defense?.concealment ?? 0,
+              concealmentRoll: concealmentRollVal,
+            });
 
         let confirmedCrit = false;
         let autoKilled = false;
@@ -1374,9 +1379,12 @@ export class CombatWindow extends BaseApplication {
         });
         const appliedNote = applyResult?.ok ? " · damage applied" : "";
         const noteChat = notes.length ? ` · ${notes.join("; ")}` : "";
+        const rollNote = healingBlast
+          ? "automatic hit"
+          : `<strong>${atkTotal}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(acText)}`;
         chatLines.push(
           `<p class="cts-chat-narrative">${swingPrefix ? `<strong>${swingPrefix}</strong>` : ""}${_escapeHtml(sentence)}</p>` +
-            `<p class="notes"><strong>${outcomeLabel}</strong> — <strong>${atkTotal}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(acText)}${_escapeHtml(appliedNote)}${_escapeHtml(noteChat)}</p>`,
+            `<p class="notes"><strong>${outcomeLabel}</strong> — ${rollNote}${_escapeHtml(appliedNote)}${_escapeHtml(noteChat)}</p>`,
         );
         for (const block of extraChatHtml) chatLines.push(block);
 

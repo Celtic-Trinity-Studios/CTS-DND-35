@@ -154,44 +154,51 @@ export async function resolveWarlockBlastCast({
     if (!ok) return { ok: true, hit: false, lines, notes, rolls, amount: 0 };
   }
 
-  const atkRoll = await rollFormula(`1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`);
-  rolls.push(atkRoll);
-  const natural = naturalFromRoll(atkRoll);
-  const defense = targetActor
-    ? getTargetDefense(targetActor.system, {
-        isRanged: Boolean(attack.mode?.isRanged),
-        isTouch: Boolean(attack.mode?.isTouch),
-        acMode: attack.mode?.isTouch ? "touch" : "auto",
-      })
-    : null;
-  const evalRes = evaluateAttackRoll({
-    total: atkRoll.total,
-    natural,
-    targetAc: defense ? defense.ac : null,
-    threat: attack.threat,
-    critImmune: defense?.critImmune ?? false,
-  });
-
-  const acText = defense ? ` vs ${defense.ac} ${defense.acLabel}` : "";
+  const healing = kind === "heal" || attack.healingBlast === true;
   const targetLabel = targetActor ? esc(target?.name || targetActor.name) : "no target";
-  lines.push(
-    `${esc(label)}: <strong>${atkRoll.total}</strong> (d20: ${natural}, ${formatSigned(bonus)})${acText}` +
-      (targetActor ? ` against <strong>${targetLabel}</strong>` : ""),
-  );
-
-  if (!evalRes.hit) {
-    lines.push(targetActor ? "<strong>MISS</strong>" : "Attack rolled. Target a creature to resolve the hit.");
-    notes.push("Miss");
-    return { ok: true, hit: false, lines, notes, rolls, amount: 0 };
-  }
-
   let confirmedCrit = false;
-  if (evalRes.isThreat && targetActor && !defense?.critImmune) {
-    const conf = await rollFormula(`1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`);
-    rolls.push(conf);
-    const confNat = naturalFromRoll(conf);
-    confirmedCrit = confNat !== 1 && (confNat === 20 || conf.total >= defense.ac);
-    lines.push(`Critical confirmation: <strong>${conf.total}</strong> — ${confirmedCrit ? `crit ×${attack.multiplier}` : "not confirmed"}`);
+  let defense = null;
+
+  if (!healing) {
+    const atkRoll = await rollFormula(`1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`);
+    rolls.push(atkRoll);
+    const natural = naturalFromRoll(atkRoll);
+    defense = targetActor
+      ? getTargetDefense(targetActor.system, {
+          isRanged: Boolean(attack.mode?.isRanged),
+          isTouch: Boolean(attack.mode?.isTouch),
+          acMode: attack.mode?.isTouch ? "touch" : "auto",
+        })
+      : null;
+    const evalRes = evaluateAttackRoll({
+      total: atkRoll.total,
+      natural,
+      targetAc: defense ? defense.ac : null,
+      threat: attack.threat,
+      critImmune: defense?.critImmune ?? false,
+    });
+
+    const acText = defense ? ` vs ${defense.ac} ${defense.acLabel}` : "";
+    lines.push(
+      `${esc(label)}: <strong>${atkRoll.total}</strong> (d20: ${natural}, ${formatSigned(bonus)})${acText}` +
+        (targetActor ? ` against <strong>${targetLabel}</strong>` : ""),
+    );
+
+    if (!evalRes.hit) {
+      lines.push(targetActor ? "<strong>MISS</strong>" : "Attack rolled. Target a creature to resolve the hit.");
+      notes.push("Miss");
+      return { ok: true, hit: false, lines, notes, rolls, amount: 0 };
+    }
+
+    if (evalRes.isThreat && targetActor && !defense?.critImmune) {
+      const conf = await rollFormula(`1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`);
+      rolls.push(conf);
+      const confNat = naturalFromRoll(conf);
+      confirmedCrit = confNat !== 1 && (confNat === 20 || conf.total >= defense.ac);
+      lines.push(`Critical confirmation: <strong>${conf.total}</strong> — ${confirmedCrit ? `crit ×${attack.multiplier}` : "not confirmed"}`);
+    }
+  } else if (targetActor) {
+    lines.push(`${esc(label)} automatically affects <strong>${targetLabel}</strong>.`);
   }
 
   const dmgMult = confirmedCrit ? attack.multiplier : 1;
@@ -200,7 +207,7 @@ export async function resolveWarlockBlastCast({
   rolls.push(dmgRoll);
   let amount = Math.max(0, Math.floor(Number(dmgRoll.total) || 0));
 
-  if (kind === "heal" || attack.healingBlast) {
+  if (healing) {
     lines.push(`${esc(label)}: <strong>${amount}</strong> <small>(${esc(attack.damageFormula)})</small>`);
     notes.push(`Heal ${amount}`);
     if (targetActor && getHouseRules().autoApplySpellEffects !== false) {
