@@ -1134,11 +1134,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     html.on("click", ".cts-warlock-blast", async (ev) => {
       ev.preventDefault();
-      await this._rollEldritchBlast();
-    });
-    html.on("click", ".cts-warlock-heal", async (ev) => {
-      ev.preventDefault();
-      await this._rollEldritchBlast({ healing: true });
+      const divine = this.actor.system.specialClasses?.warlock?.divine === true;
+      await this._rollEldritchBlast({ healing: divine });
     });
     html.on("change", ".cts-warlock-divine", async (ev) => {
       if (!this.isEditable) return;
@@ -1718,24 +1715,27 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
   async _rollEldritchBlast({ healing = false } = {}) {
     const warlock = this.actor.system.specialClasses?.warlock;
     if (!warlock?.blast) return;
-    if (healing && !warlock.divine) {
-      ui.notifications.warn("Healing blast is available to a divine warlock.");
+    const divine = warlock.divine === true;
+    const heal = healing || divine;
+    if (heal && !divine) {
+      ui.notifications.warn("Eldritch heal is available to a divine warlock.");
       return;
     }
+    const blastName = divine ? "Eldritch Heal" : "Eldritch Blast";
     const casterToken = this.actor.getActiveTokens?.()?.[0] ?? null;
     const targetToken = game.user?.targets?.size ? Array.from(game.user.targets)[0] : null;
     const result = await resolveWarlockBlastCast({
       caster: this.actor,
       casterToken,
       targetToken,
-      kind: healing ? "heal" : "blast",
-      spellName: healing ? "Healing Blast" : "Eldritch Blast",
+      kind: heal ? "heal" : "blast",
+      spellName: blastName,
     });
     if (!result.ok && !result.lines.length) return;
     await postWarlockBlastChat({
       caster: this.actor,
       casterToken,
-      title: healing ? "Healing Blast" : "Eldritch Blast",
+      title: blastName,
       result,
     });
   }

@@ -59,6 +59,9 @@ import {
   buildWarlockCastEntries,
   ELDRITCH_BLAST_ATTACK_ID,
   HEALING_BLAST_ATTACK_ID,
+  isWarlockBlastName,
+  warlockBlastDisplayName,
+  warlockLevelOf,
   warlockSpellCastKind,
 } from "../helpers/warlock-blast.mjs";
 import {
@@ -533,7 +536,13 @@ export class SpellcastingWindow extends BaseApplication {
     const domainSpells = domainEntries.map((entry) => this._buildDomainSpellProxy(caster, entry, spellLookup, summary));
     this._domainSpellProxies = new Map(domainSpells.map((spell) => [spell.id, spell]));
 
-    const allSpells = [...ownedSpells, ...domainSpells, ...buildWarlockCastEntries(caster)]
+    const warlockBlastEntries = buildWarlockCastEntries(caster);
+    const hideOwnedBlast = warlockBlastEntries.length > 0 && warlockLevelOf(caster) > 0;
+    const blastDisplayName = warlockBlastDisplayName(caster);
+    const listedOwned = hideOwnedBlast
+      ? ownedSpells.filter((spell) => !isWarlockBlastName(spell))
+      : ownedSpells;
+    const allSpells = [...listedOwned, ...domainSpells, ...warlockBlastEntries]
       .sort((a, b) => {
         const la = Number(a.system?.spellLevel) || 0;
         const lb = Number(b.system?.spellLevel) || 0;
@@ -589,7 +598,10 @@ export class SpellcastingWindow extends BaseApplication {
       if (levelFilter !== "all" && String(level) !== levelFilter) continue;
       if (onlyCastable && !castable) continue;
       if (searchQ) {
-        const hay = `${spell.name} ${schoolLabel} ${derived.className || ""} ${spell._domain ? `domain ${spell._domain.domainName || ""}` : ""}`.toLowerCase();
+        const displayName = isWarlockBlastName(spell) || spell.id === ELDRITCH_BLAST_ATTACK_ID || spell.id === HEALING_BLAST_ATTACK_ID
+          ? blastDisplayName
+          : spell.name;
+        const hay = `${displayName} ${spell.name} ${schoolLabel} ${derived.className || ""} ${spell._domain ? `domain ${spell._domain.domainName || ""}` : ""}`.toLowerCase();
         if (!hay.includes(searchQ)) continue;
       }
 
@@ -614,7 +626,9 @@ export class SpellcastingWindow extends BaseApplication {
 
       const entry = {
         id: spell.id,
-        name: spell.name,
+        name: isWarlockBlastName(spell) || spell.id === ELDRITCH_BLAST_ATTACK_ID || spell.id === HEALING_BLAST_ATTACK_ID
+          ? blastDisplayName
+          : spell.name,
         img: spell.img || "icons/svg/daze.svg",
         level,
         slotLevel,
@@ -1476,12 +1490,15 @@ export class SpellcastingWindow extends BaseApplication {
   async _castWarlockBlast(caster, spell, kind) {
     const casterToken = this._getCasterToken();
     const targetToken = this._getTargetToken();
+    const blastName = isWarlockBlastName(spell) || spell?.id === ELDRITCH_BLAST_ATTACK_ID || spell?.id === HEALING_BLAST_ATTACK_ID
+      ? warlockBlastDisplayName(caster)
+      : (spell?.name || warlockBlastDisplayName(caster));
     const result = await resolveWarlockBlastCast({
       caster,
       casterToken,
       targetToken,
       kind,
-      spellName: spell?.name || "Eldritch Blast",
+      spellName: blastName,
       asInvocation: Boolean(spell && !spell._warlockBlast),
       spellLevel: Math.max(1, Math.floor(Number(spell?.system?.spellLevel) || 1)),
     });
@@ -1490,21 +1507,21 @@ export class SpellcastingWindow extends BaseApplication {
     const targetName = targetToken?.name || targetToken?.actor?.name || "";
     this._pushHistory({
       id: foundry.utils.randomID(),
-      title: spell?.name || "Eldritch Blast",
+      title: blastName,
       targetName: targetName || "No target",
       outcomeClass: result.hit ? "hit" : "miss",
       outcomeLabel: result.hit ? "HIT" : "MISS",
-      summary: `<span>${_escapeHtml((result.notes || []).join(" · ") || spell?.name || "Blast")}</span>`,
+      summary: `<span>${_escapeHtml((result.notes || []).join(" · ") || blastName)}</span>`,
       notesText: (result.notes || []).join(" · "),
     });
 
     const flavor = targetName
-      ? `${_escapeHtml(casterToken?.name || caster.name)} uses ${_escapeHtml(spell?.name || "Eldritch Blast")} on ${_escapeHtml(targetName)}`
-      : `${_escapeHtml(casterToken?.name || caster.name)} uses ${_escapeHtml(spell?.name || "Eldritch Blast")}`;
+      ? `${_escapeHtml(casterToken?.name || caster.name)} uses ${_escapeHtml(blastName)} on ${_escapeHtml(targetName)}`
+      : `${_escapeHtml(casterToken?.name || caster.name)} uses ${_escapeHtml(blastName)}`;
     const rendered = (result.lines || []).map((line) => `<p>${line}</p>`).join("");
     await this._postChat(caster, casterToken, {
       flavor,
-      content: `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(spell?.name || "Eldritch Blast")}</h3>${rendered}</div>`,
+      content: `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(blastName)}</h3>${rendered}</div>`,
       rolls: result.rolls || [],
     });
   }

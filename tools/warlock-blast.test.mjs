@@ -5,6 +5,7 @@ import {
   buildWarlockCastEntries,
   ELDRITCH_BLAST_ATTACK_ID,
   HIDEOUS_BLOW_ATTACK_ID,
+  warlockBlastDisplayName,
   warlockBlastRangeFt,
   warlockSpellCastKind,
 } from "../module/helpers/warlock-blast.mjs";
@@ -67,5 +68,37 @@ const fighter = {
 };
 assert.deepEqual(buildWarlockAttackRows(fighter), []);
 assert.deepEqual(buildWarlockCastEntries(fighter), []);
+
+const divineWarlock = {
+  ...warlock,
+  system: {
+    ...warlock.system,
+    specialClasses: { warlock: { divine: true, divineAllowed: true } },
+    spellcasting: { warlock: { divine: true } },
+  },
+};
+assert.equal(warlockBlastDisplayName(divineWarlock), "Eldritch Heal");
+const divineRows = buildWarlockAttackRows(divineWarlock);
+assert.equal(divineRows[0].id, ELDRITCH_BLAST_ATTACK_ID);
+assert.equal(divineRows[0].name, "Eldritch Heal");
+assert.equal(divineRows[0].healingBlast, true);
+assert.equal(divineRows.some((row) => row.name === "Eldritch Blast"), false);
+const divineCast = buildWarlockCastEntries(divineWarlock);
+assert.equal(divineCast.length, 1);
+assert.equal(divineCast[0].name, "Eldritch Heal");
+assert.equal(divineCast[0]._warlockBlast, "heal");
+assert.equal(warlockSpellCastKind(divineCast[0], divineWarlock), "heal");
+assert.equal(warlockSpellCastKind({ name: "Eldritch Blast" }, divineWarlock), "heal");
+assert.equal(warlockSpellCastKind(cast[0], warlock), "blast");
+
+const ruleOff = {
+  ...divineWarlock,
+  system: {
+    ...divineWarlock.system,
+    specialClasses: { warlock: { divine: false, divineAllowed: false } },
+  },
+};
+assert.equal(warlockBlastDisplayName(ruleOff), "Eldritch Blast");
+assert.equal(buildWarlockCastEntries(ruleOff)[0]._warlockBlast, "damage");
 
 console.log("warlock-blast tests passed");

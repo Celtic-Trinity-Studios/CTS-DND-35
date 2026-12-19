@@ -1263,7 +1263,7 @@ export class CombatWindow extends BaseApplication {
             const creatureType = target.system?.details?.creatureType || target.system?.traits?.type || "";
             const effect = healingBlastEffect(creatureType);
             if (effect === "none") {
-              notes.push("Healing blast has no effect");
+              notes.push(`${attack.name} has no effect`);
             } else if (effect === "damage") {
               applyResult = await applyDamageToTarget(target, {
                 amount: finalDamage,
@@ -1273,7 +1273,7 @@ export class CombatWindow extends BaseApplication {
               if (!applyResult.ok && applyResult.error) notes.push(`Damage not applied: ${applyResult.error}`);
               else if (applyResult.ok) notes.push("Undead damaged");
             } else if (!target.isOwner && !game.user?.isGM) {
-              notes.push(`Healing blast restores ${finalDamage} HP`);
+              notes.push(`${attack.name} restores ${finalDamage} HP`);
             } else {
               const calc = computeHealingApplication({ hp: target.system?.attributes?.hp || {}, amount: finalDamage });
               if (Object.keys(calc.patch).length) await target.update(calc.patch);

@@ -325,9 +325,9 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     section: "Spellcasting & Automation",
     title: "Divine Healing Warlocks",
     type: "boolean",
-    summary: "Lets a warlock be divine, with invocations that ignore arcane spell failure and a blast that can heal living creatures.",
+    summary: "Lets a warlock be divine. Eldritch Blast becomes Eldritch Heal, and invocations ignore arcane spell failure.",
     details:
-      "When enabled, each warlock can be marked divine on the class tab. A divine warlock's invocations count as divine magic, so armor does not impose arcane spell failure. The warlock can fire a healing blast instead of a damaging eldritch blast. The healing blast is a ranged touch attack with the same dice as eldritch blast. It heals a living creature for that amount, deals that damage to undead, and has no effect on constructs or objects. Eldritch blast remains available for normal damage.",
+      "When enabled, each warlock can be marked divine on the class tab. A divine warlock's invocations count as divine magic, so armor does not impose arcane spell failure. Eldritch Blast is renamed Eldritch Heal. It uses the same ranged touch attack and dice, heals a living creature for that amount, deals that damage to undead, and has no effect on constructs or objects.",
     raw: "Warlock invocations are arcane spell-like abilities, and eldritch blast deals damage. Healing blast is a divine gift used by the Eldritch Disciple prestige class.",
     tags: ["warlock", "divine", "healing", "eldritch blast", "invocation", "variant"],
   },

@@ -49,27 +49,28 @@ function firstTargetToken(explicit = null) {
   return targeted.find((t) => t?.actor) ?? null;
 }
 
-async function applyHealingBlast(targetActor, amount, sourceName) {
+async function applyHealingBlast(targetActor, amount, sourceName, attackName = "Eldritch Heal") {
   const creatureType = targetActor.system?.details?.creatureType || targetActor.system?.traits?.type || "";
   const effect = healingBlastEffect(creatureType);
+  const label = attackName || "Eldritch Heal";
   if (effect === "none") {
-    return { applied: false, line: `Healing blast has no effect on ${esc(targetActor.name)}.` };
+    return { applied: false, line: `${esc(label)} has no effect on ${esc(targetActor.name)}.` };
   }
   if (effect === "damage") {
     const applied = await applyDamageToTarget(targetActor, {
       amount,
       sourceActorName: sourceName,
-      attackName: "Healing blast",
+      attackName: label,
     });
-    if (!applied?.ok) return { applied: false, line: applied?.error || "Could not apply healing blast damage." };
-    return { applied: true, line: `Healing blast deals <strong>${amount}</strong> damage to undead ${esc(targetActor.name)}.` };
+    if (!applied?.ok) return { applied: false, line: applied?.error || `Could not apply ${esc(label)} damage.` };
+    return { applied: true, line: `${esc(label)} deals <strong>${amount}</strong> damage to undead ${esc(targetActor.name)}.` };
   }
   if (!targetActor.isOwner && !game.user?.isGM) {
-    return { applied: false, line: `Healing blast restores ${amount} HP to ${esc(targetActor.name)}.` };
+    return { applied: false, line: `${esc(label)} restores ${amount} HP to ${esc(targetActor.name)}.` };
   }
   const calc = computeHealingApplication({ hp: targetActor.system?.attributes?.hp || {}, amount });
   if (Object.keys(calc.patch).length) await targetActor.update(calc.patch);
-  return { applied: true, line: `Healing blast restores <strong>${calc.healed}</strong> HP to ${esc(targetActor.name)}.` };
+  return { applied: true, line: `${esc(label)} restores <strong>${calc.healed}</strong> HP to ${esc(targetActor.name)}.` };
 }
 
 /**
@@ -96,10 +97,12 @@ export async function resolveWarlockBlastCast({
 
   const rows = buildWarlockAttackRows(caster);
   const attackId =
-    kind === "heal" ? HEALING_BLAST_ATTACK_ID : kind === "hideous" ? HIDEOUS_BLOW_ATTACK_ID : ELDRITCH_BLAST_ATTACK_ID;
-  const attack = rows.find((row) => row.id === attackId) || rows.find((row) => row.id === ELDRITCH_BLAST_ATTACK_ID);
+    kind === "hideous" ? HIDEOUS_BLOW_ATTACK_ID : ELDRITCH_BLAST_ATTACK_ID;
+  const attack = rows.find((row) => row.id === attackId)
+    || (kind === "heal" ? rows.find((row) => row.id === HEALING_BLAST_ATTACK_ID) : null)
+    || rows.find((row) => row.id === ELDRITCH_BLAST_ATTACK_ID);
   if (!attack) {
-    ui.notifications?.warn("Eldritch blast is not available.");
+    ui.notifications?.warn(`${rows[0]?.name || "Eldritch blast"} is not available.`);
     return empty;
   }
 
@@ -191,14 +194,14 @@ export async function resolveWarlockBlastCast({
   rolls.push(dmgRoll);
   let amount = Math.max(0, Math.floor(Number(dmgRoll.total) || 0));
 
-  if (kind === "heal") {
-    lines.push(`Healing blast: <strong>${amount}</strong> <small>(${esc(attack.damageFormula)})</small>`);
+  if (kind === "heal" || attack.healingBlast) {
+    lines.push(`${esc(label)}: <strong>${amount}</strong> <small>(${esc(attack.damageFormula)})</small>`);
     notes.push(`Heal ${amount}`);
     if (targetActor && getHouseRules().autoApplySpellEffects !== false) {
-      const healRes = await applyHealingBlast(targetActor, amount, caster.name);
+      const healRes = await applyHealingBlast(targetActor, amount, caster.name, label);
       lines.push(healRes.line);
     } else if (!targetActor) {
-      lines.push("Target a creature to apply the healing blast.");
+      lines.push(`Target a creature to apply ${esc(label)}.`);
     }
     return { ok: true, hit: true, lines, notes, rolls, amount };
   }

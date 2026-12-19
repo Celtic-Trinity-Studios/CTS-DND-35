@@ -48,7 +48,7 @@ import {
 } from "../hooks/spell-areas.mjs";
 import { applySpellAutomation } from "../hooks/spell-automation.mjs";
 import { postWarlockBlastChat, resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
-import { warlockSpellCastKind } from "../helpers/warlock-blast.mjs";
+import { isWarlockBlastName, warlockBlastDisplayName, warlockSpellCastKind } from "../helpers/warlock-blast.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
@@ -648,17 +648,18 @@ export class CTSDND35Item extends Item {
     if (blastKind) {
       const casterToken = actor?.getActiveTokens?.()?.[0] ?? null;
       const targetToken = [...(globalThis.game?.user?.targets ?? [])].find((t) => t?.actor) ?? null;
+      const blastName = isWarlockBlastName(this) ? warlockBlastDisplayName(actor) : this.name;
       const result = await resolveWarlockBlastCast({
         caster: actor,
         casterToken,
         targetToken,
         kind: blastKind,
-        spellName: this.name,
+        spellName: blastName,
         asInvocation: true,
         spellLevel: Math.max(1, Math.floor(Number(this.system?.spellLevel) || 1)),
       });
       if (!result.ok && !result.lines.length) return null;
-      return postWarlockBlastChat({ caster: actor, casterToken, title: this.name, result });
+      return postWarlockBlastChat({ caster: actor, casterToken, title: blastName, result });
     }
 
     const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;

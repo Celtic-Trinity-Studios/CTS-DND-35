@@ -65,20 +65,36 @@ export function warlockBlastRangeFt(actor) {
 }
 
 export function warlockIsDivine(actor) {
-  if (actor?.system?.specialClasses?.warlock?.divine === true) return true;
+  const prepared = actor?.system?.specialClasses?.warlock;
+  if (prepared && typeof prepared === "object") {
+    if (prepared.divineAllowed === false) return false;
+    if (prepared.divine === true) return true;
+    if (prepared.divineAllowed === true) return actor?.system?.spellcasting?.warlock?.divine === true;
+  }
   return actor?.system?.spellcasting?.warlock?.divine === true;
+}
+
+/** Display name for the warlock's blast. Divine warlocks use Eldritch Heal. */
+export function warlockBlastDisplayName(actor) {
+  return warlockIsDivine(actor) ? "Eldritch Heal" : "Eldritch Blast";
+}
+
+export function isWarlockBlastName(itemOrName) {
+  const base = invocationBaseName(itemOrName);
+  return /^(eldritch blast|eldritch heal|healing blast)$/i.test(base);
 }
 
 export function warlockSpellCastKind(spell, actor = null) {
   if (!spell) return "";
+  const divine = Boolean(actor && warlockIsDivine(actor));
   if (spell._warlockBlast === "heal" || spell.id === HEALING_BLAST_ATTACK_ID) return "heal";
-  if (spell._warlockBlast === "damage" || spell.id === ELDRITCH_BLAST_ATTACK_ID) return "blast";
+  if (spell._warlockBlast === "damage" || spell.id === ELDRITCH_BLAST_ATTACK_ID) return divine ? "heal" : "blast";
   const base = invocationBaseName(spell);
   if (base === "hideous blow") return "hideous";
   const parsed = parseInvocationLabel(spell.name);
-  if (parsed?.blastShape || parsed?.eldritchEssence) return "blast";
-  if (actor && warlockLevelOf(actor) > 0 && /^(eldritch blast|healing blast)$/i.test(base)) {
-    return base === "healing blast" ? "heal" : "blast";
+  if (parsed?.blastShape || parsed?.eldritchEssence) return divine ? "heal" : "blast";
+  if (actor && warlockLevelOf(actor) > 0 && isWarlockBlastName(base)) {
+    return divine ? "heal" : "blast";
   }
   return "";
 }
@@ -202,7 +218,7 @@ function bestMeleeSource(actor) {
 }
 
 /**
- * Synthetic attack rows for a warlock: Eldritch Blast, optional Healing Blast, Hideous Blow.
+ * Synthetic attack rows for a warlock: Eldritch Blast or Eldritch Heal, plus Hideous Blow.
  * @param {object} actor
  * @returns {Array<object>}
  */
@@ -213,6 +229,8 @@ export function buildWarlockAttackRows(actor) {
 
   const ctx = attackContext(actor);
   const rangeFt = warlockBlastRangeFt(actor);
+  const divine = warlockIsDivine(actor);
+  const blastName = warlockBlastDisplayName(actor);
   const blastSystem = {
     weaponSubtype: "rangedTouch",
     damageFormula: blast.damage,
@@ -221,39 +239,22 @@ export function buildWarlockAttackRows(actor) {
     critRange: 20,
     critMultiplier: 2,
   };
-  const blastDerived = buildWeaponDerived(blastSystem, { ...ctx, itemName: "Eldritch Blast" });
+  const blastDerived = buildWeaponDerived(blastSystem, { ...ctx, itemName: blastName });
   const rows = [
     attackRow({
       id: ELDRITCH_BLAST_ATTACK_ID,
-      name: "Eldritch Blast",
-      img: "icons/svg/explosion.svg",
+      name: blastName,
+      img: divine ? "icons/svg/heal.svg" : "icons/svg/explosion.svg",
       modeSystem: blastSystem,
       derived: blastDerived,
-      notes: [`Ranged touch, ${rangeFt} ft`, `${blast.damage} eldritch`],
+      notes: divine
+        ? [`Ranged touch, ${rangeFt} ft`, `Heals ${blast.damage}`]
+        : [`Ranged touch, ${rangeFt} ft`, `${blast.damage} eldritch`],
       rangeFt,
+      healingBlast: divine,
       ignoreDr: true,
     }),
   ];
-
-  if (warlockIsDivine(actor)) {
-    const healDerived = buildWeaponDerived(
-      { ...blastSystem, damageFormula: blast.damage },
-      { ...ctx, itemName: "Healing Blast" },
-    );
-    rows.push(
-      attackRow({
-        id: HEALING_BLAST_ATTACK_ID,
-        name: "Healing Blast",
-        img: "icons/svg/heal.svg",
-        modeSystem: blastSystem,
-        derived: healDerived,
-        notes: [`Ranged touch, ${rangeFt} ft`, `Heals ${blast.damage}`],
-        rangeFt,
-        healingBlast: true,
-        ignoreDr: true,
-      }),
-    );
-  }
 
   if (knownBlastShapes(actor).has("hideous blow")) {
     const melee = bestMeleeSource(actor);
@@ -293,21 +294,24 @@ export function buildWarlockCastEntries(actor) {
   const blast = warlockEldritchBlast(level);
   if (!blast) return [];
   const rangeFt = warlockBlastRangeFt(actor);
-  const entries = [
+  const divine = warlockIsDivine(actor);
+  const blastName = warlockBlastDisplayName(actor);
+  return [
     {
       id: ELDRITCH_BLAST_ATTACK_ID,
-      name: "Eldritch Blast",
-      img: "icons/svg/explosion.svg",
+      name: blastName,
+      img: divine ? "icons/svg/heal.svg" : "icons/svg/explosion.svg",
       type: "spell",
-      _warlockBlast: "damage",
+      _warlockBlast: divine ? "heal" : "damage",
       system: {
         spellLevel: blast.spellLevel,
         school: "invocation",
         casterClass: "Warlock",
         castingTime: "1 standard action",
         range: { value: `${rangeFt} ft` },
-        description:
-          `<p>Eldritch blast is a ${rangeFt} ft ranged touch attack that deals ${blast.damage}. Equivalent spell level ${blast.spellLevel}, caster level ${blast.casterLevel}.</p>`,
+        description: divine
+          ? `<p>Eldritch heal is a ${rangeFt} ft ranged touch attack. It heals a living creature for ${blast.damage}, deals that damage to undead, and has no effect on constructs or objects. Equivalent spell level ${blast.spellLevel}, caster level ${blast.casterLevel}.</p>`
+          : `<p>Eldritch blast is a ${rangeFt} ft ranged touch attack that deals ${blast.damage}. Equivalent spell level ${blast.spellLevel}, caster level ${blast.casterLevel}.</p>`,
         derived: {
           preparation: "invocation",
           casterLevel: blast.casterLevel,
@@ -319,31 +323,4 @@ export function buildWarlockCastEntries(actor) {
       },
     },
   ];
-  if (warlockIsDivine(actor)) {
-    entries.push({
-      id: HEALING_BLAST_ATTACK_ID,
-      name: "Healing Blast",
-      img: "icons/svg/heal.svg",
-      type: "spell",
-      _warlockBlast: "heal",
-      system: {
-        spellLevel: blast.spellLevel,
-        school: "invocation",
-        casterClass: "Warlock",
-        castingTime: "1 standard action",
-        range: { value: `${rangeFt} ft` },
-        description:
-          `<p>Healing blast is a ${rangeFt} ft ranged touch attack. It heals a living creature for ${blast.damage}, deals that damage to undead, and has no effect on constructs or objects.</p>`,
-        derived: {
-          preparation: "invocation",
-          casterLevel: blast.casterLevel,
-          dc: null,
-          className: "Warlock",
-          classKey: "warlock",
-          slotLevel: blast.spellLevel,
-        },
-      },
-    });
-  }
-  return entries;
 }

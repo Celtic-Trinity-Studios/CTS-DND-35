@@ -451,7 +451,7 @@ function buildClassSpecialPanel({ kind, name, level, spellcasting, specialClasse
     }
     return {
       kind,
-      title: "Invocations & Eldritch Blast",
+      title: warlock.divine === true ? "Invocations & Eldritch Heal" : "Invocations & Eldritch Blast",
       warlock: {
         ...warlock,
         knownCount: known.length,
