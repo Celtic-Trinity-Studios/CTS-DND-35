@@ -323,9 +323,9 @@
     "SpellWindow.NoSpells": "This actor has no spells yet. Add spells from the Compendium Search or the Character Wizard.",
 
     "Keybinding.OpenAttackName": "Open Attack Window",
-    "Keybinding.OpenAttackHint": "Opens the Combat / Attack window when a token is targeted (T) or hovered.",
+    "Keybinding.OpenAttackHint": "Default A. Opens the Combat / Attack window when a token is targeted (T) or hovered.",
     "Keybinding.OpenSpellName": "Open Spellcasting Window",
-    "Keybinding.OpenSpellHint": "Opens the Spellcasting window for the selected token (or assigned character), using any targeted or hovered token as the target.",
+    "Keybinding.OpenSpellHint": "Default C (Cast). Opens the Spellcasting window for the selected token (or assigned character), using any targeted or hovered token as the target. If Foundry's character sheet is still on C, that shortcut moves to S.",
 
     "CritFumble.MenuName": "Critical Hits & Fumbles",
     "CritFumble.MenuLabel": "Configure",

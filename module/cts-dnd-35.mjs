@@ -51,6 +51,11 @@ import {
   registerSpellAutomationSockets,
 } from "./hooks/spell-automation.mjs";
 import { refreshAllTargetRings } from "./hooks/token-target-ring.mjs";
+import {
+  ATTACK_HOTKEY,
+  CAST_HOTKEY,
+  migrateCharacterSheetOffCastHotkey,
+} from "./helpers/canvas-hotkeys.mjs";
 import { refreshCursorDistance } from "./hooks/token-cursor-distance.mjs";
 import { CombatXpDialog } from "./apps/combat-xp-dialog.mjs";
 import { RestDialog, applyActorRest } from "./apps/rest-dialog.mjs";
@@ -670,7 +675,7 @@ Hooks.once("init", function () {
     game.keybindings.register("cts-dnd-35", "openCombatWindow", {
       name: "CTSDND35.Keybinding.OpenAttackName",
       hint: "CTSDND35.Keybinding.OpenAttackHint",
-      editable: [{ key: "KeyA" }],
+      editable: [{ key: ATTACK_HOTKEY }],
       precedence: priority,
       repeat: false,
       onDown: (context) => {
@@ -690,7 +695,7 @@ Hooks.once("init", function () {
     game.keybindings.register("cts-dnd-35", "openSpellcastingWindow", {
       name: "CTSDND35.Keybinding.OpenSpellName",
       hint: "CTSDND35.Keybinding.OpenSpellHint",
-      editable: [{ key: "KeyS" }],
+      editable: [{ key: CAST_HOTKEY }],
       precedence: priority,
       repeat: false,
       onDown: (context) => {
@@ -822,6 +827,11 @@ Hooks.once("init", function () {
 
 Hooks.once("ready", async function () {
   console.log("CTS 3.5e SRD | System Ready");
+  try {
+    await migrateCharacterSheetOffCastHotkey();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Unable to move the character sheet hotkey off C.", err);
+  }
 
   CONFIG.Item.typeLabels = foundry.utils.mergeObject(CONFIG.Item.typeLabels ?? {}, {
     faction: game.i18n.localize("CTSDND35.ItemTypeFaction"),

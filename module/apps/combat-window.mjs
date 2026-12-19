@@ -59,7 +59,7 @@ export function resolveDefaultTarget(attackerTokenId = null, { allowSelf = false
 }
 
 /**
- * Resolve a target token for canvas hotkeys (A / S):
+ * Resolve a target token for canvas hotkeys (A / C):
  * prefers the user's currently targeted token, falling back to the hovered token.
  */
 export function resolveHotkeyTarget(attackerTokenId = null, { allowSelf = false } = {}) {
