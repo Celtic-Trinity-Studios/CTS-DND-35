@@ -55,6 +55,15 @@ export function normalizeItemStatuses(raw) {
       casterActorUuid: entry.casterActorUuid ?? null,
       casterTokenId: entry.casterTokenId ?? null,
       createdRound: entry.createdRound ?? null,
+      appliedAtWorldTime: entry.appliedAtWorldTime == null || entry.appliedAtWorldTime === ""
+        ? null
+        : Math.max(0, Math.floor(Number(entry.appliedAtWorldTime) || 0)),
+      durationSeconds: entry.durationSeconds == null || entry.durationSeconds === ""
+        ? null
+        : Math.max(0, Math.floor(Number(entry.durationSeconds) || 0)),
+      expiresAtWorldTime: entry.expiresAtWorldTime == null || entry.expiresAtWorldTime === ""
+        ? null
+        : Math.max(0, Math.floor(Number(entry.expiresAtWorldTime) || 0)),
     });
   }
   return out;

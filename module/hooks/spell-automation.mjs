@@ -17,6 +17,13 @@ import { describeDamageRoll, resolveEnergyDamage } from "../helpers/damage-break
 import { getSizeIndex, getSizeKey, getSizeLabel } from "../helpers/size-rules.mjs";
 import { formatRemainingDuration } from "../helpers/spell-area.mjs";
 import {
+  combatTickDuration,
+  currentWorldTime,
+  durationTiming,
+  isActiveGm,
+  syncDurationToWorldTime,
+} from "../helpers/calendar.mjs";
+import {
   normalizeItemStatuses,
   removeItemStatus,
   upsertItemStatus,
@@ -246,6 +253,7 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
           ? Math.max(1, Math.floor(Number(payload.buff.durationRounds)))
           : null;
       const durationLabel = String(payload.buff.durationLabel || "");
+      const timing = durationTiming(roundsRemaining);
       const meta = {
         spellName: String(payload.spellName || buffName),
         casterName: String(payload.casterName || ""),
@@ -256,6 +264,9 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
         durationLabel,
         createdRound: payload.createdRound ?? null,
         appliedAt: Date.now(),
+        appliedAtWorldTime: timing.appliedAtWorldTime,
+        durationSeconds: timing.durationSeconds,
+        expiresAtWorldTime: timing.expiresAtWorldTime,
       };
       const descParts = [];
       if (payload.casterName) descParts.push(`<p><em>Applied by ${_esc(payload.casterName)}.</em></p>`);
@@ -499,10 +510,16 @@ async function _advanceItemStatusDurations(actor, combat) {
         next.push(status);
         continue;
       }
-      const left = Math.max(0, Math.floor(Number(status.roundsRemaining) || 0) - 1);
+      const ticked = combatTickDuration(status, currentWorldTime());
       changed = true;
-      if (left <= 0) expired.push(`${status.label} on ${item.name}`);
-      else next.push({ ...status, roundsRemaining: left });
+      if (ticked.expired) expired.push(`${status.label} on ${item.name}`);
+      else {
+        next.push({
+          ...status,
+          roundsRemaining: ticked.roundsRemaining,
+          expiresAtWorldTime: ticked.expiresAtWorldTime,
+        });
+      }
     }
     if (changed) updates.push({ _id: item.id, "system.statuses": next });
   }
@@ -843,12 +860,7 @@ export async function applySpellAutomation({
   return { enabled: true, lines, notes, rolls };
 }
 
-async function _advanceSpellBuffDurations(combat) {
-  if (!combat?.started || !combat.combatant) return;
-  const activeGm = game.users?.activeGM;
-  if (activeGm ? game.user?.id !== activeGm.id : !game.user?.isGM) return;
-
-  const current = combat.combatant;
+function _collectWorldActors() {
   const actors = new Map();
   for (const a of game.actors ?? []) actors.set(a.uuid, a);
   for (const scene of game.scenes ?? []) {
@@ -856,6 +868,117 @@ async function _advanceSpellBuffDurations(combat) {
       if (tok.actor && !tok.actorLink) actors.set(tok.actor.uuid, tok.actor);
     }
   }
+  return actors;
+}
+
+async function _syncItemStatusDurationsToWorldTime(actor, worldTime) {
+  if (!actor?.items) return;
+  const updates = [];
+  const expired = [];
+  for (const item of actor.items) {
+    const statuses = normalizeItemStatuses(item.system?.statuses);
+    if (!statuses.length) continue;
+    let changed = false;
+    const next = [];
+    for (const status of statuses) {
+      if (status.roundsRemaining == null && status.expiresAtWorldTime == null) {
+        next.push(status);
+        continue;
+      }
+      const synced = syncDurationToWorldTime(status, worldTime);
+      if (!synced.changed) {
+        next.push(status);
+        continue;
+      }
+      changed = true;
+      if (synced.expired) expired.push(`${status.label} on ${item.name}`);
+      else {
+        next.push({
+          ...status,
+          roundsRemaining: synced.roundsRemaining,
+          appliedAtWorldTime: synced.appliedAtWorldTime,
+          durationSeconds: synced.durationSeconds,
+          expiresAtWorldTime: synced.expiresAtWorldTime,
+        });
+      }
+    }
+    if (changed) updates.push({ _id: item.id, "system.statuses": next });
+  }
+  if (!updates.length) return;
+  try {
+    await actor.updateEmbeddedDocuments("Item", updates);
+    for (const name of expired) ui.notifications?.info(`${name} has expired.`);
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Failed to sync item status duration to world time.", err);
+  }
+}
+
+/**
+ * Expire or refresh timed buffs and item statuses from the world clock.
+ * Used outside combat, and for large time jumps such as rest or travel.
+ */
+export async function syncSpellBuffsToWorldTime(worldTime = currentWorldTime()) {
+  if (!isActiveGm()) return;
+  for (const actor of _collectWorldActors().values()) {
+    const toDelete = [];
+    const toUpdate = [];
+    let hadSizeChange = false;
+    const expiredNames = [];
+
+    for (const item of actor.items ?? []) {
+      if (item.type !== "buff") continue;
+      const meta = item.getFlag?.(FLAG_SCOPE, FLAG_BUFF_KEY);
+      if (!meta || (meta.roundsRemaining == null && meta.expiresAtWorldTime == null)) continue;
+      const synced = syncDurationToWorldTime(meta, worldTime);
+      if (!synced.changed) continue;
+      if (synced.expired) {
+        toDelete.push(item.id);
+        expiredNames.push(item.name);
+        if (Math.trunc(Number(item.system?.modifiers?.sizeSteps) || 0) !== 0) {
+          hadSizeChange = true;
+        }
+      } else {
+        toUpdate.push({
+          _id: item.id,
+          [`flags.${FLAG_SCOPE}.${FLAG_BUFF_KEY}.roundsRemaining`]: synced.roundsRemaining,
+          [`flags.${FLAG_SCOPE}.${FLAG_BUFF_KEY}.appliedAtWorldTime`]: synced.appliedAtWorldTime,
+          [`flags.${FLAG_SCOPE}.${FLAG_BUFF_KEY}.durationSeconds`]: synced.durationSeconds,
+          [`flags.${FLAG_SCOPE}.${FLAG_BUFF_KEY}.expiresAtWorldTime`]: synced.expiresAtWorldTime,
+        });
+      }
+    }
+
+    if (toUpdate.length) {
+      try {
+        await actor.updateEmbeddedDocuments("Item", toUpdate);
+      } catch (err) {
+        console.warn("CTS 3.5e SRD | Failed to sync spell buff duration to world time.", err);
+      }
+    }
+    await _syncItemStatusDurationsToWorldTime(actor, worldTime);
+
+    if (toDelete.length) {
+      try {
+        for (const buffId of toDelete) await restoreInfusionItemsForBuff(actor, buffId);
+        await actor.deleteEmbeddedDocuments("Item", toDelete);
+        if (hadSizeChange) await syncActorTokenSizes(actor);
+        for (const name of expiredNames) {
+          ui.notifications?.info(`${name} on ${actor.name} has expired.`);
+        }
+      } catch (err) {
+        console.warn("CTS 3.5e SRD | Failed to expire a spell buff from world time.", err);
+      }
+    }
+  }
+}
+
+async function _advanceSpellBuffDurations(combat) {
+  if (!combat?.started || !combat.combatant) return;
+  const activeGm = game.users?.activeGM;
+  if (activeGm ? game.user?.id !== activeGm.id : !game.user?.isGM) return;
+
+  const current = combat.combatant;
+  const actors = _collectWorldActors();
 
   for (const actor of actors.values()) {
     const toDelete = [];
@@ -876,8 +999,8 @@ async function _advanceSpellBuffDurations(combat) {
       if (!isCasterTurn) continue;
       if (meta.createdRound != null && combat.round <= meta.createdRound) continue;
 
-      const left = Math.max(0, Math.floor(Number(meta.roundsRemaining) || 0) - 1);
-      if (left <= 0) {
+      const ticked = combatTickDuration(meta, currentWorldTime());
+      if (ticked.expired) {
         toDelete.push(item.id);
         expiredNames.push(item.name);
         if (Math.trunc(Number(item.system?.modifiers?.sizeSteps) || 0) !== 0) {
@@ -886,7 +1009,8 @@ async function _advanceSpellBuffDurations(combat) {
       } else {
         toUpdate.push({
           _id: item.id,
-          [`flags.${FLAG_SCOPE}.${FLAG_BUFF_KEY}.roundsRemaining`]: left,
+          [`flags.${FLAG_SCOPE}.${FLAG_BUFF_KEY}.roundsRemaining`]: ticked.roundsRemaining,
+          [`flags.${FLAG_SCOPE}.${FLAG_BUFF_KEY}.expiresAtWorldTime`]: ticked.expiresAtWorldTime,
         });
       }
     }
@@ -1037,15 +1161,7 @@ export function registerSpellAutomationHooks() {
     _maybeSyncSizeAfterBuffChange(item, owner);
   });
 
-  Hooks.on("updateCombat", async (combat, changed, options) => {
-    if (changed.turn === undefined && changed.round === undefined) return;
-    if (typeof options?.direction === "number" && options.direction < 0) return;
-    try {
-      await _advanceSpellBuffDurations(combat);
-    } catch (err) {
-      console.warn("CTS 3.5e SRD | Spell buff duration tick failed.", err);
-    }
-  });
+  // Timed buffs now expire from world time. Combat advances that clock by 6 seconds per round.
 
   Hooks.on("renderChatMessageHTML", (_message, html) => {
     const root = html instanceof HTMLElement ? html : html?.[0];

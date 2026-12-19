@@ -150,7 +150,7 @@ export function concealmentNote(presetId, senses = {}) {
   return "";
 }
 
-export async function applyLightingPreset(scene, id) {
+export async function applyLightingPreset(scene, id, { animate = true } = {}) {
   const preset = lightingPreset(id);
   if (!scene || !preset) return;
   const merge = foundry.utils.mergeObject;
@@ -160,6 +160,6 @@ export async function applyLightingPreset(scene, id) {
     tokenVision: true,
     environment,
     "flags.cts-dnd-35.lighting": id,
-  }, { animateDarkness: 600 });
+  }, { animateDarkness: animate ? 600 : 0 });
   ui.controls?.render?.({ reset: true });
 }

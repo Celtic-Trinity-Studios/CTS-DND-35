@@ -18,6 +18,7 @@ import {
   targetIsConstruct,
 } from "../helpers/infusion-items.mjs";
 import { makeItemStatusId } from "../helpers/item-status.mjs";
+import { durationTiming } from "../helpers/calendar.mjs";
 import { extractSpellHeaderFields, parseSpellDuration } from "../helpers/spell-area.mjs";
 import { dispatchItemStatusChange } from "./spell-automation.mjs";
 
@@ -250,6 +251,7 @@ export async function applyInfusionItemCast({
 
     const choice = String(selection.choice || "");
     const label = choice ? `${spell.name}: ${choice}` : spell.name;
+    const timing = durationTiming(duration?.rounds ?? null);
     const status = {
       id: makeItemStatusId(),
       key: "infusion",
@@ -264,6 +266,9 @@ export async function applyInfusionItemCast({
       casterActorUuid: caster?.uuid ?? null,
       casterTokenId: null,
       createdRound: combat?.round ?? null,
+      appliedAtWorldTime: timing.appliedAtWorldTime,
+      durationSeconds: timing.durationSeconds,
+      expiresAtWorldTime: timing.expiresAtWorldTime,
     };
 
     const written = await dispatchItemStatusChange(actor, { itemId: item.id, addStatus: status });

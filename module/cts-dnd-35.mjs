@@ -119,6 +119,13 @@ import {
 } from "./hooks/status-effects.mjs";
 import { registerSceneLighting } from "./hooks/scene-lighting.mjs";
 import {
+  registerCalendarRuntime,
+  registerCalendarSettings,
+  startCalendarForWorld,
+} from "./hooks/calendar.mjs";
+import { registerCalendarConfig } from "./helpers/world-time.mjs";
+import { CalendarApp } from "./apps/calendar-app.mjs";
+import {
   getTeleportPads,
   registerTeleportPadHooks,
   registerTeleportPadSockets,
@@ -190,6 +197,7 @@ function _buildFiveFootGridPatch(source) {
 
 Hooks.once("init", function () {
   console.log("CTS 3.5e SRD | Initializing CTS 3.5e SRD System");
+  registerCalendarConfig();
 
   // Expose the system API on the game object
   game.ctsdnd35 = {
@@ -220,6 +228,7 @@ Hooks.once("init", function () {
     createCharacter: (user) => createCharacterForUser(user),
     placeCharacterOnMap: (actor, options) => startPlaceActorOnMap(actor, options),
     openCompendiumSearch: (options) => CompendiumSearchApp.open(options),
+    openCalendar: () => CalendarApp.open(),
     openTeleportPads: () => TeleportPadsApp.open(),
     getTeleportPads: (scene) => getTeleportPads(scene),
     teleportTokenToPad: (tokens, targetSceneId, targetPadId, options) =>
@@ -296,6 +305,7 @@ Hooks.once("init", function () {
 
   // System settings
   registerChangelogSetting();
+  registerCalendarSettings();
 
   game.settings.register("cts-dnd-35", "allowPlayerCharacterCreation", {
     name: game.i18n.localize("CTSDND35.UserConfig.AllowPlayerCreateName"),
@@ -733,6 +743,7 @@ Hooks.once("init", function () {
   registerLootHooks();
   registerMerchantHooks();
   registerSceneLighting();
+  registerCalendarRuntime();
   registerTeleportPadHooks();
   registerItemWizardHooks();
   registerPdfImportHooks();
@@ -862,6 +873,11 @@ Hooks.once("ready", async function () {
 
   syncTouchBodyClass();
   CombatBar.refresh();
+  try {
+    await startCalendarForWorld();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Calendar failed to start.", err);
+  }
 
   try {
     await showChangelogIfUpdated();

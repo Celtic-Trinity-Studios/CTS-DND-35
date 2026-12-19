@@ -4,6 +4,7 @@
  */
 
 import { applyLightingPreset, LIGHTING_PRESETS } from "../helpers/lighting.mjs";
+import { markManualLighting, setSceneAboveGround } from "../helpers/world-time.mjs";
 import { applySensesToTokens } from "./token-combat.mjs";
 
 function registerVisionModes() {
@@ -63,6 +64,8 @@ function injectLightingPicker(app, element) {
   const scene = app.document;
   const current = scene?.getFlag?.("cts-dnd-35", "lighting") || "";
   const preset = LIGHTING_PRESETS[current];
+  const aboveGround = Boolean(scene?.getFlag?.("cts-dnd-35", "aboveGround"));
+  const followClock = aboveGround && scene?.getFlag?.("cts-dnd-35", "followClock") !== false;
   const fieldset = document.createElement("fieldset");
   fieldset.className = "cts-lighting";
   const buttons = Object.values(LIGHTING_PRESETS).map((entry) => {
@@ -74,15 +77,27 @@ function injectLightingPicker(app, element) {
   fieldset.innerHTML = `
     <legend>Light</legend>
     <div class="cts-lighting-grid">${buttons}</div>
-    <p class="hint">${preset?.blurb || "Pick how the scene is lit. The sliders below are fine-tuning."}</p>
+    <label class="cts-lighting-check">
+      <input type="checkbox" data-cts-above-ground ${aboveGround ? "checked" : ""} />
+      Above ground — follow the calendar for day, dusk, and night
+    </label>
+    <p class="hint">${followClock
+      ? "This outdoor scene follows the world clock. Picking a light below holds that choice until you turn calendar light back on."
+      : (preset?.blurb || "Pick how the scene is lit. The sliders below are fine-tuning.")}</p>
   `;
   tab.prepend(fieldset);
   fieldset.querySelectorAll("[data-lighting]").forEach((button) => {
     button.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();
+      await markManualLighting(scene);
       await applyLightingPreset(scene, button.dataset.lighting);
     });
+  });
+  fieldset.querySelector("[data-cts-above-ground]")?.addEventListener("change", async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    await setSceneAboveGround(scene, event.currentTarget.checked);
   });
 }
 
@@ -116,9 +131,11 @@ export function registerSceneLighting() {
         icon: entry.icon,
         button: true,
         order: order++,
-        onChange: () => {
+        onChange: async () => {
           const scene = canvas.scene;
-          if (scene) applyLightingPreset(scene, entry.id);
+          if (!scene) return;
+          await markManualLighting(scene);
+          await applyLightingPreset(scene, entry.id);
         },
       };
     }

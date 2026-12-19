@@ -13,6 +13,13 @@
  * - Automatically ticks down round-based durations at the start of the caster's turn.
  */
 
+import {
+  combatTickDuration,
+  currentWorldTime,
+  durationTiming,
+  isActiveGm,
+  syncDurationToWorldTime,
+} from "../helpers/calendar.mjs";
 import { isCombatantForAttacker } from "../helpers/combat-resolution.mjs";
 import {
   computeCoveredSquares,
@@ -242,6 +249,11 @@ export function buildSpellAreaRecord({
     permanent: Boolean(duration?.permanent),
     createdRound: combat?.started && Number.isFinite(Number(combat.round)) ? Number(combat.round) : null,
     createdAt: Date.now(),
+    ...durationTiming(
+      duration?.rounds != null && Number.isFinite(Number(duration.rounds))
+        ? Math.max(1, Math.floor(Number(duration.rounds)))
+        : null,
+    ),
   };
 }
 
@@ -1040,12 +1052,16 @@ async function advanceSpellAreaDurations(combat) {
       next.push(record);
       continue;
     }
-    const left = Math.max(0, Math.floor(Number(record.roundsRemaining) || 0) - 1);
+    const ticked = combatTickDuration(record, currentWorldTime());
     changed = true;
-    if (left <= 0) {
+    if (ticked.expired) {
       expired.push(record);
     } else {
-      next.push({ ...record, roundsRemaining: left });
+      next.push({
+        ...record,
+        roundsRemaining: ticked.roundsRemaining,
+        expiresAtWorldTime: ticked.expiresAtWorldTime,
+      });
     }
   }
 
@@ -1054,6 +1070,47 @@ async function advanceSpellAreaDurations(combat) {
 
   for (const rec of expired) {
     ui.notifications?.info(`${rec.spellName} (${rec.casterName}) has expired.`);
+  }
+}
+
+/**
+ * Expire or refresh persistent spell areas from the world clock.
+ */
+export async function syncSpellAreasToWorldTime(worldTime = currentWorldTime()) {
+  if (!isActiveGm()) return;
+  for (const scene of game.scenes ?? []) {
+    const areas = getActiveSpellAreas(scene);
+    if (!areas.length) continue;
+    let changed = false;
+    const expired = [];
+    const next = [];
+    for (const record of areas) {
+      if (record.roundsRemaining == null && record.expiresAtWorldTime == null) {
+        next.push(record);
+        continue;
+      }
+      const synced = syncDurationToWorldTime(record, worldTime);
+      if (!synced.changed) {
+        next.push(record);
+        continue;
+      }
+      changed = true;
+      if (synced.expired) expired.push(record);
+      else {
+        next.push({
+          ...record,
+          roundsRemaining: synced.roundsRemaining,
+          appliedAtWorldTime: synced.appliedAtWorldTime,
+          durationSeconds: synced.durationSeconds,
+          expiresAtWorldTime: synced.expiresAtWorldTime,
+        });
+      }
+    }
+    if (!changed) continue;
+    await writeSpellAreasAsGm(scene, next);
+    for (const rec of expired) {
+      ui.notifications?.info(`${rec.spellName} (${rec.casterName}) has expired.`);
+    }
   }
 }
 
@@ -1183,13 +1240,5 @@ export function registerSpellAreaHooks() {
     Hooks.callAll("ctsSpellAreasChanged", scene);
   });
 
-  Hooks.on("updateCombat", async (combat, changed, options) => {
-    if (changed.turn === undefined && changed.round === undefined) return;
-    if (typeof options?.direction === "number" && options.direction < 0) return;
-    try {
-      await advanceSpellAreaDurations(combat);
-    } catch (err) {
-      console.warn("CTS 3.5e SRD | Spell area duration tick failed.", err);
-    }
-  });
+  // Timed spell areas now expire from world time. Combat advances that clock by 6 seconds per round.
 }

@@ -60,6 +60,12 @@
       <input type="checkbox" id="cts-rest-fatigue" {{#if state.clearFatigue}}checked{{/if}} />
       <span>{{localize "CTSDND35.Rest.OptClearFatigue"}}</span>
     </label>
+    {{#if isGM}}
+    <label class="cts-rest-check">
+      <input type="checkbox" id="cts-rest-calendar" {{#if state.advanceCalendar}}checked{{/if}} />
+      <span>{{localize "CTSDND35.Rest.OptAdvanceCalendar"}}</span>
+    </label>
+    {{/if}}
   </section>
 
   {{#if plan}}

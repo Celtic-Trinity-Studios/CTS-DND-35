@@ -6,6 +6,7 @@
  */
 
 import { REST_TYPES, canActorRest, computeRestPlan } from "../helpers/rest.mjs";
+import { advanceWorldTime } from "../helpers/world-time.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 
@@ -55,6 +56,17 @@ export async function applyActorRest(actor, options = {}) {
   }
   if (plan.itemUpdates.length > 0) {
     await target.updateEmbeddedDocuments("Item", plan.itemUpdates);
+  }
+
+  if (options.advanceCalendar && game.user?.isGM) {
+    const hours = Math.max(0, Number(plan.hours ?? REST_TYPES[plan.restType]?.hours) || 0);
+    if (hours > 0) {
+      try {
+        await advanceWorldTime(hours * 3600);
+      } catch (err) {
+        console.warn("CTS 3.5e SRD | Rest finished, but the calendar could not advance.", err);
+      }
+    }
   }
 
   if (options.postChat !== false) {
@@ -109,6 +121,7 @@ export class RestDialog extends BaseApplication {
       healAbilities: true,
       resetResources: true,
       clearFatigue: true,
+      advanceCalendar: Boolean(game.user?.isGM),
     };
     this._submitting = false;
   }
@@ -225,6 +238,7 @@ export class RestDialog extends BaseApplication {
       })),
       plan,
       canConfirm: Boolean(actor && plan && !plan.isDead),
+      isGM: Boolean(game.user?.isGM),
     };
   }
 
@@ -258,6 +272,7 @@ export class RestDialog extends BaseApplication {
     bindCheck("#cts-rest-abilities", "healAbilities");
     bindCheck("#cts-rest-resources", "resetResources");
     bindCheck("#cts-rest-fatigue", "clearFatigue");
+    bindCheck("#cts-rest-calendar", "advanceCalendar");
 
     root.querySelector(".cts-rest-cancel")?.addEventListener("click", (ev) => {
       ev.preventDefault();

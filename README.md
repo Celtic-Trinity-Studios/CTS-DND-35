@@ -4,7 +4,7 @@ A clean, extensible Foundry VTT system for the 3.5e SRD, built from scratch by *
 
 ## Status
 
-**v0.14.92 (Beta)** — Ready for Foundry VTT v14 beta testing, including 8 built-in 3.5e SRD compendium packs, character & level-up wizards, merchant/trade tools, lighting & threat rings, and faction groups. See **[CHANGELOG.md](CHANGELOG.md)** for what changed in each release.
+**v0.14.93 (Beta)** — Ready for Foundry VTT v14 beta testing, including 8 built-in 3.5e SRD compendium packs, character & level-up wizards, merchant/trade tools, lighting & threat rings, a running world calendar, and faction groups. See **[CHANGELOG.md](CHANGELOG.md)** for what changed in each release.
 
 ## Installation
 

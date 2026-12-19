@@ -7,6 +7,15 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.93] — 2026-12-19
+
+- Add a world calendar that keeps running while you play
+- Let the GM pause, speed up, jump, or set the date and time
+- Advance 6 seconds each combat round and pause the play clock during combat
+- Expire timed buffs, infusions, and spell areas from the world clock, including outside combat
+- Change day, dusk, and night light on scenes marked above ground
+- Let a GM rest advance the calendar by the rest duration
+
 ## [0.14.92] — 2026-12-19
 
 - Add a searchable update log for every release

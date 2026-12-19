@@ -1,0 +1,80 @@
+<form class="cts-calendar-form" autocomplete="off">
+  <header class="cts-calendar-hero">
+    <div class="cts-calendar-phase cts-calendar-phase-{{phase}}">
+      <i class="{{phaseIcon}}"></i>
+      <span>{{phaseLabel}}</span>
+    </div>
+    <div class="cts-calendar-now">
+      <div class="cts-calendar-date">{{dateLabel}}</div>
+      <div class="cts-calendar-time">{{timeLabel}}</div>
+    </div>
+    <p class="cts-calendar-status">{{statusLabel}}</p>
+  </header>
+
+  {{#if isGM}}
+  <section class="cts-calendar-controls">
+    <button type="button" class="cts-btn {{#if clock.running}}secondary{{/if}}" data-calendar-action="toggle-clock">
+      <i class="fas {{#if clock.running}}fa-pause{{else}}fa-play{{/if}}"></i>
+      {{#if clock.running}}{{localize "CTSDND35.Calendar.Pause"}}{{else}}{{localize "CTSDND35.Calendar.Play"}}{{/if}}
+    </button>
+    <label class="cts-calendar-speed">
+      <span>{{localize "CTSDND35.Calendar.Speed"}}</span>
+      <select name="clockSpeed">
+        {{#each speeds}}
+        <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
+        {{/each}}
+      </select>
+    </label>
+  </section>
+
+  <section class="cts-calendar-advance">
+    <h3>{{localize "CTSDND35.Calendar.AdvanceHeading"}}</h3>
+    <div class="cts-calendar-advance-grid">
+      {{#each advances}}
+      <button type="button" class="cts-btn secondary" data-calendar-advance="{{this.seconds}}">{{this.label}}</button>
+      {{/each}}
+    </div>
+  </section>
+
+  <section class="cts-calendar-set">
+    <h3>{{localize "CTSDND35.Calendar.SetHeading"}}</h3>
+    <div class="cts-calendar-set-grid">
+      <label>{{localize "CTSDND35.Calendar.Year"}} <input type="number" name="year" value="{{year}}" min="1" /></label>
+      <label>{{localize "CTSDND35.Calendar.Month"}}
+        <select name="month">
+          {{#each months}}
+          <option value="{{this.index}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+          {{/each}}
+        </select>
+      </label>
+      <label>{{localize "CTSDND35.Calendar.Day"}} <input type="number" name="day" value="{{dayNumber}}" min="1" max="30" /></label>
+      <label>{{localize "CTSDND35.Calendar.Hour"}} <input type="number" name="hour" value="{{hour}}" min="0" max="23" /></label>
+      <label>{{localize "CTSDND35.Calendar.Minute"}} <input type="number" name="minute" value="{{minute}}" min="0" max="59" /></label>
+    </div>
+    <button type="button" class="cts-btn" data-calendar-action="set-time">{{localize "CTSDND35.Calendar.SetTime"}}</button>
+  </section>
+  {{/if}}
+
+  {{#if scene}}
+  <section class="cts-calendar-scene">
+    <h3>{{localize "CTSDND35.Calendar.SceneHeading"}}</h3>
+    <p class="cts-calendar-scene-name">{{scene.name}}</p>
+    {{#if isGM}}
+    <label class="cts-calendar-check">
+      <input type="checkbox" name="aboveGround" {{#if scene.aboveGround}}checked{{/if}} />
+      <span>{{localize "CTSDND35.Calendar.AboveGround"}}</span>
+    </label>
+    <label class="cts-calendar-check {{#unless scene.aboveGround}}is-disabled{{/unless}}">
+      <input type="checkbox" name="followClock" {{#if scene.followClock}}checked{{/if}} {{#unless scene.aboveGround}}disabled{{/unless}} />
+      <span>{{localize "CTSDND35.Calendar.FollowClock"}}</span>
+    </label>
+    {{else}}
+    <p class="cts-calendar-scene-note">
+      {{#if scene.aboveGround}}{{localize "CTSDND35.Calendar.SceneOutdoor"}}{{else}}{{localize "CTSDND35.Calendar.SceneIndoor"}}{{/if}}
+    </p>
+    {{/if}}
+  </section>
+  {{/if}}
+
+  <p class="cts-calendar-hint">{{localize "CTSDND35.Calendar.Hint"}}</p>
+</form>

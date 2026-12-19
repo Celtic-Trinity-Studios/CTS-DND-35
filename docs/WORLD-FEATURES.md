@@ -11,7 +11,21 @@ From a script macro or the console: `game.ctsdnd35.openHelp()`.
 
 ---
 
-This guide is for **GMs and players** setting up and playing with world-facing mechanics that ship in the system (merchant shops, coin, and trade modifiers). It assumes your game is already using the **CTS 3.5e SRD** system.
+This guide is for **GMs and players** setting up and playing with world-facing mechanics that ship in the system (calendar, merchant shops, coin, and trade modifiers). It assumes your game is already using the **CTS 3.5e SRD** system.
+
+---
+
+## Calendar and time of day
+
+The system keeps a world calendar while you play. Timed buffs, infusions, and persistent spell areas expire from that clock, including outside combat.
+
+1. Click the calendar at the top of the screen, or run `game.ctsdnd35.openCalendar()`.
+2. The GM can pause the play clock, set its speed, jump ahead, or set the date and time.
+3. Combat pauses the play clock and advances **6 seconds** each round.
+4. A GM rest can advance the calendar by the rest duration.
+5. Mark a scene **Above ground** if day, dusk, and night should change its light. Underground scenes keep the light you picked.
+
+Picking a light by hand holds that scene until **Follow the calendar light** is turned back on. Magical darkness is never replaced by the clock.
 
 > **Note:** Detailed mechanics audits live in other docs (for example `MECHANICS-GAP-ANALYSIS.md`). This file focuses on **what to click** and **what to configure** at the table.
 
