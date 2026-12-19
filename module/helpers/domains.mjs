@@ -339,3 +339,169 @@ export function collectDomainSpellRows(domains, maxLevel = 9) {
   }
   return out.sort((a, b) => a.level - b.level || a.domainName.localeCompare(b.domainName));
 }
+
+/** Clerics (and other domain casters) receive one domain spell slot per castable spell level. */
+export const DOMAIN_SPELL_SLOTS_PER_LEVEL = 1;
+
+/**
+ * Normalize a spell name for lookup across domain lists, actor items, and compendia.
+ * @param {string} name
+ * @returns {string}
+ */
+export function spellNameKey(name) {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Stable synthetic id for a domain spell on the casting screen.
+ * @param {string} domainId
+ * @param {number} level
+ * @returns {string}
+ */
+export function domainSpellEntryId(domainId, level) {
+  const lvl = Math.min(9, Math.max(1, Math.floor(Number(level) || 0)));
+  return `domain:${String(domainId || "").trim()}:${lvl}`;
+}
+
+/**
+ * Parse a synthetic domain-spell id.
+ * @param {string} id
+ * @returns {{ domainId: string, level: number } | null}
+ */
+export function parseDomainSpellEntryId(id) {
+  const match = String(id || "").match(/^domain:([^:]+):([1-9])$/);
+  if (!match) return null;
+  return { domainId: match[1], level: Number(match[2]) };
+}
+
+function summaryRowsOf(summary) {
+  return (Array.isArray(summary) ? summary : []).filter((row) => row && row.key !== "combined");
+}
+
+function domainOwnerRow(domain, summary) {
+  const rows = summaryRowsOf(summary);
+  const source = String(domain?.system?.classSource || domain?.classSource || "").trim().toLowerCase();
+  if (source) {
+    const hit = rows.find((row) => {
+      const className = String(row.className || "").trim().toLowerCase();
+      return className === source || String(row.key || "").trim().toLowerCase() === source;
+    });
+    if (hit) return hit;
+  }
+  return rows.find((row) => row.hasDomainSlots || (row.perDay || []).some((slot) => slot?.domainSlot)) || null;
+}
+
+function domainSlotState(owner, storedClasses, level) {
+  const classKey = String(owner?.key || "");
+  const stored = storedClasses?.[classKey] || {};
+  const expendedMap = stored.domainExpended || owner?.domainExpended || {};
+  const total = DOMAIN_SPELL_SLOTS_PER_LEVEL;
+  const expended = Math.max(0, Math.floor(Number(expendedMap[level] ?? expendedMap[String(level)]) || 0));
+  return {
+    classKey,
+    total,
+    expended,
+    remaining: Math.max(0, total - expended),
+  };
+}
+
+function classCanCastDomainLevel(owner, level) {
+  const slot = (owner?.perDay || []).find((row) => Number(row?.level) === level);
+  if (!slot) return false;
+  if (slot.domainSlot) return true;
+  const canCast = Number(slot.base) > 0 || Number(slot.total) > 0;
+  return Boolean(canCast && owner?.hasDomainSlots);
+}
+
+/**
+ * List domain spells the actor can currently cast, with daily remaining uses.
+ * Domain spells share one slot per spell level (like a spontaneous daily use):
+ * casting any domain spell of that level spends the slot until rest.
+ *
+ * @param {{ domains?: Array<object>, summary?: Array<object>, storedClasses?: object }} [opts]
+ * @returns {Array<{
+ *   id: string,
+ *   name: string,
+ *   level: number,
+ *   domainId: string,
+ *   domainName: string,
+ *   classKey: string,
+ *   className: string,
+ *   casterLevel: number,
+ *   remaining: number,
+ *   total: number,
+ *   dc: number|null,
+ *   castable: boolean
+ * }>}
+ */
+export function listCastableDomainSpells({ domains = [], summary = [], storedClasses = {} } = {}) {
+  const out = [];
+  for (const domain of getActorDomains(domains)) {
+    const owner = domainOwnerRow(domain, summary);
+    if (!owner) continue;
+    const { domainSpells } = resolveDomainData(domain);
+    const domainId = String(domain.id ?? domain._id ?? "").trim();
+    if (!domainId) continue;
+    const domainName = String(domain.name || "Domain").trim() || "Domain";
+    for (let level = 1; level <= 9; level++) {
+      const name = domainSpells[String(level)];
+      if (!name || !classCanCastDomainLevel(owner, level)) continue;
+      const slots = domainSlotState(owner, storedClasses, level);
+      const slot = (owner.perDay || []).find((row) => Number(row?.level) === level);
+      out.push({
+        id: domainSpellEntryId(domainId, level),
+        name,
+        level,
+        domainId,
+        domainName,
+        classKey: slots.classKey,
+        className: owner.className || "",
+        casterLevel: Math.max(0, Math.floor(Number(owner.casterLevel) || 0)),
+        remaining: slots.remaining,
+        total: slots.total,
+        dc: slot?.dc != null ? Math.floor(Number(slot.dc)) : null,
+        castable: slots.remaining > 0,
+      });
+    }
+  }
+  return out.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name) || a.domainName.localeCompare(b.domainName));
+}
+
+/**
+ * Domain-slot remaining/total rows for the casting-window slot bar.
+ * @param {{ summary?: Array<object>, storedClasses?: object, hasDomains?: boolean }} [opts]
+ * @returns {Array<{ classKey: string, className: string, slots: Array<{ level: number, remaining: number, total: number, empty: boolean, dc: number|null }> }>}
+ */
+export function listDomainSlotRows({ summary = [], storedClasses = {}, hasDomains = false } = {}) {
+  if (!hasDomains) return [];
+  const out = [];
+  for (const owner of summaryRowsOf(summary)) {
+    if (!owner.hasDomainSlots && !(owner.perDay || []).some((slot) => slot?.domainSlot)) continue;
+    const slots = [];
+    for (const slot of owner.perDay || []) {
+      const level = Math.max(0, Math.floor(Number(slot?.level) || 0));
+      if (level < 1 || !classCanCastDomainLevel(owner, level)) continue;
+      const state = domainSlotState(owner, storedClasses, level);
+      slots.push({
+        level,
+        remaining: state.remaining,
+        total: state.total,
+        empty: state.remaining <= 0,
+        dc: slot?.dc != null ? Math.floor(Number(slot.dc)) : null,
+      });
+    }
+    if (slots.length) {
+      out.push({
+        classKey: owner.key,
+        className: owner.className || owner.key,
+        slots,
+      });
+    }
+  }
+  return out;
+}

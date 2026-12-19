@@ -265,14 +265,21 @@ export function computeRestPlan(actorData, options = {}) {
       }
       for (const [classKey, clsData] of Object.entries(storedClasses)) {
         if (classKey === "combined" || !clsData || typeof clsData !== "object") continue;
-        const expendedMap = clsData.expended;
-        if (!expendedMap || typeof expendedMap !== "object") continue;
+        const expendedMap = clsData.expended && typeof clsData.expended === "object" ? clsData.expended : {};
+        const domainMap = clsData.domainExpended && typeof clsData.domainExpended === "object" ? clsData.domainExpended : {};
         const levels = [];
         for (const [lvl, rawExp] of Object.entries(expendedMap)) {
           const exp = posInt(rawExp);
           if (exp <= 0) continue;
           actorPatch[`system.spellcasting.classes.${classKey}.expended.${lvl}`] = 0;
           levels.push({ level: int(lvl, 0), restored: exp });
+          plan.spellSlots.totalRestored += exp;
+        }
+        for (const [lvl, rawExp] of Object.entries(domainMap)) {
+          const exp = posInt(rawExp);
+          if (exp <= 0) continue;
+          actorPatch[`system.spellcasting.classes.${classKey}.domainExpended.${lvl}`] = 0;
+          levels.push({ level: int(lvl, 0), restored: exp, domain: true });
           plan.spellSlots.totalRestored += exp;
         }
         if (levels.length) {

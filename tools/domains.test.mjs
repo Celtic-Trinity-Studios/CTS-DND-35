@@ -3,11 +3,16 @@ import { CTSDND35 } from "../module/helpers/config.mjs";
 import {
   classHasDomainSpellSlots,
   collectDomainSpellRows,
+  domainSpellEntryId,
   extractDomainClassSkills,
   getActorDomains,
   getBonusDomainsForClass,
   getDomainAllowanceForClass,
   isDomainItem,
+  listCastableDomainSpells,
+  listDomainSlotRows,
+  parseDomainSpellEntryId,
+  spellNameKey,
   sumDomainAllowance,
   parseDomainFromDescription,
   resolveDomainData,
@@ -89,5 +94,46 @@ const rows = collectDomainSpellRows([domItem]);
 assert.equal(rows.length, 2);
 assert.equal(rows[0].name, "Disguise Self");
 assert.equal(rows[0].level, 1);
+
+assert.equal(spellNameKey("Bull's Strength"), "bulls strength");
+assert.equal(domainSpellEntryId("d1", 1), "domain:d1:1");
+assert.deepEqual(parseDomainSpellEntryId("domain:d1:1"), { domainId: "d1", level: 1 });
+assert.equal(parseDomainSpellEntryId("abc"), null);
+
+const clericSummary = [{
+  key: "cleric",
+  className: "Cleric",
+  casterLevel: 1,
+  hasDomainSlots: true,
+  preparation: "prepared",
+  perDay: [
+    { level: 0, base: 3, total: 3, domainSlot: false, dc: 13 },
+    { level: 1, base: 1, total: 2, domainSlot: true, dc: 14 },
+  ],
+}];
+const castable = listCastableDomainSpells({
+  domains: [domItem],
+  summary: clericSummary,
+  storedClasses: {},
+});
+assert.equal(castable.length, 1);
+assert.equal(castable[0].name, "Disguise Self");
+assert.equal(castable[0].level, 1);
+assert.equal(castable[0].remaining, 1);
+assert.equal(castable[0].total, 1);
+assert.equal(castable[0].castable, true);
+
+const spent = listCastableDomainSpells({
+  domains: [domItem],
+  summary: clericSummary,
+  storedClasses: { cleric: { domainExpended: { 1: 1 } } },
+});
+assert.equal(spent[0].remaining, 0);
+assert.equal(spent[0].castable, false);
+
+const slotRows = listDomainSlotRows({ summary: clericSummary, storedClasses: { cleric: { domainExpended: { 1: 1 } } }, hasDomains: true });
+assert.equal(slotRows.length, 1);
+assert.equal(slotRows[0].slots[0].remaining, 0);
+assert.equal(listDomainSlotRows({ summary: clericSummary, hasDomains: false }).length, 0);
 
 console.log("domains.test.mjs passed!");

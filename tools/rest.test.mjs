@@ -36,7 +36,7 @@ function makeActor(overrides = {}) {
       },
       spellcasting: {
         classes: {
-          cleric: { className: "Cleric", expended: { 0: 1, 1: 2, 2: 0 } },
+          cleric: { className: "Cleric", expended: { 0: 1, 1: 2, 2: 0 }, domainExpended: { 1: 1 } },
           combined: { className: "Combined", expended: { 1: 99 } },
         },
         summary: [
@@ -71,10 +71,11 @@ function makeActor(overrides = {}) {
   assert.equal(plan.actorPatch["system.abilities.str.drain"], undefined); // drain untouched
   assert.equal(plan.actorPatch["system.abilities.con.burn"], 1);
   assert.equal(plan.actorPatch["system.abilities.wis.damage"], 0);
-  assert.equal(plan.spellSlots.totalRestored, 3);
+  assert.equal(plan.spellSlots.totalRestored, 4);
   assert.equal(plan.actorPatch["system.spellcasting.classes.cleric.expended.0"], 0);
   assert.equal(plan.actorPatch["system.spellcasting.classes.cleric.expended.1"], 0);
   assert.equal(plan.actorPatch["system.spellcasting.classes.cleric.expended.2"], undefined);
+  assert.equal(plan.actorPatch["system.spellcasting.classes.cleric.domainExpended.1"], 0);
   assert.equal(plan.actorPatch["system.spellcasting.classes.combined.expended.1"], undefined);
   assert.equal(plan.hasPreparedCaster, true);
   assert.equal(plan.powerPoints.restored, 13);

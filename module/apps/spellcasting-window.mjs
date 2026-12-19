@@ -14,11 +14,20 @@ import {
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
 import {
+  buildSpellDerived,
   clampPreparedSpellCount,
   formatPreparedLimitMessage,
   getPreparedSpellAllowance,
 } from "../helpers/combat-rules.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
+import { getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
+import {
+  getActorDomains,
+  listCastableDomainSpells,
+  listDomainSlotRows,
+  parseDomainSpellEntryId,
+  spellNameKey,
+} from "../helpers/domains.mjs";
 import { formatCreatureNameHtml, getVisibleCreatureName } from "../hooks/monster-knowledge.mjs";
 import {
   detectSpellTouchAttack,
@@ -51,6 +60,51 @@ import {
 } from "./combat-window.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
+
+/** @type {Promise<Map<string, object>> | null} */
+let _spellLookupPromise = null;
+
+function _plainSpellSystem(doc) {
+  const sys = doc?.system;
+  if (!sys) return {};
+  if (typeof sys.toObject === "function") return sys.toObject();
+  return foundry.utils.deepClone(sys);
+}
+
+async function _loadSpellLookup() {
+  if (_spellLookupPromise) return _spellLookupPromise;
+  _spellLookupPromise = (async () => {
+    const map = new Map();
+    try {
+      const docs = await getCompendiumItemDocuments(game.packs, {
+        itemType: "spell",
+        preferredIds: ["cts-dnd-35.srd-spells"],
+      });
+      for (const doc of docs) {
+        const key = spellNameKey(doc?.name);
+        if (key && !map.has(key)) map.set(key, doc);
+      }
+    } catch (err) {
+      console.warn("CTS 3.5e SRD | Could not load spell compendium for domain spells.", err);
+    }
+    for (const item of game.items ?? []) {
+      if (item?.type !== "spell") continue;
+      const key = spellNameKey(item.name);
+      if (key) map.set(key, item);
+    }
+    return map;
+  })();
+  return _spellLookupPromise;
+}
+
+function _actorSpellByName(caster, name) {
+  const key = spellNameKey(name);
+  if (!key) return null;
+  for (const item of caster?.items ?? []) {
+    if (item?.type === "spell" && spellNameKey(item.name) === key) return item;
+  }
+  return null;
+}
 
 function _canSeeExactStats(actor) {
   if (!actor) return false;
@@ -357,6 +411,14 @@ export class SpellcastingWindow extends BaseApplication {
       ? caster.system.spellcasting.summary
       : [];
     const primaryCl = summary.length ? Math.max(...summary.map((r) => Number(r.casterLevel) || 0)) : 0;
+    const actorDomains = getActorDomains(caster);
+    const domainSlotRows = listDomainSlotRows({
+      summary,
+      storedClasses: caster.system?.spellcasting?.classes || {},
+      hasDomains: actorDomains.length > 0,
+    });
+    const domainSlotsByClass = new Map(domainSlotRows.map((row) => [row.classKey, row.slots]));
+
     const slotClasses = summary.map((row) => {
       const isPrepared = row.preparation === "prepared";
       return {
@@ -382,8 +444,9 @@ export class SpellcastingWindow extends BaseApplication {
               empty: isPrepared ? preparedCount <= 0 : s.remaining <= 0,
             };
           }),
+        domainSlots: domainSlotsByClass.get(row.key) || [],
       };
-    }).filter((r) => r.slots.length > 0);
+    }).filter((r) => r.slots.length > 0 || r.domainSlots.length > 0);
 
     const powerPointsMax = Math.max(0, Math.floor(Number(caster.system?.spellcasting?.powerPoints) || 0));
     const powerPointsCur = Math.max(0, Math.floor(Number(caster.system?.spellcasting?.powerPointsCurrent) || 0));
@@ -453,12 +516,23 @@ export class SpellcastingWindow extends BaseApplication {
       }
     }
 
-    const allSpells = caster.items
-      .filter((i) => i.type === "spell")
+    const ownedSpells = caster.items.filter((i) => i.type === "spell");
+    const domainEntries = listCastableDomainSpells({
+      domains: actorDomains,
+      summary,
+      storedClasses: caster.system?.spellcasting?.classes || {},
+    });
+    const spellLookup = domainEntries.length ? await _loadSpellLookup() : new Map();
+    const domainSpells = domainEntries.map((entry) => this._buildDomainSpellProxy(caster, entry, spellLookup, summary));
+    this._domainSpellProxies = new Map(domainSpells.map((spell) => [spell.id, spell]));
+
+    const allSpells = [...ownedSpells, ...domainSpells]
       .sort((a, b) => {
         const la = Number(a.system?.spellLevel) || 0;
         const lb = Number(b.system?.spellLevel) || 0;
         if (la !== lb) return la - lb;
+        const domainDelta = Number(Boolean(a._domain)) - Number(Boolean(b._domain));
+        if (domainDelta) return domainDelta;
         return String(a.name).localeCompare(String(b.name));
       });
 
@@ -479,28 +553,33 @@ export class SpellcastingWindow extends BaseApplication {
         ? CTSDND35.saveAbbreviations[derived.saveAbility] || String(derived.saveAbility).toUpperCase()
         : "";
       const slotLevel = Number(derived.slotLevel ?? level);
-      const isPrepared = derived.preparation === "prepared";
-      const isSpontaneous = derived.preparation === "spontaneous";
+      const isDomain = Boolean(spell._domain);
+      const isPrepared = !isDomain && derived.preparation === "prepared";
+      const isSpontaneous = !isDomain && derived.preparation === "spontaneous";
       const preparedCount = Math.max(0, Math.floor(Number(derived.prepared) || 0));
       const prepAllowance = isPrepared
-        ? getPreparedSpellAllowance({ spell, allSpells, summary })
+        ? getPreparedSpellAllowance({ spell, allSpells: ownedSpells, summary })
         : null;
       const canPrepareMore = prepAllowance ? prepAllowance.canPrepareMore : true;
       const preparePlusTitle = prepAllowance ? formatPreparedLimitMessage(prepAllowance) : "";
-      const spontSlot = isSpontaneous && derived.classKey ? slotLookup.get(`${derived.classKey}:${slotLevel}`) : null;
+      const spontSlot = isDomain
+        ? { remaining: spell._domain.remaining, total: spell._domain.total }
+        : isSpontaneous && derived.classKey
+          ? slotLookup.get(`${derived.classKey}:${slotLevel}`)
+          : null;
       const spontRemaining = spontSlot ? Math.max(0, Number(spontSlot.remaining) || 0) : null;
       const spontTotal = spontSlot ? Math.max(0, Number(spontSlot.total) || 0) : null;
 
       const castable = isPrepared
         ? preparedCount > 0
-        : isSpontaneous && spontTotal != null && spontTotal > 0
+        : (isSpontaneous || isDomain) && spontTotal != null && spontTotal > 0
           ? spontRemaining > 0
           : true;
 
       if (levelFilter !== "all" && String(level) !== levelFilter) continue;
       if (onlyCastable && !castable) continue;
       if (searchQ) {
-        const hay = `${spell.name} ${schoolLabel} ${derived.className || ""}`.toLowerCase();
+        const hay = `${spell.name} ${schoolLabel} ${derived.className || ""} ${spell._domain ? `domain ${spell._domain.domainName || ""}` : ""}`.toLowerCase();
         if (!hay.includes(searchQ)) continue;
       }
 
@@ -530,8 +609,9 @@ export class SpellcastingWindow extends BaseApplication {
         level,
         slotLevel,
         school: schoolLabel,
-        className: derived.className || "",
-        showClass: summary.length > 1 && Boolean(derived.className),
+        className: isDomain ? `${spell._domain.domainName} Domain` : (derived.className || ""),
+        showClass: isDomain || (summary.length > 1 && Boolean(derived.className)),
+        isDomain,
         castingTime: String(sys.castingTime || persistence.headers["casting time"] || "").trim(),
         rangeLabel: parsedRange.label || rangeRaw,
         areaLabel: areaInfo?.label || "",
@@ -837,7 +917,13 @@ export class SpellcastingWindow extends BaseApplication {
       ev.preventDefault();
       const id = ev.currentTarget.dataset.spellId;
       const caster = await this._getCasterActor();
-      caster?.items?.get(id)?.sheet?.render(true);
+      const owned = caster?.items?.get(id);
+      if (owned?.sheet) {
+        owned.sheet.render(true);
+        return;
+      }
+      const proxy = this._domainSpellProxies?.get(id);
+      proxy?.sourceDoc?.sheet?.render(true);
     });
 
     html.on("click", ".cts-sw-prep-adj", async (ev) => {
@@ -1024,8 +1110,12 @@ export class SpellcastingWindow extends BaseApplication {
         ui.notifications.warn("You do not have permission to cast spells for this actor.");
         return;
       }
-      const spell = caster.items?.get(spellId);
+      const spell = await this._resolveCastSpell(caster, spellId);
       if (!spell) return;
+      if (this.state.spendSlot && spell._domain && Math.max(0, Math.floor(Number(spell._domain.remaining) || 0)) <= 0) {
+        ui.notifications.warn(`${spell.name} has already been cast today. Domain spells renew after rest.`);
+        return;
+      }
 
       const casterToken = this._getCasterToken();
       const targetToken = this._getTargetToken();
@@ -1160,7 +1250,16 @@ export class SpellcastingWindow extends BaseApplication {
       }
 
       if (this.state.spendSlot) {
-        if (derived.preparation === "prepared") {
+        if (derived.preparation === "domain" && derived.classKey) {
+          const remaining = Math.max(0, Math.floor(Number(spell._domain?.remaining) || 0));
+          if (remaining <= 0) {
+            ui.notifications.warn(`${spell.name} has already been cast today. Domain spells renew after rest.`);
+            return;
+          }
+          await this._spendDomainSlot(caster, derived.classKey, derived.className, slotLevel);
+          lines.push(`Domain slot ${slotLevel} spent`);
+          notes.push(`Spent L${slotLevel} domain slot`);
+        } else if (derived.preparation === "prepared") {
           const count = Math.max(0, Math.floor(Number(derived.prepared) || 0));
           if (count <= 0) {
             lines.push("Not prepared.");
@@ -1316,6 +1415,65 @@ export class SpellcastingWindow extends BaseApplication {
       this._casting = false;
       if (this.rendered) this.render(false);
     }
+  }
+
+  _buildDomainSpellProxy(caster, entry, spellLookup, summary) {
+    const owned = _actorSpellByName(caster, entry.name);
+    const sourceDoc = owned || spellLookup.get(spellNameKey(entry.name)) || null;
+    const sys = _plainSpellSystem(sourceDoc);
+    sys.spellLevel = entry.level;
+    sys.casterClass = entry.className || sys.casterClass || "";
+    const derived = buildSpellDerived(sys, summary, caster.system || {});
+    derived.preparation = "domain";
+    derived.classKey = entry.classKey;
+    derived.className = entry.className || derived.className;
+    derived.slotLevel = entry.level;
+    derived.casterLevel = entry.casterLevel || derived.casterLevel;
+    if (derived.dc == null && entry.dc != null) derived.dc = entry.dc;
+    sys.derived = derived;
+    return {
+      id: entry.id,
+      name: entry.name,
+      img: sourceDoc?.img || "icons/svg/daze.svg",
+      type: "spell",
+      system: sys,
+      sourceDoc,
+      _domain: entry,
+    };
+  }
+
+  async _resolveCastSpell(caster, spellId) {
+    const owned = caster?.items?.get(spellId);
+    if (owned) return owned;
+    const parsed = parseDomainSpellEntryId(spellId);
+    if (!parsed || !caster) return null;
+    const cached = this._domainSpellProxies?.get(spellId);
+    if (cached) {
+      const fresh = listCastableDomainSpells({
+        domains: getActorDomains(caster),
+        summary: caster.system?.spellcasting?.summary || [],
+        storedClasses: caster.system?.spellcasting?.classes || {},
+      }).find((row) => row.id === spellId);
+      if (fresh) cached._domain = fresh;
+      return cached;
+    }
+    const entry = listCastableDomainSpells({
+      domains: getActorDomains(caster),
+      summary: caster.system?.spellcasting?.summary || [],
+      storedClasses: caster.system?.spellcasting?.classes || {},
+    }).find((row) => row.id === spellId);
+    if (!entry) return null;
+    const lookup = await _loadSpellLookup();
+    return this._buildDomainSpellProxy(caster, entry, lookup, caster.system?.spellcasting?.summary || []);
+  }
+
+  async _spendDomainSlot(caster, classKey, className, slotLevel) {
+    const slot = String(slotLevel);
+    const stored = foundry.utils.deepClone(caster.system.spellcasting?.classes?.[classKey] || {});
+    stored.domainExpended = stored.domainExpended || {};
+    stored.domainExpended[slot] = Math.max(0, Math.floor(Number(stored.domainExpended[slot]) || 0)) + 1;
+    stored.className = stored.className || className;
+    await caster.update({ [`system.spellcasting.classes.${classKey}`]: stored });
   }
 
   async _endTurn() {

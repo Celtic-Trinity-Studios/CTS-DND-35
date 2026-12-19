@@ -101,6 +101,11 @@
         </span>
         {{/if}}
         {{/each}}
+        {{#each this.domainSlots}}
+        <span class="cts-sw-slot-pill cts-sw-domain-pill {{#if this.empty}}is-empty{{/if}}" title="Domain slot level {{this.level}} — {{this.remaining}} of {{this.total}} remaining{{#if this.dc}} (DC {{this.dc}}){{/if}}">
+          L{{this.level}}: <strong>{{this.remaining}}</strong>/{{this.total}} domain
+        </span>
+        {{/each}}
       </div>
     </div>
     {{/each}}
@@ -196,6 +201,7 @@
                   {{#if this.school}}<span class="cts-cw-badge">{{this.school}}</span>{{/if}}
                   {{#if this.isPersistentArea}}<span class="cts-cw-badge cts-sw-badge-persistent" title="Draws covered squares on the map when cast">Persistent</span>{{/if}}
                   {{#if this.isPaintable}}<span class="cts-cw-badge cts-sw-badge-paint" title="Lets you paint the covered squares on the map when cast">Paint</span>{{/if}}
+                  {{#if this.isDomain}}<span class="cts-cw-badge cts-sw-badge-domain" title="Domain spell — spends the daily domain slot">Domain</span>{{/if}}
                   {{#if this.showClass}}<span class="cts-cw-badge">{{this.className}}</span>{{/if}}
                   {{#if this.outOfRange}}<span class="cts-cw-badge warn">Out of range</span>{{/if}}
                   {{#if this.forbiddenSchool}}<span class="cts-cw-badge warn">Forbidden</span>{{/if}}
@@ -237,7 +243,7 @@
                   <button type="button" class="cts-sw-prep-adj" data-spell-id="{{this.id}}" data-delta="1" title="{{this.preparePlusTitle}}" aria-label="Prepare one copy of {{this.name}}" {{#unless ../../canCast}}disabled{{else}}{{#unless this.canPrepareMore}}disabled{{/unless}}{{/unless}}>+</button>
                 </div>
                 {{else if this.hasSpontSlots}}
-                <span class="cts-sw-spont-count" title="Remaining level {{this.slotLevel}} slots">{{this.spontRemaining}}/{{this.spontTotal}}</span>
+                <span class="cts-sw-spont-count" title="{{#if this.isDomain}}Remaining level {{this.slotLevel}} domain slot{{else}}Remaining level {{this.slotLevel}} slots{{/if}}">{{this.spontRemaining}}/{{this.spontTotal}}</span>
                 {{/if}}
                 {{#if this.touchType}}
                 <button type="button" class="cts-btn secondary cts-sw-touch-roll" data-mode="{{this.touchType}}" data-spell-name="{{this.name}}" {{#unless ../../canCast}}disabled{{/unless}} title="{{this.touchLabel}}">

@@ -1272,6 +1272,7 @@ export class CTSDND35Actor extends Actor {
         spellsPerDay,
         spellsKnown: existing.spellsKnown || {},
         expended: existing.expended || {},
+        domainExpended: existing.domainExpended || {},
         hasDomainSlots: classHasDomainSpellSlots(item),
       };
     }
@@ -1315,6 +1316,21 @@ export class CTSDND35Actor extends Actor {
           });
         }
       }
+      const domainPerDay = [];
+      if (row.hasDomainSlots) {
+        for (const slot of perDay) {
+          if (!slot.domainSlot) continue;
+          const expended = Math.max(0, Math.floor(Number(row.domainExpended?.[slot.level] ?? row.domainExpended?.[String(slot.level)]) || 0));
+          const total = 1;
+          domainPerDay.push({
+            level: slot.level,
+            total,
+            expended,
+            remaining: Math.max(0, total - expended),
+            dc: slot.dc,
+          });
+        }
+      }
       summary.push({
         key,
         className: row.className || key,
@@ -1323,6 +1339,9 @@ export class CTSDND35Actor extends Actor {
         abilityMod,
         casterLevel: Math.floor(Number(row.casterLevel ?? row.classLevel) || 0),
         preparation: preparationForClass(row.className || key, row.type),
+        hasDomainSlots: Boolean(row.hasDomainSlots),
+        domainExpended: row.domainExpended || {},
+        domainPerDay,
         perDay,
       });
     }

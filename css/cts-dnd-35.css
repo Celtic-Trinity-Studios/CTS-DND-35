@@ -7096,6 +7096,16 @@ button.cts-open-system-help {
   opacity: 1;
 }
 
+.cts-sw-domain-pill {
+  border-color: #8a6a2f;
+  background: #f7efd8;
+}
+
+.cts-sw-badge-domain {
+  background: #f7efd8;
+  border-color: #8a6a2f;
+}
+
 .cts-sw-quick-touch {
   display: flex;
   align-items: center;
