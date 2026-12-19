@@ -437,9 +437,10 @@
   padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   background: #050506;
   min-height: 0;
+  overflow-y: auto;
 }
 .cts-dnd-35.wizard-classic .wizard-classic-nav .step-indicator {
   flex: 0 0 auto;
@@ -454,8 +455,8 @@
   background: linear-gradient(180deg, #8f0f0f, #540909);
   color: #f5f5f5;
   text-align: center;
-  padding: 8px 10px;
-  font-size: 16px;
+  padding: 6px 10px;
+  font-size: 15px;
   border-right: 1px solid #8a1f1f;
   cursor: pointer;
 }
@@ -1504,6 +1505,62 @@
   width: 88px;
   height: 28px;
   padding: 2px 8px;
+}
+.cts-dnd-35.wizard-classic .wizard-merchant-wallet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.cts-dnd-35.wizard-classic .wizard-merchant-warning {
+  color: #e0b15a;
+  margin: 6px 0 0;
+}
+.cts-dnd-35.wizard-classic .wizard-merchant-split {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cts-dnd-35.wizard-classic .equipment-choice.wizard-choice-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cts-dnd-35.wizard-classic .wizard-merchant-price {
+  color: #f0d576;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cts-dnd-35.wizard-classic .wizard-merchant-buy-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.cts-dnd-35.wizard-classic .wizard-merchant-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+}
+.cts-dnd-35.wizard-classic .wizard-merchant-qty input {
+  width: 64px;
+  height: 28px;
+  padding: 2px 6px;
+}
+.cts-dnd-35.wizard-classic .wizard-merchant-buy-row .cts-btn {
+  flex: 0 0 auto;
+  width: auto;
+  height: 28px;
+  min-height: 0;
+  padding: 0 12px;
+}
+.cts-dnd-35.wizard-classic .wizard-merchant-cart {
+  margin-top: 12px;
+  max-height: 180px;
+  overflow-y: auto;
 }
 .cts-dnd-35.wizard-classic .class-choice-group {
   display: flex;

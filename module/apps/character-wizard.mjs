@@ -15,9 +15,22 @@ import {
 import {
   computeStartingGold,
   formatGp,
-  resolveStartingGoldSpecForClasses,
-  startingGoldToCurrency
+  resolveStartingGoldSpecForClasses
 } from "../helpers/starting-gold.mjs";
+import {
+  addPurchase,
+  canAffordGear,
+  clampPurchaseQty,
+  isStartingGearItem,
+  maxAffordableQty,
+  organizeStartingGear,
+  remainingBudgetCp,
+  removePurchase,
+  setPurchaseQty,
+  STARTING_GEAR_TYPE_LABELS,
+  STARTING_GEAR_TYPES
+} from "../helpers/starting-equipment.mjs";
+import { gpToCp, walletFromCp, walletToCp } from "../utils/currency.mjs";
 import { groupClassesWithVariants, isVariantClass } from "../helpers/srd-variant-classes.mjs";
 import { TEMPLATE_KINDS, formatTemplateSummary, normalizeTemplateSystem } from "../helpers/creature-templates.mjs";
 import { applyTemplateToActor } from "../utils/apply-template.mjs";
@@ -124,6 +137,8 @@ const ALIGNMENT_DESCRIPTIONS = {
   ce: "Chaotic Evil embraces destruction and cruelty, rejecting restraint and structure."
 };
 
+const WIZARD_LAST_STEP = 10;
+
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
 export class CharacterWizard extends BaseApplication {
@@ -133,6 +148,8 @@ export class CharacterWizard extends BaseApplication {
     this.featChoices = [];
     this.flawChoices = [];
     this.spellChoices = [];
+    this.equipmentChoices = [];
+    this._equipmentLoaded = false;
     this.classChoices = [];
     this.domainChoices = [];
     this._domainsLoaded = false;
@@ -192,6 +209,12 @@ export class CharacterWizard extends BaseApplication {
         rolledGp: null,
         customGp: 0
       },
+      startingPurchases: [],
+      equipmentSearch: "",
+      equipmentTypeFilter: "all",
+      equipmentSort: "name",
+      activeEquipmentUuid: "",
+      equipmentBuyQty: 1,
       showUnavailable: false,
       skillFilter: "all",
       skillRanks: {
@@ -229,7 +252,7 @@ export class CharacterWizard extends BaseApplication {
       height: 760,
       title: "Create Character Wizard",
       resizable: true,
-      scrollY: [".wizard-scroll-list", ".wizard-detail-body", ".wizard-skill-table-wrap", ".window-content"]
+      scrollY: [".wizard-scroll-list", ".wizard-detail-body", ".wizard-skill-table-wrap", ".wizard-merchant-cart", ".window-content"]
     });
   }
 
@@ -240,6 +263,9 @@ export class CharacterWizard extends BaseApplication {
     }
     if (this.state.step === 9 || this.state.selectedSpellUuids.length) {
       await this._loadSpellChoices();
+    }
+    if (this.state.step === 10 || (this.state.startingPurchases || []).length) {
+      await this._loadEquipmentChoices();
     }
     const context = super.getData() ?? {};
     const isLevel0 = this.state.level0Mode === true;
@@ -260,6 +286,8 @@ export class CharacterWizard extends BaseApplication {
     context.isStep7 = this.state.step === 7;
     context.isStep8 = this.state.step === 8;
     context.isStep9 = this.state.step === 9;
+    context.isStep10 = this.state.step === 10;
+    context.isLastStep = this.state.step === WIZARD_LAST_STEP;
     context.genderChoices = [
       { key: "male", label: "Male", selected: this.state.basics.gender === "male" },
       { key: "female", label: "Female", selected: this.state.basics.gender === "female" }
@@ -488,35 +516,12 @@ export class CharacterWizard extends BaseApplication {
     context.totalDomainsLoaded = this.domainChoices.length;
     context.canAddMoreDomains = domainInfo.total > 0 && context.selectedDomains.length < domainInfo.total;
 
-    // Starting Gold
-    const chosenClassStubs = chosenClasses
-      .map((entry) => this.classChoices.find((c) => c.uuid === entry.uuid))
-      .filter(Boolean)
-      .map((c) => ({ name: c.name, system: { startingGold: c.startingGold, variantOf: c.variantOf } }));
-    const goldSpec = resolveStartingGoldSpecForClasses(chosenClassStubs);
-    const goldState = this.state.startingGold || { mode: "average", rolledGp: null, customGp: 0 };
-    const effectiveMode = goldState.mode === "wbl" && context.totalCharacterLevel < 2 ? "average" : (goldState.mode || "average");
-    const goldResult = computeStartingGold({
-      mode: effectiveMode,
-      classes: chosenClassStubs,
-      totalLevel: context.totalCharacterLevel || 1,
-      rolledGp: goldState.rolledGp,
-      customGp: goldState.customGp
+    context.startingGold = this._startingGoldContext({
+      isLevel0,
+      chosenClasses,
+      totalLevel: context.totalCharacterLevel || 1
     });
-    context.startingGold = {
-      mode: effectiveMode,
-      formula: goldSpec.formula,
-      formulaDisplay: goldSpec.formula.replace(/\*/g, " × "),
-      sourceClass: chosenClassStubs[0]?.name || "Default",
-      averageGp: goldSpec.average,
-      maxGp: goldSpec.max,
-      gp: goldResult.gp,
-      gpLabel: effectiveMode === "none" ? "Keep existing" : `${formatGp(goldResult.gp)} gp`,
-      rolledGp: goldState.rolledGp,
-      hasRoll: goldState.rolledGp !== null && goldState.rolledGp !== undefined,
-      customGp: Number(goldState.customGp) || 0,
-      showWbl: context.totalCharacterLevel >= 2
-    };
+    this._populateEquipmentContext(context, context.startingGold);
     context.primaryClassLabel = isLevel0
       ? "Commoner"
       : allowGestalt
@@ -881,14 +886,127 @@ export class CharacterWizard extends BaseApplication {
       value: spellCap > 0 ? `${spellTaken}/${spellCap}` : spellTaken ? `${spellTaken}` : "—",
       step: 9
     });
-    if (!isLevel0 && context.startingGold) {
-      chips.push({
-        label: "Gold",
-        value: context.startingGold.mode === "none" ? "—" : context.startingGold.gpLabel,
-        step: 9
-      });
-    }
+    const bought = (this.state.startingPurchases || []).reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
+    const remainLabel = context.startingEquipment?.remainingLabel || context.startingGold?.gpLabel || "—";
+    chips.push({
+      label: "Equipment",
+      value: bought ? `${bought} · ${remainLabel}` : remainLabel,
+      step: 10
+    });
     return chips;
+  }
+
+  _startingGoldClassStubs(chosenClasses, isLevel0 = false) {
+    if (isLevel0) return [{ name: "Commoner", system: { startingGold: "", variantOf: "" } }];
+    return (chosenClasses || [])
+      .map((entry) => this.classChoices.find((c) => c.uuid === entry.uuid))
+      .filter(Boolean)
+      .map((c) => ({ name: c.name, system: { startingGold: c.startingGold, variantOf: c.variantOf } }));
+  }
+
+  _startingGoldContext({ isLevel0 = false, chosenClasses = [], totalLevel = 1 } = {}) {
+    const chosenClassStubs = this._startingGoldClassStubs(chosenClasses, isLevel0);
+    const goldSpec = resolveStartingGoldSpecForClasses(chosenClassStubs, { isLevel0 });
+    const goldState = this.state.startingGold || { mode: "average", rolledGp: null, customGp: 0 };
+    const effectiveMode = goldState.mode === "wbl" && totalLevel < 2 ? "average" : (goldState.mode || "average");
+    const goldResult = computeStartingGold({
+      mode: effectiveMode,
+      classes: chosenClassStubs,
+      totalLevel: isLevel0 ? 0 : (totalLevel || 1),
+      rolledGp: goldState.rolledGp,
+      customGp: goldState.customGp,
+      isLevel0
+    });
+    return {
+      mode: effectiveMode,
+      formula: goldSpec.formula,
+      formulaDisplay: goldSpec.formula.replace(/\*/g, " × "),
+      sourceClass: chosenClassStubs[0]?.name || "Default",
+      averageGp: goldSpec.average,
+      maxGp: goldSpec.max,
+      gp: goldResult.gp,
+      gpLabel: effectiveMode === "none" ? "Keep existing" : `${formatGp(goldResult.gp)} gp`,
+      rolledGp: goldState.rolledGp,
+      hasRoll: goldState.rolledGp !== null && goldState.rolledGp !== undefined,
+      customGp: Number(goldState.customGp) || 0,
+      showWbl: !isLevel0 && totalLevel >= 2
+    };
+  }
+
+  _wizardBudgetCp(startingGold) {
+    if (startingGold?.mode === "none") return walletToCp(this.actor?.system?.currency);
+    if (startingGold?.mode === "roll" && !startingGold.hasRoll) return 0;
+    return gpToCp(startingGold?.gp);
+  }
+
+  _equipmentCatalogMap() {
+    return new Map((this.equipmentChoices || []).map((item) => [item.uuid, item]));
+  }
+
+  _populateEquipmentContext(context, startingGold) {
+    const catalog = this._equipmentCatalogMap();
+    const purchases = Array.isArray(this.state.startingPurchases) ? this.state.startingPurchases : [];
+    const budgetCp = this._wizardBudgetCp(startingGold);
+    const budget = remainingBudgetCp(budgetCp, purchases, catalog);
+    const remainingGp = Math.max(0, budget.remainingCp) / 100;
+    const spentGp = budget.spentCp / 100;
+    const list = organizeStartingGear(this.equipmentChoices, {
+      remainingCp: Math.max(0, budget.remainingCp),
+      search: this.state.equipmentSearch,
+      typeFilter: this.state.equipmentTypeFilter,
+      sort: this.state.equipmentSort
+    }).map((item) => ({
+      ...item,
+      priceLabel: `${formatGp(item.price)} gp`,
+      maxQty: maxAffordableQty(item, Math.max(0, budget.remainingCp))
+    }));
+    if (this.state.activeEquipmentUuid && !list.some((item) => item.uuid === this.state.activeEquipmentUuid)) {
+      this.state.activeEquipmentUuid = list[0]?.uuid || "";
+    }
+    const active = list.find((item) => item.uuid === this.state.activeEquipmentUuid) || null;
+    const buyQty = clampPurchaseQty(this.state.equipmentBuyQty) || 1;
+    const maxQty = active ? maxAffordableQty(active, Math.max(0, budget.remainingCp)) : 0;
+    const safeBuyQty = maxQty > 0 ? Math.min(buyQty, maxQty) : 1;
+    this.state.equipmentBuyQty = safeBuyQty;
+    context.startingEquipment = {
+      remainingCp: budget.remainingCp,
+      remainingGp,
+      remainingLabel: `${formatGp(remainingGp)} gp`,
+      spentGp,
+      spentLabel: `${formatGp(spentGp)} gp`,
+      budgetGp: budgetCp / 100,
+      budgetLabel: `${formatGp(budgetCp / 100)} gp`,
+      overspent: budget.overspent,
+      needsRoll: startingGold?.mode === "roll" && !startingGold.hasRoll,
+      canShop: !budget.overspent && budget.remainingCp > 0 && !(startingGold?.mode === "roll" && !startingGold.hasRoll),
+      list,
+      active,
+      buyQty: safeBuyQty,
+      maxQty,
+      canBuy: Boolean(active && canAffordGear(active, Math.max(0, budget.remainingCp), safeBuyQty)),
+      cart: purchases.map((line) => {
+        const item = catalog.get(line.uuid);
+        const qty = clampPurchaseQty(line.qty) || 1;
+        const unit = item ? Number(item.price) || 0 : 0;
+        return {
+          uuid: line.uuid,
+          name: item?.name || "Unknown item",
+          qty,
+          priceLabel: `${formatGp(unit)} gp`,
+          lineLabel: `${formatGp(unit * qty)} gp`
+        };
+      }),
+      typeFilters: [
+        { key: "all", label: "All" },
+        { key: "weapon", label: "Weapons" },
+        { key: "armor", label: "Armor" },
+        { key: "equipment", label: "Gear" },
+        { key: "consumable", label: "Consumables" }
+      ]
+    };
+    context.equipmentSearch = this.state.equipmentSearch || "";
+    context.equipmentTypeFilter = this.state.equipmentTypeFilter || "all";
+    context.equipmentSort = this.state.equipmentSort || "name";
   }
 
   _initSkillRanks() {
@@ -1073,6 +1191,70 @@ export class CharacterWizard extends BaseApplication {
       for (const b of getBonusDomainsForClass(stub)) bonusSet.add(b);
     }
     return { total, bonusDomains: Array.from(bonusSet) };
+  }
+
+  async _applyStartingPurchases() {
+    const creates = [];
+    for (const line of this.state.startingPurchases || []) {
+      const qty = clampPurchaseQty(line.qty);
+      if (!line?.uuid || !qty) continue;
+      const doc = await fromUuid(line.uuid);
+      if (!doc || !STARTING_GEAR_TYPES.includes(doc.type)) continue;
+      const existing = this.actor.items.find((item) =>
+        item.type === doc.type && String(item.name || "").trim().toLowerCase() === String(doc.name || "").trim().toLowerCase()
+      );
+      if (existing) {
+        const currentQty = Math.max(0, Math.floor(Number(existing.system?.quantity) || 1));
+        await existing.update({ "system.quantity": currentQty + qty });
+        continue;
+      }
+      const data = doc.toObject();
+      data.system = data.system || {};
+      data.system.quantity = qty;
+      if ("equipped" in data.system) data.system.equipped = false;
+      creates.push(data);
+    }
+    if (creates.length) await this.actor.createEmbeddedDocuments("Item", creates);
+  }
+
+  async _loadEquipmentChoices() {
+    if (this._equipmentLoaded) return;
+    this._equipmentLoaded = true;
+    const packGroups = await Promise.all(
+      STARTING_GEAR_TYPES.map((itemType) => getCompendiumItemDocuments(game.packs, {
+        itemType,
+        preferredIds: ["cts-dnd-35.srd-equipment", "cts-dnd-35.srd-items"]
+      }))
+    );
+    const mapped = [];
+    const seen = new Set();
+    for (let i = 0; i < STARTING_GEAR_TYPES.length; i++) {
+      const itemType = STARTING_GEAR_TYPES[i];
+      const packDocs = packGroups[i] || [];
+      const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === itemType);
+      const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
+      for (const doc of docs) {
+        const description = this._descriptionText(doc.system?.description);
+        const row = {
+          uuid: doc.uuid,
+          name: doc.name,
+          type: doc.type,
+          typeLabel: STARTING_GEAR_TYPE_LABELS[doc.type] || doc.type,
+          img: doc.img || "",
+          source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
+          price: Number(doc.system?.price) || 0,
+          weight: Number(doc.system?.weight) || 0,
+          equipmentType: doc.system?.equipmentType || "",
+          description
+        };
+        if (!isStartingGearItem(row)) continue;
+        const key = `${row.type}:${String(row.name || "").trim().toLowerCase()}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        mapped.push(row);
+      }
+    }
+    this.equipmentChoices = mapped.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   async _loadSpellChoices() {
@@ -1852,6 +2034,34 @@ export class CharacterWizard extends BaseApplication {
     this.render();
   }
 
+  _buyStartingGear(uuid, qty) {
+    if (!uuid) return;
+    const item = this.equipmentChoices.find((entry) => entry.uuid === uuid);
+    if (!item) return;
+    const allowGestalt = this.state.level0Mode !== true && game.settings.get("cts-dnd-35", "enableGestalt");
+    const chosenClasses = this._getChosenClasses(allowGestalt);
+    const startingGold = this._startingGoldContext({
+      isLevel0: this.state.level0Mode === true,
+      chosenClasses,
+      totalLevel: this._getTotalCharacterLevel(allowGestalt) || 1
+    });
+    if (startingGold.mode === "roll" && !startingGold.hasRoll) {
+      ui.notifications.warn("Roll starting gold before buying equipment.");
+      return;
+    }
+    const catalog = this._equipmentCatalogMap();
+    const budgetCp = this._wizardBudgetCp(startingGold);
+    const budget = remainingBudgetCp(budgetCp, this.state.startingPurchases, catalog);
+    const want = clampPurchaseQty(qty) || 1;
+    if (!canAffordGear(item, Math.max(0, budget.remainingCp), want)) {
+      ui.notifications.warn(`You cannot afford ${want > 1 ? `${want} × ` : ""}${item.name}.`);
+      return;
+    }
+    this.state.startingPurchases = addPurchase(this.state.startingPurchases, uuid, want);
+    this.state.equipmentBuyQty = 1;
+    this.render();
+  }
+
   activateListeners(html) {
     super.activateListeners(html);
     
@@ -1859,7 +2069,7 @@ export class CharacterWizard extends BaseApplication {
     html.find(".step-indicator").click((ev) => {
       ev.preventDefault();
       const step = Number(ev.currentTarget.dataset.step) || 5;
-      this.state.step = Math.min(9, Math.max(1, step));
+      this.state.step = Math.min(WIZARD_LAST_STEP, Math.max(1, step));
       this.render();
     });
 
@@ -1867,7 +2077,7 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       const step = Number(ev.currentTarget.dataset.step);
       if (!Number.isFinite(step)) return;
-      this.state.step = Math.min(9, Math.max(1, step));
+      this.state.step = Math.min(WIZARD_LAST_STEP, Math.max(1, step));
       this.render();
     });
 
@@ -2143,6 +2353,55 @@ export class CharacterWizard extends BaseApplication {
       }
     });
 
+    html.find(".equipment-choice").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      if (!uuid) return;
+      const wasActive = this.state.activeEquipmentUuid === uuid;
+      this.state.activeEquipmentUuid = uuid;
+      this.state.equipmentBuyQty = 1;
+      if (this._isDoubleClick("equipment", uuid)) {
+        this._buyStartingGear(uuid, 1);
+        return;
+      }
+      if (!wasActive) this.render();
+    });
+
+    html.find(".set-equipment-type-filter").click((ev) => {
+      ev.preventDefault();
+      const next = ev.currentTarget.dataset.equipmentType || "all";
+      if ((this.state.equipmentTypeFilter || "all") === next) return;
+      this.state.equipmentTypeFilter = next;
+      this.render();
+    });
+
+    html.find(".buy-starting-gear").click((ev) => {
+      ev.preventDefault();
+      this._buyStartingGear(this.state.activeEquipmentUuid, this.state.equipmentBuyQty);
+    });
+
+    html.find(".cart-qty-dec").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const line = (this.state.startingPurchases || []).find((entry) => entry.uuid === uuid);
+      if (!line) return;
+      this.state.startingPurchases = setPurchaseQty(this.state.startingPurchases, uuid, (Number(line.qty) || 1) - 1);
+      this.render();
+    });
+
+    html.find(".cart-qty-inc").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      this._buyStartingGear(uuid, 1);
+    });
+
+    html.find(".remove-starting-gear").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      this.state.startingPurchases = removePurchase(this.state.startingPurchases, uuid);
+      this.render();
+    });
+
     html.find(".feat-choice").click((ev) => {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid || "";
@@ -2289,6 +2548,12 @@ export class CharacterWizard extends BaseApplication {
         } else if (prop === "startingGold.customGp") {
           const val = Math.max(0, Number(el.value) || 0);
           this.state.startingGold = { ...(this.state.startingGold || {}), mode: "custom", customGp: val };
+        } else if (prop === "equipmentSearch") {
+          this.state.equipmentSearch = el.value;
+        } else if (prop === "equipmentSort") {
+          this.state.equipmentSort = el.value;
+        } else if (prop === "equipmentBuyQty") {
+          this.state.equipmentBuyQty = clampPurchaseQty(el.value) || 1;
         } else if (prop === "featSearch") {
           this.state.featSearch = el.value;
         } else if (prop === "featTypeFilter") {
@@ -2563,6 +2828,27 @@ export class CharacterWizard extends BaseApplication {
         }
       }
     }
+    if ((this.state.startingPurchases || []).length) {
+      await this._loadEquipmentChoices();
+    }
+    const applyGold = this._startingGoldContext({
+      isLevel0,
+      chosenClasses,
+      totalLevel: this._getTotalCharacterLevel(allowGestalt) || 1
+    });
+    if (applyGold.mode === "roll" && !applyGold.hasRoll && (this.state.startingPurchases || []).length) {
+      ui.notifications.warn("Roll starting gold before finishing, or clear purchased equipment.");
+      return;
+    }
+    const applyBudget = remainingBudgetCp(
+      this._wizardBudgetCp(applyGold),
+      this.state.startingPurchases,
+      this._equipmentCatalogMap()
+    );
+    if (applyBudget.overspent) {
+      ui.notifications.warn("Starting equipment costs more than your remaining gold. Sell something back or raise starting gold.");
+      return;
+    }
 
     const savedActor = actorForPersist(this.actor);
     if (!savedActor) {
@@ -2601,25 +2887,17 @@ export class CharacterWizard extends BaseApplication {
       updates[`system.abilities.${a}.value`] = finalAbilities[a];
     }
 
-    if (!isLevel0) {
-      const goldState = this.state.startingGold || { mode: "average", rolledGp: null, customGp: 0 };
-      if (goldState.mode && goldState.mode !== "none") {
-        const chosenStubs = chosenClasses
-          .map((entry) => this.classChoices.find((c) => c.uuid === entry.uuid))
-          .filter(Boolean)
-          .map((c) => ({ name: c.name, system: { startingGold: c.startingGold, variantOf: c.variantOf } }));
-        const totalLvl = this._getTotalCharacterLevel(allowGestalt) || 1;
-        const effectiveMode = goldState.mode === "wbl" && totalLvl < 2 ? "average" : goldState.mode;
-        const goldRes = computeStartingGold({
-          mode: effectiveMode,
-          classes: chosenStubs,
-          totalLevel: totalLvl,
-          rolledGp: goldState.rolledGp,
-          customGp: goldState.customGp
-        });
-        if (goldRes.gp > 0) {
-          updates["system.currency"] = startingGoldToCurrency(goldRes.gp);
-        }
+    {
+      const purchases = this.state.startingPurchases || [];
+      const budgetCp = this._wizardBudgetCp(applyGold);
+      const spent = remainingBudgetCp(budgetCp, purchases, this._equipmentCatalogMap());
+      const remainingCp = Math.max(0, spent.remainingCp);
+      if (applyGold.mode === "none") {
+        if (purchases.length) updates["system.currency"] = walletFromCp(remainingCp);
+      } else if (applyGold.mode === "roll" && !applyGold.hasRoll) {
+        // Leave existing currency until the player rolls starting gold.
+      } else if (budgetCp > 0 || purchases.length) {
+        updates["system.currency"] = walletFromCp(remainingCp);
       }
     }
 
@@ -2801,6 +3079,9 @@ export class CharacterWizard extends BaseApplication {
         spellItems.push(spellData);
       }
       if (spellItems.length) await this.actor.createEmbeddedDocuments("Item", spellItems);
+    }
+    if ((this.state.startingPurchases || []).length) {
+      await this._applyStartingPurchases();
     }
     if (grantedFeatures.length) {
       const existingFeatureNames = new Set(this.actor.items.filter((i) => i.type === "feature").map((i) => i.name.toLowerCase()));
