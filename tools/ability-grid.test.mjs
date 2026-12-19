@@ -4,11 +4,16 @@ import assert from "node:assert/strict";
 import {
   GRID_CELL_COUNT,
   GRID_LINES,
+  GRID_ROLL_FORMULA,
+  activeGridDice,
   createEmptyGridState,
+  dieNeedsAbilityReroll,
   getGridLine,
   getLineBonusTotal,
   getLineSum,
   getLineValues,
+  gridHasUnrerolledLowFaces,
+  rollGridCellDice,
   scoreGridRoll,
 } from "../module/helpers/ability-grid.mjs";
 
@@ -31,6 +36,35 @@ test("scoreGridRoll drops the single lowest die when fewer than three 6s", () =>
     droppedIndex: 0,
     keptAll: false,
   });
+});
+
+test("grid rolls reroll 1s and 2s until every die is 3 or higher", async () => {
+  assert.equal(GRID_ROLL_FORMULA, "4d6rr<3");
+  assert.equal(dieNeedsAbilityReroll(1), true);
+  assert.equal(dieNeedsAbilityReroll(2), true);
+  assert.equal(dieNeedsAbilityReroll(3), false);
+  assert.equal(dieNeedsAbilityReroll(6), false);
+
+  const sequence = [1, 2, 6, 2, 4, 1, 5, 3, 2, 6];
+  let i = 0;
+  const dice = await rollGridCellDice(() => sequence[i++]);
+  assert.deepEqual(dice, [6, 4, 5, 3]);
+  assert.equal(i, 8);
+
+  assert.deepEqual(
+    activeGridDice([
+      { result: 1, active: false, rerolled: true },
+      { result: 2, active: false, rerolled: true },
+      { result: 6, active: true },
+      { result: 4, active: true },
+      { result: 5, active: true },
+      { result: 3, active: true },
+    ]),
+    [6, 4, 5, 3],
+  );
+
+  assert.equal(gridHasUnrerolledLowFaces([{ dice: [6, 4, 5, 2] }]), true);
+  assert.equal(gridHasUnrerolledLowFaces([{ dice: [6, 4, 5, 3] }]), false);
 });
 
 test("scoreGridRoll keeps all four dice when three or more 6s are rolled", () => {

@@ -1,7 +1,8 @@
 /**
  * Pure 3.5e SRD 6x6 ability-grid generation helpers.
- * Rule: roll 4d6; drop the lowest die, EXCEPT if at least three dice in the
- * original roll are 6s, keep all four dice (totals 19–24).
+ * Rule: roll 4d6 and reroll every 1 or 2 until the die shows 3–6.
+ * Then drop the lowest die, EXCEPT if at least three of the kept dice are 6s,
+ * keep all four dice (totals 19–24).
  * Fill a 6x6 grid (36 cells) in row-major order, then pick any of the 14
  * straight lines (6 rows, 6 columns, 2 main diagonals) and assign to abilities.
  */
@@ -9,8 +10,61 @@
 export const GRID_SIZE = 6;
 export const GRID_CELL_COUNT = GRID_SIZE * GRID_SIZE;
 
+/** Foundry formula: 4d6, recursively reroll results below 3 (1s and 2s). */
+export const GRID_ROLL_FORMULA = "4d6rr<3";
+
 /**
- * Score a single 4d6 roll.
+ * True when a d6 face must be rerolled for grid ability generation.
+ * @param {number} face
+ */
+export function dieNeedsAbilityReroll(face) {
+  const n = Math.floor(Number(face) || 0);
+  return n <= 2;
+}
+
+/**
+ * Keep the active faces from a Foundry DiceTerm result list.
+ * Rerolled dice are inactive and must not be scored.
+ * @param {Array<{ result?: number, active?: boolean, rerolled?: boolean }>} results
+ * @returns {number[]}
+ */
+export function activeGridDice(results) {
+  return Array.from(results ?? [])
+    .filter((r) => r && r.active !== false && !r.rerolled)
+    .map((r) => Math.max(1, Math.min(6, Math.floor(Number(r.result) || 1))));
+}
+
+/**
+ * Roll four d6 faces, rerolling each 1 or 2 until it shows 3–6.
+ * @param {() => (number|Promise<number>)} rollFace
+ * @returns {Promise<number[]>}
+ */
+export async function rollGridCellDice(rollFace) {
+  const dice = [];
+  for (let i = 0; i < 4; i++) {
+    let face = Math.floor(Number(await rollFace()) || 1);
+    let guard = 0;
+    while (dieNeedsAbilityReroll(face) && guard < 64) {
+      face = Math.floor(Number(await rollFace()) || 1);
+      guard++;
+    }
+    if (dieNeedsAbilityReroll(face)) face = 3;
+    dice.push(Math.max(1, Math.min(6, face)));
+  }
+  return dice;
+}
+
+/**
+ * True when a saved grid still contains a 1 or 2 that the current rule would reroll.
+ * @param {Array<object|null>|null|undefined} cells
+ */
+export function gridHasUnrerolledLowFaces(cells) {
+  if (!Array.isArray(cells)) return false;
+  return cells.some((cell) => Array.isArray(cell?.dice) && cell.dice.some((d) => dieNeedsAbilityReroll(d)));
+}
+
+/**
+ * Score a single 4d6 roll after 1s and 2s have been rerolled.
  * @param {number[]} dice
  * @returns {{ dice: number[], total: number, droppedIndex: number, keptAll: boolean }}
  */

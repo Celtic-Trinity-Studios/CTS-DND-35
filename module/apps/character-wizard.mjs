@@ -35,7 +35,7 @@ import { groupClassesWithVariants, isVariantClass } from "../helpers/srd-variant
 import { TEMPLATE_KINDS, formatTemplateSummary, normalizeTemplateSystem } from "../helpers/creature-templates.mjs";
 import { applyTemplateToActor } from "../utils/apply-template.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
-import { createEmptyGridState, getGridLine, getLineSum, getLineValues } from "../helpers/ability-grid.mjs";
+import { createEmptyGridState, getGridLine, getLineSum, getLineValues, gridHasUnrerolledLowFaces } from "../helpers/ability-grid.mjs";
 import { AbilityGridApp } from "./ability-grid-app.mjs";
 import { formatSourceLabel, getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
 import {
@@ -2861,6 +2861,10 @@ export class CharacterWizard extends BaseApplication {
       this._abilityGridApp.raceAbilities = this._getActiveRaceDef().abilities || {};
       this._abilityGridApp.render(false, { focus: true });
       return;
+    }
+    if (gridHasUnrerolledLowFaces(this.state.abilityGrid?.cells)) {
+      this.state.abilityGrid = createEmptyGridState();
+      ui.notifications?.info("6×6 grid rolls now reroll 1s and 2s. Roll the grid again.");
     }
     this._abilityGridApp = new AbilityGridApp({
       gridState: this.state.abilityGrid,

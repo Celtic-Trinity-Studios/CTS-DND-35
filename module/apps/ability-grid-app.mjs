@@ -1,6 +1,6 @@
 /**
  * CTS 3.5e SRD — 6x6 Ability Score Grid Window
- * Rolls 4d6 (drop lowest; keep all 4 if three or more 6s appear in the roll)
+ * Rolls 4d6 (reroll 1s and 2s; drop lowest; keep all 4 if three or more 6s appear)
  * into a 6x6 grid in order, lets the player select any row, column, or diagonal,
  * and assigns those 6 scores to STR/DEX/CON/INT/WIS/CHA.
  */
@@ -8,12 +8,17 @@
 import {
   GRID_CELL_COUNT,
   GRID_LINES,
+  GRID_ROLL_FORMULA,
   GRID_SIZE,
+  activeGridDice,
   createEmptyGridState,
+  dieNeedsAbilityReroll,
   getGridLine,
   getLineBonusTotal,
   getLineSum,
   getLineValues,
+  gridHasUnrerolledLowFaces,
+  rollGridCellDice,
   scoreGridRoll,
 } from "../helpers/ability-grid.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
@@ -58,6 +63,11 @@ export class AbilityGridApp extends BaseApplication {
     } else {
       this.gridState = base;
     }
+    this._staleLowFaces = gridHasUnrerolledLowFaces(this.gridState.cells);
+    if (this._staleLowFaces) {
+      this.gridState = createEmptyGridState();
+      this.lastRolledIndex = -1;
+    }
   }
 
   /** @override */
@@ -83,11 +93,20 @@ export class AbilityGridApp extends BaseApplication {
     return n;
   }
 
-  async _rollOne4d6() {
-    const roll = new foundry.dice.Roll("4d6");
+  async _rollDieFace() {
+    const roll = new foundry.dice.Roll("1d6");
     await roll.evaluate();
-    const term = roll.terms?.find((t) => Array.isArray(t.results));
-    const dice = term ? term.results.map((r) => r.result) : [1, 1, 1, 1];
+    return Math.trunc(Number(roll.total) || 1);
+  }
+
+  async _rollOne4d6() {
+    const roll = new foundry.dice.Roll(GRID_ROLL_FORMULA);
+    await roll.evaluate();
+    const term = roll.dice?.[0] ?? roll.terms?.find((t) => Array.isArray(t.results));
+    let dice = Array.isArray(term?.values) ? term.values.map((d) => Math.trunc(Number(d) || 1)) : activeGridDice(term?.results);
+    if (dice.length !== 4 || dice.some((d) => dieNeedsAbilityReroll(d))) {
+      dice = await rollGridCellDice(() => this._rollDieFace());
+    }
     return scoreGridRoll(dice);
   }
 
@@ -240,7 +259,7 @@ export class AbilityGridApp extends BaseApplication {
         const content =
           `<div class="cts-dnd-35 chat-card">` +
           `<h3>6×6 Ability Grid — ${_escapeHtml(line.label)}</h3>` +
-          `<p class="notes">Bonus total: <strong>${_formatSigned(bonus)}</strong> · Sum: <strong>${sum}</strong> · 4d6 drop lowest (keep all 4 on three 6s)</p>` +
+          `<p class="notes">Bonus total: <strong>${_formatSigned(bonus)}</strong> · Sum: <strong>${sum}</strong> · 4d6 drop lowest, reroll 1s and 2s (keep all 4 on three 6s)</p>` +
           `<ul style="margin:4px 0 0 16px; padding:0;">${rowsHtml}</ul>` +
           `</div>`;
         await ChatMessageDoc.create({ speaker, flavor: "6×6 Ability Score Grid", content });
@@ -317,7 +336,7 @@ export class AbilityGridApp extends BaseApplication {
             ? entry.dice.map((d, di) => ({ value: d, dropped: di === entry.droppedIndex }))
             : [],
           title: entry
-            ? `Cell ${idx + 1}: ${entry.total} [${entry.dice.join(", ")}]${entry.keptAll ? " — Three 6s! Kept all 4 dice" : ""}`
+            ? `Cell ${idx + 1}: ${entry.total} [${entry.dice.join(", ")}]${entry.keptAll ? " — Three 6s! Kept all 4 dice" : ""} (1s and 2s rerolled)`
             : `Cell ${idx + 1} (unrolled)`,
         });
       }

@@ -350,7 +350,7 @@
             <option value="array" {{#if (cts-eq state.abilityMethod "array")}}selected{{/if}}>Standard Array (15, 14, 13, 12, 10, 8)</option>
             <option value="pointbuy" {{#if (cts-eq state.abilityMethod "pointbuy")}}selected{{/if}}>Point Buy (25 pts)</option>
             <option value="roll" {{#if (cts-eq state.abilityMethod "roll")}}selected{{/if}}>Roll 4d6 drop lowest</option>
-            <option value="grid6x6" {{#if (cts-eq state.abilityMethod "grid6x6")}}selected{{/if}}>6×6 Grid (4d6 drop lowest, keep 4 on three 6s)</option>
+            <option value="grid6x6" {{#if (cts-eq state.abilityMethod "grid6x6")}}selected{{/if}}>6×6 Grid (4d6 drop lowest, reroll 1s and 2s, keep 4 on three 6s)</option>
           </select>
         </div>
         {{#if isRollMethod}}
@@ -434,7 +434,7 @@
               </table>
               <p class="notes" style="margin-top:8px;">Extra feats may be bought repeatedly: 1st costs <strong>2 pts</strong>, 2nd costs <strong>3 pts</strong>, 3rd costs <strong>4 pts</strong>, etc. Racial modifiers are applied after allocation.</p>
             {{else if isGridMethod}}
-              <p>Roll <strong>4d6 drop lowest</strong> 36 times in order to fill a 6×6 grid. Whenever <strong>three or more 6s</strong> appear in the original roll, keep all four dice (up to 24). Then pick any row, column, or diagonal and assign the 6 scores to your abilities.</p>
+              <p>Roll <strong>4d6 drop lowest</strong> 36 times in order to fill a 6×6 grid. <strong>Reroll 1s and 2s</strong> until every die shows 3 or higher. Whenever <strong>three or more 6s</strong> remain, keep all four dice (up to 24). Then pick any row, column, or diagonal and assign the 6 scores to your abilities.</p>
               {{#if abilityGridSummary.applied}}
               <div class="wizard-grid-summary-box">
                 <p><strong>Selected Line:</strong> {{abilityGridSummary.lineLabel}} (Total: <strong>{{abilityGridSummary.lineSum}}</strong>)</p>
