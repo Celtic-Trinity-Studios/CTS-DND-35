@@ -206,6 +206,7 @@ export class HouseRulesApp extends foundry.appv1.api.FormApplication {
       massiveDamageRule: String(formData.massiveDamageRule || "50"),
       potionsAsSwiftAction: Boolean(formData.potionsAsSwiftAction),
       autoApplySpellEffects: Boolean(formData.autoApplySpellEffects),
+      divineHealingWarlock: Boolean(formData.divineHealingWarlock),
 
       classLevelXp: Boolean(formData.classLevelXp),
       xpCurve: String(formData.xpCurve || "d35"),

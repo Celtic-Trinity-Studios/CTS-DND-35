@@ -29,6 +29,7 @@ export const DEFAULT_HOUSE_RULES = Object.freeze({
 
   // --- Spellcasting & Automation ---
   autoApplySpellEffects: true,
+  divineHealingWarlock: false,
 
   // --- Character & Skills ---
   classLevelXp: false,
@@ -168,6 +169,7 @@ export function normalizeHouseRules(raw = {}) {
     potionsAsSwiftAction: asBool(src.potionsAsSwiftAction, DEFAULT_HOUSE_RULES.potionsAsSwiftAction),
 
     autoApplySpellEffects: asBool(src.autoApplySpellEffects, DEFAULT_HOUSE_RULES.autoApplySpellEffects),
+    divineHealingWarlock: asBool(src.divineHealingWarlock, DEFAULT_HOUSE_RULES.divineHealingWarlock),
 
     classLevelXp: asBool(src.classLevelXp, DEFAULT_HOUSE_RULES.classLevelXp),
     xpCurve: asEnum(src.xpCurve, XP_CURVES, DEFAULT_HOUSE_RULES.xpCurve),

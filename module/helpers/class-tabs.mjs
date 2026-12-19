@@ -458,6 +458,8 @@ function buildClassSpecialPanel({ kind, name, level, spellcasting, specialClasse
         known,
         energyChoices: ["acid", "cold", "electricity", "fire", "sonic"],
         blastDc: 10 + (warlock.blast?.spellLevel || 1) + (Number(actorSystem?.abilities?.cha?.mod) || 0),
+        divineAllowed: warlock.divineAllowed === true,
+        divine: warlock.divine === true,
       },
     };
   }

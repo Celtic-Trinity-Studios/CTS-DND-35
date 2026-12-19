@@ -342,9 +342,20 @@
       {{#if this.special.warlock.dr}}<div class="cts-stat-box"><span>DR</span><strong>{{this.special.warlock.dr}}/cold iron</strong></div>{{/if}}
       {{#if this.special.warlock.resilience}}<div class="cts-stat-box"><span>Fiendish Resilience</span><strong>Fast healing {{this.special.warlock.resilience}}</strong></div>{{/if}}
     </div>
-    <p class="cts-tab-hint">Eldritch blast is a {{this.special.warlock.blast.rangeFt}} ft ranged touch attack. Equivalent spell level {{this.special.warlock.blast.spellLevel}}, caster level {{this.special.warlock.blast.casterLevel}}.{{#if this.special.warlock.detectMagic}} Detect magic at will.{{/if}}{{#if this.special.warlock.deceiveItem}} Deceive item: take 10 on Use Magic Device even if threatened.{{/if}}</p>
+    <p class="cts-tab-hint">{{#if this.special.warlock.divine}}Divine {{/if}}Eldritch blast is a {{this.special.warlock.blast.rangeFt}} ft ranged touch attack. Equivalent spell level {{this.special.warlock.blast.spellLevel}}, caster level {{this.special.warlock.blast.casterLevel}}.{{#if this.special.warlock.divine}} Invocations are divine, and a healing blast restores the same dice to a living creature.{{/if}}{{#if this.special.warlock.detectMagic}} Detect magic at will.{{/if}}{{#if this.special.warlock.deceiveItem}} Deceive item: take 10 on Use Magic Device even if threatened.{{/if}}</p>
+    {{#if this.special.warlock.divineAllowed}}
+    {{#if @root.editable}}
+    <label class="cts-special-actions">
+      <input type="checkbox" class="cts-warlock-divine" {{#if this.special.warlock.divine}}checked{{/if}} />
+      Divine warlock
+    </label>
+    {{/if}}
+    {{/if}}
     <div class="cts-special-actions">
       <button type="button" class="cts-btn secondary cts-warlock-blast" title="Roll eldritch blast"><i class="fas fa-bolt"></i> Eldritch Blast</button>
+      {{#if this.special.warlock.divine}}
+      <button type="button" class="cts-btn secondary cts-warlock-heal" title="Roll healing blast"><i class="fas fa-heart"></i> Healing Blast</button>
+      {{/if}}
       {{#if this.special.warlock.resilience}}
       <button type="button" class="cts-btn secondary cts-warlock-resilience" {{#if this.special.warlock.resilienceUsed}}disabled{{/if}}>{{#if this.special.warlock.resilienceUsed}}Resilience used{{else}}Use Fiendish Resilience{{/if}}</button>
       {{/if}}

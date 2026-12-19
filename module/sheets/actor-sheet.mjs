@@ -19,9 +19,12 @@ import { buildClassTabEntries, formatClassLevelSummary } from "../helpers/class-
 import {
   essentiaCapacity,
   findSoulmeld,
+  healingBlastEffect,
   infusionItemData,
   specialClassKind,
 } from "../helpers/special-classes.mjs";
+import { computeHealingApplication } from "../helpers/spell-automation.mjs";
+import { applyDamageToTarget } from "../utils/combat-damage.mjs";
 import {
   clampPreparedSpellCount,
   formatPreparedLimitMessage,
@@ -1126,6 +1129,15 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ev.preventDefault();
       await this._rollEldritchBlast();
     });
+    html.on("click", ".cts-warlock-heal", async (ev) => {
+      ev.preventDefault();
+      await this._rollEldritchBlast({ healing: true });
+    });
+    html.on("change", ".cts-warlock-divine", async (ev) => {
+      if (!this.isEditable) return;
+      if (!getHouseRules().divineHealingWarlock) return;
+      await this.actor.update({ "system.spellcasting.warlock.divine": ev.currentTarget.checked === true });
+    });
     html.on("click", ".cts-warlock-resilience", async (ev) => {
       ev.preventDefault();
       if (!this.isEditable) return;
@@ -1696,24 +1708,67 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     await this.actor.update({ [`system.skills.-=${skillKey}`]: null });
   }
 
-  async _rollEldritchBlast() {
+  async _rollEldritchBlast({ healing = false } = {}) {
     const warlock = this.actor.system.specialClasses?.warlock;
     if (!warlock?.blast) return;
+    if (healing && !warlock.divine) {
+      ui.notifications.warn("Healing blast is available to a divine warlock.");
+      return;
+    }
     const bab = Math.floor(Number(this.actor.system.attributes?.bab?.total) || 0);
     const dex = Math.floor(Number(this.actor.system.abilities?.dex?.mod) || 0);
     const attack = new Roll(`1d20 + ${bab + dex}`);
-    const damage = new Roll(warlock.blast.damage);
+    const blastRoll = new Roll(warlock.blast.damage);
     await attack.evaluate();
-    await damage.evaluate();
+    await blastRoll.evaluate();
     const cha = Math.floor(Number(this.actor.system.abilities?.cha?.mod) || 0);
     const dc = 10 + warlock.blast.spellLevel + cha;
+    const label = healing ? "Healing blast" : "Eldritch blast";
     await attack.toMessage({
       speaker: ChatMessage.getSpeaker({ actor: this.actor }),
-      flavor: `Eldritch blast ranged touch (CL ${warlock.blast.casterLevel}, DC ${dc}, ${warlock.blast.rangeFt} ft)`,
+      flavor: `${label} ranged touch (CL ${warlock.blast.casterLevel}, DC ${dc}, ${warlock.blast.rangeFt} ft)`,
     });
-    await damage.toMessage({
+    await blastRoll.toMessage({
       speaker: ChatMessage.getSpeaker({ actor: this.actor }),
-      flavor: `Eldritch blast damage (${warlock.blast.damage})`,
+      flavor: `${label} ${healing ? "healing" : "damage"} (${warlock.blast.damage})`,
+    });
+    if (!healing) return;
+    if (!getHouseRules().autoApplySpellEffects) return;
+
+    const target = game.user?.targets?.size ? Array.from(game.user.targets)[0] : null;
+    const targetActor = target?.actor;
+    if (!targetActor) {
+      ui.notifications.info("Healing blast rolled. Target a creature to apply healing or undead damage.");
+      return;
+    }
+    const creatureType = targetActor.system?.details?.creatureType || targetActor.system?.traits?.type || "";
+    const effect = healingBlastEffect(creatureType);
+    const amount = Math.max(0, Math.floor(Number(blastRoll.total) || 0));
+    if (effect === "none") {
+      await ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ actor: this.actor }),
+        content: `<p>Healing blast has no effect on ${foundry.utils.escapeHTML(targetActor.name)}.</p>`,
+      });
+      return;
+    }
+    if (effect === "damage") {
+      const applied = await applyDamageToTarget(targetActor, {
+        amount,
+        sourceActorName: this.actor.name,
+        attackName: "Healing blast",
+      });
+      if (!applied?.ok) ui.notifications.warn(applied?.error || "Could not apply healing blast damage.");
+      return;
+    }
+    if (!targetActor.isOwner && !game.user?.isGM) {
+      ui.notifications.info(`Healing blast restores ${amount} HP to ${targetActor.name}.`);
+      return;
+    }
+    const calc = computeHealingApplication({ hp: targetActor.system?.attributes?.hp || {}, amount });
+    if (Object.keys(calc.patch).length) await targetActor.update(calc.patch);
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ actor: this.actor }),
+      content: `<p>Healing blast restores <strong>${calc.healed}</strong> HP to ${foundry.utils.escapeHTML(targetActor.name)}.</p>`,
     });
   }
 

@@ -2,7 +2,7 @@
 
 # CTS 3.5e SRD — House Rules Wiki
 
-Complete reference for all **40 configurable house rules**, **3 presets**, table/deck sources, deep-dive guides, and XP advancement tables in **CTS 3.5e SRD**.
+Complete reference for all **41 configurable house rules**, **3 presets**, table/deck sources, deep-dive guides, and XP advancement tables in **CTS 3.5e SRD**.
 
 ## Opening in Foundry VTT
 
@@ -13,7 +13,7 @@ Complete reference for all **40 configurable house rules**, **3 presets**, table
 
 - [Presets](#presets)
 - [Crits & Fumbles](#crits--fumbles) (11)
-- [Combat & Spells](#combat--spells) (7)
+- [Combat & Spells](#combat--spells) (8)
 - [Character & Skills](#character--skills) (15)
 - [Health & Rest](#health--rest) (3)
 - [Rolls & Checks](#rolls--checks) (4)
@@ -247,6 +247,7 @@ When using the built-in Pathfinder-style tables, the system automatically rolls 
 | [Massive Damage Threshold](#massive-damage-threshold) | `massiveDamageRule` | 50+ damage (RAW 3.5e) | 50+ damage (RAW 3.5e) |
 | [Drink Potion as a Swift Action](#drink-potion-as-a-swift-action) | `potionsAsSwiftAction` | Disabled | Disabled |
 | [Auto-Apply Spell Buffs, Changes & Damage](#auto-apply-spell-buffs-changes--damage) | `autoApplySpellEffects` | Enabled | Enabled |
+| [Divine Healing Warlocks](#divine-healing-warlocks) | `divineHealingWarlock` | Disabled | Disabled |
 
 ### Combat Rules
 
@@ -345,6 +346,16 @@ A popular action-economy house rule tracked here as a table-rule reminder. Drink
 When enabled, casting a spell with targets applies its parsed Active Effects/buffs (including size changes and automatic token resizing such as *Enlarge Person* / *Reduce Person*), status conditions, damage, healing, and temporary HP. Turn OFF if you prefer spells to post chat cards only so the GM/players can apply effects manually.
 
 **RAW 3.5e:** Foundry VTT automation preference (not a tabletop rule).
+
+#### Divine Healing Warlocks
+
+> Lets a warlock be divine, with invocations that ignore arcane spell failure and a blast that can heal living creatures.
+
+- **Key:** `divineHealingWarlock` | **RAW:** Disabled | **CTS Default:** Disabled
+
+When enabled, each warlock can be marked divine on the class tab. A divine warlock's invocations count as divine magic, so armor does not impose arcane spell failure. The warlock can fire a healing blast instead of a damaging eldritch blast. The healing blast is a ranged touch attack with the same dice as eldritch blast. It heals a living creature for that amount, deals that damage to undead, and has no effect on constructs or objects. Eldritch blast remains available for normal damage.
+
+**RAW 3.5e:** Warlock invocations are arcane spell-like abilities, and eldritch blast deals damage. Healing blast is a divine gift used by the Eldritch Disciple prestige class.
 
 ## Character & Skills
 

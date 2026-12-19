@@ -1400,6 +1400,16 @@ export class CTSDND35Actor extends Actor {
     systemData.incarnum ??= {};
     if (!Array.isArray(systemData.incarnum.shaped)) systemData.incarnum.shaped = [];
     const special = buildSpecialClassState(this, systemData);
+    if (special.warlock) {
+      const allowed = Boolean(getHouseRules().divineHealingWarlock);
+      special.warlock.divineAllowed = allowed;
+      special.warlock.divine = allowed && special.warlock.divine === true;
+      for (const row of systemData.spellcasting?.summary || []) {
+        if (row?.preparation === "invocation" || String(row?.className || "").toLowerCase() === "warlock") {
+          row.divine = special.warlock.divine;
+        }
+      }
+    }
     systemData.specialClasses = special;
     if (special.artificer) {
       systemData.spellcasting.craftReserve = {

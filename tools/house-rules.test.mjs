@@ -148,6 +148,8 @@ assert.equal(buildHouseRuleInitiativeFormula(-2, "1d10"), "1d10 - 2");
 // --- All bonuses stack ---
 assert.equal(DEFAULT_HOUSE_RULES.stackAllBonuses, false);
 assert.equal(RAW_D35_RULES.stackAllBonuses, false);
+assert.equal(DEFAULT_HOUSE_RULES.divineHealingWarlock, false);
+assert.equal(normalizeHouseRules({ divineHealingWarlock: "true" }).divineHealingWarlock, true);
 assert.equal(normalizeHouseRules({ stackAllBonuses: "true" }).stackAllBonuses, true);
 assert.equal(normalizeHouseRules({ stackAllBonuses: "false" }).stackAllBonuses, false);
 assert.equal(countActiveHouseRules({ ...RAW_D35_RULES, stackAllBonuses: true }), 1);

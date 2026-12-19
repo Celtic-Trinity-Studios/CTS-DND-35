@@ -521,7 +521,8 @@ export function buildSpellDerived(spellSystem = {}, summary = [], actorSystem = 
   const override = spellSystem.save?.dc;
   const dc = override != null && override !== "" && Number.isFinite(Number(override)) ? Math.floor(Number(override)) : computedDc;
   const saveAbility = inferSaveAbility(spellSystem);
-  const arcane = String(caster?.type || "").toLowerCase().includes("arcane") || invocation;
+  const divineInvocation = invocation && caster?.divine === true;
+  const arcane = (String(caster?.type || "").toLowerCase().includes("arcane") || invocation) && !divineInvocation;
   const verbal = spellSystem.components?.verbal !== false && !meta.silent;
   const somatic = spellSystem.components?.somatic !== false && !meta.still;
   const armorAsf = arcane && somatic && !infusion ? Math.max(0, Math.floor(Number(actorSystem.spellcasting?.arcaneSpellFailureTotal) || 0)) : 0;

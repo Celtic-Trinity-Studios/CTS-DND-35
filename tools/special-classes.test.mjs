@@ -11,6 +11,7 @@ import {
   soulmeldSaveDc,
   soulmeldsForClass,
   specialClassKind,
+  healingBlastEffect,
   warlockEldritchBlast,
   warlockInvocationsKnown,
   warlockMaxInvocationGrade,
@@ -45,6 +46,9 @@ assert.equal(warlockEldritchBlast(13).damage, "6d6");
 assert.equal(warlockEldritchBlast(14).damage, "7d6");
 assert.equal(warlockEldritchBlast(17).damage, "8d6");
 assert.equal(warlockEldritchBlast(20).damage, "9d6");
+assert.equal(healingBlastEffect("Humanoid"), "heal");
+assert.equal(healingBlastEffect("Undead"), "damage");
+assert.equal(healingBlastEffect("Construct"), "none");
 
 const parsed = parseInvocationLabel("Eldritch Spear (Least; 2nd; Blast Shape)");
 assert.equal(parsed.grade, "least");
@@ -112,6 +116,7 @@ const state = buildSpecialClassState(actor, {
 });
 assert.equal(state.warlock.blast.damage, "3d6");
 assert.equal(state.warlock.invocationsKnown, 3);
+assert.equal(state.warlock.divine, false);
 assert.equal(state.artificer.craftReserve, 12);
 assert.equal(state.meldshapers[0].soulmelds, 3);
 assert.equal(state.essentiaPool, 2);

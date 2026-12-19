@@ -441,6 +441,13 @@ export function warlockEldritchBlast(level) {
   };
 }
 
+export function healingBlastEffect(creatureType = "") {
+  const type = String(creatureType || "").toLowerCase();
+  if (/\b(construct|object)\b/.test(type)) return "none";
+  if (/\bundead\b/.test(type)) return "damage";
+  return "heal";
+}
+
 export function warlockDamageReduction(level) {
   const lvl = clampLevel(level);
   if (lvl >= 19) return 5;
@@ -764,6 +771,7 @@ export function buildSpecialClassState(actor, systemData = {}) {
       resilienceUsed: stored.resilienceUsed === true,
       detectMagic: levels.warlock >= 2,
       deceiveItem: levels.warlock >= 4,
+      divine: stored.divine === true,
     };
   }
 
