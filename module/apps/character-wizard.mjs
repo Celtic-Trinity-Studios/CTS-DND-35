@@ -960,10 +960,21 @@ export class CharacterWizard extends BaseApplication {
       priceLabel: `${formatGp(item.price)} gp`,
       maxQty: maxAffordableQty(item, Math.max(0, budget.remainingCp))
     }));
-    if (this.state.activeEquipmentUuid && !list.some((item) => item.uuid === this.state.activeEquipmentUuid)) {
-      this.state.activeEquipmentUuid = list[0]?.uuid || "";
+    let active = list.find((item) => item.uuid === this.state.activeEquipmentUuid) || null;
+    if (!active && this.state.activeEquipmentUuid) {
+      const catalogItem = catalog.get(this.state.activeEquipmentUuid);
+      if (catalogItem) {
+        active = {
+          ...catalogItem,
+          priceLabel: `${formatGp(catalogItem.price)} gp`,
+          maxQty: maxAffordableQty(catalogItem, Math.max(0, budget.remainingCp))
+        };
+      }
     }
-    const active = list.find((item) => item.uuid === this.state.activeEquipmentUuid) || null;
+    if (!active) {
+      this.state.activeEquipmentUuid = list[0]?.uuid || "";
+      active = list[0] || null;
+    }
     const buyQty = clampPurchaseQty(this.state.equipmentBuyQty) || 1;
     const maxQty = active ? maxAffordableQty(active, Math.max(0, budget.remainingCp)) : 0;
     const safeBuyQty = maxQty > 0 ? Math.min(buyQty, maxQty) : 1;
@@ -2355,7 +2366,7 @@ export class CharacterWizard extends BaseApplication {
       }
     });
 
-    html.find(".equipment-choice").click((ev) => {
+    html.find(".equipment-choice, .equipment-cart-choice").click((ev) => {
       if (ev.target.closest("input, button")) return;
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid || "";

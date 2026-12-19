@@ -914,50 +914,45 @@
       {{/if}}
 
       {{#if isStep10}}
-      <div class="wizard-selected-classes wizard-starting-gold-panel">
-        <div class="wizard-selected-classes-head wizard-starting-gold-head">
-          <strong><i class="fas fa-coins"></i> Starting Gold</strong>
-          <span class="notes">{{startingGold.sourceClass}}: <strong>{{startingGold.formulaDisplay}} gp</strong> (avg {{startingGold.averageGp}} gp) — Result: <span class="wizard-starting-gold-result">{{startingGold.gpLabel}}</span></span>
-        </div>
-        <div class="wizard-starting-gold-controls">
-          <div class="wizard-availability-toggle" role="group" aria-label="Starting gold method">
-            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "average")}} active{{/if}}" data-gold-mode="average">Average</button>
-            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "roll")}} active{{/if}}" data-gold-mode="roll">Roll</button>
-            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "max")}} active{{/if}}" data-gold-mode="max">Max</button>
-            {{#if startingGold.showWbl}}
-            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "wbl")}} active{{/if}}" data-gold-mode="wbl">WBL (Lvl {{totalCharacterLevel}})</button>
-            {{/if}}
-            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "custom")}} active{{/if}}" data-gold-mode="custom">Custom</button>
-            <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "none")}} active{{/if}}" data-gold-mode="none">None</button>
-          </div>
-          {{#if (cts-eq startingGold.mode "roll")}}
-          <button type="button" class="cts-btn roll-starting-gold-btn" data-formula="{{startingGold.formula}}"><i class="fas fa-dice"></i> Roll {{startingGold.formulaDisplay}}</button>
-          {{/if}}
-          {{#if (cts-eq startingGold.mode "custom")}}
-          <label class="wizard-starting-gold-custom">
-            <input type="number" data-prop="startingGold.customGp" value="{{startingGold.customGp}}" min="0" step="1" /> gp
-          </label>
-          {{/if}}
-        </div>
-        {{#if startingEquipment.overspent}}
-        <p class="notes wizard-merchant-warning">Purchased gear costs more than your current gold. Sell something back or raise starting gold before clicking Play.</p>
-        {{/if}}
-        {{#if startingEquipment.needsRoll}}
-        <p class="notes wizard-merchant-warning">Roll starting gold to open the merchant list.</p>
-        {{/if}}
-      </div>
       <div class="wizard-merchant-shop">
-        <header class="cts-merchant-header wizard-merchant-header">
-          <div>
-            <strong><i class="fas fa-store"></i> Starting Equipment Merchant</strong>
-            <div class="notes">Only items you can still afford are listed.</div>
+        <div class="wizard-selected-classes wizard-starting-gold-panel wizard-merchant-goldbar">
+          <div class="wizard-selected-classes-head wizard-starting-gold-head">
+            <strong><i class="fas fa-coins"></i> Starting Gold</strong>
+            <span class="notes">{{startingGold.sourceClass}}: <strong>{{startingGold.formulaDisplay}} gp</strong> (avg {{startingGold.averageGp}} gp) — Result: <span class="wizard-starting-gold-result">{{startingGold.gpLabel}}</span></span>
+            <div class="cts-merchant-wallet wizard-merchant-wallet" title="Starting gold">
+              <span>Budget {{startingEquipment.budgetLabel}}</span>
+              <span>Spent {{startingEquipment.spentLabel}}</span>
+              <span class="cts-merchant-wallet-equiv">Remaining {{startingEquipment.remainingLabel}}</span>
+            </div>
           </div>
-          <div class="cts-merchant-wallet wizard-merchant-wallet" title="Starting gold">
-            <span>Budget {{startingEquipment.budgetLabel}}</span>
-            <span>Spent {{startingEquipment.spentLabel}}</span>
-            <span class="cts-merchant-wallet-equiv">Remaining {{startingEquipment.remainingLabel}}</span>
+          <div class="wizard-starting-gold-controls">
+            <div class="wizard-availability-toggle" role="group" aria-label="Starting gold method">
+              <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "average")}} active{{/if}}" data-gold-mode="average">Average</button>
+              <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "roll")}} active{{/if}}" data-gold-mode="roll">Roll</button>
+              <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "max")}} active{{/if}}" data-gold-mode="max">Max</button>
+              {{#if startingGold.showWbl}}
+              <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "wbl")}} active{{/if}}" data-gold-mode="wbl">WBL (Lvl {{totalCharacterLevel}})</button>
+              {{/if}}
+              <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "custom")}} active{{/if}}" data-gold-mode="custom">Custom</button>
+              <button type="button" class="set-starting-gold-mode{{#if (cts-eq startingGold.mode "none")}} active{{/if}}" data-gold-mode="none">None</button>
+            </div>
+            {{#if (cts-eq startingGold.mode "roll")}}
+            <button type="button" class="cts-btn roll-starting-gold-btn" data-formula="{{startingGold.formula}}"><i class="fas fa-dice"></i> Roll {{startingGold.formulaDisplay}}</button>
+            {{/if}}
+            {{#if (cts-eq startingGold.mode "custom")}}
+            <label class="wizard-starting-gold-custom">
+              <input type="number" data-prop="startingGold.customGp" value="{{startingGold.customGp}}" min="0" step="1" /> gp
+            </label>
+            {{/if}}
+            <span class="notes wizard-merchant-afford-note">Only items you can still afford are listed.</span>
           </div>
-        </header>
+          {{#if startingEquipment.overspent}}
+          <p class="notes wizard-merchant-warning">Purchased gear costs more than your current gold. Sell something back or raise starting gold before clicking Play.</p>
+          {{/if}}
+          {{#if startingEquipment.needsRoll}}
+          <p class="notes wizard-merchant-warning">Roll starting gold to open the merchant list.</p>
+          {{/if}}
+        </div>
         <div class="wizard-merchant-toolbar">
           <div class="form-group">
             <label>Search</label>
@@ -978,97 +973,103 @@
             {{/each}}
           </div>
         </div>
-        <section class="cts-merchant-section wizard-merchant-section">
-          <h3>Buy from merchant</h3>
-          <div class="wizard-merchant-table-wrap">
-            {{#if startingEquipment.list.length}}
-            <table class="cts-merchant-table wizard-merchant-table">
-              <thead>
-                <tr>
-                  <th></th>
-                  <th>Item</th>
-                  <th>Type</th>
-                  <th>Unit (buy)</th>
-                  <th>Quantity</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {{#each startingEquipment.list as |item|}}
-                <tr class="equipment-choice {{#if (cts-eq item.uuid ../startingEquipment.active.uuid)}}active{{/if}}" data-uuid="{{item.uuid}}">
-                  <td class="cts-merchant-img"><img src="{{item.img}}" alt="" /></td>
-                  <td>
-                    <span class="wizard-merchant-item-name">{{item.name}}</span>
-                    {{#if item.source}}<div class="notes">{{item.source}}</div>{{/if}}
-                  </td>
-                  <td>{{item.typeLabel}}</td>
-                  <td>{{item.priceLabel}}</td>
-                  <td><input type="number" class="cts-merchant-qty" min="1" max="{{item.maxQty}}" value="1" data-buy-qty="{{item.uuid}}" /></td>
-                  <td><button type="button" class="cts-merchant-btn wizard-merchant-buy" data-uuid="{{item.uuid}}">Buy</button></td>
-                </tr>
-                {{/each}}
-              </tbody>
-            </table>
-            {{else}}
-            <p class="cts-hint">
-              {{#if startingEquipment.needsRoll}}
-              Roll starting gold to see affordable gear.
-              {{else if startingEquipment.overspent}}
-              No gear listed while equipment spending is over budget.
+        <div class="wizard-merchant-main">
+          <div class="wizard-merchant-purchase">
+            <section class="cts-merchant-section wizard-merchant-section wizard-merchant-buy-section">
+              <h3>Buy from merchant</h3>
+              <div class="wizard-merchant-table-wrap">
+                {{#if startingEquipment.list.length}}
+                <table class="cts-merchant-table wizard-merchant-table">
+                  <thead>
+                    <tr>
+                      <th></th>
+                      <th>Item</th>
+                      <th>Unit</th>
+                      <th>Qty</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {{#each startingEquipment.list as |item|}}
+                    <tr class="equipment-choice {{#if (cts-eq item.uuid ../startingEquipment.active.uuid)}}active{{/if}}" data-uuid="{{item.uuid}}">
+                      <td class="cts-merchant-img"><img src="{{item.img}}" alt="" /></td>
+                      <td>
+                        <span class="wizard-merchant-item-name">{{item.name}}</span>
+                        {{#if item.source}}<div class="notes">{{item.source}}</div>{{/if}}
+                      </td>
+                      <td>{{item.priceLabel}}</td>
+                      <td><input type="number" class="cts-merchant-qty" min="1" max="{{item.maxQty}}" value="1" data-buy-qty="{{item.uuid}}" /></td>
+                      <td><button type="button" class="cts-merchant-btn wizard-merchant-buy" data-uuid="{{item.uuid}}">Buy</button></td>
+                    </tr>
+                    {{/each}}
+                  </tbody>
+                </table>
+                {{else}}
+                <p class="cts-hint">
+                  {{#if startingEquipment.needsRoll}}
+                  Roll starting gold to see affordable gear.
+                  {{else if startingEquipment.overspent}}
+                  No gear listed while equipment spending is over budget.
+                  {{else}}
+                  No affordable gear matches this search.
+                  {{/if}}
+                </p>
+                {{/if}}
+              </div>
+            </section>
+            <section class="cts-merchant-section wizard-merchant-section wizard-merchant-sell-section">
+              <h3>Sell back to merchant</h3>
+              {{#if startingEquipment.cart.length}}
+              <div class="wizard-merchant-table-wrap wizard-merchant-sell-wrap">
+              <table class="cts-merchant-table wizard-merchant-table">
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th>Item</th>
+                    <th>Owned</th>
+                    <th>Unit</th>
+                    <th>Qty</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {{#each startingEquipment.cart as |line|}}
+                  <tr class="equipment-cart-choice {{#if (cts-eq line.uuid ../startingEquipment.active.uuid)}}active{{/if}}" data-uuid="{{line.uuid}}">
+                    <td class="cts-merchant-img"><img src="{{line.img}}" alt="" /></td>
+                    <td>{{line.name}}</td>
+                    <td>{{line.qty}}</td>
+                    <td>{{line.priceLabel}}</td>
+                    <td><input type="number" class="cts-merchant-qty" min="1" max="{{line.qty}}" value="1" data-sell-qty="{{line.uuid}}" /></td>
+                    <td><button type="button" class="cts-merchant-btn wizard-merchant-sell" data-uuid="{{line.uuid}}">Sell</button></td>
+                  </tr>
+                  {{/each}}
+                </tbody>
+              </table>
+              </div>
               {{else}}
-              No affordable gear matches this search.
+              <p class="cts-hint">No gear purchased yet. Remaining gold is kept when you click Play.</p>
               {{/if}}
-            </p>
+            </section>
+          </div>
+          <aside class="wizard-merchant-inspect">
+            <h4>{{#if startingEquipment.active}}{{startingEquipment.active.name}}{{else}}Select an item{{/if}}</h4>
+            {{#if startingEquipment.active}}
+            <div class="wizard-detail-source">
+              {{startingEquipment.active.typeLabel}}
+              · {{startingEquipment.active.priceLabel}}
+              {{#if startingEquipment.active.weight}} · {{startingEquipment.active.weight}} lb{{/if}}
+              {{#if startingEquipment.active.source}} · {{startingEquipment.active.source}}{{/if}}
+            </div>
+            <div class="wizard-detail-body wizard-merchant-inspect-body">
+              {{{startingEquipment.active.description}}}
+            </div>
+            {{else}}
+            <div class="wizard-detail-body wizard-merchant-inspect-body">
+              <p class="notes">Select gear from the merchant list to read its description.</p>
+            </div>
             {{/if}}
-          </div>
-        </section>
-        {{#if startingEquipment.active}}
-        <section class="wizard-merchant-inspect">
-          <h4>{{startingEquipment.active.name}}</h4>
-          <div class="wizard-detail-source">
-            {{startingEquipment.active.typeLabel}}
-            · {{startingEquipment.active.priceLabel}}
-            {{#if startingEquipment.active.weight}} · {{startingEquipment.active.weight}} lb{{/if}}
-            {{#if startingEquipment.active.source}} · {{startingEquipment.active.source}}{{/if}}
-          </div>
-          <div class="wizard-detail-body wizard-merchant-inspect-body">
-            {{{startingEquipment.active.description}}}
-          </div>
-        </section>
-        {{/if}}
-        <section class="cts-merchant-section wizard-merchant-section">
-          <h3>Sell back to merchant</h3>
-          {{#if startingEquipment.cart.length}}
-          <div class="wizard-merchant-table-wrap wizard-merchant-sell-wrap">
-          <table class="cts-merchant-table wizard-merchant-table">
-            <thead>
-              <tr>
-                <th></th>
-                <th>Item</th>
-                <th>Owned</th>
-                <th>Unit (sell)</th>
-                <th>Quantity</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {{#each startingEquipment.cart as |line|}}
-              <tr>
-                <td class="cts-merchant-img"><img src="{{line.img}}" alt="" /></td>
-                <td>{{line.name}}</td>
-                <td>{{line.qty}}</td>
-                <td>{{line.priceLabel}}</td>
-                <td><input type="number" class="cts-merchant-qty" min="1" max="{{line.qty}}" value="1" data-sell-qty="{{line.uuid}}" /></td>
-                <td><button type="button" class="cts-merchant-btn wizard-merchant-sell" data-uuid="{{line.uuid}}">Sell</button></td>
-              </tr>
-              {{/each}}
-            </tbody>
-          </table>
-          </div>
-          {{else}}
-          <p class="cts-hint">No gear purchased yet. Remaining gold is kept when you click Play.</p>
-          {{/if}}
-        </section>
+          </aside>
+        </div>
       </div>
       {{/if}}
     </section>
