@@ -60,6 +60,21 @@ import {
   });
 }
 
+{
+  const { actorPatch } = buildActorImportPlan({
+    skills: [
+      { key: "crf", subskill: "Alchemy", ranks: 4, classSkill: true },
+      { key: "crf", subskill: "Weapons", ranks: 2, classSkill: true },
+      { key: "pro", subskill: "Miner", ranks: 3, classSkill: false },
+    ],
+  });
+  assert.equal(actorPatch["system.skills.crf--alchemy.ranks"], 4);
+  assert.equal(actorPatch["system.skills.crf--alchemy.specialty"], "Alchemy");
+  assert.equal(actorPatch["system.skills.crf--weapons.ranks"], 2);
+  assert.equal(actorPatch["system.skills.pro--miner.ranks"], 3);
+  assert.equal(actorPatch["system.skills.crf.ranks"], undefined);
+}
+
 // 3. Minimum XP for level
 {
   assert.equal(minXpForLevel(1), 0);

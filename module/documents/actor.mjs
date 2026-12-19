@@ -4,6 +4,12 @@
  */
 
 import { CTSDND35 } from "../helpers/config.mjs";
+import {
+  actorSkillKeys,
+  classSkillKeyFor,
+  listSkillSpecialties,
+  skillDefinitionForKey,
+} from "../helpers/skill-specialties.mjs";
 import { getAdjustedCarryingLimits, getLoadBandFromWeight } from "../helpers/carrying-capacity.mjs";
 import { classHasDomainSpellSlots, getActorDomains, resolveDomainData } from "../helpers/domains.mjs";
 import { slowFlawSpeed } from "../helpers/flaws.mjs";
@@ -403,8 +409,9 @@ export class CTSDND35Actor extends Actor {
       notes.push("Inattentive −4 Listen & Spot");
     }
     if (feats.flawFeeble) {
-      for (const [key, def] of Object.entries(CTSDND35.skills)) {
-        if ((def.ability === "str" || def.ability === "dex" || def.ability === "con") && systemData.skills?.[key]) {
+      for (const key of actorSkillKeys(systemData.skills)) {
+        const def = skillDefinitionForKey(key, systemData.skills);
+        if ((def?.ability === "str" || def?.ability === "dex" || def?.ability === "con") && systemData.skills?.[key]) {
           systemData.skills[key].effectBonus -= 2;
         }
       }
@@ -502,7 +509,7 @@ export class CTSDND35Actor extends Actor {
     const stackAll = Boolean(getHouseRules().stackAllBonuses);
     const seenBuffs = new Set();
     const pool = createTypedBonusPool({ stackAll });
-    const skillKeys = Object.keys(CTSDND35.skills);
+    const skillKeys = actorSkillKeys(systemData.skills);
     const scalarKeys = [
       "attack",
       "meleeAttack",
@@ -557,9 +564,12 @@ export class CTSDND35Actor extends Actor {
       if (sk && typeof sk === "object") {
         for (const [k, v] of Object.entries(sk)) {
           const val = nz(v);
-          if (val && systemData.skills[k]) {
-            const skType = Object.prototype.hasOwnProperty.call(skTypes, k) ? skTypes[k] : defaultType;
-            pool.add(`skill:${k}`, val, skType);
+          if (!val) continue;
+          const skType = Object.prototype.hasOwnProperty.call(skTypes, k) ? skTypes[k] : defaultType;
+          if (systemData.skills[k]) pool.add(`skill:${k}`, val, skType);
+          // A bonus keyed to Craft / Perform / Profession also applies to that skill's specialties.
+          for (const spec of listSkillSpecialties(systemData.skills, k)) {
+            pool.add(`skill:${spec.key}`, val, skType);
           }
         }
       }
@@ -1163,12 +1173,31 @@ export class CTSDND35Actor extends Actor {
       for (const k of bonusClassSkills) classSkillSet.add(k);
     }
 
+    const skillEntries = [];
     for (const [key, skillDef] of Object.entries(CTSDND35.skills)) {
+      skillEntries.push({ key, skillDef, classKey: key });
+      for (const spec of listSkillSpecialties(systemData.skills, key)) {
+        if (!systemData.skills[spec.key]) continue;
+        systemData.skills[spec.key].parent = spec.parent;
+        systemData.skills[spec.key].specialty = spec.specialty;
+        skillEntries.push({
+          key: spec.key,
+          classKey: spec.parent,
+          skillDef: {
+            label: spec.label,
+            ability: skillDef.ability,
+            untrained: skillDef.untrained,
+          },
+        });
+      }
+    }
+
+    for (const { key, skillDef, classKey } of skillEntries) {
       if (!systemData.skills[key]) {
         systemData.skills[key] = { ranks: 0, misc: 0, effectBonus: 0, classSkill: false };
       }
       const skill = systemData.skills[key];
-      if (classSkillSet.has(key)) skill.classSkill = true;
+      if (classSkillSet.has(classKey) || classSkillSet.has(classSkillKeyFor(key))) skill.classSkill = true;
       const abilityMod = systemData.abilities[skillDef.ability]?.mod || 0;
       let armorEncPen = 0;
       if (CTSDND35.skillsArmorCheck.has(key)) {

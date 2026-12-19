@@ -595,7 +595,7 @@
         </div>
         {{#each skillRows as |row|}}
         <div class="flexrow" style="align-items: center; margin-bottom: 4px;">
-          <div style="flex: 2;">{{#if row.isClassSkill}}<i class="fas fa-star" style="color:var(--cts-accent); margin-right:4px;"></i>{{/if}}{{row.label}}{{#unless row.isClassSkill}} <span class="notes">(cross-class)</span>{{/unless}}</div>
+          <div style="flex: 2;{{#if row.isSpecialty}} padding-left: 14px;{{/if}}">{{#if row.isClassSkill}}<i class="fas fa-star" style="color:var(--cts-accent); margin-right:4px;"></i>{{/if}}{{row.label}}{{#unless row.isClassSkill}} <span class="notes">(cross-class)</span>{{/unless}}{{#if row.canAddSpecialty}} <a class="skill-specialty-add" data-skill="{{row.key}}" title="Add a {{row.label}} specialty"><i class="fas fa-plus"></i></a>{{/if}}{{#if row.isSpecialty}} <a class="skill-specialty-remove" data-skill="{{row.key}}" title="Remove {{row.label}}"><i class="fas fa-trash"></i></a>{{/if}}</div>
           <div style="flex: 1; text-align:center; font-weight:bold;">{{row.total}}</div>
           <div class="wizard-skill-controls" style="flex: 1; text-align:center;">
             <button type="button" class="skill-dec wizard-skill-adjust" data-which="primary" data-skill="{{row.key}}">-</button>

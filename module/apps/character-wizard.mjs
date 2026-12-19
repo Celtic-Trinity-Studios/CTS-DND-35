@@ -1,5 +1,12 @@
 import { CTSDND35 } from "../helpers/config.mjs";
 import {
+  classSkillKeyFor,
+  listSkillSpecialties,
+  skillEntriesWithSpecialties,
+  specialtyCreatePatch,
+} from "../helpers/skill-specialties.mjs";
+import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
+import {
   getBonusDomainsForClass,
   getDomainAllowanceForClass,
   isDomainItem,
@@ -191,6 +198,7 @@ export class CharacterWizard extends BaseApplication {
         primary: this._initSkillRanks(),
         secondary: this._initSkillRanks()
       },
+      skillSpecialties: [],
       featTab: "feats",
       featSearch: "",
       featTypeFilter: "all",
@@ -539,20 +547,23 @@ export class CharacterWizard extends BaseApplication {
     context.activeClassRequirementText = activeClassCheck.ok ? "" : activeClassCheck.reasons.join("; ");
     const primaryClassSkills = this._classSkillsForTrack("primary", allowGestalt);
     const secondaryClassSkills = allowGestalt ? this._classSkillsForTrack("secondary", allowGestalt) : new Set();
-    context.skillRows = Object.entries(CTSDND35.skills).map(([key, skill]) => {
-      const pRanks = this.state.skillRanks.primary[key] || 0;
-      const sRanks = allowGestalt ? (this.state.skillRanks.secondary[key] || 0) : 0;
+    context.skillRows = skillEntriesWithSpecialties(this.state.skillSpecialties).map((skill) => {
+      const classKey = classSkillKeyFor(skill.key);
+      const pRanks = this.state.skillRanks.primary[skill.key] || 0;
+      const sRanks = allowGestalt ? (this.state.skillRanks.secondary[skill.key] || 0) : 0;
       const totalRanks = pRanks + sRanks;
       const abilityMod = Math.floor(((context.finalAbilities[skill.ability] || 10) - 10) / 2);
-      const primaryIsClass = primaryClassSkills.has(key);
-      const secondaryIsClass = secondaryClassSkills.has(key);
+      const primaryIsClass = primaryClassSkills.has(classKey);
+      const secondaryIsClass = secondaryClassSkills.has(classKey);
       return {
-        key,
+        key: skill.key,
         label: skill.label,
         ability: skill.ability.toUpperCase(),
         primaryRanks: pRanks,
         secondaryRanks: sRanks,
         isClassSkill: primaryIsClass || secondaryIsClass,
+        isSpecialty: skill.isSpecialty,
+        canAddSpecialty: skill.canAddSpecialty,
         total: totalRanks + abilityMod
       };
     });
@@ -886,6 +897,32 @@ export class CharacterWizard extends BaseApplication {
       skills[key] = 0;
     }
     return skills;
+  }
+
+  async _addSkillSpecialty(parentKey) {
+    const specialty = await promptSkillSpecialty(parentKey);
+    if (!specialty) return;
+    const existing = {};
+    for (const spec of this.state.skillSpecialties || []) existing[spec.key] = spec;
+    const created = specialtyCreatePatch(existing, parentKey, specialty);
+    if (!created.ok) {
+      ui.notifications?.warn?.(created.reason);
+      return;
+    }
+    this.state.skillSpecialties = [
+      ...(this.state.skillSpecialties || []),
+      { key: created.key, parent: parentKey, specialty: created.data.specialty, label: `${CTSDND35.skills[parentKey].label} (${created.data.specialty})` },
+    ];
+    this.state.skillRanks.primary[created.key] = 0;
+    this.state.skillRanks.secondary[created.key] = 0;
+    this.render();
+  }
+
+  _removeSkillSpecialty(skillKey) {
+    this.state.skillSpecialties = (this.state.skillSpecialties || []).filter((spec) => spec.key !== skillKey);
+    delete this.state.skillRanks.primary[skillKey];
+    delete this.state.skillRanks.secondary[skillKey];
+    this.render();
   }
 
   _descriptionText(value) {
@@ -1238,6 +1275,11 @@ export class CharacterWizard extends BaseApplication {
       this.state.skillRanks.primary[key] = Number(actorSystem.skills?.[key]?.ranks) || 0;
       this.state.skillRanks.secondary[key] = 0;
     }
+    this.state.skillSpecialties = listSkillSpecialties(actorSystem.skills);
+    for (const spec of this.state.skillSpecialties) {
+      this.state.skillRanks.primary[spec.key] = Number(actorSystem.skills?.[spec.key]?.ranks) || 0;
+      this.state.skillRanks.secondary[spec.key] = 0;
+    }
 
     const actorFeats = this.actor.items.filter((i) => i.type === "feat");
     const selectedFeats = [];
@@ -1404,7 +1446,7 @@ export class CharacterWizard extends BaseApplication {
     const classSkills = this._classSkillsForTrack(which);
     const crossClassCost1 = getHouseRules().crossClassCost1;
     for (const [key, ranks] of Object.entries(this.state.skillRanks[which])) {
-      spent += getSkillPointCost(classSkills.has(key), Number(ranks) || 0, { crossClassCost1 });
+      spent += getSkillPointCost(classSkills.has(classSkillKeyFor(key)), Number(ranks) || 0, { crossClassCost1 });
     }
     return spent;
   }
@@ -1423,11 +1465,12 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _isClassSkillForSelected(skillKey) {
+    const key = classSkillKeyFor(skillKey);
     if (this.state.level0Mode) {
-      return this._getLevel0CommonerSkillKeys().has(skillKey);
+      return this._getLevel0CommonerSkillKeys().has(key);
     }
     for (const entry of this._getChosenClasses()) {
-      if ((this.classSkillMap[entry.uuid] || []).includes(skillKey)) return true;
+      if ((this.classSkillMap[entry.uuid] || []).includes(key)) return true;
     }
     return false;
   }
@@ -1852,6 +1895,7 @@ export class CharacterWizard extends BaseApplication {
           primary: this._initSkillRanks(),
           secondary: this._initSkillRanks()
         };
+        this.state.skillSpecialties = [];
       } else {
         this.state.abilityMethod = "array";
         this.state.abilities = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
@@ -2299,7 +2343,7 @@ export class CharacterWizard extends BaseApplication {
       if (which === "secondary" && !game.settings.get("cts-dnd-35", "enableGestalt")) return;
       const classSkills = this._classSkillsForTrack(which);
       const hr = getHouseRules();
-      const nextCost = getSkillPointCost(classSkills.has(skill), 1, { crossClassCost1: hr.crossClassCost1 });
+      const nextCost = getSkillPointCost(classSkills.has(classSkillKeyFor(skill)), 1, { crossClassCost1: hr.crossClassCost1 });
       if (this._remainingSkillPoints(which) < nextCost) return;
       const current = this.state.skillRanks[which][skill] || 0;
       const other = which === "primary" ? (this.state.skillRanks.secondary[skill] || 0) : (this.state.skillRanks.primary[skill] || 0);
@@ -2309,6 +2353,16 @@ export class CharacterWizard extends BaseApplication {
       if (current + other >= cap) return;
       this.state.skillRanks[which][skill] = current + 1;
       this.render();
+    });
+
+    html.find(".skill-specialty-add").click(async (ev) => {
+      ev.preventDefault();
+      await this._addSkillSpecialty(ev.currentTarget.dataset.skill);
+    });
+
+    html.find(".skill-specialty-remove").click((ev) => {
+      ev.preventDefault();
+      this._removeSkillSpecialty(ev.currentTarget.dataset.skill);
     });
 
     html.find(".skill-dec").click((ev) => {
@@ -2573,6 +2627,15 @@ export class CharacterWizard extends BaseApplication {
       updates[`system.skills.${key}.ranks`] = ranks;
       updates[`system.skills.${key}.misc`] = 0;
       updates[`system.skills.${key}.classSkill`] = this._isClassSkillForSelected(key);
+    }
+    for (const spec of this.state.skillSpecialties || []) {
+      const secondaryRanks = allowGestalt ? (this.state.skillRanks.secondary[spec.key] || 0) : 0;
+      const ranks = (this.state.skillRanks.primary[spec.key] || 0) + secondaryRanks;
+      updates[`system.skills.${spec.key}.ranks`] = ranks;
+      updates[`system.skills.${spec.key}.misc`] = 0;
+      updates[`system.skills.${spec.key}.parent`] = spec.parent;
+      updates[`system.skills.${spec.key}.specialty`] = spec.specialty;
+      updates[`system.skills.${spec.key}.classSkill`] = this._isClassSkillForSelected(spec.key);
     }
 
     await this.actor.update(updates);

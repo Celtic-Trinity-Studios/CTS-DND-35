@@ -2237,11 +2237,47 @@
 
 .cts-dnd-35 .skills-list .skill-name {
   flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cts-dnd-35 .skills-list .skill-name .skill-roll {
   cursor: pointer;
 }
 
-.cts-dnd-35 .skills-list .skill-name:hover {
+.cts-dnd-35 .skills-list .skill-name .skill-roll:hover {
   color: var(--cts-primary);
+}
+
+.cts-dnd-35 .skills-list .skill-specialty-row .skill-name {
+  padding-left: 16px;
+}
+
+.cts-dnd-35 .skills-list .skill-specialty-add,
+.cts-dnd-35 .skills-list .skill-specialty-remove {
+  flex: 0 0 auto;
+  color: var(--cts-text-light);
+  cursor: pointer;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.cts-dnd-35 .skills-list .skill-specialty-add:hover,
+.cts-dnd-35 .skills-list .skill-specialty-remove:hover {
+  color: var(--cts-primary);
+}
+
+.cts-skill-specialty-form .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.cts-skill-specialty-form input[type="text"] {
+  width: 100%;
 }
 
 .cts-dnd-35 .skills-list .skill-star {

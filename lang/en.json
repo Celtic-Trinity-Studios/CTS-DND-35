@@ -132,6 +132,8 @@
     "EncMaxDexCap": "Max Dex (eff.)",
     "EncASF": "Arcane spell failure",
     "SkillFx": "Fx",
+    "SkillSpecialtyAdd": "Add specialty",
+    "SkillSpecialtyRemove": "Remove specialty",
 
     "Groups": "Groups / factions",
     "GroupFilter": "Filter by group",

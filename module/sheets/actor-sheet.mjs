@@ -32,6 +32,13 @@ import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placeme
 import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
 import { canConvertActorType, promptConvertActorType } from "../helpers/actor-type.mjs";
 import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
+import {
+  isSpecialtyParentKey,
+  listSkillSpecialties,
+  skillDefinitionForKey,
+  specialtyCreatePatch,
+} from "../helpers/skill-specialties.mjs";
+import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
 import { promptApplyTemplate, promptDeleteTemplate, revertTemplateFromActor } from "../utils/apply-template.mjs";
 import { buildClassXpTable, buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
@@ -224,7 +231,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     // Build skill list for the template
     const skillList = [];
-    for (const [key, skillDef] of Object.entries(CTSDND35.skills)) {
+    const pushSkillRow = (key, skillDef, extras = {}) => {
       const skillData = context.system.skills?.[key] || { ranks: 0, misc: 0, classSkill: false };
       const abilityMod = context.system.abilities?.[skillDef.ability]?.mod || 0;
       skillList.push({
@@ -245,7 +252,23 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         take10: skillData.take10 === null ? "—" : (skillData.take10 ?? 0),
         take20: skillData.take20 || 0,
         untrainedBlocked: !!skillData.untrainedBlocked,
+        parent: extras.parent || "",
+        specialty: extras.specialty || "",
+        isSpecialty: Boolean(extras.isSpecialty),
+        canAddSpecialty: Boolean(extras.canAddSpecialty),
       });
+    };
+    for (const [key, skillDef] of Object.entries(CTSDND35.skills)) {
+      pushSkillRow(key, skillDef, { canAddSpecialty: isSpecialtyParentKey(key) });
+      for (const spec of listSkillSpecialties(context.system.skills, key)) {
+        const specDef = skillDefinitionForKey(spec.key, context.system.skills);
+        if (!specDef) continue;
+        pushSkillRow(spec.key, specDef, {
+          isSpecialty: true,
+          parent: spec.parent,
+          specialty: spec.specialty,
+        });
+      }
     }
     context.skillList = skillList;
 
@@ -560,6 +583,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     // Rollable skills
     html.on("click", ".skill-roll", this._onSkillRoll.bind(this));
+    html.on("click", ".skill-specialty-add", this._onAddSkillSpecialty.bind(this));
+    html.on("click", ".skill-specialty-remove", this._onRemoveSkillSpecialty.bind(this));
 
     // Toggle buff active state
     html.on("click", ".cts-buff-toggle", async (ev) => {
@@ -1398,13 +1423,55 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     return this.actor.rollInitiative({ createCombatants: true });
   }
 
+  async _onAddSkillSpecialty(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!this.isEditable) return;
+    const parentKey = event.currentTarget.dataset.skill;
+    const specialty = await promptSkillSpecialty(parentKey);
+    if (!specialty) return;
+    const created = specialtyCreatePatch(this.actor.system?.skills, parentKey, specialty);
+    if (!created.ok) {
+      ui.notifications?.warn?.(created.reason);
+      return;
+    }
+    const patch = {};
+    for (const [field, value] of Object.entries(created.data)) {
+      patch[`system.skills.${created.key}.${field}`] = value;
+    }
+    await this.actor.update(patch);
+  }
+
+  async _onRemoveSkillSpecialty(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!this.isEditable) return;
+    const skillKey = event.currentTarget.dataset.skill;
+    if (!skillDefinitionForKey(skillKey, this.actor.system?.skills)?.parent) return;
+    const label = skillDefinitionForKey(skillKey, this.actor.system?.skills)?.label || skillKey;
+    const safeLabel = String(label)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    const DialogV2 = foundry?.applications?.api?.DialogV2;
+    let confirmed = true;
+    if (typeof DialogV2?.confirm === "function") {
+      confirmed = await DialogV2.confirm({
+        window: { title: "Remove Specialty" },
+        content: `<p>Remove <strong>${safeLabel}</strong> from this sheet?</p>`,
+      });
+    }
+    if (!confirmed) return;
+    await this.actor.update({ [`system.skills.-=${skillKey}`]: null });
+  }
+
   /**
    * Handle skill check rolls.
    */
   async _onSkillRoll(event) {
     event.preventDefault();
     const skillKey = event.currentTarget.dataset.skill;
-    const skillDef = CTSDND35.skills[skillKey];
+    const skillDef = skillDefinitionForKey(skillKey, this.actor.system?.skills);
     const skillData = this.actor.system.skills?.[skillKey];
     if (!skillDef || !skillData) return;
 

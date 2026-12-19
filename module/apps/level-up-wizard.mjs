@@ -1,4 +1,12 @@
 import { CTSDND35 } from "../helpers/config.mjs";
+import {
+  classSkillKeyFor,
+  listSkillSpecialties,
+  skillDefinitionForKey,
+  skillEntriesWithSpecialties,
+  specialtyCreatePatch,
+} from "../helpers/skill-specialties.mjs";
+import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import { formatSourceLabel, getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
 import {
@@ -71,6 +79,7 @@ export class LevelUpWizard extends BaseApplication {
       hpManual: 1,
       abilityIncreases: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
       skillRanks: this._initSkillRanks(),
+      skillSpecialties: listSkillSpecialties(actor?.system?.skills),
       featSearch: "",
       featTypeFilter: "all",
       activeFeatUuid: "",
@@ -102,7 +111,42 @@ export class LevelUpWizard extends BaseApplication {
   _initSkillRanks() {
     const skills = {};
     for (const key of Object.keys(CTSDND35.skills)) skills[key] = 0;
+    for (const spec of listSkillSpecialties(this.actor?.system?.skills)) skills[spec.key] = 0;
     return skills;
+  }
+
+  async _addSkillSpecialty(parentKey) {
+    const specialty = await promptSkillSpecialty(parentKey);
+    if (!specialty) return;
+    const existing = {};
+    for (const spec of this.state.skillSpecialties || []) existing[spec.key] = spec;
+    const created = specialtyCreatePatch(existing, parentKey, specialty);
+    if (!created.ok) {
+      ui.notifications?.warn?.(created.reason);
+      return;
+    }
+    this.state.skillSpecialties = [
+      ...(this.state.skillSpecialties || []),
+      {
+        key: created.key,
+        parent: parentKey,
+        specialty: created.data.specialty,
+        label: `${CTSDND35.skills[parentKey].label} (${created.data.specialty})`,
+      },
+    ];
+    this.state.skillRanks[created.key] = 0;
+    this.render();
+  }
+
+  _removeSkillSpecialty(skillKey) {
+    const onActor = Boolean(this.actor.system?.skills?.[skillKey]);
+    if (onActor) {
+      ui.notifications?.warn?.("Remove existing specialties from the Skills tab on the character sheet.");
+      return;
+    }
+    this.state.skillSpecialties = (this.state.skillSpecialties || []).filter((spec) => spec.key !== skillKey);
+    delete this.state.skillRanks[skillKey];
+    this.render();
   }
 
   _descriptionText(value) {
@@ -245,7 +289,7 @@ export class LevelUpWizard extends BaseApplication {
 
   _isClassSkill(skillKey) {
     const selectedClassSkills = this.classSkillMap[this.state.selectedClassUuid] || [];
-    return selectedClassSkills.includes(skillKey);
+    return selectedClassSkills.includes(classSkillKeyFor(skillKey));
   }
 
   _skillPointCostFor(skillKey, rankDelta) {
@@ -257,7 +301,8 @@ export class LevelUpWizard extends BaseApplication {
   _skillRankCap(skillKey) {
     const everClassSkill =
       this._isClassSkill(skillKey) ||
-      Boolean(this.actor.system?.skills?.[skillKey]?.classSkill);
+      Boolean(this.actor.system?.skills?.[skillKey]?.classSkill) ||
+      Boolean(this.actor.system?.skills?.[classSkillKeyFor(skillKey)]?.classSkill);
     const racialHd = Math.max(0, Math.floor(Number(this.actor.system?.details?.racialHd) || 0));
     return getSkillRankCap(this._nextLevel() + racialHd, everClassSkill, {
       crossClassFullCap: getHouseRules().crossClassFullCap,
@@ -706,11 +751,12 @@ export class LevelUpWizard extends BaseApplication {
     context.featsRemaining = context.requiresFeatChoice ? (this.state.selectedFeatUuid ? 0 : 1) : 0;
     context.showUnavailableOptions = showUnavailable;
     context.selectedClassSkills = new Set(selectedClassSkills);
-    context.skillRows = Object.entries(CTSDND35.skills).map(([key, def]) => {
+    context.skillRows = skillEntriesWithSpecialties(this.state.skillSpecialties).map((def) => {
+      const key = def.key;
       const currentRanks = Number(this.actor.system?.skills?.[key]?.ranks) || 0;
       const addRanks = Number(this.state.skillRanks[key]) || 0;
       const abilityMod = this._projectedAbilityMod(def.ability);
-      const isClassSkill = selectedClassSkills.includes(key);
+      const isClassSkill = selectedClassSkills.includes(classSkillKeyFor(key));
       const rankCap = this._skillRankCap(key);
       const projectedRanks = currentRanks + addRanks;
       return {
@@ -720,6 +766,9 @@ export class LevelUpWizard extends BaseApplication {
         currentRanks,
         addRanks,
         isClassSkill,
+        isSpecialty: def.isSpecialty,
+        canAddSpecialty: def.canAddSpecialty,
+        canRemoveSpecialty: def.isSpecialty && !this.actor.system?.skills?.[key],
         rankCap,
         pointCost: this._skillPointCostFor(key, 1),
         projectedTotal: projectedRanks + abilityMod
@@ -1081,6 +1130,16 @@ export class LevelUpWizard extends BaseApplication {
       this.render();
     });
 
+    html.find(".skill-specialty-add").click(async (ev) => {
+      ev.preventDefault();
+      await this._addSkillSpecialty(ev.currentTarget.dataset.skill);
+    });
+
+    html.find(".skill-specialty-remove").click((ev) => {
+      ev.preventDefault();
+      this._removeSkillSpecialty(ev.currentTarget.dataset.skill);
+    });
+
     html.find(".skill-dec").click((ev) => {
       ev.preventDefault();
       const key = ev.currentTarget.dataset.skill;
@@ -1255,7 +1314,9 @@ export class LevelUpWizard extends BaseApplication {
       const current = Number(this.actor.system?.skills?.[key]?.ranks) || 0;
       const cap = this._skillRankCap(key);
       if (current + addNum > cap) {
-        ui.notifications.warn(`${CTSDND35.skills[key]?.label || key} exceeds maximum rank cap (${cap}).`);
+        const specialty = (this.state.skillSpecialties || []).find((row) => row.key === key);
+        const label = specialty?.label || skillDefinitionForKey(key, this.actor.system?.skills)?.label || CTSDND35.skills[key]?.label || key;
+        ui.notifications.warn(`${label} exceeds maximum rank cap (${cap}).`);
         return;
       }
     }
@@ -1401,6 +1462,14 @@ export class LevelUpWizard extends BaseApplication {
       const addNum = Number(add) || 0;
       if (addNum === 0) continue;
       updates[`system.skills.${key}.ranks`] = (Number(this.actor.system?.skills?.[key]?.ranks) || 0) + addNum;
+    }
+    for (const spec of this.state.skillSpecialties || []) {
+      if (this.actor.system?.skills?.[spec.key]) continue;
+      updates[`system.skills.${spec.key}.ranks`] = Number(this.state.skillRanks[spec.key]) || 0;
+      updates[`system.skills.${spec.key}.misc`] = 0;
+      updates[`system.skills.${spec.key}.parent`] = spec.parent;
+      updates[`system.skills.${spec.key}.specialty`] = spec.specialty;
+      updates[`system.skills.${spec.key}.classSkill`] = this._isClassSkill(spec.key);
     }
     const spellcastingGain = getSpellcastingProgression(classDoc.system, classDoc.name, newClassLevel, this.actor.system?.spellcasting);
     if (spellcastingGain) {

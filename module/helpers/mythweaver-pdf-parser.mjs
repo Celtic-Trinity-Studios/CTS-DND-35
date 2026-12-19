@@ -6,6 +6,7 @@
  */
 
 import { CTSDND35 } from "./config.mjs";
+import { isSpecialtyParentKey, uniqueSpecialtyKey } from "./skill-specialties.mjs";
 
 const ABILITY_PAIRS = [
   ["str", "STR", "STRENGTH"],
@@ -1110,10 +1111,21 @@ export function buildActorImportPlan(
   }
 
   if (importSkills) {
-    // Aggregate in case multiple Craft/Perform/Profession rows map to the same key
+    // Aggregate duplicate base skills; keep Craft/Perform/Profession specialties separate.
     const skillMap = new Map();
+    const specialtySkills = {};
     for (const sk of parsed.skills || []) {
       if (!sk.key) continue;
+      if (sk.subskill && isSpecialtyParentKey(sk.key)) {
+        const specKey = uniqueSpecialtyKey(specialtySkills, sk.key, sk.subskill);
+        specialtySkills[specKey] = {
+          ranks: sk.ranks,
+          classSkill: sk.classSkill,
+          parent: sk.key,
+          specialty: sk.subskill,
+        };
+        continue;
+      }
       const prev = skillMap.get(sk.key);
       if (!prev) {
         skillMap.set(sk.key, { ranks: sk.ranks, classSkill: sk.classSkill });
@@ -1128,6 +1140,12 @@ export function buildActorImportPlan(
         actorPatch[`system.skills.${key}.ranks`] = entry.ranks;
         actorPatch[`system.skills.${key}.classSkill`] = Boolean(entry.classSkill);
       }
+    }
+    for (const [key, entry] of Object.entries(specialtySkills)) {
+      actorPatch[`system.skills.${key}.ranks`] = entry.ranks;
+      actorPatch[`system.skills.${key}.classSkill`] = Boolean(entry.classSkill);
+      actorPatch[`system.skills.${key}.parent`] = entry.parent;
+      actorPatch[`system.skills.${key}.specialty`] = entry.specialty;
     }
   }
 

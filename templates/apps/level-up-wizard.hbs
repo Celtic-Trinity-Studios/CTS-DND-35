@@ -241,10 +241,12 @@
           <div style="flex: 0.9; text-align:center;">Total</div>
         </div>
         {{#each skillRows as |row|}}
-        <div class="flexrow" style="align-items: center; margin-bottom: 4px;">
+        <div class="flexrow" style="align-items: center; margin-bottom: 4px;{{#if row.isSpecialty}} padding-left: 10px;{{/if}}">
           <div style="flex: 2;">
             {{#if row.isClassSkill}}<i class="fas fa-star" style="color:var(--cts-accent); margin-right:4px;"></i>{{/if}}
             {{row.label}}{{#unless row.isClassSkill}} <span class="notes">(cross-class)</span>{{/unless}}
+            {{#if row.canAddSpecialty}} <a class="skill-specialty-add" data-skill="{{row.key}}" title="Add a {{row.label}} specialty"><i class="fas fa-plus"></i></a>{{/if}}
+            {{#if row.canRemoveSpecialty}} <a class="skill-specialty-remove" data-skill="{{row.key}}" title="Remove {{row.label}}"><i class="fas fa-trash"></i></a>{{/if}}
           </div>
           <div style="flex: 0.7; text-align:center;">{{row.currentRanks}}</div>
           <div class="wizard-skill-controls" style="flex: 1; text-align:center;">

@@ -5,6 +5,7 @@
  */
 
 import { CTSDND35 } from "./config.mjs";
+import { listSkillSpecialties } from "./skill-specialties.mjs";
 
 /** Reference list for macro authors / AE authoring (mode Add unless noted). */
 export const ACTIVE_EFFECT_ATTRIBUTE_KEYS = [
@@ -59,5 +60,9 @@ export function resetActorEffectBuckets(systemData) {
   for (const key of Object.keys(CTSDND35.skills)) {
     if (!systemData.skills[key]) systemData.skills[key] = { ranks: 0, misc: 0, classSkill: false };
     systemData.skills[key].effectBonus = 0;
+  }
+  for (const spec of listSkillSpecialties(systemData.skills)) {
+    if (!systemData.skills[spec.key]) continue;
+    systemData.skills[spec.key].effectBonus = 0;
   }
 }

@@ -13,10 +13,24 @@
     <span class="skill-col">Total</span>
   </div>
   {{#each skillList}}
-  <div class="skill-row flex-row {{#if this.classSkill}}class-skill{{/if}}">
-    <span class="skill-name flex-grow rollable skill-roll" data-skill="{{this.key}}" title="Roll {{this.label}}">
-      {{#if this.classSkill}}<i class="fas fa-star skill-star"></i>{{/if}}
-      {{this.label}}
+  <div class="skill-row flex-row {{#if this.classSkill}}class-skill{{/if}}{{#if this.isSpecialty}} skill-specialty-row{{/if}}">
+    <span class="skill-name flex-grow">
+      <span class="rollable skill-roll" data-skill="{{this.key}}" title="Roll {{this.label}}">
+        {{#if this.classSkill}}<i class="fas fa-star skill-star"></i>{{/if}}
+        {{this.label}}
+      </span>
+      {{#if this.canAddSpecialty}}
+        {{#if ../editable}}
+        <a class="skill-specialty-add" data-skill="{{this.key}}" title="Add a {{this.label}} specialty"><i class="fas fa-plus"></i></a>
+        {{/if}}
+      {{/if}}
+      {{#if this.isSpecialty}}
+        <input type="hidden" name="system.skills.{{this.key}}.parent" value="{{this.parent}}" />
+        <input type="hidden" name="system.skills.{{this.key}}.specialty" value="{{this.specialty}}" />
+        {{#if ../editable}}
+        <a class="skill-specialty-remove" data-skill="{{this.key}}" title="Remove {{this.label}}"><i class="fas fa-trash"></i></a>
+        {{/if}}
+      {{/if}}
     </span>
     <span class="skill-col skill-ability">{{this.ability}}</span>
     <span class="skill-col">{{cts-sign this.abilityMod}}</span>

@@ -4,6 +4,7 @@
  */
 
 import { BASE_SIZE_ORDER, getSizeIndex, getSizeKey, scaleDamageDie } from "./size-rules.mjs";
+import { bestSkillTotalForParent } from "./skill-specialties.mjs";
 
 const SIZE_ORDER = BASE_SIZE_ORDER;
 
@@ -212,6 +213,10 @@ function skillTotal(ctx, key) {
   return n(ctx.skills?.[key]);
 }
 
+function specialtySkillTotal(ctx, parentKey) {
+  return bestSkillTotalForParent(ctx.skills, parentKey);
+}
+
 function levelOf(ctx, pattern) {
   return classLevel(ctx.classes, pattern);
 }
@@ -238,11 +243,11 @@ const RUNNERS = {
   "opposed": (ctx, amount) => ({ formula: `1d20 + ${amount || 0}`, lines: ["Opposed check. Higher total wins. A tie favors the defender or is rolled again."] }),
   "take-10": (ctx) => linesOf(ctx.distracted ? "Take 10 is not allowed while threatened or distracted." : "Take 10 is the skill total plus 10. Hover a skill total to see it."),
   "craft-income": (ctx, amount) => {
-    const check = 10 + skillTotal(ctx, "crf");
+    const check = 10 + specialtySkillTotal(ctx, "crf");
     const dc = amount || 10;
     return linesOf(`Craft a week at DC ${dc}: about ${check} × ${dc} = ${check * dc} sp if you take 10 (${Math.floor((check * dc) / 10)} gp).`);
   },
-  "profession-income": (ctx) => linesOf(`Profession for a week, taking 10: ${Math.floor((10 + skillTotal(ctx, "pro")) / 2)} gp.`),
+  "profession-income": (ctx) => linesOf(`Profession for a week, taking 10: ${Math.floor((10 + specialtySkillTotal(ctx, "pro")) / 2)} gp.`),
   "decipher": (ctx, amount) => linesOf(`Decipher Script DC ${amount || 20}. One page per minute on a success. A failure cannot be retried on that page until you gain a rank.`),
   "appraise": (_ctx, amount) => linesOf(`Appraise DC ${amount || 12} (12 common, 15 rare, 20 exotic). A success estimates value within 10%. Failure is off by one band.`),
   "knowledge": (_ctx, amount) => linesOf(`Knowledge DC ${amount || 15}. 10 common, 15 uncommon, 20 rare or specific, 25 obscure, 30 mythic.`),
