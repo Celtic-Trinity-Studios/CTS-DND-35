@@ -384,7 +384,7 @@
       <div class="cts-stat-box"><span>Craft Reserve</span><strong>{{this.special.artificer.craftReserve}} / {{this.special.artificer.craftReserveMax}}</strong></div>
       <div class="cts-stat-box"><span>Item CL</span><strong>{{this.special.artificer.itemCasterLevel}}</strong></div>
     </div>
-    <p class="cts-tab-hint">Craft reserve resets when this artificer gains a level. Unspent points do not carry over, and rest does not refill them. Item creation uses caster level {{this.special.artificer.itemCasterLevel}}.</p>
+    <p class="cts-tab-hint">An artificer knows every infusion of a level they can use and imbues them a limited number of times per day. Intelligence must be at least 10 + the infusion level. Craft reserve resets when this artificer gains a level. Unspent points do not carry over, and rest does not refill them. Item creation uses caster level {{this.special.artificer.itemCasterLevel}}.</p>
     {{#if @root.editable}}
     <div class="cts-special-actions">
       <input type="number" class="cts-craft-reserve-spend" min="1" step="1" value="1" />
@@ -404,7 +404,7 @@
       {{/each}}
     </ol>
     {{else}}
-    <p class="cts-tab-hint">No infusions listed on this class item. Drag infusion spell items onto the sheet, or use an Artificer class that includes its infusion list.</p>
+    <p class="cts-tab-hint">No infusions are on this character yet. Opening the sheet adds every infusion the artificer can currently use.</p>
     {{/if}}
     {{/if}}
 

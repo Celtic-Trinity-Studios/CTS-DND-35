@@ -22,6 +22,7 @@ import {
   infusionItemData,
   specialClassKind,
 } from "../helpers/special-classes.mjs";
+import { grantArtificerInfusions } from "../helpers/artificer-infusions.mjs";
 import { postWarlockBlastChat, resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
 import {
   clampPreparedSpellCount,
@@ -543,6 +544,14 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
   /** @override */
   activateListeners(html) {
     super.activateListeners(html);
+    if (this.isEditable && !this._grantingArtificerInfusions) {
+      this._grantingArtificerInfusions = true;
+      grantArtificerInfusions(this.actor)
+        .catch((err) => console.warn("CTS D&D 3.5 | Artificer infusion grant failed", err))
+        .finally(() => {
+          this._grantingArtificerInfusions = false;
+        });
+    }
 
     const form = this.form;
     const dropRoot = this.element?.[0] ?? form;

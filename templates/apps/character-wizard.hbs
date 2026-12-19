@@ -747,7 +747,7 @@
 
       {{#if isStep9}}
       <div class="wizard-step-head">
-        <h3>Starting Spells</h3>
+        <h3>{{#if infusionOnly}}Infusions{{else}}Starting Spells{{/if}}</h3>
         {{#unless isLevel0}}
         {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
         {{/unless}}
@@ -762,6 +762,17 @@
       {{/if}}
       {{#if isPreparedCaster}}
       <p class="notes">Prepared caster mode: spell picks are optional references (no strict known-spell cap).</p>
+      {{/if}}
+      {{#if isInfusionCaster}}
+      <p class="notes">Artificers know every infusion of a level they can use. They imbue them a limited number of times per day, like a sorcerer's slots.{{#if infusionOnly}} No infusion picks are required.{{else}} Infusions are granted automatically; use the picks below for other classes.{{/if}}</p>
+      {{#if infusionUses.length}}
+      <p class="notes" style="margin-top:2px;">
+        Infusions per day:
+        {{#each infusionUses}}
+          L{{this.level}} {{this.total}}{{#if this.bonus}} ({{this.base}} + {{this.bonus}} Int){{/if}}&nbsp;
+        {{/each}}
+      </p>
+      {{/if}}
       {{/if}}
       {{#if isSpontaneousCaster}}
       <p class="notes" style="margin-top:2px;">
@@ -864,6 +875,7 @@
             <p class="notes">Choose a spell from the list.</p>
             {{/if}}
           </div>
+          {{#unless infusionOnly}}
           <div class="wizard-inline-actions" style="margin-top:8px;">
             <button type="button" class="cts-btn add-spell">Add</button>
           </div>
@@ -880,6 +892,9 @@
               <p class="notes" style="margin:6px 0 0;">No spells selected.</p>
             {{/if}}
           </div>
+          {{else}}
+          <p class="notes" style="margin-top:8px;">These infusions are added to the character automatically when creation finishes.</p>
+          {{/unless}}
         </div>
       </div>
       {{/if}}

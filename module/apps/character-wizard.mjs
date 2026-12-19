@@ -72,8 +72,11 @@ import {
   spellClassLevelMap
 } from "../helpers/spell-list.mjs";
 import {
+  artificerInfusionUseSummary,
+  grantArtificerInfusions,
+} from "../helpers/artificer-infusions.mjs";
+import {
   hydrateSpecialClassSystem,
-  infusionItemData,
   invocationChoiceData,
   invocationSpellItemData,
   specialClassKind,
@@ -825,9 +828,20 @@ export class CharacterWizard extends BaseApplication {
       .map((uuid) => allowedSpellMap.get(uuid) || this.spellChoices.find((s) => s.uuid === uuid))
       .filter(Boolean);
     const spontaneousDocs = castingDocs.filter((d) => ["spontaneous", "invocation"].includes(this._spellcastingModeForClass(d)));
-    const preparedDocs = castingDocs.filter((d) => ["prepared", "infusion"].includes(this._spellcastingModeForClass(d)));
+    const preparedDocs = castingDocs.filter((d) => this._spellcastingModeForClass(d) === "prepared");
+    const infusionDocs = castingDocs.filter((d) => this._spellcastingModeForClass(d) === "infusion");
     context.isSpontaneousCaster = spontaneousDocs.length > 0;
     context.isPreparedCaster = preparedDocs.length > 0;
+    context.isInfusionCaster = infusionDocs.length > 0;
+    context.infusionOnly = infusionDocs.length > 0 && preparedDocs.length === 0 && spontaneousDocs.length === 0;
+    context.infusionUses = [];
+    if (infusionDocs.length) {
+      const infusionDoc = infusionDocs[0];
+      const infusionLevel = this._getLevelForClassUuid(infusionDoc?.uuid, allowGestalt) || 1;
+      context.infusionUses = artificerInfusionUseSummary(infusionLevel, context.finalAbilities?.int || 10);
+    }
+    this.state.infusionOnly = context.infusionOnly;
+    if (context.infusionOnly) this.state.selectedSpellUuids = [];
     context.spellPickCap = spontaneousDocs.reduce((sum, classDoc) => {
       const level = this._getLevelForClassUuid(classDoc?.uuid, allowGestalt);
       return sum + this._spellPickCapForClass(classDoc, level || 0);
@@ -922,8 +936,8 @@ export class CharacterWizard extends BaseApplication {
     const spellTaken = this.state.selectedSpellUuids?.length ?? 0;
     const spellCap = context.spellPickCap ?? 0;
     chips.push({
-      label: "Spells",
-      value: spellCap > 0 ? `${spellTaken}/${spellCap}` : spellTaken ? `${spellTaken}` : "—",
+      label: context.infusionOnly ? "Infusions" : "Spells",
+      value: context.infusionOnly ? "All" : spellCap > 0 ? `${spellTaken}/${spellCap}` : spellTaken ? `${spellTaken}` : "—",
       step: 9
     });
     const bought = (this.state.startingPurchases || []).reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
@@ -1402,36 +1416,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   async _grantArtificerInfusions() {
-    const artificer = this.actor.items.find((item) => item.type === "class" && specialClassKind(item.name) === "artificer");
-    if (!artificer) return;
-    hydrateSpecialClassSystem(artificer.name, artificer.system);
-    const maxLevel = maxSpellLevelForClass(artificer.system, Number(artificer.system.level) || 0);
-    const custom = Array.isArray(artificer.system?.spellcasting?.customSpells) ? artificer.system.spellcasting.customSpells : [];
-    const existing = new Set(this.actor.items.filter((item) => item.type === "spell").map((item) => item.name.toLowerCase()));
-    const created = [];
-    for (const entry of custom) {
-      const level = Math.max(1, Math.floor(Number(entry?.level) || 1));
-      if (level > maxLevel) continue;
-      const name = String(entry?.name || "").trim();
-      if (!name || existing.has(name.toLowerCase())) continue;
-      let data = null;
-      if (entry.uuid) {
-        try {
-          const doc = await fromUuid(entry.uuid);
-          if (doc) {
-            data = doc.toObject();
-            data.system = data.system || {};
-            data.system.spellLevel = level;
-            data.system.casterClass = "Artificer";
-          }
-        } catch {
-          data = null;
-        }
-      }
-      created.push(data || infusionItemData({ name, level, uuid: entry.uuid || "" }));
-      existing.add(name.toLowerCase());
-    }
-    if (created.length) await this.actor.createEmbeddedDocuments("Item", created);
+    await grantArtificerInfusions(this.actor, { spells: this.spellChoices });
   }
 
   _spellPickCapForClass(classDoc, classLevel) {
@@ -2171,6 +2156,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _addSpell(uuid) {
+    if (this.state.infusionOnly) return;
     if (!uuid || this.state.selectedSpellUuids.includes(uuid)) return;
     const spellLevel = this._availableSpellLevelsByUuid?.[uuid];
     if (spellLevel === undefined) return;

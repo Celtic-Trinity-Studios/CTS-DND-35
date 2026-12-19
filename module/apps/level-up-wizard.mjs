@@ -36,8 +36,11 @@ import {
   spellClassLevelMap
 } from "../helpers/spell-list.mjs";
 import {
+  artificerInfusionUseSummary,
+  grantArtificerInfusions,
+} from "../helpers/artificer-infusions.mjs";
+import {
   hydrateSpecialClassSystem,
-  infusionItemData,
   invocationChoiceData,
   invocationSpellItemData,
   specialClassKind,
@@ -581,37 +584,10 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   async _grantArtificerInfusions(classDoc) {
-    if (specialClassKind(classDoc?.name) !== "artificer") return;
-    hydrateSpecialClassSystem(classDoc.name, classDoc.system);
-    const artificer = this.actor.items.find((item) => item.type === "class" && specialClassKind(item.name) === "artificer");
-    const level = Number(artificer?.system?.level) || this._classLevelAfterGain();
-    const maxLevel = maxSpellLevelForClass(classDoc.system, level);
-    const custom = Array.isArray(classDoc.system?.spellcasting?.customSpells) ? classDoc.system.spellcasting.customSpells : [];
-    const existing = new Set(this.actor.items.filter((item) => item.type === "spell").map((item) => item.name.toLowerCase()));
-    const created = [];
-    for (const entry of custom) {
-      const infusionLevel = Math.max(1, Math.floor(Number(entry?.level) || 1));
-      if (infusionLevel > maxLevel) continue;
-      const name = String(entry?.name || "").trim();
-      if (!name || existing.has(name.toLowerCase())) continue;
-      let data = null;
-      if (entry.uuid) {
-        try {
-          const doc = await fromUuid(entry.uuid);
-          if (doc) {
-            data = doc.toObject();
-            data.system = data.system || {};
-            data.system.spellLevel = infusionLevel;
-            data.system.casterClass = "Artificer";
-          }
-        } catch {
-          data = null;
-        }
-      }
-      created.push(data || infusionItemData({ name, level: infusionLevel, uuid: entry.uuid || "" }));
-      existing.add(name.toLowerCase());
+    if (specialClassKind(classDoc?.name) !== "artificer" && !this.actor.items.some((item) => item.type === "class" && specialClassKind(item.name) === "artificer")) {
+      return;
     }
-    if (created.length) await this.actor.createEmbeddedDocuments("Item", created);
+    await grantArtificerInfusions(this.actor, { spells: this.spellChoices });
   }
 
   _spellcastingType() {
@@ -1053,8 +1029,12 @@ export class LevelUpWizard extends BaseApplication {
 
     const spellcastingMode = this._spellcastingModeForClass(classDoc);
     context.spellcastingMode = spellcastingMode;
-    context.isPreparedCaster = spellcastingMode === "prepared" || spellcastingMode === "infusion";
+    context.isPreparedCaster = spellcastingMode === "prepared";
     context.isSpontaneousCaster = spellcastingMode === "spontaneous" || spellcastingMode === "invocation";
+    context.isInfusionCaster = spellcastingMode === "infusion";
+    context.infusionUses = context.isInfusionCaster
+      ? artificerInfusionUseSummary(this._classLevelAfterGain(), this.actor.system?.abilities?.int?.effective ?? this.actor.system?.abilities?.int?.value ?? 10)
+      : [];
     context.pendingFeatures = pendingFeatures;
     context.isFeatLevel = isFeatLevel;
     context.requiresFeatChoice = requiresFeatChoice;
@@ -1163,11 +1143,13 @@ export class LevelUpWizard extends BaseApplication {
     }
 
     context.spellSummaryValue =
-      context.spellPickCap > 0
-        ? `${context.spellPickCount}/${context.spellPickCap}`
-        : context.spellPickCount
-          ? `${context.spellPickCount}`
-          : "—";
+      context.isInfusionCaster
+        ? "All"
+        : context.spellPickCap > 0
+          ? `${context.spellPickCount}/${context.spellPickCap}`
+          : context.spellPickCount
+            ? `${context.spellPickCount}`
+            : "—";
 
     const onSpellStep = context.isStep4;
     const actorCastingDocs = [];
@@ -1393,6 +1375,8 @@ export class LevelUpWizard extends BaseApplication {
   async _addSpell(uuid) {
     if (!uuid || !this.state.selectedClassUuid) return;
     if (this.state.selectedSpellUuids.includes(uuid)) return;
+    const selectedForMode = await fromUuid(this.state.selectedClassUuid);
+    if (this._spellcastingModeForClass(selectedForMode) === "infusion") return;
     const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
     const existingClass = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === (cls?.name || "").toLowerCase());
     const oldClassLevel = Number(existingClass?.system?.level) || 0;
