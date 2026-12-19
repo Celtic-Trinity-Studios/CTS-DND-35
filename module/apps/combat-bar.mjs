@@ -7,8 +7,20 @@
  * - 3.5e action economy pips (STD / MOV / SWF / AoO)
  * - Roll Initiative / End Turn button during combat
  * - Collapsible to a floating pill
+ * - Movable, resizable, and lockable so it can be parked anywhere on screen
  */
 
+import {
+  clampCombatBarLayout,
+  defaultCombatBarLayout,
+  exceededCombatBarDragThreshold,
+  isCombatBarFloating,
+  isCombatBarSized,
+  moveCombatBarBox,
+  readCombatBarLayout,
+  resizeCombatBarBox,
+  writeCombatBarLayout,
+} from "../helpers/combat-bar-layout.mjs";
 import { isCombatantForAttacker, tokenDistanceFt } from "../helpers/combat-resolution.mjs";
 import { isActorLootable } from "../helpers/loot.mjs";
 import { shouldShowCombatBar } from "../helpers/touch.mjs";
@@ -28,6 +40,7 @@ import { SpellcastingWindow } from "./spellcasting-window.mjs";
 const ROOT_ID = "cts-combat-bar-root";
 const TEMPLATE_PATH = "systems/cts-dnd-35/templates/apps/combat-bar.hbs";
 const COLLAPSE_STORAGE_KEY = "cts-dnd-35.combatBarCollapsed";
+const RESIZE_EDGES = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 
 function _localize(key, fallback) {
   const val = game.i18n?.localize?.(key);
@@ -48,6 +61,13 @@ function _writeCollapsed(val) {
   } catch {
     // Ignore storage failures in restricted browsing modes.
   }
+}
+
+function _viewportSize() {
+  return {
+    width: globalThis.innerWidth || document?.documentElement?.clientWidth || 1,
+    height: globalThis.innerHeight || document?.documentElement?.clientHeight || 1,
+  };
 }
 
 function _getVisibilitySetting() {
@@ -197,15 +217,30 @@ function _buildTurnState(actor, token) {
   };
 }
 
+function _isInteractiveTarget(target) {
+  return Boolean(
+    target?.closest?.(
+      "button, a, input, select, textarea, [data-cb-action], [data-cb-resize], .cts-cb-picker",
+    ),
+  );
+}
+
 class CombatBarController {
   constructor() {
     this.collapsed = _readCollapsed();
     this.pickerOpen = false;
+    this.layout = defaultCombatBarLayout();
     this._root = null;
     this._renderQueued = false;
     this._renderSeq = 0;
     this._hooksRegistered = false;
+    this._gesture = null;
+    this._suppressClick = false;
+    this._refreshAfterGesture = false;
     this._onDocumentPointerDown = this._handleDocumentPointerDown.bind(this);
+    this._onPointerMove = this._handlePointerMove.bind(this);
+    this._onPointerUp = this._handlePointerUp.bind(this);
+    this._onWindowResize = this._handleWindowResize.bind(this);
   }
 
   _ensureRoot() {
@@ -221,8 +256,11 @@ class CombatBarController {
     if (!el.dataset.ctsBound) {
       el.dataset.ctsBound = "1";
       el.addEventListener("click", (ev) => this._onClick(ev));
+      el.addEventListener("dblclick", (ev) => this._onDblClick(ev));
+      el.addEventListener("pointerdown", (ev) => this._onPointerDown(ev));
     }
     this._root = el;
+    this.layout = readCombatBarLayout(globalThis.localStorage);
     return el;
   }
 
@@ -235,6 +273,10 @@ class CombatBarController {
   }
 
   refresh() {
+    if (this._gesture) {
+      this._refreshAfterGesture = true;
+      return;
+    }
     if (this._renderQueued) return;
     this._renderQueued = true;
     const schedule = globalThis.requestAnimationFrame ?? ((fn) => setTimeout(fn, 0));
@@ -256,9 +298,205 @@ class CombatBarController {
     return { actor: null, token: null };
   }
 
+  _measureRoot() {
+    const root = this._root;
+    if (!root) return { left: 0, top: 0, width: 0, height: 0 };
+    const rect = root.getBoundingClientRect();
+    return {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+  }
+
+  _applyLayout() {
+    const root = this._root;
+    if (!root) return;
+
+    const measured = this._measureRoot();
+    this.layout = clampCombatBarLayout(this.layout, _viewportSize(), {
+      collapsed: this.collapsed,
+      measuredWidth: measured.width,
+      measuredHeight: measured.height,
+    });
+
+    const floating = isCombatBarFloating(this.layout);
+    const sized = !this.collapsed && isCombatBarSized(this.layout);
+    root.classList.toggle("is-floating", floating);
+    root.classList.toggle("is-sized", sized);
+    root.classList.toggle("is-locked", Boolean(this.layout.locked));
+    root.classList.toggle("is-unlocked", !this.layout.locked);
+
+    if (floating) {
+      root.style.left = `${this.layout.left}px`;
+      root.style.top = `${this.layout.top}px`;
+      root.style.right = "auto";
+      root.style.bottom = "auto";
+      root.style.transform = "none";
+    } else {
+      root.style.left = "";
+      root.style.top = "";
+      root.style.right = "";
+      root.style.bottom = "";
+      root.style.transform = "";
+    }
+
+    if (sized && Number.isFinite(this.layout.width)) root.style.width = `${this.layout.width}px`;
+    else root.style.width = "";
+    if (sized && Number.isFinite(this.layout.height)) root.style.height = `${this.layout.height}px`;
+    else root.style.height = "";
+
+    const after = this._measureRoot();
+    const pickerBelow = after.top < 220;
+    root.classList.toggle("is-picker-below", pickerBelow);
+  }
+
+  _persistLayout() {
+    this.layout = writeCombatBarLayout(globalThis.localStorage, this.layout);
+  }
+
+  _bindGestureListeners() {
+    if (typeof document === "undefined") return;
+    document.addEventListener("pointermove", this._onPointerMove, true);
+    document.addEventListener("pointerup", this._onPointerUp, true);
+    document.addEventListener("pointercancel", this._onPointerUp, true);
+  }
+
+  _unbindGestureListeners() {
+    if (typeof document === "undefined") return;
+    document.removeEventListener("pointermove", this._onPointerMove, true);
+    document.removeEventListener("pointerup", this._onPointerUp, true);
+    document.removeEventListener("pointercancel", this._onPointerUp, true);
+  }
+
+  _onPointerDown(ev) {
+    if (ev.button != null && ev.button !== 0) return;
+    if (this.layout.locked) return;
+    const root = this._root;
+    if (!root || !root.contains(ev.target)) return;
+
+    const resizeHandle = ev.target?.closest?.("[data-cb-resize]");
+    const dragHandle = ev.target?.closest?.("[data-cb-drag]");
+    const bar = ev.target?.closest?.(".cts-combat-bar");
+    const fromChrome = Boolean(bar && !_isInteractiveTarget(ev.target));
+    if (!resizeHandle && !dragHandle && !fromChrome) return;
+
+    const startBox = this._measureRoot();
+    this._gesture = {
+      type: resizeHandle ? "resize" : "drag",
+      edge: resizeHandle?.dataset?.cbResize || "",
+      pointerId: ev.pointerId,
+      startX: ev.clientX,
+      startY: ev.clientY,
+      startBox,
+      moved: false,
+      immediate: Boolean(resizeHandle || dragHandle),
+    };
+
+    this._bindGestureListeners();
+    if (this._gesture.immediate) {
+      try {
+        root.setPointerCapture?.(ev.pointerId);
+      } catch {
+        // Some browsers throw if the pointer is already released.
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  }
+
+  _handlePointerMove(ev) {
+    const gesture = this._gesture;
+    if (!gesture || ev.pointerId !== gesture.pointerId) return;
+
+    const current = { x: ev.clientX, y: ev.clientY };
+    const start = { x: gesture.startX, y: gesture.startY };
+    if (!gesture.moved) {
+      if (!exceededCombatBarDragThreshold(start, current)) return;
+      gesture.moved = true;
+      try {
+        this._root?.setPointerCapture?.(gesture.pointerId);
+      } catch {
+        // Some browsers throw if the pointer is already released.
+      }
+    }
+    ev.preventDefault();
+    ev.stopPropagation();
+
+    const dx = ev.clientX - gesture.startX;
+    const dy = ev.clientY - gesture.startY;
+    const opts = { collapsed: this.collapsed };
+    const nextBox =
+      gesture.type === "resize"
+        ? resizeCombatBarBox(gesture.startBox, gesture.edge, dx, dy, _viewportSize(), opts)
+        : moveCombatBarBox(gesture.startBox, dx, dy, _viewportSize(), opts);
+
+    this.layout.left = nextBox.left;
+    this.layout.top = nextBox.top;
+    if (gesture.type === "resize") {
+      this.layout.width = nextBox.width;
+      this.layout.height = nextBox.height;
+    }
+    this._applyLayout();
+  }
+
+  _handlePointerUp(ev) {
+    const gesture = this._gesture;
+    if (!gesture || (ev.pointerId != null && ev.pointerId !== gesture.pointerId)) return;
+
+    this._unbindGestureListeners();
+    try {
+      this._root?.releasePointerCapture?.(gesture.pointerId);
+    } catch {
+      // Ignore release failures after the pointer is already gone.
+    }
+
+    if (gesture.moved) {
+      this._suppressClick = true;
+      this._persistLayout();
+      // Clicks are not guaranteed after a captured pointer gesture, so drop the
+      // suppression on the next turn if no click arrives to consume it.
+      const clear = () => {
+        this._suppressClick = false;
+      };
+      if (typeof globalThis.setTimeout === "function") globalThis.setTimeout(clear, 0);
+      else clear();
+    }
+    this._gesture = null;
+    if (this._refreshAfterGesture) {
+      this._refreshAfterGesture = false;
+      this.refresh();
+    } else {
+      this._applyLayout();
+    }
+  }
+
+  _handleWindowResize() {
+    if (!this._root || this._gesture) return;
+    this.layout = clampCombatBarLayout(this.layout, _viewportSize(), {
+      collapsed: this.collapsed,
+      measuredWidth: this._measureRoot().width,
+      measuredHeight: this._measureRoot().height,
+    });
+    this._persistLayout();
+    this._applyLayout();
+  }
+
+  _resetLayout() {
+    const locked = Boolean(this.layout.locked);
+    this.layout = { ...defaultCombatBarLayout(), locked };
+    this._persistLayout();
+    this._applyLayout();
+  }
+
   async render() {
     const root = this._ensureRoot();
     if (!root) return;
+    if (this._gesture) {
+      this._refreshAfterGesture = true;
+      return;
+    }
 
     const visible = shouldShowCombatBar({
       visibility: _getVisibilitySetting(),
@@ -270,6 +508,7 @@ class CombatBarController {
     if (!visible) {
       this.pickerOpen = false;
       root.innerHTML = "";
+      root.classList.remove("is-floating", "is-sized", "is-locked", "is-unlocked", "is-picker-below");
       return;
     }
 
@@ -327,9 +566,12 @@ class CombatBarController {
           }
         : null;
 
+    const locked = Boolean(this.layout.locked);
     const context = {
       visible: true,
       collapsed: this.collapsed,
+      locked,
+      unlocked: !locked,
       targetMode: isTargetModeActive(),
       pickerOpen: this.pickerOpen && !this.collapsed,
       actor: actorCtx,
@@ -337,6 +579,7 @@ class CombatBarController {
       actions: actionsCtx,
       turn: _buildTurnState(actor, token),
       targetCandidates: this.pickerOpen && !this.collapsed ? _buildTargetCandidates(token) : [],
+      resizeEdges: !locked ? RESIZE_EDGES : [],
     };
 
     const seq = ++this._renderSeq;
@@ -346,15 +589,37 @@ class CombatBarController {
     const html = await renderTpl(TEMPLATE_PATH, context);
     if (seq !== this._renderSeq) return;
     root.innerHTML = html;
+    this._applyLayout();
+  }
+
+  _onDblClick(ev) {
+    const handle = ev.target?.closest?.("[data-cb-drag]");
+    if (!handle) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    this._resetLayout();
   }
 
   async _onClick(ev) {
+    if (this._suppressClick) {
+      this._suppressClick = false;
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
+
     const btn = ev.target?.closest?.("[data-cb-action]");
     if (!btn || btn.disabled) return;
     ev.preventDefault();
     ev.stopPropagation();
 
     const action = btn.dataset.cbAction;
+    if (action === "toggle-lock") {
+      this.layout.locked = !this.layout.locked;
+      this._persistLayout();
+      this.refresh();
+      return;
+    }
     if (action === "collapse") {
       this.collapsed = true;
       this.pickerOpen = false;
@@ -524,6 +789,9 @@ class CombatBarController {
 
     if (typeof document !== "undefined") {
       document.addEventListener("pointerdown", this._onDocumentPointerDown, true);
+    }
+    if (typeof globalThis.addEventListener === "function") {
+      globalThis.addEventListener("resize", this._onWindowResize);
     }
   }
 }

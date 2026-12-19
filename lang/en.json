@@ -565,7 +565,7 @@
     "Touch.TargetModeBanner": "Tap a token to target",
 
     "CombatBar.VisibilityName": "Combat bar visibility",
-    "CombatBar.VisibilityHint": "Show the docked bottom action bar with sheet, target, Attack, Cast, action pips, and End Turn.",
+    "CombatBar.VisibilityHint": "Show the movable combat action bar with sheet, target, Attack, Cast, action pips, and End Turn.",
     "CombatBar.VisibilityAlways": "Always (collapsible)",
     "CombatBar.VisibilityCombat": "Only during combat",
     "CombatBar.VisibilityTouch": "Only on touch devices",
@@ -599,6 +599,11 @@
     "CombatBar.PipAoo": "Attacks of Opportunity remaining (click to cycle)",
     "CombatBar.RollInit": "Roll Init",
     "CombatBar.RollInitHint": "Roll initiative for this actor",
-    "CombatBar.NextTurn": "Next Turn"
+    "CombatBar.NextTurn": "Next Turn",
+    "CombatBar.DragHint": "Drag to move. Double-click to reset position and size.",
+    "CombatBar.LockedHint": "Combat Bar is locked. Unlock it to move or resize.",
+    "CombatBar.LockHint": "Lock Combat Bar so it cannot be moved or resized",
+    "CombatBar.UnlockHint": "Unlock Combat Bar to move or resize",
+    "CombatBar.ResizeHint": "Drag to resize Combat Bar"
   }
 }

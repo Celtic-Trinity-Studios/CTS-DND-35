@@ -1,6 +1,17 @@
 {{#if visible}}
-<div class="cts-combat-bar{{#if collapsed}} is-collapsed{{/if}}{{#if targetMode}} is-target-mode{{/if}}{{#if turn.isAttackersTurn}} is-my-turn{{/if}}" role="toolbar" aria-label="{{localize 'CTSDND35.CombatBar.Label'}}">
+<div class="cts-combat-bar{{#if collapsed}} is-collapsed{{/if}}{{#if targetMode}} is-target-mode{{/if}}{{#if turn.isAttackersTurn}} is-my-turn{{/if}}{{#if locked}} is-locked{{/if}}" role="toolbar" aria-label="{{localize 'CTSDND35.CombatBar.Label'}}">
+  {{#if unlocked}}
+    {{#unless collapsed}}
+      {{#each resizeEdges}}
+        <span class="cts-cb-resize cts-cb-resize-{{this}}" data-cb-resize="{{this}}" title="{{localize 'CTSDND35.CombatBar.ResizeHint'}}"></span>
+      {{/each}}
+    {{/unless}}
+  {{/if}}
+
   {{#if collapsed}}
+    <button type="button" class="cts-cb-drag-handle" data-cb-drag title="{{#if locked}}{{localize 'CTSDND35.CombatBar.LockedHint'}}{{else}}{{localize 'CTSDND35.CombatBar.DragHint'}}{{/if}}" {{#if locked}}disabled{{/if}}>
+      <i class="fas fa-grip-vertical"></i>
+    </button>
     <button type="button" class="cts-cb-pill" data-cb-action="expand" title="{{localize 'CTSDND35.CombatBar.ExpandHint'}}">
       {{#if actor}}
         <img class="cts-cb-pill-img" src="{{actor.img}}" alt="{{actor.name}}" />
@@ -17,6 +28,9 @@
         {{/if}}
       </span>
       <i class="fas fa-chevron-up cts-cb-pill-caret"></i>
+    </button>
+    <button type="button" class="cts-cb-icon-btn cts-cb-lock-btn{{#if locked}} is-locked{{/if}}" data-cb-action="toggle-lock" aria-pressed="{{locked}}" title="{{#if locked}}{{localize 'CTSDND35.CombatBar.UnlockHint'}}{{else}}{{localize 'CTSDND35.CombatBar.LockHint'}}{{/if}}">
+      <i class="fas {{#if locked}}fa-lock{{else}}fa-lock-open{{/if}}"></i>
     </button>
   {{else}}
     {{#if pickerOpen}}
@@ -51,6 +65,10 @@
     {{/if}}
 
     <div class="cts-cb-inner">
+      <button type="button" class="cts-cb-drag-handle" data-cb-drag title="{{#if locked}}{{localize 'CTSDND35.CombatBar.LockedHint'}}{{else}}{{localize 'CTSDND35.CombatBar.DragHint'}}{{/if}}" {{#if locked}}disabled{{/if}}>
+        <i class="fas fa-grip-vertical"></i>
+      </button>
+
       {{!-- Active actor & HP --}}
       {{#if actor}}
         <button type="button" class="cts-cb-actor" data-cb-action="open-sheet" title="{{localize 'CTSDND35.CombatBar.OpenSheetHint'}}">
@@ -148,7 +166,10 @@
         {{/if}}
       {{/if}}
 
-      {{!-- Collapse --}}
+      {{!-- Lock + Collapse --}}
+      <button type="button" class="cts-cb-icon-btn cts-cb-lock-btn{{#if locked}} is-locked{{/if}}" data-cb-action="toggle-lock" aria-pressed="{{locked}}" title="{{#if locked}}{{localize 'CTSDND35.CombatBar.UnlockHint'}}{{else}}{{localize 'CTSDND35.CombatBar.LockHint'}}{{/if}}">
+        <i class="fas {{#if locked}}fa-lock{{else}}fa-lock-open{{/if}}"></i>
+      </button>
       <button type="button" class="cts-cb-icon-btn cts-cb-collapse-btn" data-cb-action="collapse" title="{{localize 'CTSDND35.CombatBar.CollapseHint'}}">
         <i class="fas fa-chevron-down"></i>
       </button>
