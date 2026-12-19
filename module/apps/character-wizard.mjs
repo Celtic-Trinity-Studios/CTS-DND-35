@@ -1016,7 +1016,7 @@ export class CharacterWizard extends BaseApplication {
           grantedPower: resolved.grantedPower || "",
           bonusClassSkills: resolved.bonusClassSkills || [],
           bonusSkillsLabel: (resolved.bonusClassSkills || [])
-            .map((k) => CTSDND35.skills[k] || k)
+            .map((k) => CTSDND35.skills[k]?.label || k)
             .join(", ")
         };
       })
