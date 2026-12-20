@@ -1,10 +1,19 @@
 import { CTSDND35 } from "../helpers/config.mjs";
 import {
   classSkillKeyFor,
+  isSpecialtySkillKey,
   listSkillSpecialties,
   skillEntriesWithSpecialties,
   specialtyCreatePatch,
 } from "../helpers/skill-specialties.mjs";
+import {
+  CHARACTER_WIZARD_FLAG,
+  actorLooksCreated,
+  canOpenCharacterWizard,
+  getCharacterWizardFlag,
+  nextCharacterWizardFlagAfterApply,
+  preservedHitPoints,
+} from "../helpers/character-wizard-access.mjs";
 import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import {
   domainTradeFeatSlots,
@@ -36,7 +45,7 @@ import {
 import { gpToCp, walletFromCp, walletToCp } from "../utils/currency.mjs";
 import { groupClassesWithVariants, isVariantClass } from "../helpers/srd-variant-classes.mjs";
 import { TEMPLATE_KINDS, formatTemplateSummary, normalizeTemplateSystem } from "../helpers/creature-templates.mjs";
-import { applyTemplateToActor } from "../utils/apply-template.mjs";
+import { applyTemplateToActor, revertTemplateFromActor } from "../utils/apply-template.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { promptActorPortrait } from "../helpers/actor-portrait.mjs";
 import { createEmptyGridState, getGridLine, getLineSum, getLineValues, gridHasUnrerolledLowFaces } from "../helpers/ability-grid.mjs";
@@ -177,6 +186,9 @@ export class CharacterWizard extends BaseApplication {
     this.classSkillMap = {};
     this._availableSpellLevelsByUuid = {};
     this._hydratedFromActor = false;
+    this._tweakMode = false;
+    this._rebuildOnApply = false;
+    this._lockedCharacterLevel = 0;
     this.state = {
       step: 5,
       level0Mode: false,
@@ -296,6 +308,10 @@ export class CharacterWizard extends BaseApplication {
     const showUnavailable = this.state.showUnavailable === true;
     context.actor = this.actor;
     context.state = this.state;
+    context.isTweakMode = this._tweakMode === true;
+    context.lockClassLevels = this._tweakMode === true;
+    context.applyWizardLabel = this._tweakMode ? "Save" : "Play";
+    this.options.title = this._tweakMode ? "Character Wizard" : "Create Character Wizard";
     context.portraitImg = this.state.basics.img || this.actor.img || "icons/svg/mystery-man.svg";
     context.config = CTSDND35;
     context.isLevel0 = isLevel0;
@@ -503,10 +519,11 @@ export class CharacterWizard extends BaseApplication {
     }
     context.activeClassSelectedLevel = chosenLevelMap.get(classPreviewUuid) || 0;
     const hasOtherClassSelected = !allowGestalt && chosenClasses.length >= 1 && !context.activeClassSelectedLevel;
-    context.addClassDisabled = hasOtherClassSelected;
+    const tweakBlocksAddLevel = this._tweakMode && Boolean(context.activeClassSelectedLevel);
+    context.addClassDisabled = hasOtherClassSelected || tweakBlocksAddLevel;
     context.addClassDisabledReason = hasOtherClassSelected
       ? "Only one class can be selected unless Gestalt is enabled. Remove the current class to choose another."
-      : "";
+      : (tweakBlocksAddLevel ? "Class levels stay the same until this character gains a level." : "");
     context.selectedClassesList = chosenClasses.map((entry) => ({
       uuid: entry.uuid,
       name: this._classLabel(entry.uuid),
@@ -1389,8 +1406,125 @@ export class CharacterWizard extends BaseApplication {
     return { total, bonusDomains: Array.from(bonusSet) };
   }
 
+  async _revertWizardGear(snapshot) {
+    const gear = Array.isArray(snapshot?.gear) ? snapshot.gear : [];
+    if (!gear.length) return;
+    const deletes = [];
+    for (const row of gear) {
+      const byId = row?.id ? this.actor.items.get(row.id) : null;
+      const item = byId || this.actor.items.find((entry) =>
+        entry.type === row?.type && String(entry.name || "").trim().toLowerCase() === String(row?.name || "").trim().toLowerCase()
+      );
+      if (!item) continue;
+      if (row.created) {
+        deletes.push(item.id);
+        continue;
+      }
+      const previousQty = Math.max(0, Math.floor(Number(row.previousQty) || 0));
+      if (previousQty <= 0) deletes.push(item.id);
+      else await item.update({ "system.quantity": previousQty });
+    }
+    if (deletes.length) await this.actor.deleteEmbeddedDocuments("Item", [...new Set(deletes)]);
+  }
+
+  async _removeDeselectedWizardItems({ isLevel0 = false, chosenClasses = [] } = {}) {
+    await this._loadFeatChoices();
+    await this._loadSpellChoices();
+    const chosenNames = new Set();
+    if (isLevel0) chosenNames.add("commoner");
+    for (const cls of chosenClasses) {
+      const choice = this.classChoices.find((c) => c.uuid === cls.uuid);
+      const name = String(choice?.name || "").trim().toLowerCase();
+      if (name) chosenNames.add(name);
+    }
+    const keepFeatNames = new Set();
+    for (const uuid of [...(this.state.selectedFeatUuids || []), ...(this.state.selectedFlawUuids || [])]) {
+      const hit = this.featChoices.find((f) => f.uuid === uuid) || this.flawChoices.find((f) => f.uuid === uuid);
+      if (hit?.name) keepFeatNames.add(hit.name.toLowerCase());
+    }
+    const catalogFeatNames = new Set(
+      [...this.featChoices, ...this.flawChoices].map((f) => String(f.name || "").trim().toLowerCase()).filter(Boolean)
+    );
+    const keepDomainNames = new Set();
+    if (!isLevel0) {
+      await this._loadDomainChoices();
+      for (const uuid of this.state.selectedDomainUuids || []) {
+        const hit = this.domainChoices.find((d) => d.uuid === uuid);
+        if (hit?.name) keepDomainNames.add(hit.name.toLowerCase());
+      }
+    }
+    const keepSpellNames = new Set();
+    for (const uuid of this.state.selectedSpellUuids || []) {
+      const hit = this.spellChoices.find((s) => s.uuid === uuid);
+      if (hit?.name) keepSpellNames.add(hit.name.toLowerCase());
+    }
+    const catalogSpellNames = new Set(this.spellChoices.map((s) => String(s.name || "").trim().toLowerCase()).filter(Boolean));
+    const keepTemplateNames = new Set();
+    if ((this.state.selectedTemplateUuids || []).length || this.actor.items.some((i) => i.type === "template")) {
+      await this._loadTemplateChoices();
+      for (const uuid of this.state.selectedTemplateUuids || []) {
+        const hit = this.templateChoices.find((t) => t.uuid === uuid);
+        if (hit?.name) keepTemplateNames.add(hit.name.toLowerCase());
+      }
+    }
+    const chosenClassDocs = chosenClasses
+      .map((cls) => this.classChoices.find((c) => c.uuid === cls.uuid))
+      .filter(Boolean);
+    const keepsArtificer = chosenClassDocs.some((cls) => specialClassKind(cls.name) === "artificer");
+    const keepsInvocations = chosenClassDocs.some((cls) => {
+      const kind = specialClassKind(cls.name);
+      return kind === "warlock" || kind === "dragonfire";
+    });
+
+    const deletes = [];
+    for (const item of this.actor.items) {
+      const nameKey = String(item.name || "").trim().toLowerCase();
+      if (item.type === "class" && !chosenNames.has(nameKey)) {
+        deletes.push(item.id);
+        continue;
+      }
+      if (item.type === "feature" && String(item.system?.featureType || "") === "class") {
+        const source = String(item.system?.classSource || "").trim().toLowerCase();
+        if (source && !chosenNames.has(source)) deletes.push(item.id);
+        continue;
+      }
+      if (item.type === "feat" && catalogFeatNames.has(nameKey) && !keepFeatNames.has(nameKey)) {
+        deletes.push(item.id);
+        continue;
+      }
+      if (isDomainItem(item) && !keepDomainNames.has(nameKey)) {
+        deletes.push(item.id);
+        continue;
+      }
+      const school = String(item.system?.school || "").trim().toLowerCase();
+      const caster = String(item.system?.casterClass || "").trim().toLowerCase();
+      const infusion = item.type === "spell" && (school === "infusion" || caster === "artificer");
+      const invocation = item.type === "spell" && (school === "invocation" || caster === "warlock" || caster === "dragonfire adept");
+      if (infusion && !keepsArtificer) {
+        deletes.push(item.id);
+        continue;
+      }
+      if (invocation && !keepsInvocations) {
+        deletes.push(item.id);
+        continue;
+      }
+      if ((item.type === "spell" || item.type === "feature") && catalogSpellNames.has(nameKey) && !keepSpellNames.has(nameKey) && !infusion) {
+        deletes.push(item.id);
+      }
+    }
+    if (deletes.length) await this.actor.deleteEmbeddedDocuments("Item", [...new Set(deletes)]);
+
+    for (const tpl of this.actor.items.filter((item) => item.type === "template")) {
+      const key = String(tpl.name || "").trim().toLowerCase();
+      if (keepTemplateNames.has(key)) continue;
+      await revertTemplateFromActor(this.actor, tpl);
+      await tpl.delete();
+    }
+  }
+
   async _applyStartingPurchases() {
     const creates = [];
+    const gear = [];
     for (const line of this.state.startingPurchases || []) {
       const qty = clampPurchaseQty(line.qty);
       if (!line?.uuid || !qty) continue;
@@ -1402,6 +1536,14 @@ export class CharacterWizard extends BaseApplication {
       if (existing) {
         const currentQty = Math.max(0, Math.floor(Number(existing.system?.quantity) || 1));
         await existing.update({ "system.quantity": currentQty + qty });
+        gear.push({
+          id: existing.id,
+          name: existing.name,
+          type: existing.type,
+          created: false,
+          previousQty: currentQty,
+          addedQty: qty
+        });
         continue;
       }
       const data = doc.toObject();
@@ -1410,7 +1552,20 @@ export class CharacterWizard extends BaseApplication {
       if ("equipped" in data.system) data.system.equipped = false;
       creates.push(data);
     }
-    if (creates.length) await this.actor.createEmbeddedDocuments("Item", creates);
+    if (creates.length) {
+      const created = await this.actor.createEmbeddedDocuments("Item", creates);
+      for (const item of created || []) {
+        gear.push({
+          id: item.id,
+          name: item.name,
+          type: item.type,
+          created: true,
+          previousQty: 0,
+          addedQty: Math.max(1, Math.floor(Number(item.system?.quantity) || 1))
+        });
+      }
+    }
+    return gear;
   }
 
   async _loadEquipmentChoices() {
@@ -1607,6 +1762,28 @@ export class CharacterWizard extends BaseApplication {
       this.actor.getFlag?.("cts-dnd-35", "level0Origin") &&
       this.actor.getFlag?.("cts-dnd-35", "level0PendingFreeLevel1")
     );
+    this._rebuildOnApply = actorLooksCreated(this.actor);
+    this._tweakMode = this._rebuildOnApply && canOpenCharacterWizard(this.actor);
+    this._lockedCharacterLevel = Math.max(
+      savedLevel0 ? 0 : 1,
+      Math.floor(Number(this.actor.system?.details?.level?.value) || 0)
+    );
+    const wizardFlag = getCharacterWizardFlag(this.actor);
+    if (wizardFlag?.startingGold && typeof wizardFlag.startingGold === "object") {
+      this.state.startingGold = {
+        mode: wizardFlag.startingGold.mode || "average",
+        rolledGp: wizardFlag.startingGold.rolledGp ?? null,
+        customGp: Number(wizardFlag.startingGold.customGp) || 0
+      };
+    } else if (this._rebuildOnApply) {
+      this.state.startingGold = { mode: "none", rolledGp: null, customGp: 0 };
+    }
+    if (Array.isArray(wizardFlag?.purchases)) {
+      this.state.startingPurchases = wizardFlag.purchases
+        .map((line) => ({ uuid: line.uuid, qty: Math.max(0, Math.floor(Number(line.qty) || 0)) }))
+        .filter((line) => line.uuid && line.qty > 0);
+    }
+    this.state.divineWarlock = this.actor.system?.spellcasting?.warlock?.divine === true;
     this.state.level0Mode = savedLevel0;
     this.state.boughtFeats = savedLevel0
       ? Math.max(0, Math.floor(Number(this.actor.getFlag?.("cts-dnd-35", "level0BoughtFeats")) || 0))
@@ -1746,7 +1923,32 @@ export class CharacterWizard extends BaseApplication {
       this.state.activeTemplateUuid = this.state.selectedTemplateUuids[0] || "";
     }
 
+    const actorSpellItems = this.actor.items.filter((item) => {
+      if (item.type !== "spell" && item.type !== "feature") return false;
+      const school = String(item.system?.school || "").trim().toLowerCase();
+      const caster = String(item.system?.casterClass || "").trim().toLowerCase();
+      if (school === "infusion" || caster === "artificer") return false;
+      return item.type === "spell" || Boolean(invocationChoiceData(item, "Warlock"));
+    });
+    if (actorSpellItems.length) {
+      await this._loadSpellChoices();
+      const matchedSpells = [];
+      for (const spell of actorSpellItems) {
+        const sourceUuid = spell._stats?.compendiumSource ?? spell.flags?.core?.sourceId;
+        const hit = this.spellChoices.find((row) => row.uuid === sourceUuid)
+          || this.spellChoices.find((row) => row.name.toLowerCase() === String(spell.name || "").trim().toLowerCase());
+        if (hit) matchedSpells.push(hit.uuid);
+      }
+      this.state.selectedSpellUuids = [...new Set(matchedSpells)];
+      this.state.activeSpellUuid = this.state.selectedSpellUuids[0] || "";
+    }
+
     this._hydratedFromActor = true;
+  }
+
+  _tweakClassLevel() {
+    if (!this._tweakMode) return 1;
+    return Math.max(1, Math.floor(Number(this._lockedCharacterLevel) || 1));
   }
 
   _syncPrimaryFromSelected() {
@@ -2287,7 +2489,7 @@ export class CharacterWizard extends BaseApplication {
       this.state.classes.secondary = "";
     }
     this.state.classes.primary = uuid;
-    this.state.classLevels.primary = 1;
+    this.state.classLevels.primary = this._tweakClassLevel();
     this.render();
   }
 
@@ -2300,7 +2502,7 @@ export class CharacterWizard extends BaseApplication {
       this.state.selectedSpellUuids = [];
     }
     this.state.classes.secondary = uuid;
-    this.state.classLevels.secondary = 1;
+    this.state.classLevels.secondary = this._tweakClassLevel();
     this.render();
   }
 
@@ -2311,13 +2513,14 @@ export class CharacterWizard extends BaseApplication {
     this.state.selectedClasses = Array.isArray(this.state.selectedClasses) ? this.state.selectedClasses : [];
     const existing = this.state.selectedClasses.find((c) => c.uuid === uuid);
     if (existing) {
+      if (this._tweakMode) return;
       existing.level = Math.max(1, (Number(existing.level) || 1) + 1);
     } else {
       if (!game.settings.get("cts-dnd-35", "enableGestalt") && this.state.selectedClasses.length >= 1) {
         ui.notifications?.warn("Only one class can be selected unless Gestalt is enabled. Remove the current class to choose another.");
         return;
       }
-      this.state.selectedClasses.push({ uuid, level: 1 });
+      this.state.selectedClasses.push({ uuid, level: this._tweakClassLevel() });
     }
     this._syncPrimaryFromSelected();
     this.render();
@@ -2567,6 +2770,7 @@ export class CharacterWizard extends BaseApplication {
 
     html.find(".class-level-inc").click((ev) => {
       ev.preventDefault();
+      if (this._tweakMode) return;
       const uuid = ev.currentTarget.dataset.uuid;
       const entry = (this.state.selectedClasses || []).find((c) => c.uuid === uuid);
       if (!entry) return;
@@ -2577,6 +2781,7 @@ export class CharacterWizard extends BaseApplication {
 
     html.find(".class-level-dec").click((ev) => {
       ev.preventDefault();
+      if (this._tweakMode) return;
       const uuid = ev.currentTarget.dataset.uuid;
       const entry = (this.state.selectedClasses || []).find((c) => c.uuid === uuid);
       if (!entry) return;
@@ -3113,7 +3318,19 @@ export class CharacterWizard extends BaseApplication {
     }
   }
 
+  async render(force = false, options = {}) {
+    if (!canOpenCharacterWizard(this.actor) && actorLooksCreated(this.actor)) {
+      ui.notifications?.warn("The Character Wizard is only available until this character gains a level.");
+      return this;
+    }
+    return super.render(force, options);
+  }
+
   async _applyToActorInner() {
+    if (!canOpenCharacterWizard(this.actor) && actorLooksCreated(this.actor)) {
+      ui.notifications?.warn("The Character Wizard is only available until this character gains a level.");
+      return;
+    }
     const { basics, abilities } = this.state;
     const isLevel0 = this.state.level0Mode === true;
     const boughtFeats = isLevel0 ? Math.max(0, Math.floor(Number(this.state.boughtFeats) || 0)) : 0;
@@ -3222,8 +3439,14 @@ export class CharacterWizard extends BaseApplication {
     }
     const sheetActor = this.actor;
     this.actor = savedActor;
+    const rebuild = this._rebuildOnApply === true;
+    const previousWizardFlag = getCharacterWizardFlag(this.actor);
 
     try {
+    if (rebuild) {
+      await this._revertWizardGear(previousWizardFlag);
+      await this._removeDeselectedWizardItems({ isLevel0, chosenClasses });
+    }
     // Apply racial modifiers
     const finalAbilities = foundry.utils.deepClone(abilities);
     if (raceDef && raceDef.abilities) {
@@ -3242,7 +3465,7 @@ export class CharacterWizard extends BaseApplication {
       "system.details.deity": basics.deity,
       "system.traits.size": isCustomRace ? raceDef.size : basics.size,
       "system.attributes.speed.land.base": raceSpeedToSave,
-      "system.spellcasting.classes": foundry.utils.deepClone(this.actor.system?.spellcasting?.classes || {}),
+      "system.spellcasting.classes": rebuild ? {} : foundry.utils.deepClone(this.actor.system?.spellcasting?.classes || {}),
       "flags.cts-dnd-35.level0Origin": isLevel0,
       "flags.cts-dnd-35.level0PendingFreeLevel1": isLevel0,
       "flags.cts-dnd-35.level0BoughtFeats": boughtFeats
@@ -3270,14 +3493,20 @@ export class CharacterWizard extends BaseApplication {
       const secondaryRanks = allowGestalt ? (this.state.skillRanks.secondary[key] || 0) : 0;
       const ranks = (this.state.skillRanks.primary[key] || 0) + secondaryRanks;
       updates[`system.skills.${key}.ranks`] = ranks;
-      updates[`system.skills.${key}.misc`] = 0;
+      if (!rebuild) updates[`system.skills.${key}.misc`] = 0;
       updates[`system.skills.${key}.classSkill`] = this._isClassSkillForSelected(key);
+    }
+    if (rebuild) {
+      const keepSpecialties = new Set((this.state.skillSpecialties || []).map((spec) => spec.key));
+      for (const key of Object.keys(this.actor.system?.skills || {})) {
+        if (isSpecialtySkillKey(key) && !keepSpecialties.has(key)) updates[`system.skills.-=${key}`] = null;
+      }
     }
     for (const spec of this.state.skillSpecialties || []) {
       const secondaryRanks = allowGestalt ? (this.state.skillRanks.secondary[spec.key] || 0) : 0;
       const ranks = (this.state.skillRanks.primary[spec.key] || 0) + secondaryRanks;
       updates[`system.skills.${spec.key}.ranks`] = ranks;
-      updates[`system.skills.${spec.key}.misc`] = 0;
+      if (!rebuild) updates[`system.skills.${spec.key}.misc`] = 0;
       updates[`system.skills.${spec.key}.parent`] = spec.parent;
       updates[`system.skills.${spec.key}.specialty`] = spec.specialty;
       updates[`system.skills.${spec.key}.classSkill`] = this._isClassSkillForSelected(spec.key);
@@ -3352,8 +3581,9 @@ export class CharacterWizard extends BaseApplication {
     });
     if (isLevel0) {
       const startingHp = computeLevel0CommonerHp(finalAbilities.con, { hasFrail });
-      postClassUpdates["system.attributes.hp.max"] = startingHp;
-      postClassUpdates["system.attributes.hp.value"] = startingHp;
+      const hp = rebuild ? preservedHitPoints(this.actor, startingHp) : { max: startingHp, value: startingHp };
+      postClassUpdates["system.attributes.hp.max"] = hp.max;
+      postClassUpdates["system.attributes.hp.value"] = hp.value;
     } else {
       let startingHp = computeStartingHp(chosenClassHpEntries, finalAbilities.con, { gestalt: allowGestalt });
       if (startingHp > 0) {
@@ -3363,8 +3593,9 @@ export class CharacterWizard extends BaseApplication {
             : chosenClassHpEntries.reduce((sum, c) => sum + (Number(c.level) || 0), 0);
           startingHp = Math.max(0, startingHp - totalLevels);
         }
-        postClassUpdates["system.attributes.hp.max"] = startingHp;
-        postClassUpdates["system.attributes.hp.value"] = startingHp;
+        const hp = rebuild ? preservedHitPoints(this.actor, startingHp) : { max: startingHp, value: startingHp };
+        postClassUpdates["system.attributes.hp.max"] = hp.max;
+        postClassUpdates["system.attributes.hp.value"] = hp.value;
       }
     }
     if (!isLevel0 && getHouseRules().divineHealingWarlock && this._chosenIncludesWarlock(chosenClasses)) {
@@ -3455,8 +3686,9 @@ export class CharacterWizard extends BaseApplication {
       if (spellItems.length) await this.actor.createEmbeddedDocuments("Item", spellItems);
     }
     await this._grantArtificerInfusions();
+    let appliedGear = [];
     if ((this.state.startingPurchases || []).length) {
-      await this._applyStartingPurchases();
+      appliedGear = await this._applyStartingPurchases();
     }
     if (grantedFeatures.length) {
       const existingFeatureNames = new Set(this.actor.items.filter((i) => i.type === "feature").map((i) => i.name.toLowerCase()));
@@ -3502,6 +3734,19 @@ export class CharacterWizard extends BaseApplication {
       }
     }
 
+    await this.actor.setFlag("cts-dnd-35", CHARACTER_WIZARD_FLAG, nextCharacterWizardFlagAfterApply(this.actor, {
+      startingGold: {
+        mode: this.state.startingGold?.mode || "average",
+        rolledGp: this.state.startingGold?.rolledGp ?? null,
+        customGp: Number(this.state.startingGold?.customGp) || 0
+      },
+      purchases: (this.state.startingPurchases || []).map((line) => ({
+        uuid: line.uuid,
+        qty: Math.max(0, Math.floor(Number(line.qty) || 0))
+      })).filter((line) => line.uuid && line.qty > 0),
+      gear: appliedGear
+    }, { isLevel0, startingLevel: isLevel0 ? 0 : this._getTotalCharacterLevel(allowGestalt) }));
+
     savedActor.sheet?.render(true);
     } finally {
       this.actor = sheetActor;
@@ -3509,7 +3754,9 @@ export class CharacterWizard extends BaseApplication {
     if (savedActor !== sheetActor) {
       ui.notifications.info(`Saved ${basics.name} on the world actor because its token was deleted.`);
     } else {
-      ui.notifications.info(`Character Wizard completed for ${basics.name}!`);
+      ui.notifications.info(rebuild
+        ? `Character Wizard saved for ${basics.name}.`
+        : `Character Wizard completed for ${basics.name}!`);
     }
     this.close();
   }

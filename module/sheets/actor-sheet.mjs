@@ -7,6 +7,7 @@ import { applySensesToTokens } from "../hooks/token-combat.mjs";
 import { applySpellAsBuff } from "../hooks/spell-automation.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
 import { CharacterWizard } from "../apps/character-wizard.mjs";
+import { canOpenCharacterWizard } from "../helpers/character-wizard-access.mjs";
 import { LevelUpWizard } from "../apps/level-up-wizard.mjs";
 import { CombatWindow } from "../apps/combat-window.mjs";
 import { SpellcastingWindow } from "../apps/spellcasting-window.mjs";
@@ -354,6 +355,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       this.actor.getFlag?.("cts-dnd-35", "level0PendingFreeLevel1") &&
       Number(context.system?.details?.level?.value || 0) === 0
     );
+    context.canOpenCharacterWizard = canOpenCharacterWizard(this.actor);
+    context.characterWizardButtonTitle = context.canOpenCharacterWizard && Number(context.system?.details?.level?.value || 0) > 0
+      ? "Reopen the Character Wizard to tweak this character before gaining a level"
+      : "Open the Character Wizard";
     context.procedures = PROCEDURES;
 
     context.editable = this.isEditable;
@@ -783,6 +788,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     // Wizard buttons
     html.find(".open-wizard").click(ev => {
       ev.preventDefault();
+      if (!canOpenCharacterWizard(this.actor)) {
+        ui.notifications?.warn("The Character Wizard is only available until this character gains a level.");
+        return;
+      }
       new CharacterWizard(this.actor).render(true);
     });
 

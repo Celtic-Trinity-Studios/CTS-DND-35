@@ -7,6 +7,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.99] — 2026-12-20
+
+- Let players reopen the Character Wizard to tweak a character until that character gains a level
+- Keep Zero to Hero characters able to reopen the wizard after the free Level 1 class
+- Saving wizard tweaks updates class, feats, spells, domains, and starting gear instead of stacking old choices
+- Lock the Character Wizard after the first real level-up
+
 ## [0.14.98] — 2026-12-19
 
 - Players can upload their own character image from the sheet portrait or the Character Wizard

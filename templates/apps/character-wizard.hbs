@@ -26,7 +26,7 @@
       <div class="wizard-nav-spacer"></div>
       <button type="button" class="cts-btn secondary cancel-wizard">Cancel</button>
       {{#if isLastStep}}
-      <button type="button" class="cts-btn apply-wizard">Play</button>
+      <button type="button" class="cts-btn apply-wizard">{{applyWizardLabel}}</button>
       {{/if}}
     </aside>
 
@@ -269,9 +269,13 @@
               <div class="wizard-selected-class-row">
                 <span class="wizard-selected-class-name">{{sc.name}}</span>
                 <div class="wizard-selected-class-ctl">
+                  {{#unless ../lockClassLevels}}
                   <button type="button" class="wizard-skill-adjust class-level-dec" data-uuid="{{sc.uuid}}" title="Decrease level">−</button>
+                  {{/unless}}
                   <span class="wizard-selected-class-lvl">Lvl {{sc.level}}</span>
+                  {{#unless ../lockClassLevels}}
                   <button type="button" class="wizard-skill-adjust class-level-inc" data-uuid="{{sc.uuid}}" title="Increase level">+</button>
+                  {{/unless}}
                   <button type="button" class="cts-btn secondary remove-class" data-uuid="{{sc.uuid}}" title="Remove class">Remove</button>
                 </div>
               </div>

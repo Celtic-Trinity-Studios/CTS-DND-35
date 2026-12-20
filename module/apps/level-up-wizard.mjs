@@ -48,6 +48,7 @@ import {
   warlockMaxInvocationLevel,
 } from "../helpers/special-classes.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
+import { CHARACTER_WIZARD_FLAG, nextCharacterWizardFlagAfterLevelUp } from "../helpers/character-wizard-access.mjs";
 import {
   advanceNpcCrForLevelUp,
   applyLevelUpHpRollFloor,
@@ -2037,6 +2038,7 @@ export class LevelUpWizard extends BaseApplication {
     if (isFreeLevel1) {
       updates["flags.cts-dnd-35.level0PendingFreeLevel1"] = false;
     }
+    updates[`flags.cts-dnd-35.${CHARACTER_WIZARD_FLAG}`] = nextCharacterWizardFlagAfterLevelUp(this.actor, { isFreeLevel1 });
     if (abilityCfg.budget > 0 && !tradedPointsForFeat) {
       for (const key of ABILITY_KEYS) {
         const add = Math.max(0, Math.floor(Number(this.state.abilityIncreases?.[key]) || 0));

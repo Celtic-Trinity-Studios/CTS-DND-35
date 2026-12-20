@@ -59,12 +59,15 @@
         {{#if (cts-or (cts-eq system.details.level.value 0) (cts-eq system.details.level.value "0"))}}
           {{#if isLevel0PendingFreeLevel1}}
           <button type="button" class="cts-btn open-levelup" title="Zero to Hero: claim your free Level 1 standard class"><i class="fas fa-arrow-up"></i> Advance to Level 1</button>
-          <button type="button" class="cts-btn secondary open-wizard"><i class="fas fa-magic"></i> Character Wizard</button>
-          {{else}}
-          <button type="button" class="cts-btn open-wizard"><i class="fas fa-magic"></i> Character Wizard</button>
+          {{/if}}
+          {{#if canOpenCharacterWizard}}
+          <button type="button" class="cts-btn {{#if isLevel0PendingFreeLevel1}}secondary {{/if}}open-wizard" title="{{characterWizardButtonTitle}}"><i class="fas fa-magic"></i> Character Wizard</button>
           {{/if}}
         {{else}}
         <button type="button" class="cts-btn open-levelup"><i class="fas fa-arrow-up"></i> Level Up</button>
+          {{#if canOpenCharacterWizard}}
+          <button type="button" class="cts-btn secondary open-wizard" title="{{characterWizardButtonTitle}}"><i class="fas fa-magic"></i> Character Wizard</button>
+          {{/if}}
         {{/if}}
         <button type="button" class="cts-btn cts-open-combat-window" title="Open Combat Window"><i class="fas fa-swords"></i> Combat</button>
         {{#if editable}}
