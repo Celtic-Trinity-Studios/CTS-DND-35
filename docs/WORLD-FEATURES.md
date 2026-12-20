@@ -29,13 +29,14 @@ If a player cannot upload files with Foundry's default permissions, the active G
 
 ## Calendar and time of day
 
-The system keeps a world calendar while you play. Timed buffs, infusions, and persistent spell areas expire from that clock, including outside combat.
+The system keeps a world calendar. Timed buffs, infusions, and persistent spell areas expire from that clock.
 
-1. Click the calendar at the top of the screen, or run `game.ctsdnd35.openCalendar()`.
-2. The GM can pause the play clock, set its speed, jump ahead, or set the date and time.
-3. Combat pauses the play clock and advances **6 seconds** each round.
-4. A GM rest can advance the calendar by the rest duration.
-5. Mark a scene **Above ground** if day, dusk, and night should change its light. Underground scenes keep the light you picked.
+1. Click the calendar at the top of the screen, or run `game.ctsdnd35.openCalendar()`. The clock shows hours, minutes, and seconds.
+2. The default **Movement** mode keeps time paused until someone moves a token. Time then advances from the distance moved and that creature's speed: 30 feet at speed 30 is 6 seconds.
+3. The GM can switch to **As time passes** for a real-time clock, or **Paused** to freeze time.
+4. Combat advances **6 seconds** each round.
+5. A GM rest can advance the calendar by the rest duration.
+6. Mark a scene **Above ground** if day, dusk, and night should change its light. Underground scenes keep the light you picked.
 
 Picking a light by hand holds that scene until **Follow the calendar light** is turned back on. Magical darkness is never replaced by the clock.
 

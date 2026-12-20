@@ -7,8 +7,11 @@ import {
   durationTiming,
   formatCalendarDate,
   formatClockTime,
+  isTeleportMovement,
   lightingPhaseForHour,
   lightingPresetForPhase,
+  movementSeconds,
+  normalizeClockMode,
   remainingRoundsFromExpiry,
   syncDurationToWorldTime,
   worldTimeFromComponents,
@@ -29,9 +32,9 @@ assert.equal(parts.year, CALENDAR_YEAR_ZERO);
 assert.equal(parts.month, 0);
 assert.equal(parts.dayOfMonth, 0);
 assert.equal(parts.hour, 8);
-assert.equal(formatClockTime(parts.hour, parts.minute), "8:00 AM");
-assert.equal(formatClockTime(0, 5), "12:05 AM");
-assert.equal(formatClockTime(15, 42), "3:42 PM");
+assert.equal(formatClockTime(parts.hour, parts.minute, parts.second), "8:00:00 AM");
+assert.equal(formatClockTime(0, 5, 9), "12:05:09 AM");
+assert.equal(formatClockTime(15, 42, 7), "3:42:07 PM");
 assert.match(formatCalendarDate(parts), /Deepwinter 1, 591/);
 
 const nextDay = componentsFromWorldTime(start + 24 * 3600);
@@ -81,5 +84,17 @@ const ticked = combatTickDuration({ roundsRemaining: 3, expiresAtWorldTime: 9999
 assert.equal(ticked.roundsRemaining, 2);
 assert.equal(ticked.expiresAtWorldTime, 512);
 assert.equal(ticked.expired, false);
+
+assert.equal(normalizeClockMode({}), "movement");
+assert.equal(normalizeClockMode({ running: true }), "movement");
+assert.equal(normalizeClockMode({ running: false }), "paused");
+assert.equal(normalizeClockMode({ mode: "realtime" }), "realtime");
+assert.equal(movementSeconds(30, 30), 6);
+assert.equal(movementSeconds(5, 30), 1);
+assert.equal(movementSeconds(60, 30), 12);
+assert.equal(movementSeconds(30, 20), 9);
+assert.equal(movementSeconds(0, 30), 0);
+assert.equal(isTeleportMovement({ passed: { waypoints: [{ action: "displace" }] } }), true);
+assert.equal(isTeleportMovement({ passed: { waypoints: [{ action: "walk" }] } }), false);
 
 console.log("calendar tests passed");

@@ -70,6 +70,8 @@ export const CTS_CALENDAR_CONFIG = Object.freeze({
 });
 
 export const CLOCK_SPEEDS = Object.freeze([1, 10, 60]);
+export const CLOCK_MODES = Object.freeze(["paused", "movement", "realtime"]);
+export const DEFAULT_TRAVEL_SPEED_FT = 30;
 
 function whole(value, fallback = 0) {
   const n = Math.floor(Number(value));
@@ -142,12 +144,13 @@ export function worldTimeFromComponents({
     + secondValue;
 }
 
-export function formatClockTime(hour, minute) {
+export function formatClockTime(hour, minute, second = 0) {
   const h = ((whole(hour, 0) % 24) + 24) % 24;
   const m = Math.min(59, Math.max(0, whole(minute, 0)));
+  const s = Math.min(59, Math.max(0, whole(second, 0)));
   const suffix = h >= 12 ? "PM" : "AM";
   const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${hour12}:${String(m).padStart(2, "0")} ${suffix}`;
+  return `${hour12}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")} ${suffix}`;
 }
 
 export function formatCalendarDate(components = {}) {
@@ -163,7 +166,7 @@ export function formatCalendarStamp(worldTime = currentWorldTime()) {
   return {
     ...parts,
     dateLabel: formatCalendarDate(parts),
-    timeLabel: formatClockTime(parts.hour, parts.minute),
+    timeLabel: formatClockTime(parts.hour, parts.minute, parts.second),
     phase: lightingPhaseForHour(parts.hour),
   };
 }
@@ -283,4 +286,46 @@ export function clockAdvanceSeconds(elapsedRealMs, speed = 1) {
   const elapsed = Math.max(0, Number(elapsedRealMs) || 0);
   const rate = CLOCK_SPEEDS.includes(Number(speed)) ? Number(speed) : 1;
   return Math.max(0, Math.floor((elapsed / 1000) * rate));
+}
+
+export function normalizeClockMode(raw = {}) {
+  if (CLOCK_MODES.includes(raw?.mode)) return raw.mode;
+  if (raw?.running === false) return "paused";
+  return "movement";
+}
+
+export function actorTravelSpeedFt(actor) {
+  const land = Number(actor?.system?.attributes?.speed?.land?.total);
+  if (Number.isFinite(land) && land > 0) return land;
+  const fly = Number(actor?.system?.attributes?.speed?.fly?.total);
+  if (Number.isFinite(fly) && fly > 0) return fly;
+  const swim = Number(actor?.system?.attributes?.speed?.swim?.total);
+  if (Number.isFinite(swim) && swim > 0) return swim;
+  return DEFAULT_TRAVEL_SPEED_FT;
+}
+
+export function movementDistanceFt(movement) {
+  const cost = Number(movement?.passed?.cost);
+  if (Number.isFinite(cost) && cost > 0) return cost;
+  const distance = Number(movement?.passed?.distance);
+  if (Number.isFinite(distance) && distance > 0) return distance;
+  return 0;
+}
+
+/**
+ * Seconds spent covering a distance at a 3.5e tactical speed.
+ * Speed 30 covers 30 ft in one 6-second round, so 5 ft is 1 second.
+ */
+export function movementSeconds(distanceFt, speedFt = DEFAULT_TRAVEL_SPEED_FT) {
+  const distance = Math.max(0, Number(distanceFt) || 0);
+  if (distance <= 0) return 0;
+  const speed = Math.max(5, Number(speedFt) || DEFAULT_TRAVEL_SPEED_FT);
+  return Math.max(1, Math.round((distance / speed) * ROUND_SECONDS));
+}
+
+export function isTeleportMovement(movement, operation = {}) {
+  if (operation?.ctsTeleport || operation?.teleport) return true;
+  const waypoints = movement?.passed?.waypoints;
+  if (!Array.isArray(waypoints)) return false;
+  return waypoints.some((waypoint) => waypoint?.action === "displace" || waypoint?.teleport === true);
 }

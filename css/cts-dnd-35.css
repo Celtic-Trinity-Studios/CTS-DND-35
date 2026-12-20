@@ -10778,6 +10778,12 @@ button.cts-open-changelog {
   align-items: end;
 }
 
+.cts-calendar-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .cts-calendar-speed,
 .cts-calendar-set-grid label,
 .cts-calendar-check {

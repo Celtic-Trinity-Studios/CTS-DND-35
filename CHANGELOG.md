@@ -7,6 +7,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.100] — 2026-12-20
+
+- Keep the calendar paused until someone moves a token
+- Advance movement time from distance and the creature's speed
+- Let the GM switch the clock to As time passes, or pause it
+- Show seconds on the calendar clock
+
 ## [0.14.99] — 2026-12-20
 
 - Let players reopen the Character Wizard to tweak a character until that character gains a level

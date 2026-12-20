@@ -13,10 +13,12 @@
 
   {{#if isGM}}
   <section class="cts-calendar-controls">
-    <button type="button" class="cts-btn {{#if clock.running}}secondary{{/if}}" data-calendar-action="toggle-clock">
-      <i class="fas {{#if clock.running}}fa-pause{{else}}fa-play{{/if}}"></i>
-      {{#if clock.running}}{{localize "CTSDND35.Calendar.Pause"}}{{else}}{{localize "CTSDND35.Calendar.Play"}}{{/if}}
-    </button>
+    <div class="cts-calendar-modes">
+      {{#each modes}}
+      <button type="button" class="cts-btn {{#unless this.selected}}secondary{{/unless}}" data-calendar-mode="{{this.id}}">{{this.label}}</button>
+      {{/each}}
+    </div>
+    {{#if realtime}}
     <label class="cts-calendar-speed">
       <span>{{localize "CTSDND35.Calendar.Speed"}}</span>
       <select name="clockSpeed">
@@ -25,6 +27,7 @@
         {{/each}}
       </select>
     </label>
+    {{/if}}
   </section>
 
   <section class="cts-calendar-advance">
@@ -50,6 +53,7 @@
       <label>{{localize "CTSDND35.Calendar.Day"}} <input type="number" name="day" value="{{dayNumber}}" min="1" max="30" /></label>
       <label>{{localize "CTSDND35.Calendar.Hour"}} <input type="number" name="hour" value="{{hour}}" min="0" max="23" /></label>
       <label>{{localize "CTSDND35.Calendar.Minute"}} <input type="number" name="minute" value="{{minute}}" min="0" max="59" /></label>
+      <label>{{localize "CTSDND35.Calendar.Second"}} <input type="number" name="second" value="{{second}}" min="0" max="59" /></label>
     </div>
     <button type="button" class="cts-btn" data-calendar-action="set-time">{{localize "CTSDND35.Calendar.SetTime"}}</button>
   </section>

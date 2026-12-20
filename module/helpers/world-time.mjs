@@ -1,10 +1,12 @@
 /**
  * World clock runtime for CTS 3.5e SRD.
- * Combat advances 6 seconds per round. Outside combat the play clock keeps
- * running so buffs expire and outdoor light can follow the time of day.
+ * Combat advances 6 seconds per round. Outside combat the default clock is
+ * movement-based: time stays paused until a token moves, unless the GM turns
+ * on "as time passes".
  */
 
 import {
+  CLOCK_MODES,
   CLOCK_SPEEDS,
   CTS_CALENDAR_CONFIG,
   DEFAULT_START_HOUR,
@@ -15,6 +17,7 @@ import {
   isCombatClockActive,
   lightingPhaseForHour,
   lightingPresetForPhase,
+  normalizeClockMode,
   worldTimeFromComponents,
 } from "./calendar.mjs";
 import { applyLightingPreset } from "./lighting.mjs";
@@ -40,11 +43,11 @@ export function registerCalendarConfig() {
 export function registerCalendarSettings() {
   game.settings.register(SYSTEM_ID, CLOCK_SETTING, {
     name: "Calendar clock",
-    hint: "Whether the play clock is running, and how fast game time advances.",
+    hint: "Clock mode and realtime speed. Movement is the default: time advances when tokens move.",
     scope: "world",
     config: false,
     type: Object,
-    default: { running: true, speed: 1 },
+    default: { mode: "movement", running: false, speed: 1 },
   });
   game.settings.register(SYSTEM_ID, INIT_SETTING, {
     name: "Calendar initialized",
@@ -59,22 +62,33 @@ export function readClockState() {
   try {
     const raw = game.settings.get(SYSTEM_ID, CLOCK_SETTING) ?? {};
     const speed = CLOCK_SPEEDS.includes(Number(raw.speed)) ? Number(raw.speed) : 1;
+    const mode = normalizeClockMode(raw);
     return {
-      running: raw.running !== false,
+      mode,
+      running: mode === "realtime",
       speed,
     };
   } catch {
-    return { running: true, speed: 1 };
+    return { mode: "movement", running: false, speed: 1 };
   }
 }
 
 export async function writeClockState(patch = {}) {
   if (!game.user?.isGM) return readClockState();
-  const next = { ...readClockState(), ...patch };
+  const current = readClockState();
+  const next = { ...current, ...patch };
   if (!CLOCK_SPEEDS.includes(Number(next.speed))) next.speed = 1;
-  next.running = next.running !== false;
-  await game.settings.set(SYSTEM_ID, CLOCK_SETTING, next);
-  return next;
+  if (patch.mode != null) next.mode = CLOCK_MODES.includes(patch.mode) ? patch.mode : current.mode;
+  else if (patch.running === true) next.mode = "realtime";
+  else if (patch.running === false && current.mode === "realtime") next.mode = "paused";
+  next.mode = normalizeClockMode(next);
+  next.running = next.mode === "realtime";
+  await game.settings.set(SYSTEM_ID, CLOCK_SETTING, {
+    mode: next.mode,
+    running: next.running,
+    speed: next.speed,
+  });
+  return readClockState();
 }
 
 export function calendarSnapshot() {
@@ -87,7 +101,7 @@ export function calendarSnapshot() {
     clock,
     combat,
     paused,
-    live: clock.running && !combat && !paused,
+    live: clock.mode === "realtime" && !combat && !paused,
     worldTime: currentWorldTime(),
   };
 }
@@ -201,7 +215,7 @@ export async function markManualLighting(scene) {
 function shouldRunPlayClock() {
   if (!isActiveGm()) return false;
   const clock = readClockState();
-  if (!clock.running) return false;
+  if (clock.mode !== "realtime") return false;
   if (game.paused) return false;
   if (isCombatClockActive()) return false;
   return true;
@@ -245,4 +259,22 @@ export function stopPlayClock() {
 
 export function shouldSyncDurationsFromWorldTime(_deltaSeconds) {
   return true;
+}
+
+export function shouldAdvanceTimeFromMovement() {
+  if (!isActiveGm()) return false;
+  if (game.paused) return false;
+  if (isCombatClockActive()) return false;
+  return readClockState().mode === "movement";
+}
+
+export async function migrateClockModeIfNeeded() {
+  if (!isActiveGm()) return readClockState();
+  try {
+    const raw = game.settings.get(SYSTEM_ID, CLOCK_SETTING) ?? {};
+    if (CLOCK_MODES.includes(raw.mode)) return readClockState();
+    return writeClockState({ mode: normalizeClockMode(raw) });
+  } catch {
+    return readClockState();
+  }
 }
