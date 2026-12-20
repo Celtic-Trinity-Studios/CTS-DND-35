@@ -1,4 +1,4 @@
-{{!-- Per-Class XP Split & Spell/Crafting Pool Tab (shown when classLevelXp house rule is active) --}}
+{{!-- Always-on XP Split: leveling, LA buyoff, and Spell/Crafting Pool --}}
 <section class="cts-class-xp-panel">
   <header class="cts-class-xp-panel-header">
     <h3><i class="fas fa-chart-pie"></i> XP Split</h3>
@@ -9,14 +9,14 @@
       {{#if classXp.hasMultiplier}}
       <span class="cts-class-xp-split-badge is-unbalanced" title="XP multiplier from holding {{classXp.activeClassCount}} active classes (Level 1+)">{{classXp.multiplierLabel}} XP</span>
       {{/if}}
-      <span class="cts-class-xp-total-badge" title="Sum of XP across all classes plus the Spell &amp; Crafting Pool">
+      <span class="cts-class-xp-total-badge" title="Sum of leveling XP, LA buyoff XP, and the Spell &amp; Crafting Pool">
         Total: <strong>{{classXp.totalXpFormatted}} XP</strong>
       </span>
-      <span class="cts-class-xp-split-badge {{#if classXp.isOverAllocated}}is-unbalanced{{else if classXp.poolPercent}}is-pooled{{/if}}" title="{{#if classXp.isOverAllocated}}Class percentages exceed 100% — XP gains are normalized proportionally{{else if classXp.poolPercent}}Unallocated percentage goes automatically into the Spell &amp; Crafting Pool{{else}}All 100% of XP gains go to classes{{/if}}">
+      <span class="cts-class-xp-split-badge {{#if classXp.isOverAllocated}}is-unbalanced{{else if classXp.poolPercent}}is-pooled{{/if}}" title="{{#if classXp.isOverAllocated}}Allocated percentages exceed 100% — XP gains are normalized proportionally{{else if classXp.poolPercent}}Unallocated percentage goes automatically into the Spell &amp; Crafting Pool{{else}}All 100% of XP gains are assigned{{/if}}">
         {{#if classXp.isOverAllocated}}
-          Allocated: <strong>{{classXp.totalPercent}}%</strong>
+          Allocated: <strong>{{classXp.allocatedPercent}}%</strong>
         {{else if classXp.poolPercent}}
-          Classes: <strong>{{classXp.totalPercent}}%</strong> · Pool: <strong>{{classXp.poolPercent}}%</strong>
+          Leveling: <strong>{{classXp.totalPercent}}%</strong>{{#if classXp.laPercent}} · LA: <strong>{{classXp.laPercent}}%</strong>{{/if}} · Pool: <strong>{{classXp.poolPercent}}%</strong>
         {{else}}
           Allocated: <strong>100%</strong>
         {{/if}}
@@ -24,12 +24,11 @@
     </div>
   </header>
 
-  {{#if classXp.rows.length}}
   <div class="cts-class-xp-table-wrap">
     <table class="cts-class-xp-table">
       <thead>
         <tr>
-          <th class="col-class">Class</th>
+          <th class="col-class">Destination</th>
           <th class="col-lvl">Lvl</th>
           <th class="col-hd">HD</th>
           <th class="col-xp">XP / Next Level</th>
@@ -37,6 +36,7 @@
         </tr>
       </thead>
       <tbody>
+        {{#if classLevelXp}}
         {{#each classXp.rows}}
         <tr class="{{#if this.ready}}is-ready{{/if}} {{#if this.isApprentice}}is-apprentice{{/if}}" data-item-id="{{this.id}}">
           <td class="col-class">
@@ -70,22 +70,98 @@
           <td class="col-pct">
             <span class="cts-class-xp-pct-cell cts-class-xp-pct-stepper">
               {{#if @root.editable}}
-              <button type="button" class="cts-class-xp-pct-step" data-item-id="{{this.id}}" data-delta="-5" title="Decrease by 5% (Shift+click for 1%)" aria-label="Decrease {{this.name}} XP share">−</button>
+              <button type="button" class="cts-class-xp-pct-step" data-item-id="{{this.id}}" data-kind="class" data-delta="-5" title="Decrease by 5% (Shift+click for 1%)" aria-label="Decrease {{this.name}} XP share">−</button>
               {{/if}}
               <input type="number" class="cts-class-xp-pct-input" data-item-id="{{this.id}}" value="{{this.percent}}" min="0" max="100" step="1" aria-label="{{this.name}} XP percentage" {{#unless @root.editable}}disabled{{/unless}} />
               {{#if @root.editable}}
-              <button type="button" class="cts-class-xp-pct-step" data-item-id="{{this.id}}" data-delta="5" title="Increase by 5% (Shift+click for 1%)" aria-label="Increase {{this.name}} XP share">+</button>
+              <button type="button" class="cts-class-xp-pct-step" data-item-id="{{this.id}}" data-kind="class" data-delta="5" title="Increase by 5% (Shift+click for 1%)" aria-label="Increase {{this.name}} XP share">+</button>
               {{/if}}
               <span class="cts-class-xp-pct-sign">%</span>
             </span>
           </td>
         </tr>
         {{/each}}
+        {{else if classXp.characterRow}}
+        <tr class="{{#if classXp.characterRow.ready}}is-ready{{/if}}">
+          <td class="col-class">
+            <div class="cts-class-xp-name-wrap">
+              <span class="cts-class-xp-pool-icon" aria-hidden="true"><i class="fas fa-user"></i></span>
+              <span class="cts-class-xp-pool-name" title="XP that counts toward the next character level">Character XP</span>
+              {{#if classXp.characterRow.ready}}
+              <button type="button" class="cts-class-ready-badge open-levelup" title="Enough XP to advance — click to level up">Level Up</button>
+              {{/if}}
+            </div>
+          </td>
+          <td class="col-lvl"><strong>{{classXp.characterRow.level}}</strong></td>
+          <td class="col-hd">—</td>
+          <td class="col-xp">
+            <div class="cts-class-xp-track-cell">
+              <div class="cts-class-xp-cell">
+                <input type="number" class="cts-class-xp-input cts-character-xp-input" value="{{classXp.characterRow.xp}}" min="0" step="1" aria-label="Character XP" {{#unless canEditXp}}disabled title="Only the GM can edit XP"{{/unless}} />
+                <span class="cts-class-xp-next">/ {{classXp.characterRow.xpNextFormatted}}</span>
+                <span class="cts-class-xp-rem">
+                  {{#if classXp.characterRow.ready}}Ready!{{else}}({{classXp.characterRow.xpRemainingFormatted}} left){{/if}}
+                </span>
+              </div>
+              <div class="cts-class-xp-progress" title="Level {{classXp.characterRow.level}} → {{classXp.characterRow.nextLevel}}: {{classXp.characterRow.progressPct}}%">
+                <div class="cts-class-xp-progress-fill {{#if classXp.characterRow.ready}}is-ready{{/if}}" style="width: {{classXp.characterRow.progressPct}}%;"></div>
+              </div>
+            </div>
+          </td>
+          <td class="col-pct">
+            <span class="cts-class-xp-pct-cell cts-class-xp-pct-stepper">
+              {{#if editable}}
+              <button type="button" class="cts-class-xp-pct-step" data-kind="character" data-delta="-5" title="Decrease by 5% (Shift+click for 1%)" aria-label="Decrease character XP share">−</button>
+              {{/if}}
+              <input type="number" class="cts-character-xp-pct-input" value="{{classXp.characterRow.percent}}" min="0" max="100" step="1" aria-label="Character XP percentage" {{#unless editable}}disabled{{/unless}} />
+              {{#if editable}}
+              <button type="button" class="cts-class-xp-pct-step" data-kind="character" data-delta="5" title="Increase by 5% (Shift+click for 1%)" aria-label="Increase character XP share">+</button>
+              {{/if}}
+              <span class="cts-class-xp-pct-sign">%</span>
+            </span>
+          </td>
+        </tr>
+        {{/if}}
+
+        <tr class="cts-class-xp-la-row {{#if classXp.buyoffReady}}is-ready{{/if}}">
+          <td class="col-class">
+            <div class="cts-class-xp-name-wrap">
+              <span class="cts-class-xp-la-icon" aria-hidden="true"><i class="fas fa-balance-scale"></i></span>
+              <span class="cts-class-xp-la-name" title="XP set aside to buy off racial or template level adjustment">LA Buyoff</span>
+              {{#if classXp.buyoffReady}}
+              <span class="cts-class-training-badge" title="Enough XP saved to buy off one LA step">Ready</span>
+              {{/if}}
+            </div>
+          </td>
+          <td class="col-lvl" colspan="2">
+            <span class="cts-class-xp-pool-tag">{{#if classXp.levelAdjustment}}LA +{{classXp.levelAdjustment}}{{else}}Reserve{{/if}}</span>
+          </td>
+          <td class="col-xp">
+            <div class="cts-class-xp-cell">
+              <input type="number" class="cts-class-xp-input cts-la-buyoff-xp-input" value="{{classXp.laXp}}" min="0" step="1" aria-label="LA buyoff XP" {{#unless canEditXp}}disabled title="Only the GM can edit XP"{{/unless}} />
+              <span class="cts-class-xp-next">{{#if classXp.nextBuyoffCost}}/ {{classXp.nextBuyoffCostFormatted}}{{else}}XP{{/if}}</span>
+              <span class="cts-class-xp-rem">{{#if classXp.nextBuyoffCost}}Next buyoff step{{else}}Save toward LA buyoff{{/if}}</span>
+            </div>
+          </td>
+          <td class="col-pct">
+            <span class="cts-class-xp-pct-cell cts-class-xp-pct-stepper">
+              {{#if editable}}
+              <button type="button" class="cts-class-xp-pct-step" data-kind="la" data-delta="-5" title="Decrease by 5% (Shift+click for 1%)" aria-label="Decrease LA buyoff XP share">−</button>
+              {{/if}}
+              <input type="number" class="cts-la-buyoff-pct-input" value="{{classXp.laPercent}}" min="0" max="100" step="1" aria-label="LA buyoff XP percentage" {{#unless editable}}disabled{{/unless}} />
+              {{#if editable}}
+              <button type="button" class="cts-class-xp-pct-step" data-kind="la" data-delta="5" title="Increase by 5% (Shift+click for 1%)" aria-label="Increase LA buyoff XP share">+</button>
+              {{/if}}
+              <span class="cts-class-xp-pct-sign">%</span>
+            </span>
+          </td>
+        </tr>
+
         <tr class="cts-class-xp-pool-row">
           <td class="col-class">
             <div class="cts-class-xp-name-wrap">
               <span class="cts-class-xp-pool-icon" aria-hidden="true"><i class="fas fa-flask"></i></span>
-              <span class="cts-class-xp-pool-name" title="Any XP percentage not allocated to a class goes here for casting XP-cost spells and crafting magic items">Spell &amp; Crafting Pool</span>
+              <span class="cts-class-xp-pool-name" title="Any XP percentage not allocated to leveling or LA buyoff goes here for casting XP-cost spells and crafting magic items">Spell &amp; Crafting Pool</span>
             </div>
           </td>
           <td class="col-lvl" colspan="2"><span class="cts-class-xp-pool-tag">Reserve</span></td>
@@ -97,7 +173,7 @@
             </div>
           </td>
           <td class="col-pct">
-            <span class="cts-class-xp-pool-pct" title="Automatically receives 100% minus the allocated class shares">
+            <span class="cts-class-xp-pool-pct" title="Automatically receives 100% minus leveling and LA buyoff shares">
               <strong>{{classXp.poolPercent}}%</strong>
               <span class="cts-class-xp-pool-auto">auto</span>
             </span>
@@ -110,29 +186,32 @@
   <div class="cts-class-xp-bar">
     <span class="cts-class-xp-total {{#if classXp.isOverAllocated}}is-unbalanced{{/if}}">
       {{#if classXp.isOverAllocated}}
-        Class splits total <strong>{{classXp.totalPercent}}%</strong> — over 100% (normalized proportionally on XP gain; 0% to pool).
+        Splits total <strong>{{classXp.allocatedPercent}}%</strong> — over 100% (normalized proportionally on XP gain; 0% to pool).
       {{else if classXp.poolPercent}}
-        <strong>{{classXp.totalPercent}}%</strong> to classes · <strong>{{classXp.poolPercent}}%</strong> unallocated goes to the <strong>Spell &amp; Crafting Pool</strong>.
+        <strong>{{classXp.totalPercent}}%</strong> to leveling{{#if classXp.laPercent}} · <strong>{{classXp.laPercent}}%</strong> to <strong>LA Buyoff</strong>{{/if}} · <strong>{{classXp.poolPercent}}%</strong> unallocated goes to the <strong>Spell &amp; Crafting Pool</strong>.
+      {{else if classXp.laPercent}}
+        <strong>{{classXp.totalPercent}}%</strong> to leveling · <strong>{{classXp.laPercent}}%</strong> to <strong>LA Buyoff</strong>.
       {{else}}
-        XP gains split across classes by the percentages above.
+        XP gains go to leveling by the percentages above. Lower a share or raise LA Buyoff to save XP for crafting or paying off level adjustment.
       {{/if}}
     </span>
     {{#if editable}}
     <div class="cts-class-xp-bar-actions">
-      <button type="button" class="cts-btn secondary cts-class-xp-equal" title="Split XP percentages evenly across all classes (100% total)">Split Evenly</button>
+      <button type="button" class="cts-btn secondary cts-class-xp-equal" title="Send 100% of XP gains to leveling">{{#if classLevelXp}}Split Evenly{{else}}All to Leveling{{/if}}</button>
       {{#if canEditXp}}
       <span class="cts-class-xp-award-wrap">
         <input type="number" class="cts-class-xp-award-input" min="1" step="1" placeholder="Gain XP" aria-label="Gain XP amount" />
-        <button type="button" class="cts-btn cts-class-xp-award-btn" title="Distribute XP across classes and the Spell &amp; Crafting Pool">Add XP</button>
+        <button type="button" class="cts-btn cts-class-xp-award-btn" title="Distribute XP across leveling, LA buyoff, and the Spell &amp; Crafting Pool">Add XP</button>
       </span>
       {{/if}}
     </div>
     {{/if}}
   </div>
-  {{else}}
-  <p class="cts-tab-hint">No classes yet. Use the <strong>Character Wizard</strong> or drag a class item onto this sheet to track per-class XP and percentage splits.</p>
-  {{/if}}
 
+  {{#if classLevelXp}}
+  {{#unless classXp.rows.length}}
+  <p class="cts-tab-hint">No classes yet. Use the <strong>Character Wizard</strong> or drag a class item onto this sheet to track per-class XP. Until then, unallocated XP goes to LA buyoff and the Spell &amp; Crafting Pool.</p>
+  {{/unless}}
   {{#if classXp.nextUnlockCost}}
   <p class="cts-tab-hint cts-class-xp-unlock-hint">
     <i class="fas fa-graduation-cap"></i>
@@ -146,10 +225,11 @@
   </p>
   {{/if}}
   {{/if}}
+  {{/if}}
 
   {{#if classXpTable.length}}
   <details class="cts-class-xp-table-details">
-    <summary><i class="fas fa-table"></i> Class XP Table — {{classXp.xpCurveLabel}}{{#if classXp.hasMultiplier}} ({{classXp.multiplierLabel}}){{/if}}</summary>
+    <summary><i class="fas fa-table"></i> {{#if classLevelXp}}Class {{/if}}XP Table — {{classXp.xpCurveLabel}}{{#if classXp.hasMultiplier}} ({{classXp.multiplierLabel}}){{/if}}</summary>
     <div class="cts-class-xp-ref-grid">
       {{#each classXpTable}}
       <div class="cts-class-xp-ref-cell" title="Level {{this.level}}: {{this.xpFormatted}} total XP{{#if this.xpDelta}} (+{{this.xpDeltaFormatted}} from previous level){{/if}}">

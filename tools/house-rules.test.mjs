@@ -298,6 +298,46 @@ assert.deepEqual(equalPercentages(3), [34, 33, 33]);
 }
 
 {
+  // LA buyoff takes an explicit share; leftover still goes to the crafting pool
+  const split = splitXpByClassPercentage(100, [
+    { id: "a", name: "Fighter", level: 1, xp: 0, xpPercent: 50 },
+    { id: "b", name: "Wizard", level: 1, xp: 0, xpPercent: 20 },
+  ], { laPercent: 10, laXp: 40 });
+  assert.equal(split.totalPercent, 70);
+  assert.equal(split.laPercent, 10);
+  assert.equal(split.poolPercent, 20);
+  assert.equal(split.laGained, 10);
+  assert.equal(split.newLaXp, 50);
+  assert.equal(split.poolGained, 20);
+  assert.equal(split.totalAllocated, 100);
+  assert.deepEqual(split.allocations.map((a) => a.gained), [50, 20]);
+}
+
+{
+  // Unset class shares split the remaining leveling budget after LA buyoff
+  const norm = normalizeClassXpSplits([
+    { id: "a", name: "Fighter", level: 1, xp: 0 },
+    { id: "b", name: "Wizard", level: 1, xp: 0 },
+  ], { laPercent: 20 });
+  assert.deepEqual(norm.rows.map((r) => r.percent), [40, 40]);
+  assert.equal(norm.laPercent, 20);
+  assert.equal(norm.poolPercent, 0);
+  assert.equal(norm.isBalanced, true);
+}
+
+{
+  // Character-level XP rows are not treated as Level 0 apprentices
+  const split = splitXpByClassPercentage(100, [
+    { id: "__character__", name: "Character XP", level: 0, xp: 0, isCharacter: true },
+  ], { laPercent: 25 });
+  assert.equal(split.allocations[0].isApprentice, false);
+  assert.equal(split.allocations[0].percent, 75);
+  assert.equal(split.allocations[0].gained, 75);
+  assert.equal(split.laGained, 25);
+  assert.equal(split.poolGained, 0);
+}
+
+{
   // Rounding remainder with pool preserves total XP without loss
   const split = splitXpByClassPercentage(10, [
     { id: "a", name: "Fighter", level: 1, xp: 0, xpPercent: 33 },
@@ -355,10 +395,14 @@ assert.deepEqual(equalPercentages(3), [34, 33, 33]);
 
   assert.ok(pcSheet.includes("actor-class-xp.hbs"), "PC sheet must render actor-class-xp.hbs");
   assert.ok(pcSheet.includes('data-tab="xp-split"'), "PC sheet must provide dedicated XP Split tab");
+  assert.ok(!/\{\{#if classLevelXp\}\}\s*<a class="item cts-xp-split-tab-item"/.test(pcSheet), "XP Split tab must stay available when class-level XP is off");
   assert.ok(templatesMjs.includes("actor-class-xp.hbs"), "templates.mjs must preload actor-class-xp.hbs");
   assert.ok(classXpPartial.includes("cts-class-xp-pct-input"), "XP Split partial must include XP % input");
   assert.ok(classXpPartial.includes("cts-class-xp-pct-step"), "XP Split partial must include +/- step buttons");
   assert.ok(classXpPartial.includes("cts-spell-crafting-pool-input"), "XP Split partial must include Spell & Crafting Pool input");
+  assert.ok(classXpPartial.includes("cts-la-buyoff-pct-input"), "XP Split partial must include LA buyoff percentage");
+  assert.ok(classXpPartial.includes("cts-la-buyoff-xp-input"), "XP Split partial must include LA buyoff XP");
+  assert.ok(classXpPartial.includes("cts-character-xp-pct-input"), "XP Split partial must include character XP share when class-level XP is off");
   assert.ok(classXpPartial.includes("cts-class-xp-ref-grid"), "XP Split partial must include 1-20 XP table");
   assert.ok(classTab.includes("cts-class-tab-xp-box"), "class tab must include per-class XP box");
   assert.ok(classTab.includes("cts-class-xp-share-link"), "class tab must link to XP Split tab");
@@ -370,20 +414,27 @@ assert.deepEqual(equalPercentages(3), [34, 33, 33]);
   const featuresPartial = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-features.hbs"), "utf8");
   const identityPartial = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-identity.hbs"), "utf8");
   const npcSheet = fs.readFileSync(path.join(rootDir, "templates/actor/actor-npc-sheet.hbs"), "utf8");
+  assert.ok(npcSheet.includes('data-tab="xp-split"'), "NPC sheet must provide dedicated XP Split tab");
+  assert.ok(!/\{\{#if classLevelXp\}\}\s*<a class="item cts-xp-split-tab-item"/.test(npcSheet), "NPC XP Split tab must stay available when class-level XP is off");
   assert.match(actorSheetJs, /context\.canEditXp\s*=\s*Boolean\(this\.isEditable\s*&&\s*game\.user\?\.isGM\)/);
   assert.match(pcSheet, /\{\{#if canEditXp\}\}[\s\S]*?cts-class-xp-award-input[\s\S]*?cts-class-xp-award-btn/);
   assert.match(pcSheet, /name="system\.details\.level\.xp"[^>]*\{\{#unless canEditXp\}\}disabled/);
   assert.match(classTab, /class="cts-class-xp-input"[^>]*\{\{#unless @root\.canEditXp\}\}disabled/);
   assert.match(classXpPartial, /class="cts-class-xp-input"[^>]*\{\{#unless @root\.canEditXp\}\}disabled/);
   assert.match(classXpPartial, /cts-spell-crafting-pool-input[^>]*\{\{#unless canEditXp\}\}disabled/);
+  assert.match(classXpPartial, /cts-la-buyoff-xp-input[^>]*\{\{#unless canEditXp\}\}disabled/);
+  assert.match(classXpPartial, /cts-character-xp-input[^>]*\{\{#unless canEditXp\}\}disabled/);
   assert.match(classXpPartial, /\{\{#if canEditXp\}\}[\s\S]*?cts-class-xp-award-wrap/);
   assert.match(classXpPartial, /class="cts-class-xp-pct-input"[^>]*\{\{#unless @root\.editable\}\}disabled/);
+  assert.match(classXpPartial, /cts-la-buyoff-pct-input[^>]*\{\{#unless editable\}\}disabled/);
   assert.match(featuresPartial, /class="cts-class-xp-input"[^>]*\{\{#unless @root\.canEditXp\}\}disabled/);
   assert.match(featuresPartial, /\{\{#if canEditXp\}\}[\s\S]*?cts-class-xp-award-wrap/);
   assert.match(identityPartial, /name="system\.details\.laBuyoffXp"[^>]*\{\{#unless canEditXp\}\}disabled/);
   assert.match(npcSheet, /name="system\.details\.xpValue"[^>]*\{\{#unless canEditXp\}\}disabled/);
   assert.match(actorSheetJs, /html\.on\("change",\s*"\.cts-class-xp-input"[\s\S]{0,120}!game\.user\?\.isGM/);
   assert.match(actorSheetJs, /html\.on\("change",\s*"\.cts-spell-crafting-pool-input"[\s\S]{0,120}!game\.user\?\.isGM/);
+  assert.match(actorSheetJs, /html\.on\("change",\s*"\.cts-la-buyoff-xp-input"[\s\S]{0,120}!game\.user\?\.isGM/);
+  assert.match(actorSheetJs, /html\.on\("change",\s*"\.cts-character-xp-input"[\s\S]{0,120}!game\.user\?\.isGM/);
   assert.match(actorSheetJs, /html\.on\("click",\s*"\.cts-class-xp-award-btn"[\s\S]{0,120}!game\.user\?\.isGM/);
   assert.match(actorSheetJs, /html\.on\("keydown",\s*"\.cts-class-xp-award-input"[\s\S]{0,160}!game\.user\?\.isGM/);
   assert.match(actorSheetJs, /_updateObject[\s\S]{0,400}!game\.user\?\.isGM[\s\S]{0,300}delete updateData\.system\.details\.level\.xp/);

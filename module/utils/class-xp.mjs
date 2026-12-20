@@ -1,6 +1,6 @@
 /**
- * Foundry runtime helpers for the `classLevelXp` house rule (per-class XP tracking
- * and percentage-based XP routing).
+ * Foundry runtime helpers for always-on XP splitting (class shares, LA buyoff,
+ * and the Spell & Crafting Pool) plus the optional `classLevelXp` house rule.
  */
 
 import {
@@ -10,8 +10,11 @@ import {
   normalizeClassXpSplits,
   splitXpByClassPercentage,
   xpRequiredForCurve,
+  xpToReachNextLevelForCurve,
 } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "./house-rules.mjs";
+
+export const CHARACTER_XP_SPLIT_ID = "__character__";
 
 export function getClassXpOptions(hr = getHouseRules()) {
   return {
@@ -24,6 +27,39 @@ export function getClassXpOptions(hr = getHouseRules()) {
 
 export function getActorClassItems(actor) {
   return Array.from(actor?.items ?? []).filter((item) => item.type === "class");
+}
+
+function clampPercent(value, fallback = 0) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function clampXp(value) {
+  return Math.max(0, Math.floor(Number(value) || 0));
+}
+
+export function getActorLaBuyoffXp(actor) {
+  return clampXp(actor?.system?.details?.laBuyoffXp);
+}
+
+export function getActorLaBuyoffPercent(actor) {
+  return clampPercent(actor?.system?.details?.laBuyoffPercent, 0);
+}
+
+export function getActorLevelXpPercent(actor) {
+  const raw = actor?.system?.details?.levelXpPercent;
+  if (raw === undefined || raw === null || raw === "") return null;
+  return clampPercent(raw, 100);
+}
+
+export function getActorLevelAdjustment(actor) {
+  return clampXp(actor?.system?.details?.levelAdjustment);
+}
+
+export function laBuyoffStepCost(level, la) {
+  const ecl = Math.max(0, Math.floor(Number(level) || 0)) + Math.max(0, Math.floor(Number(la) || 0));
+  return Math.max(0, ecl - 1) * 1000;
 }
 
 /**
@@ -60,19 +96,55 @@ export function getActorClassXpInputs(actor) {
   }));
 }
 
+export function getActorCharacterXpInput(actor) {
+  const hr = getHouseRules();
+  const level = Math.max(0, Math.floor(Number(actor?.system?.details?.level?.value) || 0));
+  const xp = clampXp(actor?.system?.details?.level?.xp);
+  const storedPercent = getActorLevelXpPercent(actor);
+  return {
+    id: CHARACTER_XP_SPLIT_ID,
+    name: "Character XP",
+    img: "",
+    hitDie: "",
+    level,
+    xp,
+    xpPercent: storedPercent,
+    xpNext: xpToReachNextLevelForCurve(Math.max(1, level), hr.xpCurve, 1),
+    isCharacter: true,
+  };
+}
+
+export function getActorXpSplitInputs(actor, hr = getHouseRules()) {
+  if (hr?.classLevelXp) return getActorClassXpInputs(actor);
+  return [getActorCharacterXpInput(actor)];
+}
+
 export function getActorSpellCraftingPool(actor) {
   return Math.max(0, Math.floor(Number(actor?.system?.details?.spellCraftingXpPool) || 0));
 }
 
+function getSplitOpts(actor, hr = getHouseRules()) {
+  return {
+    ...getClassXpOptions(hr),
+    laPercent: getActorLaBuyoffPercent(actor),
+    laXp: getActorLaBuyoffXp(actor),
+  };
+}
+
 export function getActorClassXpSummary(actor) {
-  const opts = getClassXpOptions();
-  const inputs = getActorClassXpInputs(actor);
+  const hr = getHouseRules();
+  const classLevelXp = Boolean(hr.classLevelXp);
+  const opts = getSplitOpts(actor, hr);
+  const inputs = classLevelXp ? getActorClassXpInputs(actor) : [getActorCharacterXpInput(actor)];
   const metaById = new Map(inputs.map((c) => [c.id, c]));
-  const { rows, totalPercent, poolPercent, isBalanced, isOverAllocated, xpCurve, multiplier, activeClassCount } = normalizeClassXpSplits(inputs, opts);
+  const { rows, totalPercent, laPercent, allocatedPercent, poolPercent, isBalanced, isOverAllocated, xpCurve, multiplier, activeClassCount } = normalizeClassXpSplits(inputs, opts);
   const enriched = rows.map((r) => {
     const meta = metaById.get(r.id);
-    const isApprentice = Boolean(r.isApprentice);
-    const xpCurrent = isApprentice ? 0 : xpRequiredForCurve(Math.max(1, r.level), xpCurve, multiplier);
+    const isCharacter = r.id === CHARACTER_XP_SPLIT_ID;
+    const isApprentice = Boolean(r.isApprentice) && !isCharacter;
+    const xpCurrent = isCharacter
+      ? xpRequiredForCurve(Math.max(1, r.level), xpCurve, 1)
+      : (isApprentice ? 0 : xpRequiredForCurve(Math.max(1, r.level), xpCurve, multiplier));
     const nextLevel = isApprentice ? 1 : Math.max(1, r.level) + 1;
     const span = Math.max(1, r.xpNext - xpCurrent);
     const progressPct = isApprentice
@@ -82,8 +154,8 @@ export function getActorClassXpSummary(actor) {
     return {
       ...r,
       img: meta?.img || "",
-      hitDie: meta?.hitDie || "d8",
-      tabId: `class-${r.id}`,
+      hitDie: meta?.hitDie || (isCharacter ? "" : "d8"),
+      tabId: isCharacter ? "features" : `class-${r.id}`,
       nextLevel,
       xpCurrent,
       xpRemaining,
@@ -91,19 +163,33 @@ export function getActorClassXpSummary(actor) {
       xpNextFormatted: r.xpNext.toLocaleString("en-US"),
       xpRemainingFormatted: xpRemaining.toLocaleString("en-US"),
       progressPct,
+      isCharacter,
     };
   });
-  const classTotalXp = enriched.reduce((sum, r) => sum + r.xp, 0);
+  const classTotalXp = classLevelXp
+    ? enriched.reduce((sum, r) => sum + r.xp, 0)
+    : clampXp(actor?.system?.details?.level?.xp);
   const poolXp = getActorSpellCraftingPool(actor);
-  const totalXp = classTotalXp + poolXp;
-  const readyClasses = enriched.filter((r) => r.ready);
+  const laXp = getActorLaBuyoffXp(actor);
+  const la = getActorLevelAdjustment(actor);
+  const level = Math.max(0, Math.floor(Number(actor?.system?.details?.level?.value) || 0));
+  const nextBuyoffCost = la > 0 ? laBuyoffStepCost(level, la) : 0;
+  const totalXp = classTotalXp + poolXp + laXp;
+  const readyClasses = classLevelXp ? enriched.filter((r) => r.ready) : [];
   const multiplierLabel = Number.isInteger(multiplier) ? `${multiplier}×` : `${multiplier}×`;
+  const characterRow = classLevelXp ? null : (enriched[0] || null);
   return {
-    rows: enriched,
+    classLevelXp,
+    rows: classLevelXp ? enriched : [],
+    characterRow,
     classTotalXp,
     classTotalXpFormatted: classTotalXp.toLocaleString("en-US"),
     poolXp,
     poolXpFormatted: poolXp.toLocaleString("en-US"),
+    laXp,
+    laXpFormatted: laXp.toLocaleString("en-US"),
+    laPercent,
+    allocatedPercent,
     totalXp,
     totalXpFormatted: totalXp.toLocaleString("en-US"),
     totalPercent,
@@ -118,56 +204,132 @@ export function getActorClassXpSummary(actor) {
     multiplierLabel,
     hasMultiplier: multiplier > 1,
     activeClassCount,
-    nextUnlockCost: getNextClassUnlockCost(actor),
-    requireTrainerForNewClass: opts.requireTrainerForNewClass,
+    nextUnlockCost: classLevelXp ? getNextClassUnlockCost(actor) : 0,
+    requireTrainerForNewClass: classLevelXp && opts.requireTrainerForNewClass,
     classUnlockXpBase: opts.classUnlockXpBase,
+    levelAdjustment: la,
+    nextBuyoffCost,
+    nextBuyoffCostFormatted: nextBuyoffCost.toLocaleString("en-US"),
+    buyoffReady: nextBuyoffCost > 0 && laXp >= nextBuyoffCost,
+  };
+}
+
+async function applySplitResult(actor, result, { classLevelXp }) {
+  const prevPool = getActorSpellCraftingPool(actor);
+  const poolGained = result.poolGained || 0;
+  const newPool = prevPool + poolGained;
+  const prevLa = getActorLaBuyoffXp(actor);
+  const laGained = result.laGained || 0;
+  const newLa = prevLa + laGained;
+
+  const actorPatch = {};
+  if (poolGained > 0) actorPatch["system.details.spellCraftingXpPool"] = newPool;
+  if (laGained > 0) actorPatch["system.details.laBuyoffXp"] = newLa;
+  if (Object.keys(actorPatch).length) {
+    await actor.update(actorPatch, { ctsClassXpHandled: true });
+  }
+
+  if (classLevelXp) {
+    const updates = result.allocations
+      .filter((a) => a.gained > 0)
+      .map((a) => ({ _id: a.id, "system.xp": a.newXp }));
+    if (updates.length) {
+      await actor.updateEmbeddedDocuments("Item", updates);
+    }
+    if (result.allocations.length) {
+      const classTotalXp = result.allocations.reduce((sum, a) => sum + a.newXp, 0);
+      await actor.update(
+        { "system.details.level.xp": classTotalXp + newPool },
+        { ctsClassXpHandled: true }
+      );
+      return { ...result, prevPool, newPool, prevLa, newLa, totalXp: classTotalXp + newPool + newLa };
+    }
+    return { ...result, prevPool, newPool, prevLa, newLa, totalXp: clampXp(actor.system?.details?.level?.xp) + newLa };
+  }
+
+  const characterAlloc = result.allocations.find((a) => a.id === CHARACTER_XP_SPLIT_ID) || result.allocations[0];
+  const nextLevelXp = characterAlloc ? characterAlloc.newXp : clampXp(actor.system?.details?.level?.xp);
+  await actor.update(
+    { "system.details.level.xp": nextLevelXp },
+    { ctsClassXpHandled: true }
+  );
+  return {
+    ...result,
+    prevPool,
+    newPool,
+    prevLa,
+    newLa,
+    totalXp: nextLevelXp + newPool + newLa,
+    characterGained: characterAlloc?.gained || 0,
+    characterPercent: characterAlloc?.percent || 0,
+    leveledUp: Boolean(characterAlloc?.leveledUp),
   };
 }
 
 /**
- * Distribute an XP gain across an actor's class items by their configured percentages,
- * route any unallocated percentage into `system.details.spellCraftingXpPool`,
- * and keep `system.details.level.xp` mirrored to the sum of class XP plus the pool.
+ * Distribute an XP gain across leveling destinations, LA buyoff, and the
+ * Spell & Crafting Pool, then keep sheet XP fields in sync.
  *
  * @param {Actor} actor
  * @param {number} amount
  */
-export async function applyClassXpGain(actor, amount) {
+export async function applyActorXpGain(actor, amount) {
   const gain = Math.max(0, Math.floor(Number(amount) || 0));
-  const inputs = getActorClassXpInputs(actor);
-  const result = splitXpByClassPercentage(gain, inputs, getClassXpOptions());
-  if (!actor || gain <= 0 || !inputs.length || result.totalAllocated <= 0) {
+  const hr = getHouseRules();
+  const classLevelXp = Boolean(hr.classLevelXp);
+  const inputs = getActorXpSplitInputs(actor, hr);
+  const result = splitXpByClassPercentage(gain, inputs, getSplitOpts(actor, hr));
+  if (!actor || gain <= 0 || result.totalAllocated <= 0) {
     return result;
   }
+  return applySplitResult(actor, result, { classLevelXp });
+}
 
-  const prevPool = getActorSpellCraftingPool(actor);
-  const poolGained = result.poolGained || 0;
-  const newPool = prevPool + poolGained;
+/**
+ * Back-compat alias used by class-level XP call sites.
+ * @param {Actor} actor
+ * @param {number} amount
+ */
+export async function applyClassXpGain(actor, amount) {
+  return applyActorXpGain(actor, amount);
+}
 
-  // Update the pool before embedded class items so any async updateItem total-XP sync sees newPool.
-  if (poolGained > 0) {
-    await actor.update(
-      { "system.details.spellCraftingXpPool": newPool },
-      { ctsClassXpHandled: true }
-    );
+async function lockUnsetSplitPercents(actor, { itemId = "", nextPercent = null, laPercent = null, characterPercent = null } = {}) {
+  const hr = getHouseRules();
+  const classLevelXp = Boolean(hr.classLevelXp);
+  const inputs = getActorXpSplitInputs(actor, hr);
+  const currentLa = getActorLaBuyoffPercent(actor);
+  const { rows } = normalizeClassXpSplits(inputs, getSplitOpts(actor, hr));
+  const updates = [];
+  for (const row of rows) {
+    if (classLevelXp) {
+      if (row.id === itemId && nextPercent != null) {
+        updates.push({ _id: row.id, "system.xpPercent": clampPercent(nextPercent, 0) });
+      } else if (!row.isExplicit) {
+        updates.push({ _id: row.id, "system.xpPercent": row.percent });
+      }
+    }
   }
-
-  const updates = result.allocations
-    .filter((a) => a.gained > 0)
-    .map((a) => ({ _id: a.id, "system.xp": a.newXp }));
-
   if (updates.length) {
     await actor.updateEmbeddedDocuments("Item", updates);
   }
 
-  const classTotalXp = result.allocations.reduce((sum, a) => sum + a.newXp, 0);
-  const totalXp = classTotalXp + newPool;
-  await actor.update(
-    { "system.details.level.xp": totalXp },
-    { ctsClassXpHandled: true }
-  );
+  const actorPatch = {};
+  if (laPercent != null) actorPatch["system.details.laBuyoffPercent"] = clampPercent(laPercent, 0);
+  else if (actor?.system?.details?.laBuyoffPercent == null) actorPatch["system.details.laBuyoffPercent"] = currentLa;
 
-  return { ...result, prevPool, newPool, totalXp };
+  if (!classLevelXp) {
+    const characterRow = rows[0];
+    if (characterPercent != null) {
+      actorPatch["system.details.levelXpPercent"] = clampPercent(characterPercent, 0);
+    } else if (characterRow && getActorLevelXpPercent(actor) == null) {
+      actorPatch["system.details.levelXpPercent"] = characterRow.percent;
+    }
+  }
+
+  if (Object.keys(actorPatch).length) {
+    await actor.update(actorPatch);
+  }
 }
 
 /**
@@ -182,40 +344,90 @@ export async function applyClassXpGain(actor, amount) {
  */
 export async function setClassXpPercent(actor, itemId, nextPercent) {
   if (!actor || !itemId) return;
-  const clamped = Math.max(0, Math.min(100, Math.round(Number(nextPercent) || 0)));
-  const inputs = getActorClassXpInputs(actor);
-  if (!inputs.some((c) => c.id === itemId)) return;
-  const { rows } = normalizeClassXpSplits(inputs, getClassXpOptions());
-  const updates = [];
-  for (const row of rows) {
-    if (row.id === itemId) {
-      updates.push({ _id: row.id, "system.xpPercent": clamped });
-    } else if (!row.isExplicit) {
-      updates.push({ _id: row.id, "system.xpPercent": row.percent });
+  await lockUnsetSplitPercents(actor, { itemId, nextPercent });
+}
+
+export async function setCharacterXpPercent(actor, nextPercent) {
+  if (!actor) return;
+  await lockUnsetSplitPercents(actor, { characterPercent: nextPercent });
+}
+
+export async function setLaBuyoffPercent(actor, nextPercent) {
+  if (!actor) return;
+  const laPercent = clampPercent(nextPercent, 0);
+  await lockUnsetSplitPercents(actor, { laPercent });
+  const hr = getHouseRules();
+  if (!hr.classLevelXp) {
+    const current = getActorLevelXpPercent(actor);
+    const displayed = current == null ? Math.max(0, 100 - laPercent) : current;
+    if (displayed + laPercent > 100) {
+      await actor.update({ "system.details.levelXpPercent": Math.max(0, 100 - laPercent) });
     }
+    return;
   }
-  if (updates.length) {
-    await actor.updateEmbeddedDocuments("Item", updates);
-  }
+
+  const classItems = getActorClassItems(actor);
+  const explicit = classItems.map((item) => ({
+    id: item.id,
+    percent: clampPercent(item.system?.xpPercent, 0),
+  }));
+  const classTotal = explicit.reduce((sum, row) => sum + row.percent, 0);
+  if (classTotal + laPercent <= 100 || classTotal <= 0) return;
+  const budget = Math.max(0, 100 - laPercent);
+  const raw = explicit.map((row) => (row.percent * budget) / classTotal);
+  const floored = raw.map((value) => Math.floor(value));
+  let remainder = budget - floored.reduce((sum, value) => sum + value, 0);
+  const order = raw
+    .map((value, index) => ({ index, frac: value - floored[index], percent: explicit[index].percent }))
+    .sort((a, b) => (b.frac - a.frac) || (b.percent - a.percent) || (a.index - b.index));
+  for (let i = 0; i < remainder && i < order.length; i++) floored[order[i].index] += 1;
+  await actor.updateEmbeddedDocuments(
+    "Item",
+    explicit.map((row, index) => ({ _id: row.id, "system.xpPercent": floored[index] }))
+  );
 }
 
 /**
  * Set the actor's Spell & Crafting XP pool directly and keep `system.details.level.xp`
- * mirrored to the combined total of class XP and pool XP.
+ * mirrored to the combined total of class XP and pool XP when class-level XP is on.
  *
  * @param {Actor} actor
  * @param {number} nextPoolXp
  */
 export async function setActorSpellCraftingPool(actor, nextPoolXp) {
   if (!actor || (actor.type !== "character" && actor.type !== "npc")) return;
-  const poolXp = Math.max(0, Math.floor(Number(nextPoolXp) || 0));
-  const classItems = getActorClassItems(actor);
-  const classTotalXp = classItems.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.system?.xp) || 0)), 0);
+  const poolXp = clampXp(nextPoolXp);
+  const hr = getHouseRules();
+  if (hr.classLevelXp) {
+    const classItems = getActorClassItems(actor);
+    const classTotalXp = classItems.reduce((sum, item) => sum + clampXp(item.system?.xp), 0);
+    await actor.update(
+      {
+        "system.details.spellCraftingXpPool": poolXp,
+        "system.details.level.xp": classTotalXp + poolXp,
+      },
+      { ctsClassXpHandled: true }
+    );
+    return;
+  }
   await actor.update(
-    {
-      "system.details.spellCraftingXpPool": poolXp,
-      "system.details.level.xp": classTotalXp + poolXp,
-    },
+    { "system.details.spellCraftingXpPool": poolXp },
+    { ctsClassXpHandled: true }
+  );
+}
+
+export async function setActorLaBuyoffXp(actor, nextLaXp) {
+  if (!actor || (actor.type !== "character" && actor.type !== "npc")) return;
+  await actor.update(
+    { "system.details.laBuyoffXp": clampXp(nextLaXp) },
+    { ctsClassXpHandled: true }
+  );
+}
+
+export async function setActorCharacterXp(actor, nextXp) {
+  if (!actor || (actor.type !== "character" && actor.type !== "npc")) return;
+  await actor.update(
+    { "system.details.level.xp": clampXp(nextXp) },
     { ctsClassXpHandled: true }
   );
 }
@@ -225,14 +437,27 @@ export async function setActorSpellCraftingPool(actor, nextPoolXp) {
  * @param {Actor} actor
  */
 export async function distributeEqualClassXpSplits(actor) {
+  if (!actor) return;
+  const hr = getHouseRules();
+  if (!hr.classLevelXp) {
+    await actor.update({
+      "system.details.levelXpPercent": 100,
+      "system.details.laBuyoffPercent": 0,
+    });
+    return;
+  }
   const classItems = getActorClassItems(actor);
-  if (!classItems.length) return;
+  if (!classItems.length) {
+    await actor.update({ "system.details.laBuyoffPercent": 0 });
+    return;
+  }
   const pcts = equalPercentages(classItems.length);
   const updates = classItems.map((item, idx) => ({
     _id: item.id,
     "system.xpPercent": pcts[idx],
   }));
   await actor.updateEmbeddedDocuments("Item", updates);
+  await actor.update({ "system.details.laBuyoffPercent": 0 });
 }
 
 /**
@@ -241,10 +466,11 @@ export async function distributeEqualClassXpSplits(actor) {
  */
 export async function syncActorTotalXpFromClasses(actor) {
   if (!actor || (actor.type !== "character" && actor.type !== "npc")) return;
+  if (!getHouseRules().classLevelXp) return;
   const classItems = getActorClassItems(actor);
-  const classTotalXp = classItems.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.system?.xp) || 0)), 0);
+  const classTotalXp = classItems.reduce((sum, item) => sum + clampXp(item.system?.xp), 0);
   const totalXp = classTotalXp + getActorSpellCraftingPool(actor);
-  const current = Math.max(0, Math.floor(Number(actor.system?.details?.level?.xp) || 0));
+  const current = clampXp(actor.system?.details?.level?.xp);
   if (totalXp !== current) {
     await actor.update(
       { "system.details.level.xp": totalXp },

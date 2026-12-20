@@ -341,12 +341,13 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     section: "Classes & Advancement",
     title: "Separate XP & Leveling Per Class",
     type: "boolean",
-    summary: "Tracks XP and level-ups independently for each class via player-assigned XP split percentages.",
+    summary: "Tracks XP and level-ups independently for each class. XP Split itself is always available.",
     details:
-      "Replaces the single shared character XP pool with an independent XP bar on every class a character holds (similar to classic old-school multiclassing). Players configure a percentage split across their classes (defaulting to an even split summing to 100%; if custom percentages don't total 100%, incoming awards are normalized proportionally using the largest-remainder method so no XP is lost). Each class levels up independently when its own XP reaches the next threshold on the selected XP curve. Enabling this disables core 3.5e multiclass XP penalties.",
+      "Replaces the single shared character XP pool with an independent XP bar on every class a character holds (similar to classic old-school multiclassing). The XP Split tab is always on: players assign percentages for leveling, LA buyoff, and the remainder goes to the Spell & Crafting Pool. With this rule on, leveling XP is split across classes (defaulting to an even split of the leveling share). Each class levels up independently when its own XP reaches the next threshold on the selected XP curve. Enabling this disables core 3.5e multiclass XP penalties.",
     raw: "Characters have a single total XP pool and advance one class level whenever total XP reaches the next ECL threshold.",
     examples: [
       "A Fighter 2 / Rogue 1 sets a 60% / 40% split and receives 500 XP → Fighter gains +300 XP, Rogue gains +200 XP.",
+      "A character sets LA Buyoff to 20% and Character XP to 70% → 10% of each award goes to the Spell & Crafting Pool.",
     ],
     related: ["xpCurve", "classXpCountMultiplier", "classUnlockXpBase", "requireTrainerForNewClass", "noMulticlassXpPenalty"],
     tags: ["class xp", "split xp", "percentage", "multiclass", "independent leveling", "old-school"],
@@ -734,11 +735,12 @@ export const HOUSE_RULE_WIKI_GUIDES = Object.freeze([
     title: "Separate Class XP & Training (How the 5 Rules Fit Together)",
     icon: "fas fa-layer-group",
     intro:
-      "CTS 3.5e SRD supports an old-school per-class leveling system built from five optional settings on the Character & Skills tab:",
+      "CTS 3.5e SRD always provides an XP Split tab for leveling, LA buyoff, and crafting. Optional per-class leveling is built from these Character & Skills settings:",
     steps: [
-      "Turn on **Separate XP & Leveling Per Class** (`classLevelXp`). Each class on a character sheet gets its own XP bar, next-level target, and percentage split (defaults to an even split totaling 100%).",
+      "The **XP Split** tab is always available. Assign leveling shares, set an **LA Buyoff** percentage, and any leftover percentage goes to the **Spell & Crafting Pool**.",
+      "Turn on **Separate XP & Leveling Per Class** (`classLevelXp`) if each class should have its own XP bar and next-level target. Class shares then default to an even split of the leveling percentage.",
       "Pick an **XP Advancement Curve** (`xpCurve`): `d35`, `pf1Fast`, `pf1Medium`, or `pf1Slow`. This also sets the default flat CR XP lookup for NPCs (use **Autofill NPC XP** to populate blank world NPCs).",
-      "When XP is awarded, the system distributes it across each class by its percentage using the largest-remainder method so no XP is lost to rounding. If custom percentages don't total 100%, they are normalized proportionally.",
+      "When XP is awarded, the system distributes it by the split percentages using the largest-remainder method so no XP is lost to rounding. If custom percentages exceed 100%, they are normalized proportionally.",
       "Optionally turn on **Per-Class XP Multiplier** (`classXpCountMultiplier`) so each active Level 1+ class raises every class's required XP by +0.5× (1 class = 1×, 2 = 1.5×, 3 = 2×, 4 = 2.5×). Level 0 apprentice classes do not count toward this multiplier.",
       "Optionally gate new classes with **Additional Class Unlock XP** (`classUnlockXpBase`) and/or **Require a Trainer** (`requireTrainerForNewClass`). The 1st class is always free; extra classes start at Level 0 (Training) and cost `base × existingClassCount` XP to unlock Level 1 (unaffected by the class-count multiplier).",
     ],

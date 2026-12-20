@@ -688,25 +688,56 @@ export function xpToReachNextLevelForCurve(currentLevel, curve = "d35", multipli
   return xpRequiredForCurve(Math.floor(Number(currentLevel) || 1) + 1, curve, multiplier);
 }
 
+function clampXpPercent(value, fallback = 0) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function evenPercentagesOf(count, budget) {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  const total = Math.max(0, Math.min(100, Math.round(Number(budget) || 0)));
+  if (n <= 0) return [];
+  const base = Math.floor(total / n);
+  let rem = total - base * n;
+  return Array.from({ length: n }, () => base + (rem-- > 0 ? 1 : 0));
+}
+
 /**
  * Normalize per-class XP split percentages for display and distribution.
- * - If all classes have unset `xpPercent`, they are split evenly to total 100%.
+ * - If all classes have unset `xpPercent`, they are split evenly across the
+ *   leveling budget (`100 - laPercent`).
  * - If some classes have explicit `xpPercent` and others are unset, the remaining
- *   percentage (`max(0, 100 - sumDefined)`) is split evenly among the unset classes.
+ *   leveling budget is split evenly among the unset classes.
  * - Explicit values are clamped to integers in `0..100` without forcing them to sum
  *   to 100 (so the UI can display when a custom split does not total 100%).
+ * - `laPercent` is an explicit LA-buyoff share. Unallocated percentage after class
+ *   shares and LA buyoff goes to the Spell & Crafting Pool.
  *
  * @param {Array<{ id?: string, _id?: string, name?: string, level?: number, xp?: number, xpPercent?: number|string|null, unlockXp?: number|string|null, trained?: boolean }>} classes
- * @param {{ xpCurve?: string, classXpCountMultiplier?: boolean, classUnlockXpBase?: number }} [opts]
+ * @param {{ xpCurve?: string, classXpCountMultiplier?: boolean, classUnlockXpBase?: number, laPercent?: number }} [opts]
  */
 export function normalizeClassXpSplits(classes = [], opts = {}) {
   const list = Array.isArray(classes) ? classes.filter(Boolean) : [];
   const xpCurve = XP_CURVES.has(opts?.xpCurve) ? opts.xpCurve : "d35";
   const useMult = Boolean(opts?.classXpCountMultiplier);
   const unlockBase = Math.max(0, Math.floor(Number(opts?.classUnlockXpBase) || 0));
+  const laPercent = clampXpPercent(opts?.laPercent, 0);
 
   if (!list.length) {
-    return { rows: [], totalPercent: 0, poolPercent: 0, isBalanced: true, isOverAllocated: false, xpCurve, multiplier: 1, activeClassCount: 0 };
+    const poolPercent = Math.max(0, 100 - laPercent);
+    return {
+      rows: [],
+      totalPercent: 0,
+      laPercent,
+      allocatedPercent: laPercent,
+      poolPercent,
+      isBalanced: laPercent === 100,
+      isOverAllocated: false,
+      xpCurve,
+      multiplier: 1,
+      activeClassCount: 0,
+    };
   }
 
   const activeClassCount = list.filter((c) => Math.max(0, Math.floor(Number(c.level ?? c.system?.level) || 0)) >= 1).length;
@@ -719,7 +750,8 @@ export function normalizeClassXpSplits(classes = [], opts = {}) {
     const explicitVal = isExplicit ? Math.max(0, Math.min(100, Math.round(Number(raw)))) : null;
     const level = Math.max(0, Math.floor(Number(c.level ?? c.system?.level) || 0));
     const xp = Math.max(0, Math.floor(Number(c.xp ?? c.system?.xp) || 0));
-    const isApprentice = level === 0;
+    const isCharacter = Boolean(c.isCharacter);
+    const isApprentice = !isCharacter && level === 0;
     let unlockXp = 0;
     let xpNext = 0;
     let ready = false;
@@ -733,7 +765,7 @@ export function normalizeClassXpSplits(classes = [], opts = {}) {
       xpNext = unlockXp;
       ready = xpNext > 0 ? xp >= xpNext : Boolean(c.trained ?? c.system?.trained);
     } else {
-      xpNext = xpToReachNextLevelForCurve(level, xpCurve, multiplier);
+      xpNext = xpToReachNextLevelForCurve(Math.max(1, level), xpCurve, isCharacter ? 1 : multiplier);
       ready = xpNext > 0 && xp >= xpNext;
     }
     return {
@@ -752,16 +784,17 @@ export function normalizeClassXpSplits(classes = [], opts = {}) {
   });
 
   const unset = parsed.filter((p) => !p.isExplicit);
+  const levelingBudget = Math.max(0, 100 - laPercent);
   if (unset.length === parsed.length) {
-    const eq = equalPercentages(parsed.length);
+    const eq = evenPercentagesOf(parsed.length, levelingBudget);
     parsed.forEach((p, i) => { p.percent = eq[i]; });
   } else if (unset.length > 0) {
     const sumDefined = parsed.reduce((s, p) => s + (p.isExplicit ? p.explicitVal : 0), 0);
-    const remaining = Math.max(0, 100 - sumDefined);
-    const base = Math.floor(remaining / unset.length);
-    let rem = remaining - base * unset.length;
+    const remaining = Math.max(0, levelingBudget - sumDefined);
+    const shares = evenPercentagesOf(unset.length, remaining);
+    let unsetIdx = 0;
     for (const p of parsed) {
-      p.percent = p.isExplicit ? p.explicitVal : base + (rem-- > 0 ? 1 : 0);
+      p.percent = p.isExplicit ? p.explicitVal : shares[unsetIdx++];
     }
   } else {
     for (const p of parsed) p.percent = p.explicitVal;
@@ -769,70 +802,116 @@ export function normalizeClassXpSplits(classes = [], opts = {}) {
 
   const rows = parsed.map(({ explicitVal: _unused, ...rest }) => rest);
   const totalPercent = rows.reduce((s, r) => s + r.percent, 0);
-  const poolPercent = Math.max(0, 100 - totalPercent);
-  const isOverAllocated = totalPercent > 100;
-  return { rows, totalPercent, poolPercent, isBalanced: totalPercent === 100, isOverAllocated, xpCurve, multiplier, activeClassCount };
+  const allocatedPercent = totalPercent + laPercent;
+  const poolPercent = Math.max(0, 100 - allocatedPercent);
+  const isOverAllocated = allocatedPercent > 100;
+  return {
+    rows,
+    totalPercent,
+    laPercent,
+    allocatedPercent,
+    poolPercent,
+    isBalanced: allocatedPercent === 100,
+    isOverAllocated,
+    xpCurve,
+    multiplier,
+    activeClassCount,
+  };
 }
 
 /**
  * Split an incoming XP award across classes according to their configured percentages,
  * using the largest-remainder method so no XP is lost to rounding.
- * - When configured class percentages total `<= 100%`, any remaining share (`100 - totalPercent`)
- *   is routed into the character's Spell & Crafting XP pool (`poolGained`).
- * - When configured class percentages exceed `100%`, they are normalized proportionally to `100%`
+ * - `opts.laPercent` routes that share into LA buyoff (`laGained`).
+ * - When class + LA percentages total `<= 100%`, any remaining share is routed into
+ *   the character's Spell & Crafting XP pool (`poolGained`).
+ * - When class + LA percentages exceed `100%`, they are normalized proportionally to `100%`
  *   (with `poolGained = 0`) so XP is never duplicated or silently discarded.
  *
  * @param {number} amount
  * @param {Array<{ id?: string, _id?: string, name?: string, level?: number, xp?: number, xpPercent?: number|string|null, unlockXp?: number|string|null }>} classes
- * @param {{ xpCurve?: string, classXpCountMultiplier?: boolean, classUnlockXpBase?: number }} [opts]
+ * @param {{ xpCurve?: string, classXpCountMultiplier?: boolean, classUnlockXpBase?: number, laPercent?: number, laXp?: number }} [opts]
  */
 export function splitXpByClassPercentage(amount, classes = [], opts = {}) {
   const gain = Math.max(0, Math.floor(Number(amount) || 0));
-  const { rows, totalPercent, poolPercent, isBalanced, isOverAllocated } = normalizeClassXpSplits(classes, opts);
-  if (!rows.length || gain <= 0) {
+  const prevLaXp = Math.max(0, Math.floor(Number(opts?.laXp) || 0));
+  const { rows, totalPercent, laPercent, allocatedPercent, poolPercent, isBalanced, isOverAllocated } = normalizeClassXpSplits(classes, opts);
+  const emptyAllocations = rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    level: r.level,
+    prevXp: r.xp,
+    gained: 0,
+    newXp: r.xp,
+    xpNext: r.xpNext,
+    percent: r.percent,
+    isApprentice: r.isApprentice,
+    leveledUp: false,
+  }));
+  if (gain <= 0) {
     return {
-      allocations: rows.map((r) => ({
-        id: r.id,
-        name: r.name,
-        level: r.level,
-        prevXp: r.xp,
-        gained: 0,
-        newXp: r.xp,
-        xpNext: r.xpNext,
-        percent: r.percent,
-        isApprentice: r.isApprentice,
-        leveledUp: false,
-      })),
+      allocations: emptyAllocations,
       poolGained: 0,
-      poolPercent: rows.length ? poolPercent : 0,
+      poolPercent,
+      laGained: 0,
+      laPercent,
+      prevLaXp,
+      newLaXp: prevLaXp,
       classAllocated: 0,
       totalAllocated: 0,
       totalPercent,
+      allocatedPercent,
       isBalanced,
       isOverAllocated,
     };
   }
 
-  const divisor = isOverAllocated ? totalPercent : 100;
+  const divisor = isOverAllocated ? Math.max(1, allocatedPercent) : 100;
   const buckets = rows.map((r, index) => {
     const raw = (gain * r.percent) / divisor;
     const floored = Math.floor(raw);
-    return { index, isPool: false, weight: r.percent, row: r, floored, frac: raw - floored };
+    return { index, kind: "class", weight: r.percent, row: r, floored, frac: raw - floored };
   });
+  let laBucket = null;
+  if (laPercent > 0) {
+    const raw = (gain * laPercent) / divisor;
+    const floored = Math.floor(raw);
+    laBucket = { index: rows.length, kind: "la", weight: laPercent, row: null, floored, frac: raw - floored };
+    buckets.push(laBucket);
+  }
   let poolBucket = null;
   if (!isOverAllocated && poolPercent > 0) {
     const raw = (gain * poolPercent) / divisor;
     const floored = Math.floor(raw);
-    poolBucket = { index: rows.length, isPool: true, weight: poolPercent, row: null, floored, frac: raw - floored };
+    poolBucket = { index: rows.length + 1, kind: "pool", weight: poolPercent, row: null, floored, frac: raw - floored };
     buckets.push(poolBucket);
+  }
+
+  if (!buckets.length) {
+    return {
+      allocations: emptyAllocations,
+      poolGained: 0,
+      poolPercent,
+      laGained: 0,
+      laPercent,
+      prevLaXp,
+      newLaXp: prevLaXp,
+      classAllocated: 0,
+      totalAllocated: 0,
+      totalPercent,
+      allocatedPercent,
+      isBalanced,
+      isOverAllocated,
+    };
   }
 
   let remainder = gain - buckets.reduce((s, e) => s + e.floored, 0);
   if (remainder > 0) {
+    const kindRank = { class: 0, la: 1, pool: 2 };
     const order = [...buckets].sort((a, b) => {
       if (b.frac !== a.frac) return b.frac - a.frac;
       if (b.weight !== a.weight) return b.weight - a.weight;
-      if (a.isPool !== b.isPool) return a.isPool ? 1 : -1;
+      if (kindRank[a.kind] !== kindRank[b.kind]) return kindRank[a.kind] - kindRank[b.kind];
       return a.index - b.index;
     });
     for (let i = 0; i < remainder && i < order.length; i++) {
@@ -841,7 +920,7 @@ export function splitXpByClassPercentage(amount, classes = [], opts = {}) {
   }
 
   const allocations = buckets
-    .filter((b) => !b.isPool)
+    .filter((b) => b.kind === "class")
     .map(({ row, floored }) => {
       const newXp = row.xp + floored;
       return {
@@ -860,14 +939,20 @@ export function splitXpByClassPercentage(amount, classes = [], opts = {}) {
 
   const classAllocated = allocations.reduce((s, a) => s + a.gained, 0);
   const poolGained = poolBucket ? poolBucket.floored : 0;
+  const laGained = laBucket ? laBucket.floored : 0;
 
   return {
     allocations,
     poolGained,
     poolPercent,
+    laGained,
+    laPercent,
+    prevLaXp,
+    newLaXp: prevLaXp + laGained,
     classAllocated,
-    totalAllocated: classAllocated + poolGained,
+    totalAllocated: classAllocated + poolGained + laGained,
     totalPercent,
+    allocatedPercent,
     isBalanced,
     isOverAllocated,
   };

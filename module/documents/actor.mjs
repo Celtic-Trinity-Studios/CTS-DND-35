@@ -158,6 +158,9 @@ export class CTSDND35Actor extends Actor {
     systemData.details.favoredClass ??= "";
     systemData.details.racialFavoredClass ??= "";
     systemData.details.laBuyoffXp ??= 0;
+    systemData.details.laBuyoffPercent ??= 0;
+    systemData.details.levelAdjustment ??= 0;
+    if (systemData.details.levelXpPercent === undefined) systemData.details.levelXpPercent = null;
     systemData.details.creatureType ??= "";
     systemData.details.creatureSubtype ??= "";
     systemData.details.humanoidSubtype ??= "";
@@ -792,14 +795,13 @@ export class CTSDND35Actor extends Actor {
     systemData.details.xpPenalty = computeMulticlassXpPenalty(classes, favored, {
       disabled: Boolean(hr.noMulticlassXpPenalty || useClassLevelXp),
     });
+    const summary = getActorClassXpSummary(actorData);
+    systemData.details.classXp = { enabled: true, ...summary };
     if (useClassLevelXp) {
-      const summary = getActorClassXpSummary(actorData);
-      systemData.details.classXp = { enabled: true, ...summary };
       systemData.details.classLevelSummary = summary.rows.length
         ? summary.rows.map((r) => (r.isApprentice ? `${r.name} (Training)` : `${r.name} ${r.level}`)).join(" / ")
         : "No classes";
     } else {
-      systemData.details.classXp = { enabled: false, rows: [], classTotalXp: 0, classTotalXpFormatted: "0", poolXp: 0, poolXpFormatted: "0", totalXp: 0, totalXpFormatted: "0", totalPercent: 0, poolPercent: 0, isBalanced: true, isOverAllocated: false, readyClasses: [], anyReady: false, xpCurve: hr.xpCurve, multiplier: 1, multiplierLabel: "1×", hasMultiplier: false };
       systemData.details.classLevelSummary = "";
     }
     systemData.attributes.classFeatures = classFeatureList(

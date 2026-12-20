@@ -7,6 +7,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.101] — 2026-12-20
+
+- Keep the XP Split tab on every character sheet, even when per-class leveling is off
+- Let players send a share of gained XP to LA buyoff or the Spell & Crafting Pool
+- Show LA buyoff progress and the Unearthed Arcana cost for the next buyoff step
+- Award combat XP through the same split so crafting and LA savings are not skipped
+
 ## [0.14.100] — 2026-12-20
 
 - Keep the calendar paused until someone moves a token

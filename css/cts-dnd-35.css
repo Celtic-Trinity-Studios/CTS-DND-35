@@ -940,13 +940,19 @@
   background: rgba(46, 60, 98, 0.95);
   box-shadow: none;
 }
-.cts-dnd-35 .cts-class-xp-pct-stepper .cts-class-xp-pct-input {
+.cts-dnd-35 .cts-class-xp-pct-stepper .cts-class-xp-pct-input,
+.cts-dnd-35 .cts-class-xp-pct-stepper .cts-character-xp-pct-input,
+.cts-dnd-35 .cts-class-xp-pct-stepper .cts-la-buyoff-pct-input {
   width: 44px;
   text-align: center;
   -moz-appearance: textfield;
 }
 .cts-dnd-35 .cts-class-xp-pct-stepper .cts-class-xp-pct-input::-webkit-outer-spin-button,
-.cts-dnd-35 .cts-class-xp-pct-stepper .cts-class-xp-pct-input::-webkit-inner-spin-button {
+.cts-dnd-35 .cts-class-xp-pct-stepper .cts-class-xp-pct-input::-webkit-inner-spin-button,
+.cts-dnd-35 .cts-class-xp-pct-stepper .cts-character-xp-pct-input::-webkit-outer-spin-button,
+.cts-dnd-35 .cts-class-xp-pct-stepper .cts-character-xp-pct-input::-webkit-inner-spin-button,
+.cts-dnd-35 .cts-class-xp-pct-stepper .cts-la-buyoff-pct-input::-webkit-outer-spin-button,
+.cts-dnd-35 .cts-class-xp-pct-stepper .cts-la-buyoff-pct-input::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
@@ -954,6 +960,27 @@
   margin-left: 1px;
   font-size: 12px;
   color: #bfb391;
+}
+.cts-card-sheet .cts-class-xp-table tr.cts-class-xp-la-row td {
+  background: rgba(122, 84, 36, 0.22);
+  border-top: 1px dashed rgba(214, 168, 74, 0.55);
+}
+.cts-card-sheet .cts-class-xp-la-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 3px;
+  background: rgba(122, 84, 36, 0.45);
+  border: 1px solid rgba(214, 168, 74, 0.65);
+  color: #f6e05e;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.cts-card-sheet .cts-class-xp-la-name {
+  font-weight: 600;
+  color: #f6e05e;
 }
 .cts-card-sheet .cts-class-xp-table tr.cts-class-xp-pool-row td {
   background: rgba(68, 51, 122, 0.22);

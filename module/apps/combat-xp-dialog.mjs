@@ -12,7 +12,7 @@ import {
   xpForCombatant,
 } from "../helpers/combat-xp.mjs";
 import { splitXpByClassPercentage, xpToReachNextLevelForCurve } from "../helpers/house-rules.mjs";
-import { applyClassXpGain, getActorClassXpInputs, getActorSpellCraftingPool, getClassXpOptions } from "../utils/class-xp.mjs";
+import { applyActorXpGain, getActorClassXpInputs, getActorLaBuyoffXp, getActorSpellCraftingPool, getActorXpSplitInputs, getClassXpOptions, getActorLaBuyoffPercent } from "../utils/class-xp.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 
@@ -31,9 +31,9 @@ function _buildRecipientRow(id, actor, included, inCombat) {
   const details = actor?.system?.details ?? {};
   const level = Math.max(1, Math.floor(Number(details.level?.value) || 1));
   const classLevelXp = Boolean(getHouseRules().classLevelXp);
-  const classXpInputs = classLevelXp ? getActorClassXpInputs(actor) : [];
+  const classXpInputs = getActorXpSplitInputs(actor);
   const currentXp = classLevelXp
-    ? classXpInputs.reduce((sum, c) => sum + c.xp, 0) + getActorSpellCraftingPool(actor)
+    ? getActorClassXpInputs(actor).reduce((sum, c) => sum + c.xp, 0) + getActorSpellCraftingPool(actor) + getActorLaBuyoffXp(actor)
     : Math.max(0, Math.floor(Number(details.level?.xp) || 0));
   const xpNext = Math.max(0, Math.floor(Number(details.level?.xpNext) || 0)) || xpToReachNextLevelForCurve(level, getHouseRules().xpCurve, 1);
   const multiclassPenaltyPct = Math.max(0, Math.floor(Number(details.xpPenalty?.percent) || 0));
@@ -47,9 +47,30 @@ function _buildRecipientRow(id, actor, included, inCombat) {
     xpNext,
     multiclassPenaltyPct,
     classXpInputs,
+    laPercent: getActorLaBuyoffPercent(actor),
+    laXp: getActorLaBuyoffXp(actor),
     included,
     inCombat,
   };
+}
+
+function _splitOptsForRecipient(recip, classXpOpts) {
+  return {
+    ...(classXpOpts || getClassXpOptions()),
+    laPercent: recip?.laPercent ?? 0,
+    laXp: recip?.laXp ?? 0,
+  };
+}
+
+function _splitPreviewParts(split) {
+  const parts = (split.allocations || []).map((a) => `${a.name}: +${a.gained} (${a.percent}%)`);
+  if (split.laGained > 0 || split.laPercent > 0) {
+    parts.push(`LA Buyoff: +${split.laGained} (${split.laPercent}%)`);
+  }
+  if (split.poolGained > 0 || split.poolPercent > 0) {
+    parts.push(`Spell & Crafting Pool: +${split.poolGained} (${split.poolPercent}%)`);
+  }
+  return parts;
 }
 
 export class CombatXpDialog extends BaseApplication {
@@ -181,8 +202,7 @@ export class CombatXpDialog extends BaseApplication {
       applyMulticlassPenalty: this.applyMulticlassPenalty,
     });
     const hr = getHouseRules();
-    const useClassLevelXp = Boolean(hr.classLevelXp);
-    const classXpOpts = useClassLevelXp ? getClassXpOptions(hr) : null;
+    const classXpOpts = getClassXpOptions(hr);
     const rowById = new Map(calc.rows.map((r) => [r.id, r]));
     return {
       alreadyAwarded: this.alreadyAwarded,
@@ -197,14 +217,10 @@ export class CombatXpDialog extends BaseApplication {
       hasEnemies: this.enemies.length > 0,
       recipients: this.recipients.map((r) => {
         const preview = { ...rowById.get(r.id) };
-        if (useClassLevelXp && r.classXpInputs?.length) {
-          const split = splitXpByClassPercentage(preview.awarded, r.classXpInputs, classXpOpts);
+        if (r.classXpInputs?.length) {
+          const split = splitXpByClassPercentage(preview.awarded, r.classXpInputs, _splitOptsForRecipient(r, classXpOpts));
           preview.leveledUp = preview.included && split.allocations.some((a) => a.leveledUp);
-          const parts = split.allocations.map((a) => `${a.name}: +${a.gained} (${a.percent}%)`);
-          if (split.poolGained > 0 || split.poolPercent > 0) {
-            parts.push(`Spell & Crafting Pool: +${split.poolGained} (${split.poolPercent}%)`);
-          }
-          preview.displayText = parts.join(", ");
+          preview.displayText = _splitPreviewParts(split).join(", ");
         } else {
           preview.displayText = `${preview.newXp} / ${preview.xpNext}`;
         }
@@ -317,8 +333,7 @@ export class CombatXpDialog extends BaseApplication {
     setText("[data-cts-xp='count']", String(calc.recipientCount));
 
     const hr = getHouseRules();
-    const useClassLevelXp = Boolean(hr.classLevelXp);
-    const classXpOpts = useClassLevelXp ? getClassXpOptions(hr) : null;
+    const classXpOpts = getClassXpOptions(hr);
     const recipById = new Map(this.recipients.map((r) => [r.id, r]));
     const rowById = new Map(calc.rows.map((r) => [r.id, r]));
     for (const tr of root.querySelectorAll(".cts-xp-recip-row")) {
@@ -330,16 +345,10 @@ export class CombatXpDialog extends BaseApplication {
       if (awardEl) awardEl.textContent = preview.included ? `+${preview.awarded}` : "—";
       const totalEl = tr.querySelector("[data-cts-xp='new']");
       let leveledUp = preview.leveledUp;
-      if (useClassLevelXp && recip?.classXpInputs?.length) {
-        const split = splitXpByClassPercentage(preview.awarded, recip.classXpInputs, classXpOpts);
+      if (recip?.classXpInputs?.length) {
+        const split = splitXpByClassPercentage(preview.awarded, recip.classXpInputs, _splitOptsForRecipient(recip, classXpOpts));
         leveledUp = preview.included && split.allocations.some((a) => a.leveledUp);
-        if (totalEl) {
-          const parts = split.allocations.map((a) => `${a.name}: +${a.gained} (${a.percent}%)`);
-          if (split.poolGained > 0 || split.poolPercent > 0) {
-            parts.push(`Spell & Crafting Pool: +${split.poolGained} (${split.poolPercent}%)`);
-          }
-          totalEl.textContent = parts.join(", ");
-        }
+        if (totalEl) totalEl.textContent = _splitPreviewParts(split).join(", ");
       } else if (totalEl) {
         totalEl.textContent = `${preview.newXp} / ${preview.xpNext}`;
       }
@@ -386,25 +395,26 @@ export class CombatXpDialog extends BaseApplication {
         actor = actorForPersist(actor);
         if (!actor) continue;
 
-        const useClassLevelXp = Boolean(getHouseRules().classLevelXp);
-        if (useClassLevelXp) {
-          const split = await applyClassXpGain(actor, preview.awarded);
-          if (split.allocations.length) {
-            const parts = split.allocations
-              .filter((a) => a.gained > 0 || a.percent > 0)
-              .map((a) => `${_escapeHtml(a.name)} +${a.gained} (${a.percent}%)`);
-            if (split.poolGained > 0 || split.poolPercent > 0) {
-              parts.push(`Spell &amp; Crafting Pool +${split.poolGained} (${split.poolPercent}%)`);
-            }
-            const readyNames = split.allocations.filter((a) => a.leveledUp).map((a) => _escapeHtml(a.name));
-            const lvlNote = readyNames.length
-              ? ` <strong class="cts-xp-lvl-text">${readyNames.join(", ")} Level Up!</strong>`
-              : "";
-            awardedLines.push(
-              `<li><strong>${_escapeHtml(actor.name)}</strong>: +${preview.awarded} XP <span class="cts-xp-muted">(${parts.join(", ")})</span>${lvlNote}</li>`
-            );
-            continue;
+        const split = await applyActorXpGain(actor, preview.awarded);
+        if (split.totalAllocated > 0) {
+          const parts = (split.allocations || [])
+            .filter((a) => a.gained > 0 || a.percent > 0)
+            .map((a) => `${_escapeHtml(a.name)} +${a.gained} (${a.percent}%)`);
+          if (split.laGained > 0 || split.laPercent > 0) {
+            parts.push(`LA Buyoff +${split.laGained} (${split.laPercent}%)`);
           }
+          if (split.poolGained > 0 || split.poolPercent > 0) {
+            parts.push(`Spell &amp; Crafting Pool +${split.poolGained} (${split.poolPercent}%)`);
+          }
+          const readyNames = (split.allocations || []).filter((a) => a.leveledUp).map((a) => _escapeHtml(a.name));
+          const lvlNote = readyNames.length
+            ? ` <strong class="cts-xp-lvl-text">${readyNames.join(", ")} Level Up!</strong>`
+            : "";
+          const penNote = preview.penaltyPct > 0 ? ` <span class="cts-xp-muted">(-${preview.penaltyPct}% multiclass)</span>` : "";
+          awardedLines.push(
+            `<li><strong>${_escapeHtml(actor.name)}</strong>: +${preview.awarded} XP${penNote} <span class="cts-xp-muted">(${parts.join(", ")})</span>${lvlNote}</li>`
+          );
+          continue;
         }
 
         const current = Math.max(0, Math.floor(Number(actor.system?.details?.level?.xp) || 0));
