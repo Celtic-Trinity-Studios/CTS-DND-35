@@ -7,6 +7,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.94] — 2026-12-19
+
+- Open the Domains wizard step when you click Domains after choosing a class that grants them
+
 ## [0.14.93] — 2026-12-19
 
 - Add a world calendar that keeps running while you play
