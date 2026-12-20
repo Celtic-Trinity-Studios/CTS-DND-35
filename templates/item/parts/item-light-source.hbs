@@ -1,0 +1,22 @@
+<div class="cts-light-source-fields" style="margin-top:10px; padding-top:8px; border-top:1px solid var(--cts-border, #444);">
+  <h4><i class="fas fa-lightbulb"></i> {{localize "CTSDND35.TokenLight.ItemHeading"}}</h4>
+  <p class="notes">{{localize "CTSDND35.TokenLight.ItemHint"}}</p>
+  <label class="cts-inline-checkbox">
+    <input type="checkbox" name="system.lightSource.enabled" {{#if lightSource.enabled}}checked{{/if}} />
+    {{localize "CTSDND35.TokenLight.ItemEnabled"}}
+  </label>
+  <div class="flexrow" style="gap:8px; margin-top:6px;">
+    <div class="form-group flex-grow">
+      <label>{{localize "CTSDND35.TokenLight.Bright"}}</label>
+      <input type="number" name="system.lightSource.bright" value="{{lightSource.bright}}" min="0" step="5" />
+    </div>
+    <div class="form-group flex-grow">
+      <label>{{localize "CTSDND35.TokenLight.Dim"}}</label>
+      <input type="number" name="system.lightSource.dim" value="{{lightSource.dim}}" min="0" step="5" />
+    </div>
+    <div class="form-group flex-grow">
+      <label>{{localize "CTSDND35.TokenLight.Angle"}}</label>
+      <input type="number" name="system.lightSource.angle" value="{{lightSource.angle}}" min="1" max="360" step="1" />
+    </div>
+  </div>
+</div>

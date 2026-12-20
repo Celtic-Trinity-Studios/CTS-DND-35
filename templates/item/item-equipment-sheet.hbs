@@ -48,6 +48,7 @@
         </div>
         <label class="flex-shrink"><input type="checkbox" name="system.equipped" {{#if system.equipped}}checked{{/if}} /> Equipped</label>
       </div>
+      {{> "systems/cts-dnd-35/templates/item/parts/item-light-source.hbs"}}
       {{#if isServiceItem}}
       <div class="cts-service-details" style="margin-top:10px; padding-top:8px; border-top:1px solid var(--cts-border, #444);">
         <h4><i class="fas fa-hand-holding-medical"></i> NPC Service Settings</h4>

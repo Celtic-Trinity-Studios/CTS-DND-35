@@ -10757,6 +10757,18 @@ button.cts-open-changelog {
   min-width: 5.5em;
 }
 
+.control-icon.cts-hud-token-light.active {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.7);
+  text-shadow: 0 0 6px rgba(251, 191, 36, 0.65);
+}
+
+.cts-inventory-light-badge {
+  font-size: 0.75em;
+  color: #fbbf24;
+  white-space: nowrap;
+}
+
 .cts-lighting-check {
   display: flex;
   align-items: center;

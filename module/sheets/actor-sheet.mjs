@@ -395,6 +395,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
           ? equipped !== false && equipped !== "false"
           : equipped === true || equipped === "true";
       i.statusText = statusSummary(item.system).join(", ");
+      i.isLightSource = Boolean(item.system?.isLightSource);
 
       switch (i.type) {
         case "weapon": items.weapons.push(i); break;

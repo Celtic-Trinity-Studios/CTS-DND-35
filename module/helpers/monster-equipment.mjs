@@ -5,6 +5,7 @@
  */
 
 import { scaleDamageFormula } from "./size-rules.mjs";
+import { catalogLightSource, lightSourceSystemData, parseLightFromDescription } from "./light-sources.mjs";
 
 export const SIZE_NAME_TO_CODE = Object.freeze({
   fine: "fine",
@@ -780,7 +781,7 @@ function _buildEquipmentItem(name, { slot = "slotless", equipped = false, quanti
   const lookup = index.magicItems.get(_normKey(name));
   const price = lookup ? parseCostGp(lookup.price) : 0;
   const weight = lookup ? parseWeightLb(lookup.weight) : 0;
-  return {
+  const item = {
     name,
     type,
     img,
@@ -796,6 +797,9 @@ function _buildEquipmentItem(name, { slot = "slotless", equipped = false, quanti
       identified: true,
     },
   };
+  const packedLight = catalogLightSource(name) || parseLightFromDescription(lookup?.full_text);
+  if (packedLight) item.system.lightSource = lightSourceSystemData(packedLight);
+  return item;
 }
 
 function _parseArmorPhrase(rawPhrase, sizeCode, index) {

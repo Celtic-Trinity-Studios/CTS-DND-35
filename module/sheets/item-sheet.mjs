@@ -18,6 +18,7 @@ import { getCompendiumItemIndex } from "../helpers/compendium-packs.mjs";
 import { isDomainItem, resolveDomainData } from "../helpers/domains.mjs";
 import { BONUS_TYPE_LABELS } from "../helpers/house-rules.mjs";
 import { SERVICE_EFFECT_TYPES, isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
+import { sheetLightSourceData } from "../helpers/light-sources.mjs";
 import {
   DEFAULT_SPELL_CLASS_SUGGESTIONS,
   formatSpellClassLevelEntries,
@@ -130,7 +131,10 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       context.availableSpellNames = await this._getAvailableSpellNames();
     } else if (this.item.type === "buff") {
       context.bonusTypeOptions = BONUS_TYPE_LABELS;
+    } else if (this.item.type === "weapon") {
+      context.lightSource = sheetLightSourceData(this.item);
     } else if (this.item.type === "equipment") {
+      context.lightSource = sheetLightSourceData(this.item);
       context.isServiceItem = isServiceItem(this.item);
       context.serviceEffectOptions = SERVICE_EFFECT_TYPES;
       context.serviceEffect = String(this.item.system?.service?.effect || "none");
@@ -216,6 +220,18 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     }
 
     return context;
+  }
+
+  /** @override */
+  async _updateObject(event, formData) {
+    if (this.item.type === "equipment" || this.item.type === "weapon") {
+      const enabled = foundry.utils.getProperty(formData, "system.lightSource.enabled")
+        ?? formData["system.lightSource.enabled"];
+      const flag = enabled === true || enabled === "true" || enabled === "on";
+      formData["system.lightSource.enabled"] = flag;
+      foundry.utils.setProperty(formData, "system.lightSource.enabled", flag);
+    }
+    return super._updateObject(event, formData);
   }
 
   /* -------------------------------------------- */

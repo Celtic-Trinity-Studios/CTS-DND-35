@@ -232,7 +232,7 @@
     "Help.MenuName": "System Help",
     "Help.MenuLabel": "Open",
     "Help.MenuHint": "Open the CTS 3.5e SRD in-game help guide (merchants, coins, trade modifiers, and troubleshooting).",
-    "Help.Intro": "This window explains how to use built-in world features for this system: the calendar, merchant shops, coins, and trade modifiers. Open it from the sidebar gear → Settings tab → Help and Documentation (CTS 3.5e SRD — Help), or from Game Settings → Configure Settings.",
+    "Help.Intro": "This window explains how to use built-in world features for this system: the calendar, token lights, merchant shops, coins, and trade modifiers. Open it from the sidebar gear → Settings tab → Help and Documentation (CTS 3.5e SRD — Help), or from Game Settings → Configure Settings.",
 
     "Help.CalendarH2": "Calendar and time of day",
     "Help.CalendarLead": "The world clock keeps running while you play, so timed buffs expire and outdoor scenes can change from day to night.",
@@ -666,6 +666,32 @@
     "CombatBar.LockedHint": "Combat Bar is locked. Unlock it to move or resize.",
     "CombatBar.LockHint": "Lock Combat Bar so it cannot be moved or resized",
     "CombatBar.UnlockHint": "Unlock Combat Bar to move or resize",
-    "CombatBar.ResizeHint": "Drag to resize Combat Bar"
+    "CombatBar.ResizeHint": "Drag to resize Combat Bar",
+
+    "TokenLight.HudOn": "Turn off {name} ({bright} ft bright / {dim} ft shadowy)",
+    "TokenLight.HudReady": "Turn on {name}",
+    "TokenLight.HudNone": "No light source on this token",
+    "TokenLight.NeedEquip": "Equip a torch, lantern, sunrod, or other light source first.",
+    "TokenLight.NoSource": "This token has no light source.",
+    "TokenLight.NoActor": "That token has no actor.",
+    "TokenLight.NoPermission": "You cannot change this token's light.",
+    "TokenLight.Timeout": "Timed out waiting for the GM to change the light.",
+    "TokenLight.Failed": "The light could not be changed.",
+    "TokenLight.TurnedOn": "{name} is lit: {bright} ft bright, then shadowy to {dim} ft.",
+    "TokenLight.TurnedOff": "Light turned off.",
+    "TokenLight.ItemHeading": "Light source",
+    "TokenLight.ItemHint": "Equip this item, then use the light button on the token. Bright is clear illumination; shadowy is the dim radius.",
+    "TokenLight.ItemEnabled": "This item can light the token",
+    "TokenLight.Bright": "Bright (ft)",
+    "TokenLight.Dim": "Shadowy (ft)",
+    "TokenLight.Angle": "Angle",
+    "TokenLight.InventoryBadge": "Light",
+
+    "Help.LightH2": "Token lights",
+    "Help.LightLead": "A token can light the map from an equipped light source such as a torch, lantern, candle, lamp, or sunrod.",
+    "Help.Light1": "Add the light source to the character or NPC inventory.",
+    "Help.Light2": "Check Equipped on that item.",
+    "Help.Light3": "Select the token and click the light button on the token HUD.",
+    "Help.LightNote": "If more than one light is equipped, the token uses the one with the longest shadowy radius. Custom lights can be set on the item sheet."
   }
 }

@@ -27,6 +27,18 @@ The system keeps a world calendar while you play. Timed buffs, infusions, and pe
 
 Picking a light by hand holds that scene until **Follow the calendar light** is turned back on. Magical darkness is never replaced by the clock.
 
+---
+
+## Token lights
+
+A token can light the map from an equipped light source.
+
+1. Put a torch, lantern, candle, lamp, sunrod, or another light item on the inventory.
+2. Check **Equipped** on that item.
+3. Select the token and click the **light** button on the token HUD.
+
+The token uses the equipped light with the longest shadowy radius. Item sheets can set custom bright and shadowy distances.
+
 > **Note:** Detailed mechanics audits live in other docs (for example `MECHANICS-GAP-ANALYSIS.md`). This file focuses on **what to click** and **what to configure** at the table.
 
 ---

@@ -1,6 +1,6 @@
 {{!-- Inventory Tab Partial --}}
 <div class="cts-inventory-tab">
-  <p class="cts-tab-hint">{{localize "CTSDND35.InventoryDropHint"}}</p>
+  <p class="cts-tab-hint">{{localize "CTSDND35.InventoryDropHint"}} {{localize "CTSDND35.Help.LightNote"}}</p>
 
   <h3>{{localize "CTSDND35.Weapons"}}</h3>
   <div class="cts-inventory-list">
@@ -53,6 +53,7 @@
       <img class="item-img" src="{{this.img}}" alt="" />
       <span class="item-name item-roll">{{this.name}}</span>
       {{#if this.statusText}}<span class="cts-item-status-badge" title="{{this.statusText}}">{{this.statusText}}</span>{{/if}}
+      {{#if this.isLightSource}}<span class="cts-inventory-light-badge" title="{{localize 'CTSDND35.TokenLight.InventoryBadge'}}"><i class="fas fa-lightbulb"></i> {{localize "CTSDND35.TokenLight.InventoryBadge"}}</span>{{/if}}
       <span class="cts-inventory-meta">x{{this.system.quantity}}</span>
       <label class="cts-inventory-equip" title="{{localize 'CTSDND35.Equipped'}}">
         <input type="checkbox" class="cts-item-equipped" data-item-id="{{this._id}}" {{#if this.equippedChecked}}checked{{/if}} {{#unless @root.editable}}disabled{{/unless}} />

@@ -284,6 +284,23 @@
             </select>
           </div>
         </div>
+        <div class="cts-iw-grid cts-iw-grid-2" style="margin-top:8px;">
+          <div class="cts-iw-field">
+            <label>Light source</label>
+            <select data-draft-path="system.lightSource.enabled" data-dtype="boolean">
+              <option value="false" {{#unless system.lightSource.enabled}}selected{{/unless}}>No</option>
+              <option value="true" {{#if system.lightSource.enabled}}selected{{/if}}>Yes</option>
+            </select>
+            <span class="notes">Equip it, then use the token light button.</span>
+          </div>
+          <div class="cts-iw-field">
+            <label>Bright / shadowy (ft)</label>
+            <div class="cts-iw-grid cts-iw-grid-2">
+              <input type="number" data-draft-path="system.lightSource.bright" data-dtype="number" value="{{system.lightSource.bright}}" min="0" step="5" placeholder="Bright" />
+              <input type="number" data-draft-path="system.lightSource.dim" data-dtype="number" value="{{system.lightSource.dim}}" min="0" step="5" placeholder="Shadowy" />
+            </div>
+          </div>
+        </div>
         <p class="notes">Price, weight, and quantity are set on the <strong>Identity</strong> step.</p>
         {{/if}}
 

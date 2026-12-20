@@ -118,6 +118,7 @@ import {
   syncAllCharactersLevelUpStatus,
 } from "./hooks/status-effects.mjs";
 import { registerSceneLighting } from "./hooks/scene-lighting.mjs";
+import { registerTokenLightHooks, registerTokenLightSockets } from "./hooks/token-light.mjs";
 import {
   registerCalendarRuntime,
   registerCalendarSettings,
@@ -254,6 +255,7 @@ Hooks.once("init", function () {
   registerMerchantSockets();
   registerCombatSockets();
   registerLootSockets();
+  registerTokenLightSockets();
   registerCritFumbleSockets();
   registerSpellAreaSockets();
   registerSpellAutomationSockets();
@@ -743,6 +745,7 @@ Hooks.once("init", function () {
   registerLootHooks();
   registerMerchantHooks();
   registerSceneLighting();
+  registerTokenLightHooks();
   registerCalendarRuntime();
   registerTeleportPadHooks();
   registerItemWizardHooks();

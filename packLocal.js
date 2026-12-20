@@ -837,6 +837,7 @@ async function packData() {
     if (!hasOnly || equipmentOnly) {
     console.log("Packing Equipment...");
     const { SRD_NPC_SERVICES, buildServiceItemData } = await import('./module/helpers/npc-services.mjs');
+    const { catalogLightSource, lightSourceSystemData, parseLightFromDescription } = await import('./module/helpers/light-sources.mjs');
     const equipDb = await openFreshDb(path.join(basePath, 'srd-equipment'));
     const rawEquip = readJson('raw_equipment.json');
     batch = equipDb.batch();
@@ -864,6 +865,8 @@ async function packData() {
         } else if (cat.includes("service")) {
             extra = { equipmentType: "service", service: { unlimited: true, effect: "none" } };
         }
+        const packedLight = catalogLightSource(row.name) || parseLightFromDescription(row.full_text);
+        if (packedLight) extra.lightSource = lightSourceSystemData(packedLight);
         const item = {
             _id: generateId(), name: row.name, type, img: compendiumImageFor("equipment", row),
             system: { description: row.full_text||"", source: row.reference||"", quantity:1, weight:parseFloat(row.weight)||0,
@@ -891,14 +894,17 @@ async function packData() {
     // ===================== MAGIC ITEMS =====================
     if (!hasOnly) {
     console.log("Packing Magic Items...");
+    const { catalogLightSource, lightSourceSystemData } = await import('./module/helpers/light-sources.mjs');
     const itemsDb = await openFreshDb(path.join(basePath, 'srd-items'));
     const rawItems = readJson('raw_items.json');
     batch = itemsDb.batch();
     for (const row of rawItems) {
+        const packedLight = catalogLightSource(row.name);
         const item = {
             _id: generateId(), name: row.name, type: "equipment", img: compendiumImageFor("items", row),
             system: { description: row.full_text||"", source: row.reference||"", equipmentType:"wondrous", equipped:false, slot:"slotless",
-                quantity:1, weight:parseFloat(row.weight)||0, price: row.price ? parseFloat(row.price.replace(/[^0-9.]/g,''))||0 : 0, identified:true }
+                quantity:1, weight:parseFloat(row.weight)||0, price: row.price ? parseFloat(row.price.replace(/[^0-9.]/g,''))||0 : 0, identified:true,
+                ...(packedLight ? { lightSource: lightSourceSystemData(packedLight) } : {}) }
         };
         batch.put(`!items!${item._id}`, JSON.stringify(item));
     }

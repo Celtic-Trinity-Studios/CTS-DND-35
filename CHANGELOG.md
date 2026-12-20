@@ -7,6 +7,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.97] — 2026-12-19
+
+- Add a token light button that turns an equipped light source on or off
+- Make torches, lanterns, lamps, candles, sunrods, everburning torches, and gems of brightness light the map
+- Use 3.5e bright and shadowy radii, including the bullseye lantern cone
+- Let item sheets set custom light distances for homebrew light sources
+
 ## [0.14.96] — 2026-12-19
 
 - Check feat and class requirements against the race, class, skills, and feats chosen in the character wizard

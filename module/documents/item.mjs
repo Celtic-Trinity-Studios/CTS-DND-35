@@ -26,6 +26,7 @@ import {
   resolveTargetDefenseForAttack,
 } from "../helpers/crit-fumble.mjs";
 import { concealmentNote } from "../helpers/lighting.mjs";
+import { resolveItemLightSource } from "../helpers/light-sources.mjs";
 import { normalizeTemplateSystem, parseDrString } from "../helpers/creature-templates.mjs";
 import { normalizeCustomClassSpells } from "../helpers/spell-list.mjs";
 import {
@@ -147,6 +148,15 @@ export class CTSDND35Item extends Item {
       }
       if (systemData.arcaneSpellFailure == null || systemData.arcaneSpellFailure === "") {
         systemData.arcaneSpellFailure = systemData.spellFailure ?? 0;
+      }
+    }
+
+    if (["weapon", "equipment", "consumable"].includes(itemData.type)) {
+      const source = resolveItemLightSource(itemData);
+      systemData.isLightSource = Boolean(source);
+      systemData.lightSourceResolved = source;
+      if (itemData.type === "equipment") {
+        systemData.equipped = systemData.equipped === true || systemData.equipped === "true";
       }
     }
 

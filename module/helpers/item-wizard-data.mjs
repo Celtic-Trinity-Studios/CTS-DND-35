@@ -9,6 +9,7 @@ import {
   normalizeCustomClassSpells,
   upsertSpellLevelInDescription,
 } from "./spell-list.mjs";
+import { resolveItemLightSource } from "./light-sources.mjs";
 
 export const ITEM_WIZARD_TYPES = [
   {
@@ -265,6 +266,7 @@ export function createDefaultSystem(type) {
         price: 0,
         slot: "",
         equipped: false,
+        lightSource: { enabled: false, bright: 0, dim: 0, angle: 360 },
       };
     case "consumable":
       return {
@@ -464,6 +466,25 @@ export function hydrateDraftFromItem(itemData, { folder = "", isTemplate = false
   } else if (type === "equipment") {
     system.slot = String(rawSys.slot ?? "");
     system.equipped = toBool(rawSys.equipped, false);
+    system.lightSource = {
+      enabled: toBool(rawSys.lightSource?.enabled, false),
+      bright: Math.max(0, toNum(rawSys.lightSource?.bright, 0)),
+      dim: Math.max(0, toNum(rawSys.lightSource?.dim, 0)),
+      angle: Math.min(360, Math.max(1, toNum(rawSys.lightSource?.angle, 360))),
+    };
+    const detectedLight = resolveItemLightSource({
+      name: itemData?.name,
+      type,
+      system: { ...rawSys, description: descHtml, lightSource: rawSys.lightSource },
+    });
+    if (detectedLight && rawSys.lightSource?.enabled !== false && rawSys.lightSource?.enabled !== "false") {
+      system.lightSource = {
+        enabled: true,
+        bright: detectedLight.bright,
+        dim: detectedLight.dim,
+        angle: detectedLight.angle,
+      };
+    }
   } else if (type === "spell") {
     system.spellLevel = Math.min(9, Math.max(0, Math.floor(toNum(rawSys.spellLevel, 0))));
     system.school = String(rawSys.school ?? "");
@@ -689,6 +710,20 @@ export function buildItemPayload(draft, { isEdit = false, includeFolder = true }
           : "";
   } else if (def.key === "equipment") {
     merged.equipped = toBool(merged.equipped, false);
+    merged.lightSource = {
+      enabled: toBool(merged.lightSource?.enabled, false),
+      bright: Math.max(0, toNum(merged.lightSource?.bright, 0)),
+      dim: Math.max(0, toNum(merged.lightSource?.dim, 0)),
+      angle: Math.min(360, Math.max(1, toNum(merged.lightSource?.angle, 360))),
+    };
+    const detectedLight = resolveItemLightSource({
+      name: draft.name,
+      type: "equipment",
+      system: { description: descHtml },
+    });
+    if (!merged.lightSource.enabled && merged.lightSource.bright <= 0 && merged.lightSource.dim <= 0 && !detectedLight) {
+      delete merged.lightSource;
+    }
   } else if (def.key === "buff") {
     merged.active = toBool(merged.active, false);
     const mods = merged.modifiers ?? {};
@@ -780,6 +815,12 @@ export function buildReviewSections(draft, { folderName = "", actorName = "" } =
   } else if (def.key === "equipment") {
     detailRows.push({ label: "Body slot", value: s.slot || "—" });
     detailRows.push({ label: "Equipped", value: toBool(s.equipped) ? "Yes" : "No" });
+    if (toBool(s.lightSource?.enabled) || toNum(s.lightSource?.dim, 0) > 0 || toNum(s.lightSource?.bright, 0) > 0) {
+      detailRows.push({
+        label: "Light source",
+        value: `${toNum(s.lightSource?.bright, 0)} ft bright / ${toNum(s.lightSource?.dim, 0)} ft shadowy`,
+      });
+    }
   } else if (def.key === "spell") {
     detailRows.push({ label: "Level", value: String(toNum(s.spellLevel, 0)) });
     detailRows.push({ label: "School", value: s.school || "—" });
