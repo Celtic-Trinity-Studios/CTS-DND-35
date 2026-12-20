@@ -25,7 +25,7 @@ const wizKeys = normalizeClassSkillKeys(
   ["Concentration", "Craft", "Decipher Script", "Knowledge (all skills", "taken individually)", "Profession", "Spellcraft"],
   skills
 );
-for (const k of ["kar", "kdu", "ken", "kge", "khi", "klo", "kna", "kno", "kpl", "kre", "con", "crf", "dcp", "pro", "spc"]) {
+for (const k of ["kar", "kdu", "ken", "kge", "khi", "klo", "kna", "kno", "kpl", "kre", "kps", "con", "crf", "dcp", "pro", "spc"]) {
   assert.ok(wizKeys.includes(k), `Wizard missing ${k}`);
 }
 assert.equal(wizKeys.includes("tmb"), false);
@@ -43,6 +43,8 @@ assert.ok(ddKeys.includes("spt"), "Dragon Disciple missing Spot");
 assert.ok(normalizeClassSkillKeys("Knowledge (nobility and royalty)", skills).includes("kno"));
 assert.deepEqual(normalizeClassSkillKeys("Craft (alchemy), Handle Animals", skills).sort(), ["crf", "han"]);
 assert.deepEqual(normalizeClassSkillKeys("Knowledge (arcana) Int", skills), ["kar"]);
+assert.ok(skills.ahp && skills.psc && skills.upd && skills.kps && skills.mlo && skills.tru && skills.iaf);
+assert.deepEqual(normalizeClassSkillKeys("Autohypnosis, Psicraft, Martial Lore, Truespeak", skills).sort(), ["ahp", "mlo", "psc", "tru"]);
 
 // Verify every SRD class (except Expert's freeform sentence) produces valid keys and at least one class skill
 let rawText = fs.readFileSync(new URL("../srd-source/raw_classes.json", import.meta.url), "utf16le");

@@ -7,6 +7,14 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.102] — 2026-12-20
+
+- Add Autohypnosis, Psicraft, Use Psionic Device, Knowledge (Psionics), Iaijutsu Focus, Martial Lore, and Truespeak to the skill list
+- Offer language and special-material catalogs on the character and item sheets
+- Show race ability adjustments, level adjustment, Hit Dice, and languages on race items
+- Track readied maneuvers for Crusader, Swordsage, and Warblade
+- Track active vestiges, mysteries, and utterances for Binder, Shadowcaster, and Truenamer
+
 ## [0.14.101] — 2026-12-20
 
 - Keep the XP Split tab on every character sheet, even when per-class leveling is off

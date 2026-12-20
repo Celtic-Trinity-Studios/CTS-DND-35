@@ -8,7 +8,12 @@
     <label>Hair <input type="text" name="system.details.hair" value="{{system.details.hair}}" /></label>
   </div>
   <label class="cts-full-width">Languages<br />
-    <textarea name="system.details.languages" rows="2" placeholder="Common, Elven, Draconic…">{{system.details.languages}}</textarea>
+    <input type="text" name="system.details.languages" value="{{system.details.languages}}" placeholder="Common, Elven, Draconic…" list="cts-language-catalog" />
+    <datalist id="cts-language-catalog">
+      {{#each config.languages}}
+      <option value="{{this}}"></option>
+      {{/each}}
+    </datalist>
   </label>
   <label class="cts-inline-checkbox">Literate
     <select name="system.details.literate">

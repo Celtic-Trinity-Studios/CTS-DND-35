@@ -44,7 +44,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Alignment | **Present** | Stored; used in **feat** prereq checks |
 | Deity, gender, biography, notes | **Present** | Narrative fields |
 | Age, height, weight, eyes/hair | **Present** | **`system.details`**: `age`, `height`, `weight`, `eyes`, `hair` — Identity partial (+ NPC bio partial) |
-| Languages | **Present** | **`details.languages`** text + **`details.literate`** (Yes/No); no structured tag list |
+| Languages | **Present** | **`details.languages`** text with a catalog picker + **`details.literate`** (Yes/No) |
 | Vision & senses (darkvision, low-light, etc.) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Level drain / negative levels | **Present** | **`attributes.negativeLevels`** subtracts from **saves**, **skills**, **init**, **grapple**; **`bab.attackPenalty`** for display; **effective caster level / SLAs / HD-based abilities** — not reduced automatically |
 | Creature type / subtype (PC) | **Present** | **`details.creatureType`**, **`details.creatureSubtype`** (free text); monsters still often manual stat blocks |
@@ -92,7 +92,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 
 | Topic | Status | Notes / gaps |
 |-------|--------|----------------|
-| Full SRD skill list | **Present** | `CTSDND35.skills` |
+| Full SRD skill list | **Present** | `CTSDND35.skills`, including Autohypnosis, Psicraft, Use Psionic Device, Knowledge (Psionics), Iaijutsu Focus, Martial Lore, and Truespeak |
 | Trained-only skills | **Present** | `untrained` flag in config; enforcement on roll — **soft** |
 | “Rank 0” trained-only retry behavior | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Ranks, ability mod, misc, **total** | **Present** | `actor.mjs` `_prepareSkills` |
@@ -502,8 +502,8 @@ These are **common 3.5-era extensions**; track only if you officially support th
 | Epic levels / epic feats | **Out of scope** unless added as packs + progression |
 | Incarnum (Magic of Incarnum) | **Present** — Incarnate, Soulborn, and Totemist class items, meldshaping, essentia, and chakra binds (`module/helpers/special-classes.mjs`, class tab) |
 | Warlock invocations / Artificer infusions | **Present** — at-will invocations, eldritch blast, infusion uses, and craft reserve (`module/helpers/special-classes.mjs`) |
-| Tome of Battle (martial adepts) | **Out of scope** |
-| Tome of Magic (binders/shadow/truename) | **Out of scope** |
+| Tome of Battle (martial adepts) | **Partial** — Crusader, Swordsage, and Warblade class tabs track known and readied maneuvers from owned Hero Lab features |
+| Tome of Magic (binders/shadow/truename) | **Partial** — Binder, Shadowcaster, and Truenamer class tabs track known and active vestiges, mysteries, and utterances |
 | Setting-specific classes (Eberron, Faerûn) | **Pack content** only |
 | Unearthed Arcana variants (gestalt already flagged) | **Case-by-case** |
 

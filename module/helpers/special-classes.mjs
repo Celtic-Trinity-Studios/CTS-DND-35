@@ -393,7 +393,23 @@ export function specialClassKind(name) {
   if (key === "soulborn" || key.startsWith("soulborn ")) return "soulborn";
   if (key === "totemist" || key.startsWith("totemist ")) return "totemist";
   if (key === "dragonfire adept" || key.startsWith("dragonfire adept ")) return "dragonfire";
+  if (key === "crusader" || key.startsWith("crusader ")) return "crusader";
+  if (key === "swordsage" || key.startsWith("swordsage ")) return "swordsage";
+  if (key === "warblade" || key.startsWith("warblade ")) return "warblade";
+  if (key === "binder" || key.startsWith("binder ")) return "binder";
+  if (key === "shadowcaster" || key.startsWith("shadowcaster ")) return "shadowcaster";
+  if (key === "truenamer" || key.startsWith("truenamer ")) return "truenamer";
   return "";
+}
+
+export function isMartialAdeptClass(name) {
+  const kind = specialClassKind(name);
+  return kind === "crusader" || kind === "swordsage" || kind === "warblade";
+}
+
+export function isPactMagicClass(name) {
+  const kind = specialClassKind(name);
+  return kind === "binder" || kind === "shadowcaster" || kind === "truenamer";
 }
 
 export function isMeldshaperClass(name) {
@@ -721,7 +737,10 @@ export function invocationSpellItemData(source, className = "Warlock") {
 }
 
 export function classLevelsForSpecialClasses(actor) {
-  const levels = { warlock: 0, artificer: 0, incarnate: 0, soulborn: 0, totemist: 0, dragonfire: 0 };
+  const levels = {
+    warlock: 0, artificer: 0, incarnate: 0, soulborn: 0, totemist: 0, dragonfire: 0,
+    crusader: 0, swordsage: 0, warblade: 0, binder: 0, shadowcaster: 0, truenamer: 0,
+  };
   for (const item of actor?.items || []) {
     if (item?.type !== "class") continue;
     const kind = specialClassKind(item.name);
@@ -752,6 +771,8 @@ export function buildSpecialClassState(actor, systemData = {}) {
     warlock: null,
     artificer: null,
     meldshapers: [],
+    martialAdepts: [],
+    pactMagic: [],
     essentiaPool: 0,
     essentiaCapacity: essentiaCapacity(characterLevel || 1),
   };
@@ -807,6 +828,31 @@ export function buildSpecialClassState(actor, systemData = {}) {
   state.shaped = shaped;
   state.essentiaInvested = essentiaInvested(shaped);
   state.essentiaFree = Math.max(0, state.essentiaPool - state.essentiaInvested);
+
+  const storedSpecial = systemData.specialClasses || {};
+  for (const kind of ["crusader", "swordsage", "warblade"]) {
+    if (!levels[kind]) continue;
+    const stored = storedSpecial[kind] || {};
+    state.martialAdepts.push({
+      kind,
+      className: kind[0].toUpperCase() + kind.slice(1),
+      level: levels[kind],
+      maneuversKnown: Array.isArray(stored.maneuversKnown) ? stored.maneuversKnown : [],
+      maneuversReadied: Array.isArray(stored.maneuversReadied) ? stored.maneuversReadied : [],
+      stancesKnown: Array.isArray(stored.stancesKnown) ? stored.stancesKnown : [],
+    });
+  }
+  for (const kind of ["binder", "shadowcaster", "truenamer"]) {
+    if (!levels[kind]) continue;
+    const stored = storedSpecial[kind] || {};
+    state.pactMagic.push({
+      kind,
+      className: kind[0].toUpperCase() + kind.slice(1),
+      level: levels[kind],
+      known: Array.isArray(stored.known) ? stored.known : [],
+      active: Array.isArray(stored.active) ? stored.active : [],
+    });
+  }
   return state;
 }
 

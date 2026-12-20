@@ -521,6 +521,75 @@ function buildClassSpecialPanel({ kind, name, level, spellcasting, specialClasse
       },
     };
   }
+  if (kind === "crusader" || kind === "swordsage" || kind === "warblade") {
+    const adept = (specialClasses?.martialAdepts || []).find((row) => row.kind === kind);
+    if (!adept) return null;
+    const owned = [];
+    const seen = new Set();
+    for (const item of [...(features || []), ...(spells || [])]) {
+      const source = String(item?.system?.source || "").toLowerCase();
+      const nameKey = String(item?.name || "").trim();
+      if (!nameKey) continue;
+      const looksMartial = source.includes("tome of battle")
+        || /\b(strike|boost|counter|stance|maneuver)\b/i.test(nameKey)
+        || adept.maneuversKnown.map((n) => String(n).toLowerCase()).includes(nameKey.toLowerCase());
+      if (!looksMartial) continue;
+      const key = nameKey.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      owned.push({
+        _id: String(item._id ?? item.id ?? ""),
+        name: nameKey,
+        readied: adept.maneuversReadied.map((n) => String(n).toLowerCase()).includes(key),
+        stance: /\bstance\b/i.test(nameKey) || adept.stancesKnown.map((n) => String(n).toLowerCase()).includes(key),
+      });
+    }
+    return {
+      kind,
+      title: "Martial Adept Maneuvers",
+      martialAdept: {
+        ...adept,
+        owned,
+        knownCount: owned.length,
+        readiedCount: owned.filter((row) => row.readied).length,
+      },
+    };
+  }
+  if (kind === "binder" || kind === "shadowcaster" || kind === "truenamer") {
+    const pact = (specialClasses?.pactMagic || []).find((row) => row.kind === kind);
+    if (!pact) return null;
+    const owned = [];
+    const seen = new Set();
+    const sourceHint = kind === "binder" ? "vestige" : kind === "shadowcaster" ? "mystery" : "utterance";
+    for (const item of [...(features || []), ...(spells || [])]) {
+      const source = String(item?.system?.source || "").toLowerCase();
+      const nameKey = String(item?.name || "").trim();
+      if (!nameKey) continue;
+      const looksPact = source.includes("tome of magic")
+        || nameKey.toLowerCase().includes(sourceHint)
+        || pact.known.map((n) => String(n).toLowerCase()).includes(nameKey.toLowerCase());
+      if (!looksPact) continue;
+      const key = nameKey.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      owned.push({
+        _id: String(item._id ?? item.id ?? ""),
+        name: nameKey,
+        active: pact.active.map((n) => String(n).toLowerCase()).includes(key),
+      });
+    }
+    const titles = { binder: "Vestiges", shadowcaster: "Mysteries", truenamer: "Utterances" };
+    return {
+      kind,
+      title: titles[kind],
+      pactMagic: {
+        ...pact,
+        owned,
+        knownCount: owned.length,
+        activeCount: owned.filter((row) => row.active).length,
+      },
+    };
+  }
   if (kind === "incarnate" || kind === "soulborn" || kind === "totemist") {
     const profile = (specialClasses?.meldshapers || []).find((row) => row.kind === kind);
     if (!profile) return null;

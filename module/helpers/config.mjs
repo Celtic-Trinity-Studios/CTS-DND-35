@@ -280,6 +280,7 @@ CTSDND35.races = {
   warforged:   { label: "Warforged",   size: "med", speed: 30, la: 0, category: "nonstandard", source: "ECS", abilities: { con: 2, wis: -2, cha: -2 } },
   changeling:  { label: "Changeling",  size: "med", speed: 30, la: 0, category: "nonstandard", source: "ECS", abilities: {} },
   shifter:     { label: "Shifter",     size: "med", speed: 30, la: 0, category: "nonstandard", source: "ECS", abilities: { dex: 2, int: -2, cha: -2 } },
+  kalashtar:   { label: "Kalashtar",   size: "med", speed: 30, la: 1, category: "nonstandard", source: "ECS", abilities: {} },
   goliath:     { label: "Goliath",     size: "med", speed: 30, la: 1, category: "nonstandard", source: "RoS", abilities: { str: 4, dex: -2, con: 2 } },
   catfolk:     { label: "Catfolk",     size: "med", speed: 40, la: 1, category: "nonstandard", source: "RotW", abilities: { dex: 4, cha: 2 } },
   genasiAir:   { label: "Air Genasi",   size: "med", speed: 30, la: 1, category: "nonstandard", source: "FRCS", abilities: { dex: 2, int: 2, wis: -2, cha: -2 } },
@@ -314,6 +315,7 @@ CTSDND35.skills = {
   kar: { label: "Knowledge (Arcana)",    ability: "int", untrained: false },
   kdu: { label: "Knowledge (Dungeoneering)", ability: "int", untrained: false },
   ken: { label: "Knowledge (Engineering)", ability: "int", untrained: false },
+  kps: { label: "Knowledge (Psionics)", ability: "int", untrained: false },
   kge: { label: "Knowledge (Geography)", ability: "int", untrained: false },
   khi: { label: "Knowledge (History)",   ability: "int", untrained: false },
   klo: { label: "Knowledge (Local)",     ability: "int", untrained: false },
@@ -337,4 +339,43 @@ CTSDND35.skills = {
   tmb: { label: "Tumble",                ability: "dex", untrained: false },
   umd: { label: "Use Magic Device",      ability: "cha", untrained: false },
   uro: { label: "Use Rope",              ability: "dex", untrained: true  },
+  ahp: { label: "Autohypnosis",          ability: "wis", untrained: false },
+  psc: { label: "Psicraft",              ability: "int", untrained: false },
+  upd: { label: "Use Psionic Device",    ability: "cha", untrained: false },
+  iaf: { label: "Iaijutsu Focus",        ability: "cha", untrained: false },
+  mlo: { label: "Martial Lore",          ability: "int", untrained: false },
+  tru: { label: "Truespeak",             ability: "int", untrained: false },
+  spl: { label: "Speak Language",        ability: "int", untrained: false },
 };
+
+/** Common 3.5e languages for the identity picker. Extra names can still be typed. */
+CTSDND35.languages = [
+  "Abyssal", "Aquan", "Auran", "Celestial", "Common", "Draconic", "Druidic", "Dwarven",
+  "Elven", "Giant", "Gnoll", "Gnome", "Goblin", "Halfling", "Ignan", "Infernal",
+  "Orc", "Sylvan", "Terran", "Undercommon",
+  "Aboleth", "Aglarondan", "Alzhedo", "Ancient Suloise", "Aragrahk", "Argon", "Armandish",
+  "Asherati", "Bakemono", "Balok", "Beholder", "Bhuka", "Blink Dog", "Buso", "Chessentan",
+  "Chondathan", "Chultan", "Daan", "Daelkyr", "Damaran", "Dambrathan", "Dargonesti",
+  "Darkonese", "Derro", "Dimernesti", "Durpari", "Entomic", "Ergot", "Ettin's Pidgin",
+  "Feline", "Formian", "Gith", "Githyanki", "Githzerai", "Gol-Kaa", "Halruaan", "Hammertalk",
+  "Hengeyokai", "Hulgorkyn", "Ice Weird", "Icefolk", "Illumian", "Illuskan", "Irial",
+  "Kappa", "Kenderspeak", "Khen-Zai", "Khurish", "Kolshet (High Ogre)", "Kreen", "Kuo-toun",
+  "Kythric", "Lantanese", "Loross", "Mabran", "Midani", "Mordentish", "Mulhorandi",
+  "Netherese", "Nexalan (Maztica)", "Nezumi", "Ogre", "Quor", "Quori", "Rashemi",
+  "Rhul-thaun", "Riedran", "Risian", "Roushoum", "Sahuagin", "Saurian", "Seldruin",
+  "Serusan", "Shaaran", "Shadowlands", "Shou", "Slaad", "Snow Weird", "Spirit Tongue",
+  "Synad", "Syranian", "Tashalan", "Tasloi", "Tengu", "Thanoi", "Thorass", "Treant",
+  "Tuigan", "Tuilvilanuue", "Turmic", "Uluik", "Untheric", "Vaasi", "Vanara", "Worg", "Yuan-Ti",
+];
+
+/** Special weapon and armor materials that can be chosen on item sheets. */
+CTSDND35.materials = [
+  "Adamantine", "Alchemical silver", "Cold iron", "Darkwood", "Dragonhide", "Ironwood", "Mithral",
+  "Arandur", "Astral driftmetal", "Aurorum", "Baatorian green steel", "Blended quartz", "Blue ice",
+  "Bronzewood", "Byeshk", "Chitin", "Copper", "Darkleaf", "Darksteel", "Densewood",
+  "Dragoncraft", "Dragonshard", "Dwarvencraft", "Elukian clay", "Entropium", "Fever iron",
+  "Flametouched iron", "Frystalline", "Gehennan morghuth-iron", "Glassteel", "Hizagkuur", "Jade",
+  "Leafweave", "Livewood", "Living metal", "Obsidian", "Pandemonic silver", "Riedran crysteel",
+  "Rimefire", "Serren", "Shadow silk", "Silvered", "Solanian truesteel", "Starmetal",
+  "Susalian chainweave", "Targath", "Thinuan", "Umbral blade", "Wildwood", "Ysgardian heartwire",
+];

@@ -405,3 +405,38 @@ test("prepared spell allowance enforces class/level slot caps while allowing ste
   assert.equal(clampPreparedSpellCount(1, clwAllow), 1);
   assert.equal(clampPreparedSpellCount(4, clwAllow), 1);
 });
+
+test("buildClassTabEntries lists martial adept maneuvers and pact options", () => {
+  const [swordsage, binder] = buildClassTabEntries({
+    classes: [
+      { _id: "s1", name: "Swordsage", system: { level: 3, hitDie: "d8" } },
+      { _id: "b1", name: "Binder", system: { level: 2, hitDie: "d8" } },
+    ],
+    features: [
+      { _id: "m1", name: "Burning Blade", type: "feature", system: { source: "3.5 - Tome of Battle" } },
+      { _id: "v1", name: "Amon", type: "feature", system: { source: "3.5 - Tome of Magic" } },
+    ],
+    specialClasses: {
+      martialAdepts: [{
+        kind: "swordsage",
+        className: "Swordsage",
+        level: 3,
+        maneuversKnown: [],
+        maneuversReadied: ["Burning Blade"],
+        stancesKnown: [],
+      }],
+      pactMagic: [{
+        kind: "binder",
+        className: "Binder",
+        level: 2,
+        known: [],
+        active: ["Amon"],
+      }],
+    },
+  });
+
+  assert.equal(swordsage.special.martialAdept.owned[0].name, "Burning Blade");
+  assert.equal(swordsage.special.martialAdept.owned[0].readied, true);
+  assert.equal(binder.special.pactMagic.owned[0].name, "Amon");
+  assert.equal(binder.special.pactMagic.owned[0].active, true);
+});

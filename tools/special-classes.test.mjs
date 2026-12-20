@@ -25,6 +25,9 @@ assert.equal(specialClassKind("Artificer"), "artificer");
 assert.equal(specialClassKind("Incarnate"), "incarnate");
 assert.equal(specialClassKind("Totemist"), "totemist");
 assert.equal(specialClassKind("Wizard"), "");
+assert.equal(specialClassKind("Swordsage"), "swordsage");
+assert.equal(specialClassKind("Binder"), "binder");
+assert.equal(specialClassKind("Truenamer"), "truenamer");
 
 assert.equal(warlockInvocationsKnown(1), 1);
 assert.equal(warlockInvocationsKnown(2), 2);
@@ -121,5 +124,24 @@ assert.equal(state.artificer.craftReserve, 12);
 assert.equal(state.meldshapers[0].soulmelds, 3);
 assert.equal(state.essentiaPool, 2);
 assert.equal(state.essentiaFree, 1);
+
+const adeptActor = {
+  items: [
+    { type: "class", name: "Swordsage", system: { level: 4 } },
+    { type: "class", name: "Binder", system: { level: 2 } },
+  ],
+};
+const adeptState = buildSpecialClassState(adeptActor, {
+  details: { level: { value: 6 } },
+  specialClasses: {
+    swordsage: { maneuversReadied: ["Burning Blade"] },
+    binder: { active: ["Amon"] },
+  },
+});
+assert.equal(adeptState.martialAdepts[0].kind, "swordsage");
+assert.equal(adeptState.martialAdepts[0].level, 4);
+assert.deepEqual(adeptState.martialAdepts[0].maneuversReadied, ["Burning Blade"]);
+assert.equal(adeptState.pactMagic[0].kind, "binder");
+assert.deepEqual(adeptState.pactMagic[0].active, ["Amon"]);
 
 console.log("special class tests passed");

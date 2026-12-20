@@ -415,6 +415,55 @@
     {{/if}}
     {{/if}}
 
+    {{#if this.special.martialAdept}}
+    <div class="cts-special-grid">
+      <div class="cts-stat-box"><span>Known</span><strong>{{this.special.martialAdept.knownCount}}</strong></div>
+      <div class="cts-stat-box"><span>Readied</span><strong>{{this.special.martialAdept.readiedCount}}</strong></div>
+      <div class="cts-stat-box"><span>Level</span><strong>{{this.special.martialAdept.level}}</strong></div>
+    </div>
+    <p class="cts-tab-hint">Drag maneuvers and stances from the Hero Lab features pack onto this sheet. Ready the ones available for the current encounter.</p>
+    {{#if this.special.martialAdept.owned.length}}
+    <div class="cts-soulmeld-list">
+      {{#each this.special.martialAdept.owned}}
+      <div class="cts-soulmeld-row">
+        <strong>{{this.name}}</strong>
+        {{#if this.stance}}<span class="cts-class-spell-badge">Stance</span>{{/if}}
+        {{#if this.readied}}<span class="cts-class-spell-badge">Readied</span>{{/if}}
+        {{#if @root.editable}}
+        <button type="button" class="cts-btn secondary cts-maneuver-ready" data-kind="{{../special.kind}}" data-name="{{this.name}}">{{#if this.readied}}Unready{{else}}Ready{{/if}}</button>
+        {{/if}}
+      </div>
+      {{/each}}
+    </div>
+    {{else}}
+    <p class="cts-tab-hint">No maneuvers are on this character yet.</p>
+    {{/if}}
+    {{/if}}
+
+    {{#if this.special.pactMagic}}
+    <div class="cts-special-grid">
+      <div class="cts-stat-box"><span>Known</span><strong>{{this.special.pactMagic.knownCount}}</strong></div>
+      <div class="cts-stat-box"><span>Active</span><strong>{{this.special.pactMagic.activeCount}}</strong></div>
+      <div class="cts-stat-box"><span>Level</span><strong>{{this.special.pactMagic.level}}</strong></div>
+    </div>
+    <p class="cts-tab-hint">Drag vestiges, mysteries, or utterances from the Hero Lab packs onto this sheet, then mark the ones currently in use.</p>
+    {{#if this.special.pactMagic.owned.length}}
+    <div class="cts-soulmeld-list">
+      {{#each this.special.pactMagic.owned}}
+      <div class="cts-soulmeld-row">
+        <strong>{{this.name}}</strong>
+        {{#if this.active}}<span class="cts-class-spell-badge">Active</span>{{/if}}
+        {{#if @root.editable}}
+        <button type="button" class="cts-btn secondary cts-pact-active" data-kind="{{../special.kind}}" data-name="{{this.name}}">{{#if this.active}}Clear{{else}}Activate{{/if}}</button>
+        {{/if}}
+      </div>
+      {{/each}}
+    </div>
+    {{else}}
+    <p class="cts-tab-hint">No pact options are on this character yet.</p>
+    {{/if}}
+    {{/if}}
+
     {{#if this.special.meldshaper}}
     <div class="cts-special-grid">
       <div class="cts-stat-box"><span>Meldshaper Level</span><strong>{{this.special.meldshaper.meldshaperLevel}}</strong></div>

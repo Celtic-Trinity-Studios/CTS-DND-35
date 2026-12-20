@@ -1215,6 +1215,34 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       if (updates.length) await this.actor.updateEmbeddedDocuments("Item", updates);
     });
 
+    html.on("click", ".cts-maneuver-ready", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const kind = String(ev.currentTarget.dataset.kind || "").trim();
+      const name = String(ev.currentTarget.dataset.name || "").trim();
+      if (!kind || !name) return;
+      const stored = this.actor.system.specialClasses?.[kind] || {};
+      const readied = Array.isArray(stored.maneuversReadied) ? [...stored.maneuversReadied] : [];
+      const key = name.toLowerCase();
+      const index = readied.findIndex((row) => String(row).toLowerCase() === key);
+      if (index >= 0) readied.splice(index, 1);
+      else readied.push(name);
+      await this.actor.update({ [`system.specialClasses.${kind}.maneuversReadied`]: readied });
+    });
+    html.on("click", ".cts-pact-active", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const kind = String(ev.currentTarget.dataset.kind || "").trim();
+      const name = String(ev.currentTarget.dataset.name || "").trim();
+      if (!kind || !name) return;
+      const stored = this.actor.system.specialClasses?.[kind] || {};
+      const active = Array.isArray(stored.active) ? [...stored.active] : [];
+      const key = name.toLowerCase();
+      const index = active.findIndex((row) => String(row).toLowerCase() === key);
+      if (index >= 0) active.splice(index, 1);
+      else active.push(name);
+      await this.actor.update({ [`system.specialClasses.${kind}.active`]: active });
+    });
     html.on("click", ".cts-warlock-blast", async (ev) => {
       ev.preventDefault();
       const divine = this.actor.system.specialClasses?.warlock?.divine === true;
