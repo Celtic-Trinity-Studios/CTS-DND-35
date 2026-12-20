@@ -31,7 +31,12 @@ import {
   getPreparedSpellAllowance,
 } from "../helpers/combat-rules.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
-import { isDomainItem, resolveDomainData } from "../helpers/domains.mjs";
+import { getSacrificedDomains, isDomainItem, resolveDomainData, sumDomainAllowance } from "../helpers/domains.mjs";
+import { getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
+import {
+  evaluateFeatPrerequisites,
+  getKnownFeatNames,
+} from "../helpers/progression-rules.mjs";
 import { findStackableTargetItem, isActorLootable } from "../helpers/loot.mjs";
 import { normalizeActorSheetDropData } from "../helpers/compendium-drag.mjs";
 import { SRD_NPC_SERVICES, buildServiceItemData, isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
@@ -309,6 +314,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         spellcastingSummary: context.system.spellcasting?.summary ?? [],
         specialClasses: context.system.specialClasses ?? null,
         actorSystem: context.system,
+        sacrificedDomains: getSacrificedDomains(this.actor),
         config: CTSDND35,
       });
       await Promise.all(
@@ -716,6 +722,15 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         }
       }
       item.sheet.render(true);
+    });
+
+    html.on("click", ".domain-give-up-feat", async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const li = $(ev.currentTarget).closest(".item");
+      const item = this.actor.items.get(li.data("item-id"));
+      if (!item || !isDomainItem(item)) return;
+      await this._tradeDomainForFeat(item);
     });
 
     // Delete item
@@ -1743,6 +1758,106 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       title: blastName,
       result,
     });
+  }
+
+  async _tradeDomainForFeat(domainItem) {
+    if (!this.isEditable || !domainItem) return;
+    const domainName = String(domainItem.name || "Domain").trim() || "Domain";
+    const allowance = sumDomainAllowance(
+      this.actor.items
+        .filter((item) => item.type === "class")
+        .map((item) => ({
+          name: item.name,
+          level: item.system?.level,
+          domainSlots: item.system?.spellcasting?.domainSlots
+        }))
+    ).total;
+    const sacrificedNow = getSacrificedDomains(this.actor);
+    if (allowance <= 0 || sacrificedNow.length >= allowance) {
+      ui.notifications.warn("No domain slot remains to give up for a feat.");
+      return;
+    }
+    const packDocs = await getCompendiumItemDocuments(game.packs, {
+      itemType: "feat",
+      preferredIds: ["cts-dnd-35.srd-feats"]
+    });
+    const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "feat" && !isFlawItem(doc));
+    const known = getKnownFeatNames(this.actor);
+    const featDocs = [...packDocs, ...worldDocs].filter((doc) => doc?.name);
+    const allFeatNames = featDocs.map((doc) => doc.name);
+    const seenFeatNames = new Set();
+    const abilities = Object.fromEntries(
+      Object.entries(this.actor.system?.abilities || {}).map(([key, ability]) => [
+        key,
+        { value: Number(ability?.effective ?? ability?.value) || 0 }
+      ])
+    );
+    const choices = featDocs
+      .filter((doc) => {
+        const key = String(doc.name).toLowerCase();
+        if (known.has(key) || seenFeatNames.has(key)) return false;
+        seenFeatNames.add(key);
+        return true;
+      })
+      .map((doc) => {
+        const check = evaluateFeatPrerequisites({
+          prereqText: doc.system?.prerequisites || "",
+          abilities,
+          bab: this.actor.system?.attributes?.bab?.total || 0,
+          totalLevel: this.actor.system?.details?.level?.value || 1,
+          knownFeatNames: known,
+          allFeatNames,
+          featName: doc.name,
+          featType: doc.system?.featType || "General",
+          actor: this.actor,
+          skillCatalog: CTSDND35.skills
+        });
+        return { uuid: doc.uuid, name: doc.name, ok: check.ok, reason: (check.reasons || []).join("; ") };
+      })
+      .filter((row) => row.ok)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    if (!choices.length) {
+      ui.notifications.warn("No eligible feats are available to take in place of this domain.");
+      return;
+    }
+    const escape = (value) => String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+    const options = choices.map((row) => `<option value="${escape(row.uuid)}">${escape(row.name)}</option>`).join("");
+    const featUuid = await new Promise((resolve) => {
+      const dlg = new foundry.appv1.api.Dialog({
+        title: `Give Up ${domainName}`,
+        content: `<p>Give up the <strong>${escape(domainName)}</strong> domain for a bonus feat. You lose its granted power, bonus class skills, and domain spells.</p>
+          <div class="form-group"><label>Bonus feat</label><select name="featUuid">${options}</select></div>`,
+        buttons: {
+          trade: {
+            label: "Give Up Domain",
+            callback: (html) => resolve(html.find("[name=featUuid]").val() || "")
+          },
+          cancel: { label: "Cancel", callback: () => resolve("") }
+        },
+        default: "trade",
+        close: () => resolve("")
+      });
+      dlg.render(true);
+    });
+    if (!featUuid) return;
+    const featDoc = await fromUuid(featUuid);
+    if (!featDoc) {
+      ui.notifications.warn("That feat could not be loaded.");
+      return;
+    }
+    const already = this.actor.items.some((item) => item.type === "feat" && item.name.toLowerCase() === featDoc.name.toLowerCase());
+    if (!already) await this.actor.createEmbeddedDocuments("Item", [featDoc.toObject()]);
+    await domainItem.delete();
+    const sacrificed = getSacrificedDomains(this.actor);
+    if (!sacrificed.some((name) => name.toLowerCase() === domainName.toLowerCase())) {
+      sacrificed.push(domainName);
+    }
+    await this.actor.setFlag("cts-dnd-35", "sacrificedDomains", sacrificed.slice(0, allowance));
+    ui.notifications.info(`${domainName} given up for ${featDoc.name}.`);
   }
 
   /**

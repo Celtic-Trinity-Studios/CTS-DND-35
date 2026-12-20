@@ -226,7 +226,7 @@
       </div>
 
       {{#if domainAllowance}}
-      <div class="notes wizard-class-limit-note">This class grants domains. Open <strong>Domains</strong> under Class to choose them and read their descriptions. ({{selectedDomainCount}} / {{domainAllowance}} chosen)</div>
+      <div class="notes wizard-class-limit-note">This class grants domains. Open <strong>Domains</strong> under Class to choose them, read their descriptions, or give one up for a bonus feat. ({{selectedDomainCount}} / {{domainAllowance}} filled)</div>
       {{/if}}
       {{#if showDivineWarlockChoice}}
       <div class="wizard-selected-classes" style="margin-top:8px;">
@@ -374,16 +374,18 @@
       <p class="notes">
         {{#if requiresFeatChoice}}
           {{#if featsRemaining}}
-          This level grants a feat choice. Remaining: <strong>{{featsRemaining}}</strong> / 1.
+          This level grants a feat choice. Remaining: <strong>{{featsRemaining}}</strong>{{#if domainTradeFeatSlots}} (includes {{domainTradeFeatSlots}} from domains given up){{/if}}.
           {{else}}
-          No more feats may be added. Remaining: <strong>0</strong> / 1.
+          No more feats may be added. Remaining: <strong>0</strong>{{#if domainTradeFeatSlots}} (includes {{domainTradeFeatSlots}} from domains given up){{/if}}.
           {{/if}}
         {{else if tradedPointsForFeat}}
-          Using your <strong>{{abilityPointsBudget}} ability points</strong> for this feat. Remove it to allocate ability points instead.
+          Using your <strong>{{abilityPointsBudget}} ability points</strong> for this feat. Remove it to allocate ability points instead.{{#if domainTradeFeatSlots}} Also choose {{domainTradeFeatSlots}} feat{{#unless (cts-eq domainTradeFeatSlots 1)}}s{{/unless}} for domains given up.{{/if}}
         {{else if featBlockedByAbilities}}
-          No feat available — you are spending your ability points on the <strong>Abilities</strong> tab. Remove them to pick a feat instead.
+          No feat available — you are spending your ability points on the <strong>Abilities</strong> tab. Remove them to pick a feat instead.{{#if domainTradeFeatSlots}} Domains given up still grant {{domainTradeFeatSlots}} bonus feat{{#unless (cts-eq domainTradeFeatSlots 1)}}s{{/unless}}.{{/if}}
         {{else if hasAbilityStep}}
-          Optional: trade your <strong>{{abilityPointsBudget}} ability points</strong> to choose <strong>1 feat</strong> instead.
+          Optional: trade your <strong>{{abilityPointsBudget}} ability points</strong> to choose <strong>1 feat</strong> instead.{{#if domainTradeFeatSlots}} Domains given up grant {{domainTradeFeatSlots}} bonus feat{{#unless (cts-eq domainTradeFeatSlots 1)}}s{{/unless}}.{{/if}}
+        {{else if domainTradeFeatSlots}}
+          Domains given up grant <strong>{{domainTradeFeatSlots}}</strong> bonus feat{{#unless (cts-eq domainTradeFeatSlots 1)}}s{{/unless}}. Remaining: <strong>{{featsRemaining}}</strong>.
         {{else}}
           No general feat gained at this level. Feat choice is optional.
         {{/if}}
@@ -437,7 +439,7 @@
             {{/if}}
           </div>
           <div class="wizard-inline-actions" style="margin-top:8px;">
-            <button type="button" class="cts-btn add-feat" {{#if featBlockedByAbilities}}disabled{{/if}}>Add</button>
+            <button type="button" class="cts-btn add-feat" {{#if featBlockedByAbilities}}{{#unless featsRemaining}}disabled{{/unless}}{{/if}}>Add</button>
           </div>
           <div style="margin-top:12px;">
             <strong>Selected Feats:</strong>

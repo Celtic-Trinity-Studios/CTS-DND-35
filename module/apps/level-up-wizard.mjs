@@ -69,7 +69,10 @@ import {
 } from "../utils/class-xp.mjs";
 import {
   domainClassStub,
+  domainTradeFeatSlots,
+  filledDomainSlots,
   getDomainAllowanceForClass,
+  getSacrificedDomains,
   isDomainItem,
   resolveDomainData,
   sumDomainAllowance,
@@ -103,6 +106,8 @@ export class LevelUpWizard extends BaseApplication {
       selectedDomainUuids: [],
       ownedDomainUuids: [],
       unmatchedOwnedDomainNames: [],
+      sacrificedDomains: [],
+      domainTradeFeatUuids: [],
       domainSearch: "",
       activeDomainUuid: "",
       skillFilter: "all",
@@ -356,17 +361,67 @@ export class LevelUpWizard extends BaseApplication {
     if (!uuid) return;
     const allowance = this._getDomainAllowance().total;
     const current = this.state.selectedDomainUuids || [];
-    if (current.includes(uuid) || (allowance > 0 && this._selectedDomainCount() >= allowance)) return;
+    if (current.includes(uuid) || (this.state.sacrificedDomains || []).some((d) => d.uuid === uuid)) return;
+    if (allowance > 0 && this._selectedDomainCount() >= allowance) return;
     this.state.selectedDomainUuids = [...current, uuid];
     this.state.activeDomainUuid = uuid;
     this.render();
+  }
+
+  _sacrificeDomain(uuid) {
+    if (!uuid) return;
+    const allowance = this._getDomainAllowance().total;
+    if (allowance <= 0) return;
+    const dom = this.domainChoices.find((d) => d.uuid === uuid);
+    if (!dom) return;
+    const already = (this.state.sacrificedDomains || []).some((d) =>
+      d.uuid === uuid || String(d.name || "").trim().toLowerCase() === dom.name.toLowerCase()
+    );
+    if (already) return;
+    const selected = this.state.selectedDomainUuids || [];
+    const kept = selected.includes(uuid);
+    if (!kept && this._selectedDomainCount() >= allowance) return;
+    this.state.selectedDomainUuids = selected.filter((id) => id !== uuid);
+    this.state.sacrificedDomains = [
+      ...(this.state.sacrificedDomains || []),
+      {
+        uuid: dom.uuid,
+        name: dom.name,
+        owned: (this.state.ownedDomainUuids || []).includes(uuid),
+        session: true
+      }
+    ];
+    this.state.activeDomainUuid = uuid;
+    this.render();
+  }
+
+  _restoreSacrificedDomain(uuid, name = "") {
+    const key = String(name || "").trim().toLowerCase();
+    const row = (this.state.sacrificedDomains || []).find((d) =>
+      (uuid && d.uuid === uuid) || (key && String(d.name || "").trim().toLowerCase() === key)
+    );
+    if (!row?.session) return;
+    this.state.sacrificedDomains = (this.state.sacrificedDomains || []).filter((d) => d !== row);
+    if (row.owned && row.uuid && !(this.state.selectedDomainUuids || []).includes(row.uuid)) {
+      this.state.selectedDomainUuids = [...(this.state.selectedDomainUuids || []), row.uuid];
+    }
+    const tradeSlots = this._sessionDomainTradeCount();
+    if ((this.state.domainTradeFeatUuids || []).length > tradeSlots) {
+      this.state.domainTradeFeatUuids = this.state.domainTradeFeatUuids.slice(0, tradeSlots);
+    }
+    this.render();
+  }
+
+  _sessionDomainTradeCount() {
+    return (this.state.sacrificedDomains || []).filter((d) => d.session).length;
   }
 
   async _hydrateActorDomains() {
     if (this._domainsHydrated) return;
     this._domainsHydrated = true;
     const actorDomains = Array.from(this.actor?.items ?? []).filter(isDomainItem);
-    if (!actorDomains.length) return;
+    const priorSacrifices = getSacrificedDomains(this.actor);
+    if (!actorDomains.length && !priorSacrifices.length) return;
     await this._loadDomainChoices();
     const matched = [];
     const unmatched = [];
@@ -378,6 +433,10 @@ export class LevelUpWizard extends BaseApplication {
     this.state.selectedDomainUuids = [...new Set(matched)];
     this.state.ownedDomainUuids = [...this.state.selectedDomainUuids];
     this.state.unmatchedOwnedDomainNames = unmatched.filter(Boolean);
+    this.state.sacrificedDomains = getSacrificedDomains(this.actor).map((name) => {
+      const hit = this.domainChoices.find((d) => d.name.toLowerCase() === name.toLowerCase());
+      return { uuid: hit?.uuid || "", name: hit?.name || name, owned: false, session: false };
+    });
   }
 
   _domainClassForAllowance() {
@@ -419,7 +478,10 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _selectedDomainCount() {
-    return (this.state.selectedDomainUuids || []).length + (this.state.unmatchedOwnedDomainNames || []).length;
+    return filledDomainSlots({
+      selectedCount: (this.state.selectedDomainUuids || []).length + (this.state.unmatchedOwnedDomainNames || []).length,
+      sacrificedCount: (this.state.sacrificedDomains || []).length
+    });
   }
 
   _totalLevel() {
@@ -820,7 +882,7 @@ export class LevelUpWizard extends BaseApplication {
       this.state.activeSpellUuid = "";
     }
     const domainInfo = this._getDomainAllowance();
-    if (domainInfo.total > 0 || (this.state.selectedDomainUuids || []).length > 0 || (this.state.unmatchedOwnedDomainNames || []).length > 0) {
+    if (domainInfo.total > 0 || (this.state.selectedDomainUuids || []).length > 0 || (this.state.unmatchedOwnedDomainNames || []).length > 0 || (this.state.sacrificedDomains || []).length > 0) {
       await this._loadDomainChoices();
     }
     const selectedClassSkills = this._selectedClassSkillKeys();
@@ -856,13 +918,16 @@ export class LevelUpWizard extends BaseApplication {
     context.hasAbilityStep = hasAbilityStep;
     context.tradedPointsForFeat = tradedPointsForFeat;
     context.featBlockedByAbilities = featBlockedByAbilities;
-    context.featSummaryLabel = this.state.selectedFeatUuid
-      ? "Chosen"
-      : requiresFeatChoice
-        ? "Required"
-        : featBlockedByAbilities
-          ? "None"
-          : "Optional";
+    const tradeSlotsPending = Math.max(0, this._sessionDomainTradeCount() - (this.state.domainTradeFeatUuids || []).length);
+    context.featSummaryLabel = tradeSlotsPending
+      ? `${tradeSlotsPending} domain`
+      : this.state.selectedFeatUuid
+        ? "Chosen"
+        : requiresFeatChoice
+          ? "Required"
+          : featBlockedByAbilities
+            ? "None"
+            : "Optional";
     context.abilityPointsBudget = abilityCfg.budget;
     context.abilityMaxPerStat = abilityCfg.maxPerStat;
     context.abilityPointsSpent = abilityCheck.spent;
@@ -981,6 +1046,13 @@ export class LevelUpWizard extends BaseApplication {
       : "";
     const selectedDomainSet = new Set(this.state.selectedDomainUuids || []);
     const ownedDomainSet = new Set(this.state.ownedDomainUuids || []);
+    const sacrificedDomains = (this.state.sacrificedDomains || []).map((entry) => ({
+      uuid: entry.uuid || "",
+      name: entry.name,
+      canRestore: entry.session === true
+    }));
+    const sacrificedUuidSet = new Set(sacrificedDomains.map((d) => d.uuid).filter(Boolean));
+    const sacrificedNameSet = new Set(sacrificedDomains.map((d) => String(d.name || "").trim().toLowerCase()));
     const domainQuery = String(this.state.domainSearch || "").trim().toLowerCase();
     context.selectedDomains = [
       ...(this.state.unmatchedOwnedDomainNames || []).map((name) => ({
@@ -996,10 +1068,16 @@ export class LevelUpWizard extends BaseApplication {
         .filter(Boolean)
         .map((dom) => ({ ...dom, canRemove: !ownedDomainSet.has(dom.uuid) }))
     ];
+    context.sacrificedDomains = sacrificedDomains;
+    context.domainTradeFeatSlots = domainTradeFeatSlots(this._sessionDomainTradeCount(), domainInfo.total);
     context.domainChoicesForList = this.state.step === "domains"
       ? this.domainChoices
           .filter((d) => this._domainMatchesSearch(d, domainQuery))
-          .map((d) => ({ ...d, selected: selectedDomainSet.has(d.uuid) }))
+          .map((d) => ({
+            ...d,
+            selected: selectedDomainSet.has(d.uuid),
+            sacrificed: sacrificedUuidSet.has(d.uuid) || sacrificedNameSet.has(String(d.name || "").trim().toLowerCase())
+          }))
       : [];
     const listedDomainUuids = new Set(context.domainChoicesForList.map((d) => d.uuid));
     if (this.state.step === "domains" && this.state.activeDomainUuid && !listedDomainUuids.has(this.state.activeDomainUuid)) {
@@ -1008,13 +1086,22 @@ export class LevelUpWizard extends BaseApplication {
     const activeDomain = this.state.step === "domains"
       ? (this.domainChoices.find((d) => d.uuid === this.state.activeDomainUuid) || context.domainChoicesForList[0] || null)
       : null;
+    const activeSacrificed = Boolean(activeDomain && (
+      sacrificedUuidSet.has(activeDomain.uuid)
+      || sacrificedNameSet.has(String(activeDomain.name || "").trim().toLowerCase())
+    ));
     context.activeDomain = activeDomain
-      ? { ...activeDomain, selected: selectedDomainSet.has(activeDomain.uuid) }
+      ? { ...activeDomain, selected: selectedDomainSet.has(activeDomain.uuid), sacrificed: activeSacrificed }
       : null;
     context.activeDomainUuid = context.activeDomain?.uuid || "";
     context.totalDomainsLoaded = this.domainChoices.length;
     context.selectedDomainCount = this._selectedDomainCount();
     context.canAddMoreDomains = domainInfo.total > 0 && context.selectedDomainCount < domainInfo.total;
+    context.canSacrificeActiveDomain = Boolean(
+      context.activeDomain
+      && !context.activeDomain.sacrificed
+      && (context.activeDomain.selected || context.canAddMoreDomains)
+    );
     context.domainsComplete = domainInfo.total <= 0 || context.selectedDomainCount >= domainInfo.total;
     const selectedClassObj = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
     context.selectedClassName = selectedClassObj?.name || "";
@@ -1077,8 +1164,12 @@ export class LevelUpWizard extends BaseApplication {
       ? Array.from(new Set(availabilityFilteredFeats.map((f) => f.type).filter(Boolean))).sort()
       : [];
     const featTypeFilter = this.state.featTypeFilter || "all";
+    const chosenFeatUuids = new Set([
+      this.state.selectedFeatUuid,
+      ...(this.state.domainTradeFeatUuids || [])
+    ].filter(Boolean));
     context.featChoices = availabilityFilteredFeats.filter((f) => {
-      if (f.uuid === this.state.selectedFeatUuid) return false;
+      if (chosenFeatUuids.has(f.uuid)) return false;
       const searchOk = !featSearch || f.name.toLowerCase().includes(featSearch);
       const typeOk = featTypeFilter === "all" || f.type === featTypeFilter;
       return searchOk && typeOk;
@@ -1092,10 +1183,18 @@ export class LevelUpWizard extends BaseApplication {
     context.activeFeat = activeFeatRaw
       ? { ...activeFeatRaw, description: await this._enrichHtml(activeFeatRaw.description) }
       : null;
-    context.selectedFeats = this.state.selectedFeatUuid
-      ? [this.featChoices.find((f) => f.uuid === this.state.selectedFeatUuid)].filter(Boolean)
-      : [];
-    context.featsRemaining = context.requiresFeatChoice ? (this.state.selectedFeatUuid ? 0 : 1) : 0;
+    context.selectedFeats = [
+      ...(this.state.selectedFeatUuid
+        ? [this.featChoices.find((f) => f.uuid === this.state.selectedFeatUuid)].filter(Boolean)
+        : []),
+      ...(this.state.domainTradeFeatUuids || [])
+        .map((uuid) => this.featChoices.find((f) => f.uuid === uuid))
+        .filter(Boolean)
+    ];
+    const tradeSlots = context.domainTradeFeatSlots || 0;
+    const tradeTaken = (this.state.domainTradeFeatUuids || []).length;
+    context.featsRemaining = (context.requiresFeatChoice && !this.state.selectedFeatUuid ? 1 : 0)
+      + Math.max(0, tradeSlots - tradeTaken);
     context.showUnavailableOptions = showUnavailable;
     context.selectedClassSkills = new Set(selectedClassSkills);
     context.skillRows = skillEntriesWithSpecialties(this.state.skillSpecialties).map((def) => {
@@ -1362,23 +1461,49 @@ export class LevelUpWizard extends BaseApplication {
 
   async _addFeat(uuid) {
     if (!uuid || this.state.selectedFeatUuid === uuid) return;
+    if ((this.state.domainTradeFeatUuids || []).includes(uuid)) return;
     const feat = this.featChoices.find((f) => f.uuid === uuid);
     if (!feat) return;
     const check = this._evaluateFeatPrerequisites(feat);
     if (!check.ok) return;
-    if (this.state.selectedFeatUuid) return;
+    const tradeSlots = this._sessionDomainTradeCount();
+    const tradeTaken = (this.state.domainTradeFeatUuids || []).length;
+    const classDoc = await this._classDocument();
+    const pending = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
+    const requiresFeat = this._requiresFeatSelection(pending);
     const abilityCfg = this._abilityPointsConfig();
-    if (abilityCfg.budget > 0) {
-      const classDoc = await this._classDocument();
-      const pending = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
-      const requiresFeat = this._requiresFeatSelection(pending);
-      if (!requiresFeat) {
+    const abilityBlocksLevelFeat = abilityCfg.budget > 0 && !requiresFeat && this._abilityPointsSpent() > 0;
+    const levelFeatOpen = !this.state.selectedFeatUuid && !abilityBlocksLevelFeat
+      && (requiresFeat || abilityCfg.budget > 0 || tradeTaken >= tradeSlots);
+    if (tradeTaken < tradeSlots && !levelFeatOpen) {
+      this.state.domainTradeFeatUuids = [...(this.state.domainTradeFeatUuids || []), uuid];
+      this.render();
+      return;
+    }
+    if (!this.state.selectedFeatUuid && (requiresFeat || abilityCfg.budget <= 0 || tradeTaken >= tradeSlots)) {
+      if (abilityCfg.budget > 0 && !requiresFeat) {
         if (this._abilityPointsSpent() > 0) {
           ui.notifications.warn("Remove your allocated ability points first to trade them for a feat.");
           return;
         }
         this._resetAbilityIncreases();
       }
+      this.state.selectedFeatUuid = uuid;
+      this.render();
+      return;
+    }
+    if (tradeTaken < tradeSlots) {
+      this.state.domainTradeFeatUuids = [...(this.state.domainTradeFeatUuids || []), uuid];
+      this.render();
+      return;
+    }
+    if (this.state.selectedFeatUuid) return;
+    if (abilityCfg.budget > 0 && !requiresFeat) {
+      if (this._abilityPointsSpent() > 0) {
+        ui.notifications.warn("Remove your allocated ability points first to trade them for a feat.");
+        return;
+      }
+      this._resetAbilityIncreases();
     }
     this.state.selectedFeatUuid = uuid;
     this.render();
@@ -1620,6 +1745,21 @@ export class LevelUpWizard extends BaseApplication {
       this._addSelectedDomain(uuid);
     });
 
+    html.find(".wizard-sacrifice-domain-btn").click((ev) => {
+      ev.preventDefault();
+      const uuid = this.state.activeDomainUuid || html.find(".domain-choice.active")[0]?.dataset?.uuid || "";
+      if (!uuid) {
+        ui.notifications?.warn("Select a domain from the list first.");
+        return;
+      }
+      this._sacrificeDomain(uuid);
+    });
+
+    html.find(".wizard-restore-domain-btn").click((ev) => {
+      ev.preventDefault();
+      this._restoreSacrificedDomain(ev.currentTarget.dataset.uuid || "", ev.currentTarget.dataset.name || "");
+    });
+
     html.find(".wizard-remove-domain-btn").click((ev) => {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid;
@@ -1656,7 +1796,9 @@ export class LevelUpWizard extends BaseApplication {
     html.find(".remove-feat").click((ev) => {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid;
-      if (!uuid || this.state.selectedFeatUuid === uuid) {
+      if (uuid && (this.state.domainTradeFeatUuids || []).includes(uuid)) {
+        this.state.domainTradeFeatUuids = this.state.domainTradeFeatUuids.filter((id) => id !== uuid);
+      } else if (!uuid || this.state.selectedFeatUuid === uuid) {
         this.state.selectedFeatUuid = "";
       }
       this.render();
@@ -1720,7 +1862,7 @@ export class LevelUpWizard extends BaseApplication {
         this.render();
         ui.notifications.warn(
           this.domainChoices.length
-            ? `Choose ${domainInfo.total} domain${domainInfo.total === 1 ? "" : "s"} before applying this level.`
+            ? `Choose or give up ${domainInfo.total} domain${domainInfo.total === 1 ? "" : "s"} before applying this level.`
             : "This class needs domains, but no domain compendium is available."
         );
         return;
@@ -1766,6 +1908,22 @@ export class LevelUpWizard extends BaseApplication {
     if (requiresFeatChoice && !this.state.selectedFeatUuid) {
       ui.notifications.warn("This level grants a feat choice. Please choose one.");
       return;
+    }
+    const tradeSlots = this._sessionDomainTradeCount();
+    if ((this.state.domainTradeFeatUuids || []).length < tradeSlots) {
+      this.state.step = "feats";
+      this.render();
+      ui.notifications.warn(`Choose ${tradeSlots} bonus feat${tradeSlots === 1 ? "" : "s"} for the domain${tradeSlots === 1 ? "" : "s"} given up.`);
+      return;
+    }
+    for (const uuid of this.state.domainTradeFeatUuids || []) {
+      const selectedFeat = this.featChoices.find((f) => f.uuid === uuid);
+      if (!selectedFeat) continue;
+      const check = this._evaluateFeatPrerequisites(selectedFeat);
+      if (!check.ok) {
+        ui.notifications.warn(`Feat prerequisites not met: ${check.reasons.join(", ")}`);
+        return;
+      }
     }
     if (this.state.selectedFeatUuid) {
       const selectedFeat = this.featChoices.find((f) => f.uuid === this.state.selectedFeatUuid);
@@ -1945,6 +2103,26 @@ export class LevelUpWizard extends BaseApplication {
         const exists = this.actor.items.some((i) => i.type === "feat" && i.name.toLowerCase() === featDoc.name.toLowerCase());
         if (!exists) await this.actor.createEmbeddedDocuments("Item", [featDoc.toObject()]);
       }
+    }
+    for (const uuid of this.state.domainTradeFeatUuids || []) {
+      const featDoc = await fromUuid(uuid);
+      if (!featDoc) continue;
+      const exists = this.actor.items.some((i) => i.type === "feat" && i.name.toLowerCase() === featDoc.name.toLowerCase());
+      if (!exists) await this.actor.createEmbeddedDocuments("Item", [featDoc.toObject()]);
+    }
+    const sacrificedOwned = (this.state.sacrificedDomains || []).filter((d) => d.session && d.owned);
+    if (sacrificedOwned.length) {
+      const dropIds = this.actor.items
+        .filter((item) => isDomainItem(item) && sacrificedOwned.some((d) => String(d.name || "").trim().toLowerCase() === String(item.name || "").trim().toLowerCase()))
+        .map((item) => item.id);
+      if (dropIds.length) await this.actor.deleteEmbeddedDocuments("Item", dropIds);
+    }
+    if (domainInfo.total > 0) {
+      await this.actor.setFlag(
+        "cts-dnd-35",
+        "sacrificedDomains",
+        (this.state.sacrificedDomains || []).map((d) => String(d.name || "").trim()).filter(Boolean)
+      );
     }
     if (domainInfo.total > 0 && (this.state.selectedDomainUuids || []).length) {
       const existingDomainNames = new Set(

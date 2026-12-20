@@ -7,6 +7,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.95] — 2026-12-19
+
+- Let a cleric give up a domain for a bonus feat during character creation, level-up, or from the class tab
+- Remove the given-up domain’s granted power, bonus class skills, and domain spells
+- Keep domain spell slots while at least one domain is still kept
+
 ## [0.14.94] — 2026-12-19
 
 - Open the Domains wizard step when you click Domains after choosing a class that grants them

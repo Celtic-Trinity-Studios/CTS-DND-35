@@ -1450,7 +1450,8 @@
   height: 30px;
   padding: 2px 8px;
 }
-.cts-dnd-35.wizard-classic .wizard-add-domain-btn {
+.cts-dnd-35.wizard-classic .wizard-add-domain-btn,
+.cts-dnd-35.wizard-classic .wizard-sacrifice-domain-btn {
   flex: 0 0 auto;
   width: auto;
   height: 30px;

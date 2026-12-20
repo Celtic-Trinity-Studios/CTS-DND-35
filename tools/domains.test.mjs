@@ -8,6 +8,11 @@ import {
   getActorDomains,
   getBonusDomainsForClass,
   getDomainAllowanceForClass,
+  actorHasDomainSpellSlots,
+  domainTradeFeatSlots,
+  filledDomainSlots,
+  getSacrificedDomains,
+  normalizeSacrificedDomains,
   isDomainItem,
   listCastableDomainSpells,
   listDomainSlotRows,
@@ -41,6 +46,14 @@ assert.deepEqual(
   sumDomainAllowance([{ name: "Cleric", level: 5 }, { name: "Wizard", level: 3 }]),
   { total: 2, bonusDomains: [] }
 );
+assert.deepEqual(normalizeSacrificedDomains([" Good ", "good", "Healing", ""]), ["Good", "Healing"]);
+assert.deepEqual(getSacrificedDomains({ flags: { "cts-dnd-35": { sacrificedDomains: ["War"] } } }), ["War"]);
+assert.equal(filledDomainSlots({ selectedCount: 1, sacrificedCount: 1 }), 2);
+assert.equal(domainTradeFeatSlots(2, 2), 2);
+assert.equal(domainTradeFeatSlots(3, 2), 2);
+assert.equal(actorHasDomainSpellSlots({ name: "Cleric" }, { ownedDomainCount: 1, sacrificedCount: 1 }), true);
+assert.equal(actorHasDomainSpellSlots({ name: "Cleric" }, { ownedDomainCount: 0, sacrificedCount: 2 }), false);
+assert.equal(actorHasDomainSpellSlots({ name: "Cleric" }, { ownedDomainCount: 0, sacrificedCount: 0 }), true);
 
 // Parsing SRD HTML
 const srdHtml = `

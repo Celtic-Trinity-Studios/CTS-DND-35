@@ -11,7 +11,7 @@ import {
   skillDefinitionForKey,
 } from "../helpers/skill-specialties.mjs";
 import { getAdjustedCarryingLimits, getLoadBandFromWeight } from "../helpers/carrying-capacity.mjs";
-import { classHasDomainSpellSlots, getActorDomains, resolveDomainData } from "../helpers/domains.mjs";
+import { actorHasDomainSpellSlots, getActorDomains, getSacrificedDomains, resolveDomainData } from "../helpers/domains.mjs";
 import {
   applySpecialClassDefenses,
   buildSpecialClassState,
@@ -1304,7 +1304,10 @@ export class CTSDND35Actor extends Actor {
         spellsKnown: existing.spellsKnown || {},
         expended: existing.expended || {},
         domainExpended: existing.domainExpended || {},
-        hasDomainSlots: classHasDomainSpellSlots(item),
+        hasDomainSlots: actorHasDomainSpellSlots(item, {
+          ownedDomainCount: getActorDomains(this.items).length,
+          sacrificedCount: getSacrificedDomains(this).length
+        }),
       };
     }
 

@@ -319,6 +319,78 @@ export function getActorDomains(actorOrItems) {
   return items.filter(isDomainItem);
 }
 
+export const SACRIFICED_DOMAINS_FLAG = "sacrificedDomains";
+
+/**
+ * Normalize a list of domain names given up for bonus feats.
+ * @param {unknown} raw
+ * @returns {string[]}
+ */
+export function normalizeSacrificedDomains(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  const out = [];
+  const seen = new Set();
+  for (const entry of list) {
+    const name = String(entry?.name ?? entry ?? "").trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out;
+}
+
+/**
+ * Read sacrificed domain names from an actor or a raw flag value.
+ * @param {object|unknown} actorOrFlag
+ * @returns {string[]}
+ */
+export function getSacrificedDomains(actorOrFlag) {
+  if (Array.isArray(actorOrFlag) || actorOrFlag == null) {
+    return normalizeSacrificedDomains(actorOrFlag);
+  }
+  const flagged = actorOrFlag?.getFlag?.("cts-dnd-35", SACRIFICED_DOMAINS_FLAG)
+    ?? actorOrFlag?.flags?.["cts-dnd-35"]?.[SACRIFICED_DOMAINS_FLAG];
+  return normalizeSacrificedDomains(flagged);
+}
+
+/**
+ * Domain slots already filled by kept domains plus domains given up for feats.
+ * @param {{ selectedCount?: number, sacrificedCount?: number }} counts
+ * @returns {number}
+ */
+export function filledDomainSlots({ selectedCount = 0, sacrificedCount = 0 } = {}) {
+  return Math.max(0, Math.floor(Number(selectedCount) || 0))
+    + Math.max(0, Math.floor(Number(sacrificedCount) || 0));
+}
+
+/**
+ * Bonus feat slots granted by giving up domains.
+ * @param {number} sacrificedCount
+ * @param {number} [allowance]
+ * @returns {number}
+ */
+export function domainTradeFeatSlots(sacrificedCount, allowance = Infinity) {
+  const sacrificed = Math.max(0, Math.floor(Number(sacrificedCount) || 0));
+  const cap = Number.isFinite(Number(allowance)) ? Math.max(0, Math.floor(Number(allowance))) : sacrificed;
+  return Math.min(sacrificed, cap);
+}
+
+/**
+ * Domain spell slots remain only while the cleric still keeps at least one domain,
+ * or has not yet given any domain up.
+ * @param {object|string} classDocOrName
+ * @param {{ ownedDomainCount?: number, sacrificedCount?: number }} [state]
+ * @returns {boolean}
+ */
+export function actorHasDomainSpellSlots(classDocOrName, { ownedDomainCount = 0, sacrificedCount = 0 } = {}) {
+  if (!classHasDomainSpellSlots(classDocOrName)) return false;
+  const owned = Math.max(0, Math.floor(Number(ownedDomainCount) || 0));
+  const sacrificed = Math.max(0, Math.floor(Number(sacrificedCount) || 0));
+  return owned > 0 || sacrificed <= 0;
+}
+
 /**
  * Return sorted domain spell rows `{ level, name, domainName }` for a set of domain items.
  * @param {Array<object>} domains

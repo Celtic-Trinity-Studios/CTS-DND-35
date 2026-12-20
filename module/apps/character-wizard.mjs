@@ -7,8 +7,11 @@ import {
 } from "../helpers/skill-specialties.mjs";
 import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import {
+  domainTradeFeatSlots,
+  filledDomainSlots,
   getBonusDomainsForClass,
   getDomainAllowanceForClass,
+  getSacrificedDomains,
   isDomainItem,
   resolveDomainData
 } from "../helpers/domains.mjs";
@@ -212,6 +215,7 @@ export class CharacterWizard extends BaseApplication {
       expandedClassParents: {},
       activeClassUuid: "",
       selectedDomainUuids: [],
+      sacrificedDomains: [],
       domainSearch: "",
       activeDomainUuid: "",
       templateSearch: "",
@@ -518,7 +522,7 @@ export class CharacterWizard extends BaseApplication {
     context.bonusDomainsHint = domainInfo.bonusDomains.length
       ? `Bonus domain note: ${domainInfo.bonusDomains.join(", ")} is typically taken as a bonus domain.`
       : "";
-    if (domainInfo.total > 0 || (this.state.selectedDomainUuids || []).length > 0) {
+    if (domainInfo.total > 0 || (this.state.selectedDomainUuids || []).length > 0 || (this.state.sacrificedDomains || []).length > 0) {
       await this._loadDomainChoices();
     }
     if (this.state.step === WIZARD_DOMAIN_STEP && domainInfo.total <= 0) {
@@ -528,15 +532,23 @@ export class CharacterWizard extends BaseApplication {
     }
     context.showDomainStep = domainInfo.total > 0;
     const selectedDomainSet = new Set(this.state.selectedDomainUuids || []);
+    const sacrificedDomains = this._sacrificedDomainRows();
+    const sacrificedUuidSet = new Set(sacrificedDomains.map((d) => d.uuid).filter(Boolean));
+    const sacrificedNameSet = new Set(sacrificedDomains.map((d) => String(d.name || "").trim().toLowerCase()));
     const domainQuery = String(this.state.domainSearch || "").trim().toLowerCase();
     context.selectedDomains = (this.state.selectedDomainUuids || [])
       .map((uuid) => this.domainChoices.find((d) => d.uuid === uuid))
       .filter(Boolean)
       .map((dom) => ({ ...dom, canRemove: true }));
+    context.sacrificedDomains = sacrificedDomains;
     context.domainChoicesForList = this.state.step === WIZARD_DOMAIN_STEP
       ? this.domainChoices
           .filter((d) => this._domainMatchesSearch(d, domainQuery))
-          .map((d) => ({ ...d, selected: selectedDomainSet.has(d.uuid) }))
+          .map((d) => ({
+            ...d,
+            selected: selectedDomainSet.has(d.uuid),
+            sacrificed: sacrificedUuidSet.has(d.uuid) || sacrificedNameSet.has(String(d.name || "").trim().toLowerCase())
+          }))
       : [];
     const listedDomainUuids = new Set(context.domainChoicesForList.map((d) => d.uuid));
     if (this.state.step === WIZARD_DOMAIN_STEP && this.state.activeDomainUuid && !listedDomainUuids.has(this.state.activeDomainUuid)) {
@@ -545,14 +557,28 @@ export class CharacterWizard extends BaseApplication {
     const activeDomain = this.state.step === WIZARD_DOMAIN_STEP
       ? (this.domainChoices.find((d) => d.uuid === this.state.activeDomainUuid) || context.domainChoicesForList[0] || null)
       : null;
+    const activeSacrificed = Boolean(activeDomain && (
+      sacrificedUuidSet.has(activeDomain.uuid)
+      || sacrificedNameSet.has(String(activeDomain.name || "").trim().toLowerCase())
+    ));
     context.activeDomain = activeDomain
-      ? { ...activeDomain, selected: selectedDomainSet.has(activeDomain.uuid) }
+      ? { ...activeDomain, selected: selectedDomainSet.has(activeDomain.uuid), sacrificed: activeSacrificed }
       : null;
     context.activeDomainUuid = context.activeDomain?.uuid || "";
     context.totalDomainsLoaded = this.domainChoices.length;
-    context.selectedDomainCount = context.selectedDomains.length;
-    context.canAddMoreDomains = domainInfo.total > 0 && context.selectedDomainCount < domainInfo.total;
-    context.domainsComplete = domainInfo.total <= 0 || context.selectedDomainCount >= domainInfo.total;
+    const filledSlots = filledDomainSlots({
+      selectedCount: context.selectedDomains.length,
+      sacrificedCount: sacrificedDomains.length
+    });
+    context.selectedDomainCount = filledSlots;
+    context.canAddMoreDomains = domainInfo.total > 0 && filledSlots < domainInfo.total;
+    context.canSacrificeActiveDomain = Boolean(
+      context.activeDomain
+      && !context.activeDomain.sacrificed
+      && (context.activeDomain.selected || context.canAddMoreDomains)
+    );
+    context.domainsComplete = domainInfo.total <= 0 || filledSlots >= domainInfo.total;
+    context.domainTradeFeatSlots = domainTradeFeatSlots(sacrificedDomains.length, domainInfo.total);
 
     context.startingGold = this._startingGoldContext({
       isLevel0,
@@ -728,7 +754,9 @@ export class CharacterWizard extends BaseApplication {
     context.isFeatTabFeats = context.featTab === "feats";
     context.isFeatTabFlaws = context.featTab === "flaws";
 
-    const bonusFeatSlots = isLevel0 ? 0 : this._countBonusFeatGrants(allFeaturePreviews);
+    const bonusFeatSlots = isLevel0
+      ? 0
+      : this._countBonusFeatGrants(allFeaturePreviews) + (context.domainTradeFeatSlots || 0);
     const featBudget = computeFeatSlotBudget({
       isHuman: this.state.basics.race === "human",
       bonusFeatSlots,
@@ -1269,13 +1297,65 @@ export class CharacterWizard extends BaseApplication {
     return haystack.includes(query);
   }
 
+  _sacrificedDomainRows() {
+    return (this.state.sacrificedDomains || []).map((entry) => {
+      const uuid = String(entry?.uuid || "");
+      const name = String(entry?.name || "").trim();
+      const match = this.domainChoices.find((d) => d.uuid === uuid)
+        || this.domainChoices.find((d) => d.name.toLowerCase() === name.toLowerCase());
+      return {
+        uuid: match?.uuid || uuid,
+        name: match?.name || name,
+        canRestore: true
+      };
+    }).filter((row) => row.name);
+  }
+
+  _filledDomainSlots() {
+    return filledDomainSlots({
+      selectedCount: (this.state.selectedDomainUuids || []).length,
+      sacrificedCount: (this.state.sacrificedDomains || []).length
+    });
+  }
+
   _addSelectedDomain(uuid) {
     if (!uuid) return;
     const allowance = this._getDomainAllowance().total;
     const current = this.state.selectedDomainUuids || [];
-    if (current.includes(uuid) || (allowance > 0 && current.length >= allowance)) return;
+    const sacrificed = this.state.sacrificedDomains || [];
+    if (current.includes(uuid) || sacrificed.some((d) => d.uuid === uuid)) return;
+    if (allowance > 0 && this._filledDomainSlots() >= allowance) return;
     this.state.selectedDomainUuids = [...current, uuid];
     this.state.activeDomainUuid = uuid;
+    this.render();
+  }
+
+  _sacrificeActiveDomain(uuid) {
+    if (!uuid) return;
+    const allowance = this._getDomainAllowance().total;
+    if (allowance <= 0) return;
+    const dom = this.domainChoices.find((d) => d.uuid === uuid);
+    if (!dom) return;
+    const already = (this.state.sacrificedDomains || []).some((d) =>
+      d.uuid === uuid || String(d.name || "").trim().toLowerCase() === dom.name.toLowerCase()
+    );
+    if (already) return;
+    const selected = this.state.selectedDomainUuids || [];
+    const kept = selected.includes(uuid);
+    if (!kept && this._filledDomainSlots() >= allowance) return;
+    this.state.selectedDomainUuids = selected.filter((id) => id !== uuid);
+    this.state.sacrificedDomains = [...(this.state.sacrificedDomains || []), { uuid: dom.uuid, name: dom.name }];
+    this.state.activeDomainUuid = uuid;
+    this.render();
+  }
+
+  _restoreSacrificedDomain(uuid, name = "") {
+    const key = String(name || "").trim().toLowerCase();
+    this.state.sacrificedDomains = (this.state.sacrificedDomains || []).filter((d) => {
+      if (uuid && d.uuid === uuid) return false;
+      if (key && String(d.name || "").trim().toLowerCase() === key) return false;
+      return true;
+    });
     this.render();
   }
 
@@ -1630,8 +1710,11 @@ export class CharacterWizard extends BaseApplication {
     this.state.activeFlawUuid = this.state.selectedFlawUuids[0] || "";
 
     const actorDomains = this.actor.items.filter(isDomainItem);
-    if (actorDomains.length) {
+    const sacrificedNames = getSacrificedDomains(this.actor);
+    if (actorDomains.length || sacrificedNames.length) {
       await this._loadDomainChoices();
+    }
+    if (actorDomains.length) {
       const matchedDomains = [];
       for (const dom of actorDomains) {
         const hit = this.domainChoices.find((d) => d.name.toLowerCase() === String(dom.name || "").trim().toLowerCase());
@@ -1639,6 +1722,10 @@ export class CharacterWizard extends BaseApplication {
       }
       this.state.selectedDomainUuids = [...new Set(matchedDomains)];
     }
+    this.state.sacrificedDomains = sacrificedNames.map((name) => {
+      const hit = this.domainChoices.find((d) => d.name.toLowerCase() === name.toLowerCase());
+      return { uuid: hit?.uuid || "", name: hit?.name || name };
+    });
 
     const actorTemplates = this.actor.items.filter((i) => i.type === "template");
     if (actorTemplates.length) {
@@ -2400,6 +2487,10 @@ export class CharacterWizard extends BaseApplication {
       if ((this.state.selectedDomainUuids || []).length > maxDomains) {
         this.state.selectedDomainUuids = (this.state.selectedDomainUuids || []).slice(0, maxDomains);
       }
+      const kept = (this.state.selectedDomainUuids || []).length;
+      if ((this.state.sacrificedDomains || []).length > Math.max(0, maxDomains - kept)) {
+        this.state.sacrificedDomains = (this.state.sacrificedDomains || []).slice(0, Math.max(0, maxDomains - kept));
+      }
       this.render();
     });
 
@@ -2437,6 +2528,21 @@ export class CharacterWizard extends BaseApplication {
         return;
       }
       this._addSelectedDomain(uuid);
+    });
+
+    html.find(".wizard-sacrifice-domain-btn").click((ev) => {
+      ev.preventDefault();
+      const uuid = this.state.activeDomainUuid || html.find(".domain-choice.active")[0]?.dataset?.uuid || "";
+      if (!uuid) {
+        ui.notifications?.warn("Select a domain from the list first.");
+        return;
+      }
+      this._sacrificeActiveDomain(uuid);
+    });
+
+    html.find(".wizard-restore-domain-btn").click((ev) => {
+      ev.preventDefault();
+      this._restoreSacrificedDomain(ev.currentTarget.dataset.uuid || "", ev.currentTarget.dataset.name || "");
     });
 
     html.find(".set-template-kind-filter").click((ev) => {
@@ -3218,6 +3324,15 @@ export class CharacterWizard extends BaseApplication {
         domainItems.push(domData);
       }
       if (domainItems.length) await this.actor.createEmbeddedDocuments("Item", domainItems);
+    }
+    if (!isLevel0) {
+      const sacrificedNames = (this.state.sacrificedDomains || []).map((d) => String(d.name || "").trim()).filter(Boolean);
+      const sacrificedKeys = new Set(sacrificedNames.map((name) => name.toLowerCase()));
+      const dropIds = this.actor.items
+        .filter((item) => isDomainItem(item) && sacrificedKeys.has(String(item.name || "").trim().toLowerCase()))
+        .map((item) => item.id);
+      if (dropIds.length) await this.actor.deleteEmbeddedDocuments("Item", dropIds);
+      await this.actor.setFlag("cts-dnd-35", "sacrificedDomains", sacrificedNames);
     }
     if (this.state.selectedSpellUuids.length) {
       const existingSpellNames = new Set(this.actor.items.filter((i) => i.type === "spell").map((i) => i.name.toLowerCase()));

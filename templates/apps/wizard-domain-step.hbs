@@ -4,7 +4,7 @@
 {{#if bonusDomainsHint}}
 <p class="notes">{{bonusDomainsHint}}</p>
 {{/if}}
-<p class="notes">Choose {{domainAllowance}} domain{{#unless (cts-eq domainAllowance 1)}}s{{/unless}} ({{selectedDomainCount}} / {{domainAllowance}}). Click a domain to read its granted power, bonus class skills, and domain spells.</p>
+<p class="notes">Choose {{domainAllowance}} domain{{#unless (cts-eq domainAllowance 1)}}s{{/unless}} ({{selectedDomainCount}} / {{domainAllowance}} filled). Click a domain to read its granted power, bonus class skills, and domain spells. You may give up a domain for a bonus feat; that domain’s granted power, class skills, and domain spells are lost.</p>
 {{#unless totalDomainsLoaded}}
 <div class="notes">No domains found in enabled compendiums. Enable a domain pack or create a Feature item with type <code>domain</code>.</div>
 {{else}}
@@ -24,6 +24,7 @@
           </span>
           <span class="class-choice-tags">
             {{#if dom.selected}}<span class="wizard-class-tag">Added</span>{{/if}}
+            {{#if dom.sacrificed}}<span class="wizard-class-tag">Given up</span>{{/if}}
           </span>
         </div>
         {{/each}}
@@ -65,8 +66,11 @@
       {{/if}}
     </div>
     <div class="wizard-inline-actions" style="margin-top:8px;">
-      <button type="button" class="cts-btn wizard-add-domain-btn"{{#unless activeDomain}} disabled{{/unless}}{{#if activeDomain.selected}} disabled{{/if}}{{#unless canAddMoreDomains}}{{#unless activeDomain.selected}} disabled{{/unless}}{{/unless}}>
+      <button type="button" class="cts-btn wizard-add-domain-btn"{{#unless activeDomain}} disabled{{/unless}}{{#if activeDomain.selected}} disabled{{/if}}{{#if activeDomain.sacrificed}} disabled{{/if}}{{#unless canAddMoreDomains}}{{#unless activeDomain.selected}} disabled{{/unless}}{{/unless}}>
         <i class="fas fa-plus"></i> {{#if activeDomain.selected}}Domain Added{{else}}Add Domain{{/if}}
+      </button>
+      <button type="button" class="cts-btn secondary wizard-sacrifice-domain-btn"{{#unless canSacrificeActiveDomain}} disabled{{/unless}} title="Give up this domain for a bonus feat">
+        Give Up for a Feat
       </button>
     </div>
     <div class="wizard-selected-classes">
@@ -85,8 +89,21 @@
       {{else}}
         <div class="notes">No domains selected yet.</div>
       {{/if}}
+      {{#if sacrificedDomains.length}}
+      <div class="wizard-selected-classes-head" style="margin-top:6px;">
+        <strong>Given Up for Feats ({{sacrificedDomains.length}})</strong>
+      </div>
+        {{#each sacrificedDomains as |dom|}}
+        <div class="wizard-selected-class-row">
+          <span class="wizard-selected-class-name">{{dom.name}} <span class="notes">— bonus feat</span></span>
+          {{#if dom.canRestore}}
+          <button type="button" class="cts-btn secondary wizard-restore-domain-btn" data-uuid="{{dom.uuid}}" data-name="{{dom.name}}" title="Take this domain back">Restore</button>
+          {{/if}}
+        </div>
+        {{/each}}
+      {{/if}}
       {{#unless domainsComplete}}
-      <div class="notes">Choose the remaining domains to finish this step.</div>
+      <div class="notes">Choose or give up the remaining domains to finish this step.</div>
       {{/unless}}
     </div>
   </div>

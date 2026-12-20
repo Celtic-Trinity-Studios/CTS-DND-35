@@ -158,7 +158,7 @@
       {{/if}}
       {{#if this.domainAllowance}}
       <div class="cts-class-domains-block" style="margin-top:12px;">
-        <h4><i class="fas fa-sun"></i> Domains ({{this.ownedDomains.length}} / {{this.domainAllowance}})</h4>
+        <h4><i class="fas fa-sun"></i> Domains ({{this.ownedDomains.length}} kept{{#if this.sacrificedDomains.length}}, {{this.sacrificedDomains.length}} given up{{/if}} / {{this.domainAllowance}})</h4>
         {{#if this.ownedDomains.length}}
         <div class="cts-class-feature-list">
           {{#each this.ownedDomains}}
@@ -166,6 +166,7 @@
             <span class="item-name item-roll"><strong>{{this.name}}</strong>{{#if this.grantedPower}} <span class="notes">— {{this.grantedPower}}</span>{{/if}}</span>
             <span class="cts-line-controls">
               {{#if @root.editable}}
+              <a class="domain-give-up-feat" title="Give up this domain for a bonus feat"><i class="fas fa-gift"></i></a>
               <a class="item-edit" title="Edit domain"><i class="fas fa-edit"></i></a>
               <a class="item-delete" title="Remove domain"><i class="fas fa-trash"></i></a>
               {{/if}}
@@ -174,7 +175,10 @@
           {{/each}}
         </div>
         {{else}}
-        <p class="cts-tab-hint">No domains chosen yet. Drag <strong>Domain</strong> items from the <strong>3.5e SRD Domains</strong> compendium (or use Compendium Search) onto this sheet.</p>
+        <p class="cts-tab-hint">No domains kept. Drag <strong>Domain</strong> items from the <strong>3.5e SRD Domains</strong> compendium onto this sheet, or give a domain up for a bonus feat while choosing domains.</p>
+        {{/if}}
+        {{#if this.sacrificedDomains.length}}
+        <p class="cts-tab-hint">Given up for a bonus feat: {{#each this.sacrificedDomains}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}. Those domains no longer grant powers, class skills, or domain spells.</p>
         {{/if}}
         {{#if this.domainSpellRows.length}}
         <details class="cts-class-upcoming" style="margin-top:6px;">

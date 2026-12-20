@@ -101,6 +101,29 @@ test("buildClassTabEntries handles level 0 classes without negative progression 
   assert.equal(formatClassLevelSummary([rogue]), "Rogue 0");
 });
 
+test("buildClassTabEntries tracks sacrificed domains and drops domain slots when none remain", () => {
+  const [kept, givenUp] = [
+    buildClassTabEntries({
+      classes: [{ _id: "c1", name: "Cleric", system: { level: 1, hitDie: "d8" } }],
+      features: [
+        { _id: "d1", name: "Healing", type: "feature", system: { featureType: "domain", grantedPower: "Heal." } },
+      ],
+      sacrificedDomains: ["War"],
+    })[0],
+    buildClassTabEntries({
+      classes: [{ _id: "c1", name: "Cleric", system: { level: 1, hitDie: "d8" } }],
+      features: [],
+      sacrificedDomains: ["Healing", "War"],
+    })[0],
+  ];
+  assert.equal(kept.domainAllowance, 2);
+  assert.deepEqual(kept.sacrificedDomains, ["War"]);
+  assert.equal(kept.ownedDomains.length, 1);
+  assert.equal(kept.hasDomainSlots, true);
+  assert.equal(givenUp.hasDomainSlots, false);
+  assert.deepEqual(givenUp.sacrificedDomains, ["Healing", "War"]);
+});
+
 test("buildClassTabEntries partitions owned features, unlocked grants, and upcoming features", () => {
   const [rogue] = buildClassTabEntries({
     classes: [

@@ -275,7 +275,7 @@
           </div>
           {{/unless}}
           {{#if domainAllowance}}
-          <div class="notes wizard-class-limit-note">This class grants domains. Open <strong>Domains</strong> under Class to choose them and read their descriptions. ({{selectedDomainCount}} / {{domainAllowance}} chosen)</div>
+          <div class="notes wizard-class-limit-note">This class grants domains. Open <strong>Domains</strong> under Class to choose them, read their descriptions, or give one up for a bonus feat. ({{selectedDomainCount}} / {{domainAllowance}} filled)</div>
           {{/if}}
           {{#if showDivineWarlockChoice}}
           <div class="wizard-selected-classes" style="margin-top:8px;">
@@ -621,7 +621,7 @@
         {{#if featsOverspent}}
         <span style="color:#c94c4c;">Too many feats selected ({{selectedFeats.length}} / {{featSlots}}). Remove a feat{{#if isLevel0}}, buy an extra feat,{{/if}} or take an optional flaw.</span>
         {{else if featsRemaining}}
-        Choose feats. Remaining: <strong>{{featsRemaining}}</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}{{#if level0BoughtFeats}} (includes +{{level0BoughtFeats}} bought with stat points){{/if}}.
+        Choose feats. Remaining: <strong>{{featsRemaining}}</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}{{#if domainTradeFeatSlots}} (includes +{{domainTradeFeatSlots}} from domains given up){{/if}}{{#if level0BoughtFeats}} (includes +{{level0BoughtFeats}} bought with stat points){{/if}}.
         {{else}}
         No more feats may be added. Remaining: <strong>0</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}{{#if level0BoughtFeats}} (includes +{{level0BoughtFeats}} bought with stat points){{/if}}.
         {{/if}}

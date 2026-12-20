@@ -9,7 +9,7 @@ import {
   slugifyClassKey,
 } from "./combat-rules.mjs";
 import { CTSDND35 } from "./config.mjs";
-import { classHasDomainSpellSlots, collectDomainSpellRows, getDomainAllowanceForClass, isDomainItem, resolveDomainData } from "./domains.mjs";
+import { actorHasDomainSpellSlots, collectDomainSpellRows, getDomainAllowanceForClass, isDomainItem, normalizeSacrificedDomains, resolveDomainData } from "./domains.mjs";
 import { getClassFeatureGrants, normalizeClassSkillKeys } from "./progression-rules.mjs";
 import { isVariantClass } from "./srd-variant-classes.mjs";
 import { preparationForClass } from "./table-combat.mjs";
@@ -110,6 +110,7 @@ export function buildClassTabEntries({
   spellcastingSummary = [],
   specialClasses = null,
   actorSystem = {},
+  sacrificedDomains = [],
   config = CTSDND35,
 } = {}) {
   const safeClasses = Array.isArray(classes) ? classes : [];
@@ -152,7 +153,7 @@ export function buildClassTabEntries({
 
     // Embedded feature items belonging to this class
     const domainAllowance = getDomainAllowanceForClass(cls, level);
-    const hasDomainSlots = classHasDomainSpellSlots(cls);
+    const classSacrificedDomains = domainAllowance > 0 ? normalizeSacrificedDomains(sacrificedDomains) : [];
     const ownedFeatures = safeFeatures
       .filter((feat) => {
         if (isDomainItem(feat)) return false;
@@ -184,6 +185,10 @@ export function buildClassTabEntries({
           })
           .sort((a, b) => a.name.localeCompare(b.name))
       : [];
+    const hasDomainSlots = actorHasDomainSpellSlots(cls, {
+      ownedDomainCount: ownedDomains.length,
+      sacrificedCount: classSacrificedDomains.length
+    });
 
     const ownedNames = new Set(ownedFeatures.map((f) => f.name.toLowerCase()));
     const unlockedGrants = getClassFeatureGrants(sys, 0, level).filter(
@@ -392,6 +397,7 @@ export function buildClassTabEntries({
       domainAllowance,
       hasDomainSlots,
       ownedDomains,
+      sacrificedDomains: classSacrificedDomains,
       domainSpellRows,
       alignmentReq,
       bab,
