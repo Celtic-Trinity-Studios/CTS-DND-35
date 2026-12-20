@@ -231,8 +231,15 @@
     "Help.SidebarLabel": "CTS 3.5e SRD — Help",
     "Help.MenuName": "System Help",
     "Help.MenuLabel": "Open",
-    "Help.MenuHint": "Open the CTS 3.5e SRD in-game help guide (merchants, coins, trade modifiers, and troubleshooting).",
-    "Help.Intro": "This window explains how to use built-in world features for this system: the calendar, token lights, merchant shops, coins, and trade modifiers. Open it from the sidebar gear → Settings tab → Help and Documentation (CTS 3.5e SRD — Help), or from Game Settings → Configure Settings.",
+    "Help.MenuHint": "Open the CTS 3.5e SRD in-game help guide (character images, merchants, coins, trade modifiers, and troubleshooting).",
+    "Help.Intro": "This window explains how to use built-in world features for this system: character images, the calendar, token lights, merchant shops, coins, and trade modifiers. Open it from the sidebar gear → Settings tab → Help and Documentation (CTS 3.5e SRD — Help), or from Game Settings → Configure Settings.",
+
+    "Help.PortraitH2": "Character and token image",
+    "Help.PortraitLead": "Players can set their own character picture. The same image is used on the sheet and on the token.",
+    "Help.Portrait1": "Open your character sheet and click the portrait in the top-right corner.",
+    "Help.Portrait2": "Choose Upload image and pick a PNG, JPEG, WebP, or GIF from your computer.",
+    "Help.Portrait3": "The Character Wizard can also set the image on the first step, next to the character name.",
+    "Help.PortraitNote": "If you cannot upload files yourself, the active GM completes the upload for your owned character. A GM needs to be online for that.",
 
     "Help.CalendarH2": "Calendar and time of day",
     "Help.CalendarLead": "The world clock keeps running while you play, so timed buffs expire and outdoor scenes can change from day to night.",
@@ -692,6 +699,23 @@
     "Help.Light1": "Add the light source to the character or NPC inventory.",
     "Help.Light2": "Check Equipped on that item.",
     "Help.Light3": "Select the token and click the light button on the token HUD.",
-    "Help.LightNote": "If more than one light is equipped, the token uses the one with the longest shadowy radius. Custom lights can be set on the item sheet."
+    "Help.LightNote": "If more than one light is equipped, the token uses the one with the longest shadowy radius. Custom lights can be set on the item sheet.",
+
+    "Portrait.Title": "Character and token image",
+    "Portrait.Hint": "Upload a picture from your computer. It becomes this character's sheet portrait and token image.",
+    "Portrait.SheetHint": "Click to change the character and token image",
+    "Portrait.WizardLabel": "Character and token image",
+    "Portrait.Upload": "Upload image",
+    "Portrait.Browse": "Choose existing",
+    "Portrait.Cancel": "Cancel",
+    "Portrait.Uploading": "Uploading character image…",
+    "Portrait.Updated": "{name} now uses the new character and token image.",
+    "Portrait.InvalidFile": "Choose a PNG, JPEG, WebP, or GIF image under 8 MB.",
+    "Portrait.TooLarge": "That image is still too large after resizing. Try a smaller picture.",
+    "Portrait.UploadFailed": "Could not upload that character image.",
+    "Portrait.NoPermission": "You can only change the image on a character you own.",
+    "Portrait.ErrorNoGm": "An active GM is required to upload your character image right now.",
+    "Portrait.ErrorTimeout": "Timed out waiting for the GM to upload your character image.",
+    "Portrait.ErrorGeneric": "Could not update the character image."
   }
 }

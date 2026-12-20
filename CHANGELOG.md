@@ -7,6 +7,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.98] — 2026-12-19
+
+- Players can upload their own character image from the sheet portrait or the Character Wizard
+- The uploaded picture is used for both the character portrait and the token
+- If a player cannot upload files, the active GM completes the upload for a character that player owns
+
 ## [0.14.97] — 2026-12-19
 
 - Add a token light button that turns an equipped light source on or off

@@ -106,7 +106,7 @@
       </div>
       {{/if}}
     </div>
-    <img class="cts-portrait" src="{{actor.img}}" data-edit="img" title="{{actor.name}}" />
+    <img class="cts-portrait" src="{{actor.img}}" data-edit="img" title="{{#if editable}}{{localize "CTSDND35.Portrait.SheetHint"}}{{else}}{{actor.name}}{{/if}}" />
   </header>
 
   <nav class="sheet-tabs tabs cts-pc-sheet-tabs" data-group="primary">

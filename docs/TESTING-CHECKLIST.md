@@ -36,6 +36,7 @@ Use this to regression-test **what the system already implements** after updates
 | ☐ | Create **Character** and **NPC** actors; open sheets. | Tabs render (Main, Combat, Skills, Features, Inventory, Status, Details); no blank sheet. |
 | ☐ | **Character:** header **Level** matches sum of **Class** item levels. | Totals stay in sync when you add or level classes. |
 | ☐ | **NPC:** Inventory shows merchant block when applicable; Bio/identity where duplicated. | Matches your sheet layout; saves without errors. |
+| ☐ | As a **player**, click an owned character portrait and upload an image. | Sheet portrait and token image both update. A GM must be online if the player cannot upload files. |
 
 ---
 

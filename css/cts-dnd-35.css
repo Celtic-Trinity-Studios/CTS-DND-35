@@ -2967,6 +2967,57 @@ select.cts-actor-group-filter {
   border: 1px solid #7d6a35;
 }
 
+.cts-dnd-35.sheet.editable .cts-portrait {
+  cursor: pointer;
+}
+
+.cts-dnd-35.sheet.editable .cts-portrait:hover {
+  border-color: #ead7a5;
+  box-shadow: 0 0 0 1px rgba(234, 215, 165, 0.45);
+}
+
+.cts-portrait-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.cts-portrait-dialog-preview {
+  width: 140px;
+  height: 140px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #7d6a35;
+}
+
+.cts-portrait-dialog p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.cts-wizard-portrait-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #4a657e;
+  border-radius: 6px;
+  background: #20344a;
+  color: #e6f0ff;
+  cursor: pointer;
+}
+
+.cts-wizard-portrait-btn img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #7d6a35;
+}
+
 .cts-top-grid {
   display: grid;
   grid-template-columns: 1fr 1.3fr;

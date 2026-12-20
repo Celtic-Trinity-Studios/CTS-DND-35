@@ -64,6 +64,7 @@ import {
   setActorSpellCraftingPool,
   setClassXpPercent,
 } from "../utils/class-xp.mjs";
+import { promptActorPortrait } from "../helpers/actor-portrait.mjs";
 
 export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
@@ -490,6 +491,17 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         }))
         .filter((r) => r.race.length > 0 || r.tradePct !== 0 || r.notes.length > 0);
     }
+  }
+
+  /** @override */
+  async _onEditImage(event) {
+    const attr = event.currentTarget?.dataset?.edit;
+    if (attr === "img") {
+      if (!this.isEditable) return;
+      event.preventDefault();
+      return promptActorPortrait(this.actor, { token: this.token ?? null });
+    }
+    return super._onEditImage(event);
   }
 
   /** @override */

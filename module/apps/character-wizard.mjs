@@ -38,6 +38,7 @@ import { groupClassesWithVariants, isVariantClass } from "../helpers/srd-variant
 import { TEMPLATE_KINDS, formatTemplateSummary, normalizeTemplateSystem } from "../helpers/creature-templates.mjs";
 import { applyTemplateToActor } from "../utils/apply-template.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
+import { promptActorPortrait } from "../helpers/actor-portrait.mjs";
 import { createEmptyGridState, getGridLine, getLineSum, getLineValues, gridHasUnrerolledLowFaces } from "../helpers/ability-grid.mjs";
 import { AbilityGridApp } from "./ability-grid-app.mjs";
 import { formatSourceLabel, getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
@@ -186,7 +187,8 @@ export class CharacterWizard extends BaseApplication {
         race: "human",
         alignment: "tn",
         deity: "",
-        size: "med"
+        size: "med",
+        img: actor.img || "icons/svg/mystery-man.svg"
       },
       raceFilter: "all",
       customRace: {
@@ -294,6 +296,7 @@ export class CharacterWizard extends BaseApplication {
     const showUnavailable = this.state.showUnavailable === true;
     context.actor = this.actor;
     context.state = this.state;
+    context.portraitImg = this.state.basics.img || this.actor.img || "icons/svg/mystery-man.svg";
     context.config = CTSDND35;
     context.isLevel0 = isLevel0;
     context.allowGestalt = allowGestalt;
@@ -1637,6 +1640,7 @@ export class CharacterWizard extends BaseApplication {
       alignment: actorSystem.details?.alignment || "tn",
       deity: actorSystem.details?.deity || "",
       size: actorSystem.traits?.size || hydratedDef?.size || "med",
+      img: this.actor.img || "icons/svg/mystery-man.svg",
     };
 
     const raceMods = hydratedDef?.abilities || {};
@@ -2407,6 +2411,14 @@ export class CharacterWizard extends BaseApplication {
     html.find(".wizard-summary-chip").click((ev) => {
       ev.preventDefault();
       this._goToWizardStep(ev.currentTarget.dataset.step);
+    });
+
+    html.find(".cts-wizard-portrait-btn").click(async (ev) => {
+      ev.preventDefault();
+      const path = await promptActorPortrait(this.actor);
+      if (!path) return;
+      this.state.basics.img = path;
+      this.render();
     });
 
     html.find(".gender-choice").click((ev) => {

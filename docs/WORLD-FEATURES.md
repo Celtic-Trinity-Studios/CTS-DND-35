@@ -11,7 +11,19 @@ From a script macro or the console: `game.ctsdnd35.openHelp()`.
 
 ---
 
-This guide is for **GMs and players** setting up and playing with world-facing mechanics that ship in the system (calendar, merchant shops, coin, and trade modifiers). It assumes your game is already using the **CTS 3.5e SRD** system.
+This guide is for **GMs and players** setting up and playing with world-facing mechanics that ship in the system (character images, calendar, merchant shops, coin, and trade modifiers). It assumes your game is already using the **CTS 3.5e SRD** system.
+
+---
+
+## Character and token image
+
+Players can upload their own character picture. The same image is used on the sheet portrait and on the token.
+
+1. Open the character sheet and click the portrait in the top-right corner.
+2. Choose **Upload image** and pick a PNG, JPEG, WebP, or GIF from your computer.
+3. The Character Wizard can also set the image on the first step, next to the character name.
+
+If a player cannot upload files with Foundry's default permissions, the active GM completes the upload for a character that player owns. A GM needs to be online for that.
 
 ---
 

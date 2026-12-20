@@ -86,6 +86,11 @@ import {
   registerUserConfigSockets,
 } from "./hooks/user-config.mjs";
 import {
+  ensurePortraitUploadFolders,
+  registerActorPortraitSockets,
+  syncDefaultTokenPortraitsForExistingWorld,
+} from "./helpers/actor-portrait.mjs";
+import {
   registerTokenPlacementHooks,
   registerTokenPlacementSockets,
   startPlaceActorOnMap,
@@ -260,6 +265,7 @@ Hooks.once("init", function () {
   registerSpellAreaSockets();
   registerSpellAutomationSockets();
   registerUserConfigSockets();
+  registerActorPortraitSockets();
   registerTokenPlacementSockets();
   registerTeleportPadSockets();
   registerCritFumbleChatHooks();
@@ -823,6 +829,10 @@ Hooks.once("init", function () {
       patch["prototypeToken.width"] = grid.width;
       patch["prototypeToken.height"] = grid.height;
     }
+    if (foundry.utils.getProperty(data, "prototypeToken.texture.src") === undefined) {
+      const portrait = String(data.img || document.img || "").trim();
+      if (portrait) patch["prototypeToken.texture.src"] = portrait;
+    }
     if (Object.keys(patch).length) document.updateSource(patch);
   });
 
@@ -891,6 +901,12 @@ Hooks.once("ready", async function () {
   if (!game.user?.isGM) return;
 
   await ensurePlayerActorCreatePermission();
+  await ensurePortraitUploadFolders();
+  try {
+    await syncDefaultTokenPortraitsForExistingWorld();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Unable to sync existing character token images.", err);
+  }
   await syncAllCharactersLevelUpStatus();
 
   if (!game.settings.get("cts-dnd-35", "tokenSizesMigrated")) {
