@@ -62,8 +62,10 @@ import {
   isEpicLevelUnlocked,
   isEpicSpell,
   normalizeClassSkillKeys,
-  evaluateClassAvailability
+  evaluateClassAvailability,
+  raceRequirementMatches
 } from "../helpers/progression-rules.mjs";
+import { resolveClassCombatProgression } from "../helpers/combat-rules.mjs";
 import {
   getSpellClassLevelEntries,
   getSpellPickCapsByLevel,
@@ -664,7 +666,7 @@ export class CharacterWizard extends BaseApplication {
     } else if (this.state.selectedFlawUuids.length > maxFlaws) {
       this.state.selectedFlawUuids = this.state.selectedFlawUuids.slice(0, maxFlaws);
     }
-    const knownFeatNames = getKnownFeatNames(this.actor);
+    const knownFeatNames = this._projectedKnownFeatNames();
     const visibleBaseFeats = epicUnlocked
       ? this.featChoices
       : this.featChoices.filter((f) => !isEpicFeat(f));
@@ -1191,6 +1193,7 @@ export class CharacterWizard extends BaseApplication {
         description: this._descriptionText(doc.system?.description),
         skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
         classSkills: normalizeClassSkillKeys(doc.system?.classSkills, CTSDND35.skills),
+        system: foundry.utils.deepClone(doc.system || {}),
         spellcastingType: (() => {
           const system = foundry.utils.deepClone(doc.system || {});
           hydrateSpecialClassSystem(doc.name, system);
@@ -1897,27 +1900,11 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _isClassAvailable(classChoice) {
-    const raceLabel = this._getActiveRaceDef().label || this.actor.system?.details?.race || "";
-    const alignment = this.state.basics.alignment || this.actor.system?.details?.alignment || "";
-    const knownFeatNames = getKnownFeatNames(this.actor);
-    for (const uuid of this.state.selectedFeatUuids || []) {
-      const feat = this.featChoices.find((f) => f.uuid === uuid);
-      if (feat?.name) knownFeatNames.add(feat.name.toLowerCase());
-    }
+    const projected = this._projectedFeatCheckState();
     return evaluateClassAvailability({
       requirements: classChoice?.requirements || {},
-      actor: {
-        system: {
-          ...(this.actor.system || {}),
-          details: {
-            ...(this.actor.system?.details || {}),
-            race: raceLabel,
-            alignment
-          }
-        },
-        items: this.actor.items
-      },
-      knownFeatNames,
+      actor: projected.actor,
+      knownFeatNames: this._projectedKnownFeatNames(),
       ignoreAlignmentRestrictions: getHouseRules().ignoreAlignmentRestrictions,
       skillCatalog: CTSDND35.skills,
       totalLevel: this._getTotalCharacterLevel(),
@@ -1938,8 +1925,8 @@ export class CharacterWizard extends BaseApplication {
     for (const requirements of this._selectedClassRequirements()) {
       const reqRace = String(requirements.req_race || "").trim();
       if (!reqRace || reqRace.toLowerCase() === "none") continue;
-      const races = reqRace.split(",").map((entry) => entry.trim().toLowerCase()).filter(Boolean);
-      if (races.length && !races.some((entry) => race.includes(entry))) {
+      const races = reqRace.split(/\s+or\s+|,/i).map((entry) => entry.replace(/^or\s+/i, "").trim()).filter(Boolean);
+      if (races.length && !races.some((entry) => raceRequirementMatches(race, entry))) {
         reasons.push(`Race requirement: ${reqRace}`);
       }
     }
@@ -2074,6 +2061,152 @@ export class CharacterWizard extends BaseApplication {
     });
   }
 
+  _projectedKnownFeatNames() {
+    const known = getKnownFeatNames(this.actor);
+    for (const uuid of [...(this.state.selectedFeatUuids || []), ...(this.state.selectedFlawUuids || [])]) {
+      const feat = this.featChoices.find((f) => f.uuid === uuid) || this.flawChoices.find((f) => f.uuid === uuid);
+      if (feat?.name) known.add(String(feat.name).toLowerCase());
+    }
+    return known;
+  }
+
+  _projectedFeatCheckState() {
+    const raceDef = this._getActiveRaceDef();
+    const allowGestalt = !this.state.level0Mode && game.settings.get("cts-dnd-35", "enableGestalt");
+    const chosen = this._getChosenClasses(allowGestalt);
+    const skills = foundry.utils.deepClone(this.actor.system?.skills || {});
+    const writeRanks = (key, label) => {
+      const primary = Number(this.state.skillRanks?.primary?.[key]) || 0;
+      const secondary = allowGestalt ? (Number(this.state.skillRanks?.secondary?.[key]) || 0) : 0;
+      skills[key] = { ...(skills[key] || {}), ranks: primary + secondary, label: label || skills[key]?.label || key };
+    };
+    for (const [key, def] of Object.entries(CTSDND35.skills || {})) writeRanks(key, def.label);
+    for (const spec of this.state.skillSpecialties || []) writeRanks(spec.key, spec.label || spec.specialty);
+
+    const items = Array.from(this.actor.items || []);
+    const seen = new Set(items.map((item) => `${item.type}:${String(item.name || "").toLowerCase()}`));
+    const pushItem = (item) => {
+      const key = `${item.type}:${String(item.name || "").toLowerCase()}`;
+      if (!item.name || seen.has(key)) return;
+      seen.add(key);
+      items.push(item);
+    };
+
+    let totalBab = 0;
+    let bestBab = 0;
+    const classSave = { fort: 0, ref: 0, will: 0 };
+    const bestSave = { fort: 0, ref: 0, will: 0 };
+    const spellClasses = { ...(this.actor.system?.spellcasting?.classes || {}) };
+    for (const entry of chosen) {
+      const cls = this.classChoices.find((choice) => choice.uuid === entry.uuid);
+      if (!cls) continue;
+      const system = cls.system || {};
+      pushItem({ type: "class", name: cls.name, system: { ...system, level: entry.level } });
+      const progression = resolveClassCombatProgression(cls.name, system);
+      const level = Math.max(0, Math.floor(Number(entry.level) || 0));
+      const babTable = CTSDND35.babProgression[progression.bab] || CTSDND35.babProgression.med;
+      const babValue = level > 0 ? (babTable[Math.min(level, 20) - 1] || 0) : 0;
+      totalBab += babValue;
+      bestBab = Math.max(bestBab, babValue);
+      for (const saveKey of ["fort", "ref", "will"]) {
+        const prog = progression.saves?.[saveKey] === "high" ? "high" : "low";
+        const table = CTSDND35.saveProgression[prog] || CTSDND35.saveProgression.low;
+        const saveValue = level > 0 ? (table[Math.min(level, 20) - 1] || 0) : 0;
+        classSave[saveKey] += saveValue;
+        bestSave[saveKey] = Math.max(bestSave[saveKey], saveValue);
+      }
+      for (const grant of getClassFeatureGrants(system, 0, level)) {
+        pushItem({ type: "feature", name: grant.name, system: {} });
+      }
+      const casting = getSpellcastingProgression(system, cls.name, level, this.actor.system?.spellcasting);
+      if (casting) spellClasses[casting.key] = casting.data;
+    }
+    if (allowGestalt && chosen.length > 1) {
+      totalBab = bestBab;
+      classSave.fort = bestSave.fort;
+      classSave.ref = bestSave.ref;
+      classSave.will = bestSave.will;
+    }
+    const racialHd = Math.max(0, Math.floor(Number(raceDef.rhd) || 0));
+    if (racialHd) {
+      const racialTable = CTSDND35.babProgression.med;
+      totalBab += racialTable[Math.min(racialHd, 20) - 1] || 0;
+    }
+
+    for (const uuid of [...(this.state.selectedFeatUuids || []), ...(this.state.selectedFlawUuids || [])]) {
+      const feat = this.featChoices.find((f) => f.uuid === uuid) || this.flawChoices.find((f) => f.uuid === uuid);
+      if (feat?.name) pushItem({ type: "feat", name: feat.name, system: {} });
+    }
+    for (const uuid of this.state.selectedDomainUuids || []) {
+      const dom = this.domainChoices.find((d) => d.uuid === uuid);
+      if (!dom?.name) continue;
+      pushItem({ type: "feature", name: dom.name, system: {} });
+      pushItem({ type: "feature", name: `${dom.name} Domain`, system: {} });
+    }
+
+    const size = this.state.basics.race === "custom"
+      ? (this.state.basics.size || raceDef.size || "med")
+      : (raceDef.size || this.state.basics.size || "med");
+    const speed = Math.max(5, Math.floor(Number(raceDef.speed) || 30));
+    return {
+      bab: totalBab,
+      actor: {
+        system: {
+          ...(this.actor.system || {}),
+          details: {
+            ...(this.actor.system?.details || {}),
+            race: raceDef.label || this.actor.system?.details?.race || "",
+            alignment: this.state.basics.alignment || this.actor.system?.details?.alignment || "",
+            racialHd
+          },
+          skills,
+          traits: {
+            ...(this.actor.system?.traits || {}),
+            size
+          },
+          attributes: {
+            ...(this.actor.system?.attributes || {}),
+            bab: { ...(this.actor.system?.attributes?.bab || {}), total: totalBab },
+            speed: {
+              ...(this.actor.system?.attributes?.speed || {}),
+              land: {
+                ...(this.actor.system?.attributes?.speed?.land || {}),
+                base: speed,
+                total: speed
+              }
+            },
+            savingThrows: {
+              fort: { ...(this.actor.system?.attributes?.savingThrows?.fort || {}), base: classSave.fort },
+              ref: { ...(this.actor.system?.attributes?.savingThrows?.ref || {}), base: classSave.ref },
+              will: { ...(this.actor.system?.attributes?.savingThrows?.will || {}), base: classSave.will }
+            }
+          },
+          spellcasting: {
+            ...(this.actor.system?.spellcasting || {}),
+            classes: spellClasses
+          }
+        },
+        items
+      }
+    };
+  }
+
+  _evaluateWizardFeatPrerequisites(feat, finalAbilities, knownFeatNames = this._projectedKnownFeatNames()) {
+    const projected = this._projectedFeatCheckState();
+    return evaluateFeatPrerequisites({
+      prereqText: feat?.prerequisites,
+      abilities: Object.fromEntries(Object.entries(finalAbilities || {}).map(([k, v]) => [k, { value: v }])),
+      bab: projected.bab,
+      totalLevel: this._getTotalCharacterLevel(),
+      knownFeatNames,
+      allFeatNames: this._allFeatNames ??= this.featChoices.map((f) => f.name),
+      featName: feat?.name,
+      featType: feat?.type,
+      actor: projected.actor,
+      skillCatalog: CTSDND35.skills
+    });
+  }
+
   _filteredFeatsList(finalAbilities, knownFeatNames, showUnavailable) {
     const featSearch = this.state.featSearch.trim().toLowerCase();
     const epicUnlocked = this._isEpicUnlocked();
@@ -2087,23 +2220,8 @@ export class CharacterWizard extends BaseApplication {
       const typeOk = this.state.featTypeFilter === "all" || feat.type === this.state.featTypeFilter;
       return searchOk && typeOk;
     });
-    const abilitiesObj = Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }]));
-    const bab = this.actor.system?.attributes?.bab?.total || 0;
-    const allFeatNames = this._allFeatNames ??= this.featChoices.map((f) => f.name);
-    const checkLevel = this._getTotalCharacterLevel();
     list = list.map((feat) => {
-      const check = evaluateFeatPrerequisites({
-        prereqText: feat.prerequisites,
-        abilities: abilitiesObj,
-        bab,
-        totalLevel: checkLevel,
-        knownFeatNames,
-        allFeatNames,
-        featName: feat.name,
-        featType: feat.type,
-        actor: this.actor,
-        skillCatalog: CTSDND35.skills
-      });
+      const check = this._evaluateWizardFeatPrerequisites(feat, finalAbilities, knownFeatNames);
       return { ...feat, prereqOk: check.ok, prereqReason: check.reasons.join("; ") };
     });
     if (!showUnavailable) list = list.filter((feat) => feat.prereqOk);
@@ -2111,17 +2229,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _checkFlawEligibility(flaw, finalAbilities, baseSpeed, knownFeatNames) {
-    const prereqCheck = evaluateFeatPrerequisites({
-      prereqText: flaw.prerequisites,
-      abilities: Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }])),
-      bab: this.actor.system?.attributes?.bab?.total || 0,
-      totalLevel: 1,
-      knownFeatNames,
-      allFeatNames: this._allFeatNames ??= this.featChoices.map((f) => f.name),
-      featName: flaw.name,
-      actor: this.actor,
-      skillCatalog: CTSDND35.skills
-    });
+    const prereqCheck = this._evaluateWizardFeatPrerequisites(flaw, finalAbilities, knownFeatNames);
     return evaluateFlawEligibility(flaw.name, {
       abilities: finalAbilities,
       baseSpeed,
@@ -2220,7 +2328,7 @@ export class CharacterWizard extends BaseApplication {
     if (!flaw) return;
     const finalAbilities = this._finalAbilitiesPlain();
     const baseSpeed = Number(this._getActiveRaceDef().speed) || 30;
-    const check = this._checkFlawEligibility(flaw, finalAbilities, baseSpeed, getKnownFeatNames(this.actor));
+    const check = this._checkFlawEligibility(flaw, finalAbilities, baseSpeed, this._projectedKnownFeatNames());
     if (!check.ok) return;
     this.state.selectedFlawUuids.push(uuid);
     this.render();
@@ -2232,18 +2340,7 @@ export class CharacterWizard extends BaseApplication {
     if (feat) {
       if (isEpicFeat(feat) && !this._isEpicUnlocked()) return;
       const finalAbilities = this._finalAbilitiesPlain();
-      const check = evaluateFeatPrerequisites({
-        prereqText: feat.prerequisites,
-        abilities: Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }])),
-        bab: this.actor.system?.attributes?.bab?.total || 0,
-        totalLevel: this._getTotalCharacterLevel(),
-        knownFeatNames: getKnownFeatNames(this.actor),
-        allFeatNames: this.featChoices.map((f) => f.name),
-        featName: feat.name,
-        featType: feat.type,
-        actor: this.actor,
-        skillCatalog: CTSDND35.skills
-      });
+      const check = this._evaluateWizardFeatPrerequisites(feat, finalAbilities);
       if (!check.ok) return;
     }
     const slotLimit = Math.max(1, Number(this.state.featSlots) || 1);
@@ -3272,7 +3369,7 @@ export class CharacterWizard extends BaseApplication {
       if (!flawDoc) continue;
       const flawMeta = this.flawChoices.find((f) => f.uuid === uuid);
       if (flawMeta) {
-        const check = this._checkFlawEligibility(flawMeta, finalAbilities, raceSpeed, getKnownFeatNames(this.actor));
+        const check = this._checkFlawEligibility(flawMeta, finalAbilities, raceSpeed, this._projectedKnownFeatNames());
         if (!check.ok) continue;
       }
       const key = flawDoc.name.toLowerCase();
@@ -3285,17 +3382,7 @@ export class CharacterWizard extends BaseApplication {
       if (!featDoc) continue;
       const featMeta = this.featChoices.find((f) => f.uuid === uuid);
       if (featMeta) {
-        const check = evaluateFeatPrerequisites({
-          prereqText: featMeta.prerequisites,
-          abilities: Object.fromEntries(Object.entries(finalAbilities).map(([k, v]) => [k, { value: v }])),
-          bab: this.actor.system?.attributes?.bab?.total || 0,
-          totalLevel: this.state.level0Mode ? 0 : 1,
-          knownFeatNames: getKnownFeatNames(this.actor),
-          allFeatNames: this.featChoices.map((f) => f.name),
-          featName: featMeta.name,
-          actor: this.actor,
-          skillCatalog: CTSDND35.skills
-        });
+        const check = this._evaluateWizardFeatPrerequisites(featMeta, finalAbilities);
         if (!check.ok) continue;
       }
       const featKey = featDoc.name.toLowerCase();

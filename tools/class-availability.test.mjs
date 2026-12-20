@@ -3,6 +3,7 @@ import {
   EPIC_MIN_COMBINED_LEVEL,
   evaluateClassAvailability,
   evaluateFeatPrerequisites,
+  raceRequirementMatches,
   isEpicClass,
   isEpicFeat,
   isEpicFeatType,
@@ -190,5 +191,79 @@ const epicClassAt21 = evaluateClassAvailability({
   knownFeatNames: new Set(["armor skin"]),
 });
 assert.equal(epicClassAt21.ok, true);
+
+function featActor(race, extras = {}) {
+  return {
+    system: {
+      details: { race, alignment: extras.alignment || "tn" },
+      attributes: { bab: { total: extras.bab || 0 } },
+      skills: extras.skills || {},
+      traits: { size: "med" }
+    },
+    items: extras.items || []
+  };
+}
+
+function featPrereq(prereqText, race, extras = {}) {
+  return evaluateFeatPrerequisites({
+    prereqText,
+    abilities: extras.abilities || {},
+    bab: extras.bab || 0,
+    totalLevel: extras.totalLevel ?? 1,
+    knownFeatNames: extras.knownFeatNames || new Set(),
+    allFeatNames: extras.allFeatNames || [],
+    featName: extras.featName || "Test Feat",
+    actor: featActor(race, extras),
+    skillCatalog: extras.skillCatalog || {}
+  });
+}
+
+assert.equal(raceRequirementMatches("Human", "human"), true);
+assert.equal(raceRequirementMatches("Half-Elf", "elf"), false);
+assert.equal(raceRequirementMatches("Half-Orc", "orc"), false);
+assert.equal(raceRequirementMatches("Human (Illuskan)", "human"), true);
+
+const ableLearnerHuman = featPrereq("Human or doppelganger.", "Human", { featName: "Able Learner" });
+assert.equal(ableLearnerHuman.ok, true, `Human should qualify for Able Learner: ${ableLearnerHuman.reasons.join("; ")}`);
+
+const ableLearnerBlank = featPrereq("Human or doppelganger.", "", { featName: "Able Learner" });
+assert.equal(ableLearnerBlank.ok, false);
+
+const ableLearnerElf = featPrereq("Human or doppelganger.", "Elf", { featName: "Able Learner" });
+assert.equal(ableLearnerElf.ok, false);
+
+const ableLearnerDoppel = featPrereq("Human or doppelganger.", "Doppelganger", { featName: "Able Learner" });
+assert.equal(ableLearnerDoppel.ok, true, `Doppelganger should qualify: ${ableLearnerDoppel.reasons.join("; ")}`);
+
+const elfList = featPrereq("Elf, gnome, or half-elf.", "Half-Elf");
+assert.equal(elfList.ok, true, `Half-elf should match comma OR race list: ${elfList.reasons.join("; ")}`);
+assert.equal(featPrereq("Elf, gnome, or half-elf.", "Human").ok, false);
+assert.equal(featPrereq("Elf", "Half-Elf").ok, false);
+
+assert.equal(
+  evaluateClassAvailability({
+    requirements: { req_race: "Elf" },
+    actor: featActor("Half-Elf"),
+    knownFeatNames: new Set()
+  }).ok,
+  false
+);
+
+const jackAt1 = featPrereq("You must be at least 6th level.", "Human", { totalLevel: 1, featName: "Jack of all Trades" });
+assert.equal(jackAt1.ok, false);
+const jackAt6 = featPrereq("You must be at least 6th level.", "Human", { totalLevel: 6, featName: "Jack of all Trades" });
+assert.equal(jackAt6.ok, true, `Jack of all Trades should unlock at 6: ${jackAt6.reasons.join("; ")}`);
+
+const hideRanks = featPrereq("Dex 13, Hide 5 ranks.", "Human", {
+  abilities: { dex: { value: 13 } },
+  skills: { hid: { ranks: 5, label: "Hide" } },
+  skillCatalog: { hid: { label: "Hide" } }
+});
+assert.equal(hideRanks.ok, true, `Assigned Hide ranks should satisfy the feat: ${hideRanks.reasons.join("; ")}`);
+assert.equal(featPrereq("Dex 13, Hide 5 ranks.", "Human", {
+  abilities: { dex: { value: 13 } },
+  skills: { hid: { ranks: 0, label: "Hide" } },
+  skillCatalog: { hid: { label: "Hide" } }
+}).ok, false);
 
 console.log("class availability tests passed");

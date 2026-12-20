@@ -1,3 +1,4 @@
+import { CTSDND35 } from "./config.mjs";
 import { getSizeIndex } from "./size-rules.mjs";
 
 export const EPIC_MIN_COMBINED_LEVEL = 21;
@@ -375,6 +376,130 @@ function hasWholePhrase(haystackLower, phraseLower) {
   return rx.test(haystackLower);
 }
 
+const EXTRA_RACE_NAMES = [
+  "doppelganger",
+  "half elf",
+  "half orc",
+  "half giant",
+  "deep gnome",
+  "gray dwarf",
+  "forest gnome",
+  "rock gnome",
+  "aquatic elf",
+  "wild elf",
+  "wood elf",
+  "high elf",
+  "gray elf",
+  "drow"
+];
+
+function normalizeRaceToken(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/[^a-z0-9() ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function raceCatalogNames() {
+  const names = new Set(EXTRA_RACE_NAMES.map(normalizeRaceToken));
+  for (const race of Object.values(CTSDND35.races || {})) {
+    const label = normalizeRaceToken(race?.label);
+    if (label) names.add(label);
+  }
+  return names;
+}
+
+/**
+ * True when an actor race satisfies a required race name.
+ * Uses exact names so "half-elf" does not count as "elf".
+ * @param {string} actorRace
+ * @param {string} requiredRace
+ * @returns {boolean}
+ */
+export function raceRequirementMatches(actorRace, requiredRace) {
+  const have = normalizeRaceToken(actorRace);
+  const want = normalizeRaceToken(requiredRace);
+  if (!have || !want) return false;
+  if (have === want) return true;
+  return have.startsWith(`${want} (`) || have.startsWith(`${want} `);
+}
+
+function looksLikeRaceName(token) {
+  return /^[a-z][a-z' ]{1,40}$/.test(token);
+}
+
+function raceOptionsFromClause(clause, catalog) {
+  const original = String(clause || "").trim();
+  if (!original) return null;
+  const explicit = /^(?:race\b|\bmust be\b)/i.test(original) || /\brace$/i.test(original);
+  let text = original
+    .replace(/^must be (?:an? )?/i, "")
+    .replace(/^race\s*[:\-]?\s*/i, "")
+    .replace(/\s+race$/i, "")
+    .trim();
+  if (!text || /\d/.test(text)) return null;
+  if (/\b(str|dex|con|int|wis|cha|ranks?|bab|feat|level|spell|domain|save|speed|size|alignment)\b/i.test(text)) {
+    return null;
+  }
+  const parts = text
+    .split(/\s*,\s*|\s+or\s+/i)
+    .map((part) => part.replace(/^or\s+/i, "").replace(/^an?\s+/i, "").trim())
+    .map(normalizeRaceToken)
+    .filter(Boolean);
+  if (!parts.length || !parts.every(looksLikeRaceName)) return null;
+  const knownCount = parts.filter((part) => catalog.has(part)).length;
+  if (knownCount === parts.length) return parts;
+  if (knownCount > 0 && parts.length > 1) return parts;
+  if (explicit) return parts;
+  return null;
+}
+
+function mentionedCatalogRaces(clause, catalog) {
+  const haystack = ` ${normalizeRaceToken(clause)} `;
+  const names = [...catalog].sort((a, b) => b.length - a.length);
+  const found = [];
+  let rest = haystack;
+  for (const name of names) {
+    const needle = ` ${name} `;
+    if (!rest.includes(needle)) continue;
+    found.push(name);
+    rest = rest.split(needle).join(" ");
+  }
+  return found;
+}
+
+function raceRequirementReasons(raw, clauses, actorRace) {
+  const catalog = raceCatalogNames();
+  const parsed = clauses.map((clause) => ({
+    clause,
+    options: raceOptionsFromClause(clause, catalog)
+  }));
+  const reasons = [];
+  const fail = (options) => {
+    if (!options.length) return;
+    if (options.some((opt) => raceRequirementMatches(actorRace, opt))) return;
+    reasons.push(`Race requirement: ${options.join(" or ")}`);
+  };
+
+  if (parsed.length && parsed.every((row) => row.options)) {
+    fail([...new Set(parsed.flatMap((row) => row.options))]);
+    return reasons;
+  }
+
+  for (const row of parsed) {
+    if (row.options) {
+      fail(row.options);
+      continue;
+    }
+    if (!/\brace\b/i.test(row.clause) && !mentionedCatalogRaces(row.clause, catalog).length) continue;
+    const mentioned = mentionedCatalogRaces(row.clause, catalog);
+    if (mentioned.length) fail(mentioned);
+  }
+  return reasons;
+}
+
 function splitTopLevel(str, delimiter) {
   const out = [];
   let depth = 0;
@@ -659,7 +784,9 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
     if (haveBab < needBab) reasons.push(`BAB +${needBab} required`);
   }
 
-  const charLevelMatch = raw.match(/\bcharacter level\s*([0-9]+)/i);
+  const charLevelMatch = raw.match(/\bcharacter level\s*([0-9]+)/i)
+    || raw.match(/\b(?:must be )?at least\s+([0-9]+)(?:st|nd|rd|th)?\s+level\b/i)
+    || raw.match(/\bmust be\s+([0-9]+)(?:st|nd|rd|th)?\s+level\b/i);
   if (charLevelMatch) {
     const needLvl = Number(charLevelMatch[1]) || 0;
     const haveLvl = Number(totalLevel) || 0;
@@ -716,27 +843,7 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
     }
   }
 
-  // Race checks (supports any SRD or non-SRD race, including OR lists)
-  const raceWords = ["human", "elf", "dwarf", "gnome", "halfling", "half-elf", "half-orc", "orc"];
-  for (const clause of clauses) {
-    const explicitRace = clause.match(/^(?:race\s+(.+)|(.+?)\s+race)$/i);
-    if (explicitRace) {
-      const listStr = (explicitRace[1] || explicitRace[2] || "").trim();
-      const opts = listStr.split(/\s+or\s+|,/i).map((o) => o.replace(/^or\s+/i, "").trim()).filter(Boolean);
-      if (opts.length && !opts.some((r) => actorRace.includes(r.toLowerCase().replace("-", " ")) || actorRace.includes(r.toLowerCase()))) {
-        reasons.push(`Race requirement: ${listStr}`);
-      }
-      continue;
-    }
-    if (/\brace\b/i.test(clause) || raceWords.some((r) => hasWholePhrase(clause.toLowerCase(), r))) {
-      const rawMatched = raceWords.filter((r) => new RegExp(`(?<![a-z-])${r.replace("-", "[- ]?")}(?![a-z-])`, "i").test(clause));
-      const matched = rawMatched.filter((r) => !rawMatched.some((other) => other.length > r.length && other.includes(r)));
-      const normActorRace = actorRace.replace(/-/g, " ");
-      if (matched.length && !matched.some((r) => hasWholePhrase(normActorRace, r.replace(/-/g, " ")))) {
-        reasons.push(`Race requirement: ${matched.join(" or ")}`);
-      }
-    }
-  }
+  reasons.push(...raceRequirementReasons(raw, clauses, actorRace));
 
   const alignmentPhrases = [
     "lawful good", "neutral good", "chaotic good",
@@ -1042,7 +1149,7 @@ export function evaluateClassAvailability({ requirements = {}, actor = {}, known
   const reqRace = cleanPrereqClause(requirements.req_race);
   if (reqRace && reqRace.toLowerCase() !== "none") {
     const races = reqRace.split(/\s+or\s+|,/i).map((r) => r.replace(/^or\s+/i, "").trim().toLowerCase()).filter(Boolean);
-    if (races.length && !races.some((r) => race.includes(r))) reasons.push(`Race requirement: ${reqRace}`);
+    if (races.length && !races.some((r) => raceRequirementMatches(race, r))) reasons.push(`Race requirement: ${reqRace}`);
   }
 
   const reqFeat = stripHlMarkup(requirements.req_feat);

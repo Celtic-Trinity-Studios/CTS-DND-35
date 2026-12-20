@@ -7,6 +7,14 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.96] — 2026-12-19
+
+- Check feat and class requirements against the race, class, skills, and feats chosen in the character wizard
+- Let a human take race feats such as Able Learner during character creation
+- Treat race lists such as Human or doppelganger, and Elf, gnome, or half-elf, as alternatives
+- Keep half-elves and half-orcs from counting as elves or orcs for race requirements
+- Enforce level prerequisites written as “must be at least 6th level”
+
 ## [0.14.95] — 2026-12-19
 
 - Let a cleric give up a domain for a bonus feat during character creation, level-up, or from the class tab
