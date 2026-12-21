@@ -4,6 +4,7 @@
  */
 
 import { preferDescribedDuplicate } from "./compendium-packs.mjs";
+import { applyClassVariantLink, resolveClassVariant } from "./srd-variant-classes.mjs";
 
 const SPELL_CLASS_ALIASES = {
   sor: "sorcerer",
@@ -455,7 +456,14 @@ export function mergeChoiceListsWithWorld(packDocs = [], worldDocs = []) {
   for (const doc of worldDocs) {
     const key = String(doc?.name || "").trim().toLowerCase();
     if (!key) continue;
-    byName.set(key, preferDescribedDuplicate(byName.get(key), doc, { incomingWinsTies: true }));
+    const current = byName.get(key);
+    const winner = preferDescribedDuplicate(current, doc, { incomingWinsTies: true });
+    if (winner?.type === "class") {
+      const link = resolveClassVariant(winner);
+      const other = winner === doc ? current : doc;
+      applyClassVariantLink(winner, link.variantOf ? link : resolveClassVariant(other));
+    }
+    byName.set(key, winner);
   }
   return Array.from(byName.values());
 }

@@ -7,6 +7,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.123] — 2026-12-21
+
+- Variant classes such as Cloistered Cleric and Paladin of Freedom show under their parent class again in the character and level-up wizards
+- A described imported copy of a variant class keeps that parent link, even when the import left the variant fields blank
+
 ## [0.14.122] — 2026-12-21
 
 - Creature templates such as Half-Dragon now add their level adjustment to the character

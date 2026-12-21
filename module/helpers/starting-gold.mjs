@@ -4,6 +4,7 @@
  */
 
 import { wealthByLevel } from "./phb-rest.mjs";
+import { resolveClassVariant } from "./srd-variant-classes.mjs";
 
 /**
  * Standard 3.5e random starting gold at 1st level (PHB Table 7-1 / XPH / DMG).
@@ -158,7 +159,8 @@ export function getStartingGoldSpec(classDocOrName) {
       classDocOrName.system?.variantOf ?? classDocOrName.variantOf ?? ""
     )
       .trim()
-      .toLowerCase();
+      .toLowerCase()
+      || String(resolveClassVariant(classDocOrName).variantOf || "").trim().toLowerCase();
     if (variantOf && CLASS_STARTING_GOLD[variantOf]) {
       return { ...buildSpec(CLASS_STARTING_GOLD[variantOf]), isDefault: false };
     }

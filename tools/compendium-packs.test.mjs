@@ -422,3 +422,35 @@ test("blank imported copies do not replace described SRD classes, feats, or sear
     { incomingWinsTies: true },
   ).uuid, "world");
 });
+
+test("described imported variant classes keep the SRD parent link", async () => {
+  const srdClasses = makePack({
+    collection: "cts-dnd-35.srd-classes",
+    docs: [
+      { _id: "srd-cleric", name: "Cleric", type: "class", uuid: "srd-cleric", system: { classType: "base", description: "<p>Cleric.</p>" } },
+      { _id: "srd-cloistered", name: "Cloistered Cleric", type: "class", uuid: "srd-cloistered", system: { classType: "base, variant", isVariant: true, variantOf: "Cleric", description: "<p>SRD cloistered cleric.</p>" } },
+    ],
+  });
+  const importedClasses = makePack({
+    collection: "world.cts-35e-item-class",
+    packageType: "world",
+    packageName: "world",
+    docs: [
+      { _id: "imp-cloistered", name: "Cloistered Cleric", type: "class", uuid: "imp-cloistered", system: { classType: "base", description: "<p>Imported cloistered cleric.</p>" } },
+    ],
+  });
+
+  const docs = await getCompendiumItemDocuments([importedClasses, srdClasses], {
+    itemType: "class",
+    preferredIds: ["cts-dnd-35.srd-classes"],
+  });
+  const cloistered = docs.find((doc) => doc.name === "Cloistered Cleric");
+  assert.equal(cloistered.uuid, "imp-cloistered");
+  assert.equal(cloistered.system.variantOf, "Cleric");
+  assert.equal(cloistered.system.isVariant, true);
+
+  const index = await getCompendiumSearchIndex([importedClasses, srdClasses]);
+  const searchHit = index.find((entry) => entry.name === "Cloistered Cleric");
+  assert.equal(searchHit.variantOf, "Cleric");
+  assert.equal(searchHit.isVariant, true);
+});

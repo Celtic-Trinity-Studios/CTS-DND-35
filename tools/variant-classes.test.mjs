@@ -4,7 +4,9 @@ import {
   SRD_VARIANT_CLASS_NAMES,
   deriveVariantSpellProgression,
   groupClassesWithVariants,
+  inferClassVariantParent,
   isVariantClass,
+  resolveClassVariant,
 } from "../module/helpers/srd-variant-classes.mjs";
 import { preparationForClass } from "../module/helpers/table-combat.mjs";
 
@@ -70,5 +72,19 @@ assert.deepEqual(searchGrouped[0].variants.map((v) => v.name), ["Cloistered Cler
 const activeGrouped = groupClassesWithVariants(sampleClasses, { activeUuid: "u-savage" });
 assert.equal(activeGrouped.find((g) => g.name === "Bard").expanded, true);
 assert.equal(activeGrouped.find((g) => g.name === "Cleric").expanded, false);
+
+assert.equal(inferClassVariantParent("Cloistered Cleric"), "Cleric");
+assert.equal(inferClassVariantParent("Paladin Variant"), "Paladin");
+assert.equal(inferClassVariantParent("Monk Variant: Fighting Styles"), "Monk");
+assert.equal(inferClassVariantParent("Erudite (variant Psion)"), "Psion");
+assert.equal(resolveClassVariant({ name: "Cloistered Cleric", system: { classType: "base" } }).variantOf, "Cleric");
+assert.equal(resolveClassVariant({ name: "Cloistered Cleric", system: { classType: "base" } }).isVariant, true);
+
+const importedGrouped = groupClassesWithVariants([
+  { uuid: "u-cleric", name: "Cleric", isVariant: false, variantOf: "" },
+  { uuid: "u-cloistered-import", name: "Cloistered Cleric", classType: "base", variantOf: "" },
+]);
+assert.deepEqual(importedGrouped.map((group) => group.name), ["Cleric"]);
+assert.deepEqual(importedGrouped[0].variants.map((entry) => entry.name), ["Cloistered Cleric"]);
 
 console.log("variant-classes.test.mjs passed!");

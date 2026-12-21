@@ -118,7 +118,7 @@ import {
   sumDomainAllowance,
 } from "../helpers/domains.mjs";
 import { loadDomainChoiceDocuments } from "../helpers/domain-choices.mjs";
-import { groupClassesWithVariants, isVariantClass } from "../helpers/srd-variant-classes.mjs";
+import { groupClassesWithVariants, resolveClassVariant } from "../helpers/srd-variant-classes.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -261,8 +261,8 @@ export class LevelUpWizard extends BaseApplication {
       source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
       rawSource: doc.system?.source || "",
       classType: doc.system?.classType || "",
-      isVariant: isVariantClass(doc),
-      variantOf: doc.system?.variantOf || "",
+      isVariant: resolveClassVariant(doc).isVariant,
+      variantOf: resolveClassVariant(doc).variantOf,
       domainSlots: Number(doc.system?.spellcasting?.domainSlots) || 0,
       description: this._descriptionText(doc.system?.description),
       hitDie: doc.system?.hitDie || "d8",

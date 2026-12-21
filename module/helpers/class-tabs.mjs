@@ -11,7 +11,7 @@ import {
 import { CTSDND35 } from "./config.mjs";
 import { actorHasDomainSpellSlots, collectDomainSpellRows, getDomainAllowanceForClass, isDomainItem, normalizeSacrificedDomains, resolveDomainData } from "./domains.mjs";
 import { getClassFeatureGrants, normalizeClassSkillKeys } from "./progression-rules.mjs";
-import { isVariantClass } from "./srd-variant-classes.mjs";
+import { resolveClassVariant } from "./srd-variant-classes.mjs";
 import { preparationForClass } from "./table-combat.mjs";
 import {
   findSoulmeld,
@@ -357,8 +357,9 @@ export function buildClassTabEntries({
       : String(sys.description ?? "");
     const hasDescription = rawDescription.trim().length > 0;
     const hasFeatures = ownedFeatures.length > 0 || unlockedGrants.length > 0;
-    const variantOf = String(sys.variantOf || "").trim();
-    const isVariant = isVariantClass(cls);
+    const variantLink = resolveClassVariant(cls);
+    const variantOf = variantLink.variantOf;
+    const isVariant = variantLink.isVariant;
     const maxCastableLevel = spellcasting?.perDay?.reduce(
       (m, s) => (Number(s.total) > 0 || Number(s.base) > 0 ? Math.max(m, Number(s.level) || 0) : m),
       0

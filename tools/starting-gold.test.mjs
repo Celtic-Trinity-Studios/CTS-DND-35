@@ -25,6 +25,7 @@ assert.equal(fighter.average, 150);
 // Variant fallback & override
 const cc = getStartingGoldSpec({ name: "Cloistered Cleric", system: { variantOf: "Cleric" } });
 assert.equal(cc.formula, "4d4*10");
+assert.equal(getStartingGoldSpec({ name: "Cloistered Cleric", system: { classType: "base" } }).formula, "4d4*10");
 const pf = getStartingGoldSpec({ name: "Paladin of Freedom", system: { variantOf: "Paladin" } });
 assert.equal(pf.formula, "6d4*10");
 

@@ -9,7 +9,29 @@
  * Kept free of Foundry globals so it can be unit-tested directly with Node.
  */
 
+import { applyClassVariantLink, resolveClassVariant } from "./srd-variant-classes.mjs";
+
 const DEFAULT_SYSTEM_ID = "cts-dnd-35";
+
+const CLASS_VARIANT_INDEX_FIELDS = ["system.classType", "system.isVariant", "system.variantOf"];
+
+function carryClassVariantLink(winner, rows) {
+  if (!winner) return winner;
+  const entry = winner.entry || winner;
+  if (String(entry?.type || winner.type || "") !== "class") return winner;
+  if (resolveClassVariant(entry).variantOf) {
+    applyClassVariantLink(entry);
+    return winner;
+  }
+  for (const row of rows || []) {
+    const other = row?.entry || row;
+    const link = resolveClassVariant(other);
+    if (!link.variantOf) continue;
+    applyClassVariantLink(entry, link);
+    break;
+  }
+  return winner;
+}
 
 /**
  * Clean up a compendium item's `system.source` string into a short, readable book label.
@@ -373,7 +395,12 @@ export async function getCompendiumItemIndex(
   const candidates = new Map();
   const results = [];
   const wantType = String(itemType || "").trim();
-  const indexFields = [...new Set([...(fields || []), "name", "type"])];
+  const indexFields = [...new Set([
+    ...(fields || []),
+    "name",
+    "type",
+    ...(wantType === "class" ? CLASS_VARIANT_INDEX_FIELDS : []),
+  ])];
 
   const loaded = await Promise.all(ordered.map(async (pack) => {
     if (typeof pack.getIndex !== "function") return { pack, index: [] };
@@ -407,7 +434,7 @@ export async function getCompendiumItemIndex(
   for (const rows of candidates.values()) {
     let winner = null;
     for (const row of rows) winner = preferDescribedDuplicate(winner, row);
-    if (winner) results.push(winner);
+    if (winner) results.push(carryClassVariantLink(winner, rows));
   }
 
   return results;
@@ -476,6 +503,11 @@ export async function getCompendiumItemDocuments(
         if (!key) continue;
         const current = chosen.get(key);
         const winner = preferDescribedDuplicate(current, doc);
+        if (winner?.type === "class") {
+          const link = resolveClassVariant(winner);
+          const other = winner === doc ? current : doc;
+          applyClassVariantLink(winner, link.variantOf ? link : resolveClassVariant(other));
+        }
         if (current === winner) continue;
         chosen.set(key, winner);
         if (current) {
@@ -764,6 +796,7 @@ export async function getCompendiumSearchIndex(
     let winner = null;
     for (const row of rows) winner = preferDescribedDuplicate(winner, row);
     if (!winner) continue;
+    carryClassVariantLink(winner, rows);
     const { pack, entry, packId, documentName, packLabel, packageType, id, uuid, name, nameKey, type } = winner;
     const rawSource = readNested(entry, ["system", "source"]);
     const source = formatSourceLabel(rawSource, { uuid });
@@ -775,9 +808,19 @@ export async function getCompendiumSearchIndex(
     const featType = type === "feat" ? String(readNested(entry, ["system", "featType"]) || "").trim() : "";
     const featureType = type === "feature" ? String(readNested(entry, ["system", "featureType"]) || "").trim() : "";
     const equipmentType = type === "equipment" ? String(readNested(entry, ["system", "equipmentType"]) || "").trim() : "";
-    const classType = type === "class" ? String(readNested(entry, ["system", "classType"]) || "").trim() : "";
-    const isVariant = type === "class" && (readNested(entry, ["system", "isVariant"]) === true || /\bvariant\b/i.test(classType));
-    const variantOf = type === "class" ? String(readNested(entry, ["system", "variantOf"]) || "").trim() : "";
+    const classType = type === "class" ? String(readNested(entry, ["system", "classType"]) || entry?.classType || "").trim() : "";
+    const classLink = type === "class"
+      ? resolveClassVariant({
+        name,
+        classType,
+        isVariant: readNested(entry, ["system", "isVariant"]) === true || entry?.isVariant === true,
+        variantOf: readNested(entry, ["system", "variantOf"]) || entry?.variantOf || "",
+        description: readNested(entry, ["system", "description"]) || "",
+        system: entry?.system,
+      })
+      : { isVariant: false, variantOf: "" };
+    const isVariant = classLink.isVariant;
+    const variantOf = classLink.variantOf;
     const rawCr =
       readNested(entry, ["system", "details", "cr"]) ??
       readNested(entry, ["system", "details", "challengeRating"]);
@@ -840,7 +883,16 @@ export function appendWorldSearchEntries(entries, documents, documentName = "Ite
     const type = String(doc?.type || "").trim();
     const dedupeKey = `${documentName}:${type.toLowerCase()}:${nameKey}`;
     const current = chosen.get(dedupeKey);
-    if (current && preferDescribedDuplicate(current, doc) === current) continue;
+    if (current && preferDescribedDuplicate(current, doc) === current) {
+      if (type === "class" && !String(current.variantOf || "").trim()) {
+        const link = resolveClassVariant(doc);
+        if (link.variantOf) {
+          current.variantOf = link.variantOf;
+          current.isVariant = true;
+        }
+      }
+      continue;
+    }
 
     const rawSource = documentName === "Actor"
       ? (doc?.system?.details?.source || doc?.system?.source || "")
@@ -877,6 +929,18 @@ export function appendWorldSearchEntries(entries, documents, documentName = "Ite
       variantOf: type === "class" ? String(doc?.system?.variantOf || "").trim() : "",
       cr: documentName === "Actor" && rawCr !== undefined && rawCr !== null && rawCr !== "" ? String(rawCr) : "",
     };
+    if (type === "class") {
+      const link = resolveClassVariant({
+        name,
+        classType: item.classType,
+        isVariant: item.isVariant,
+        variantOf: item.variantOf || current?.variantOf || "",
+        description: doc?.system?.description || "",
+        system: doc?.system,
+      });
+      item.isVariant = link.isVariant;
+      item.variantOf = link.variantOf;
+    }
     item.category = getCompendiumEntryCategory(item);
     item.hasRulesText = hasRulesText(doc);
     chosen.set(dedupeKey, item);

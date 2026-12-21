@@ -678,6 +678,78 @@ export function isVariantClass(cls) {
   return /\bvariant\b/.test(ct);
 }
 
+const SRD_VARIANT_PARENT_BY_NAME = new Map(
+  SRD_VARIANT_CLASSES.map((entry) => [entry.name.toLowerCase(), entry.variantOf])
+);
+
+/**
+ * Find the base class a variant belongs under.
+ * Uses the stored parent, the SRD variant list, then the class name or rules text.
+ * @param {string} name
+ * @param {string} [description]
+ * @returns {string}
+ */
+export function inferClassVariantParent(name, description = "") {
+  const known = SRD_VARIANT_PARENT_BY_NAME.get(String(name || "").trim().toLowerCase());
+  if (known) return known;
+
+  const plain = String(description || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const described = plain.match(/\bvariant(?:\s+character)?\s+class\s+of\s+(?:the\s+)?([A-Za-z][A-Za-z'\/ -]{1,40})/i)
+    || plain.match(/\bvariant\s+of\s+(?:the\s+)?([A-Za-z][A-Za-z'\/ -]{1,40})/i);
+  if (described) {
+    const parent = described[1].replace(/\s+(class|from|in|for)\b.*$/i, "").trim();
+    if (parent) return parent;
+  }
+
+  const raw = String(name || "").trim();
+  const variantName = raw.match(/^(.+?)\s+Variant(?:\s*:.*)?$/i);
+  if (variantName) {
+    const parent = variantName[1].trim();
+    if (/^sorcerer\s*\/\s*wizard$/i.test(parent)) return "Wizard";
+    return parent;
+  }
+  const labeled = raw.match(/^.+\s+\(variant\s+([^)]+)\)$/i);
+  if (labeled) return labeled[1].trim();
+  return "";
+}
+
+/**
+ * Resolve whether a class is a variant and which base class it nests under.
+ * Imported copies that lost `variantOf` still nest when the name or text identifies the parent.
+ * @param {object} cls
+ * @returns {{ isVariant: boolean, variantOf: string }}
+ */
+export function resolveClassVariant(cls) {
+  const storedParent = String(cls?.variantOf ?? cls?.system?.variantOf ?? "").trim();
+  if (storedParent && isVariantClass(cls)) return { isVariant: true, variantOf: storedParent };
+  const classType = String(cls?.system?.classType ?? cls?.classType ?? "");
+  if (/\bprestige\b/i.test(classType)) return { isVariant: false, variantOf: "" };
+  const parent = storedParent || inferClassVariantParent(cls?.name, cls?.system?.description ?? cls?.description ?? "");
+  if (!parent) return { isVariant: isVariantClass(cls), variantOf: storedParent };
+  return { isVariant: true, variantOf: parent };
+}
+
+/**
+ * Copy a missing variant parent onto a class document or index entry.
+ * @param {object} target
+ * @param {{ isVariant?: boolean, variantOf?: string }} [link]
+ * @returns {object}
+ */
+export function applyClassVariantLink(target, link = null) {
+  if (!target) return target;
+  const resolved = link?.variantOf ? link : resolveClassVariant(target);
+  if (!resolved?.variantOf) return target;
+  const system = target.system && typeof target.system === "object" ? target.system : target;
+  if (!String(system.variantOf || "").trim()) system.variantOf = resolved.variantOf;
+  system.isVariant = true;
+  const classType = String(system.classType || "");
+  if (!/\bvariant\b/i.test(classType) && !/\bprestige\b/i.test(classType)) {
+    system.classType = classType ? `${classType}, variant` : "base, variant";
+  }
+  if (target.system && typeof target.system === "object") target.system = system;
+  return target;
+}
+
 /**
  * Clone a spellcasting progression map `{ [classLvl]: { spellsPerDay: { [spellLvl]: count } } }`
  * and optionally apply a delta (e.g. `-1` for Battle Sorcerer) to each positive entry.
@@ -731,8 +803,11 @@ export function groupClassesWithVariants(
 
   for (const cls of classes || []) {
     if (!cls) continue;
-    const variantOf = String(cls.variantOf ?? cls.system?.variantOf ?? "").trim();
-    if (isVariantClass(cls) && variantOf) {
+    const link = resolveClassVariant(cls);
+    const variantOf = link.variantOf;
+    if (link.isVariant && variantOf) {
+      if (!String(cls.variantOf ?? cls.system?.variantOf ?? "").trim()) cls.variantOf = variantOf;
+      cls.isVariant = true;
       variants.push({ cls, parentKey: variantOf.toLowerCase() });
     } else {
       mains.push(cls);
