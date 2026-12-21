@@ -11,6 +11,7 @@ const identity = [
   fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-identity.hbs"), "utf8"),
   fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-languages.hbs"), "utf8"),
 ].join("\n");
+const languages = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-languages.hbs"), "utf8");
 const css = fs.readFileSync(path.join(rootDir, "css/cts-dnd-35.css"), "utf8");
 const pcSheet = fs.readFileSync(path.join(rootDir, "templates/actor/actor-character-sheet.hbs"), "utf8");
 const npcBio = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-biography.hbs"), "utf8");
@@ -71,6 +72,9 @@ test("details panel is split into category sub-tabs", () => {
   }
   assert.match(identity, /actor-ability-adjustments\.hbs/);
   assert.match(pcSheet, /data-tab="details"[\s\S]*actor-identity\.hbs/);
+  assert.match(pcSheet, /data-tab="languages"[\s\S]*actor-languages\.hbs/);
+  assert.match(languages, /cts-language-override/);
+  assert.match(languages, /cts-language-slot/);
   assert.doesNotMatch(
     pcSheet,
     /data-tab="details"[\s\S]*actor-ability-adjustments\.hbs/,

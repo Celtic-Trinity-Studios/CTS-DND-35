@@ -9,6 +9,7 @@
  */
 
 import { getSizeIndex, getSizeKey } from "../helpers/size-rules.mjs";
+import { actorHasMasterLinguist, isMasterLinguistName, masterLinguistTakenLevel } from "../helpers/languages.mjs";
 
 const _pendingConValue = new Map();
 const _pendingActorSize = new Map();
@@ -125,5 +126,35 @@ export function registerActorCharacterMechanicsHooks() {
       String(item.actor?.system?.traits?.size || "").trim() ||
       "med";
     foundry.utils.setProperty(update, "system.damageSize", baseSize);
+  });
+
+  // 4. Master Linguist → remember the level the feat was taken so later levels grant a language slot.
+  Hooks.on("createItem", async (item, _options, userId) => {
+    if (userId && userId !== game.user.id) return;
+    if (!item?.actor || item.type !== "feat" || !isMasterLinguistName(item.name)) return;
+    const level = Math.max(1, Math.floor(Number(item.actor.system?.details?.level?.value) || 1));
+    const taken = masterLinguistTakenLevel(item.actor) || level;
+    try {
+      if (!item.getFlag?.("cts-dnd-35", "takenAtLevel")) {
+        await item.setFlag("cts-dnd-35", "takenAtLevel", taken);
+      }
+      const savedTaken = Math.floor(Number(item.actor.system?.details?.languageBuild?.masterLinguistTakenLevel) || 0);
+      if (!savedTaken) {
+        await item.actor.update({ "system.details.languageBuild.masterLinguistTakenLevel": taken });
+      }
+    } catch (err) {
+      console.warn("CTS 3.5e SRD | Could not record Master Linguist level:", err);
+    }
+  });
+
+  Hooks.on("deleteItem", async (item, _options, userId) => {
+    if (userId && userId !== game.user.id) return;
+    if (!item?.actor || item.type !== "feat" || !isMasterLinguistName(item.name)) return;
+    if (actorHasMasterLinguist(item.actor)) return;
+    try {
+      await item.actor.update({ "system.details.languageBuild.masterLinguistTakenLevel": 0 });
+    } catch (err) {
+      console.warn("CTS 3.5e SRD | Could not clear Master Linguist level:", err);
+    }
   });
 }

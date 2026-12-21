@@ -113,6 +113,9 @@
     <a class="item active" data-tab="main"><i class="fas fa-user"></i> Main</a>
     <a class="item" data-tab="combat"><i class="fas fa-fist-raised"></i> Combat</a>
     <a class="item" data-tab="skills"><i class="fas fa-list"></i> Skills</a>
+    <a class="item cts-languages-tab-item {{#if languageOpenSlots}}has-open{{/if}}" data-tab="languages" title="Languages known, open slots, and literacy">
+      <i class="fas fa-comments"></i> Languages{{#if languageOpenSlots}} <span class="cts-class-tab-lvl">{{languageOpenSlots}}</span>{{/if}}
+    </a>
     <a class="item" data-tab="features"><i class="fas fa-star"></i> Features</a>
     <a class="item" data-tab="inventory"><i class="fas fa-backpack"></i> Inventory</a>
     <a class="item" data-tab="spells"><i class="fas fa-magic"></i> Spells</a>
@@ -203,6 +206,10 @@
 
     <div class="tab" data-group="primary" data-tab="skills">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-skills.hbs"}}
+    </div>
+
+    <div class="tab" data-group="primary" data-tab="languages">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-languages.hbs"}}
     </div>
 
     <div class="tab" data-group="primary" data-tab="features">

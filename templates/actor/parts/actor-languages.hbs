@@ -1,24 +1,111 @@
 <div class="cts-language-panel">
-  <h4>Languages</h4>
+  <h3><i class="fas fa-comments"></i> Languages</h3>
   <p class="cts-hint-block">
     {{languageSummary.automaticHint}}
     Bonus languages from Intelligence: {{languageSummary.bonusSlots}}.
     Speak Language ranks each add one language.
+    {{#if languageSummary.hasMasterLinguist}}Master Linguist adds one language for each level from {{languageSummary.masterLinguistTakenLevel}} onward ({{languageSummary.masterSlots}} slot{{#unless (cts-eq languageSummary.masterSlots 1)}}s{{/unless}}).{{/if}}
     {{#if languageSummary.literate}}This character can read and write every language spoken.{{else}}This character is illiterate and cannot read or write.{{/if}}
   </p>
+  {{#if languageSummary.openSlots}}
+  <p class="cts-hint-block"><strong>{{languageSummary.openSlots}}</strong> open language slot{{#unless (cts-eq languageSummary.openSlots 1)}}s{{/unless}}. Chosen languages stay locked.</p>
+  {{else}}
+  <p class="cts-hint-block">Chosen languages stay locked. The GM can override a filled slot.</p>
+  {{/if}}
+
+  {{#if languageSummary.canOverride}}
+  <button type="button" class="cts-btn secondary cts-language-override">
+    {{#if languageSummary.gmOverride}}Lock chosen languages{{else}}Override language locks{{/if}}
+  </button>
+  {{/if}}
+
+  <h4>Automatic</h4>
   <div class="cts-language-chips">
-    {{#each languageSummary.known}}
+    {{#each languageSummary.automatic}}
+    <span class="cts-language-chip is-locked" title="Automatic language">{{this}}</span>
+    {{else}}
+    <span class="notes">No automatic languages.</span>
+    {{/each}}
+  </div>
+
+  {{#if languageSummary.bonusRows.length}}
+  <h4>Intelligence bonus</h4>
+  {{#each languageSummary.bonusRows}}
+  <label class="cts-language-slot-row">
+    <span>{{this.label}}</span>
+    {{#if this.editable}}
+    <select class="cts-language-slot" data-language-group="{{this.group}}" data-language-slot="{{this.slot}}" aria-label="{{this.label}}">
+      <option value="">Choose…</option>
+      {{#each this.options}}
+      <option value="{{this.name}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+      {{/each}}
+    </select>
+    {{else}}
+    <span class="cts-language-chip is-locked">{{#if this.selected}}{{this.selected}}{{else}}Open slot{{/if}}</span>
+    {{/if}}
+  </label>
+  {{/each}}
+  {{/if}}
+
+  {{#if languageSummary.learnedRows.length}}
+  <h4>Speak Language</h4>
+  {{#each languageSummary.learnedRows}}
+  <label class="cts-language-slot-row">
+    <span>{{this.label}}</span>
+    {{#if this.editable}}
+    <select class="cts-language-slot" data-language-group="{{this.group}}" data-language-slot="{{this.slot}}" aria-label="{{this.label}}">
+      <option value="">Choose…</option>
+      {{#each this.options}}
+      <option value="{{this.name}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+      {{/each}}
+    </select>
+    {{else}}
+    <span class="cts-language-chip is-locked">{{#if this.selected}}{{this.selected}}{{else}}Open slot{{/if}}</span>
+    {{/if}}
+  </label>
+  {{/each}}
+  {{/if}}
+
+  {{#if languageSummary.hasMasterLinguist}}
+  <h4>Master Linguist</h4>
+  {{#if languageSummary.canOverride}}
+  <label class="cts-language-slot-row">Taken at level
+    <input class="cts-master-linguist-level" type="number" min="1" step="1" value="{{languageSummary.masterLinguistTakenLevel}}" />
+  </label>
+  {{/if}}
+  {{#each languageSummary.masterRows}}
+  <label class="cts-language-slot-row">
+    <span>{{this.label}}</span>
+    {{#if this.editable}}
+    <select class="cts-language-slot" data-language-group="{{this.group}}" data-language-slot="{{this.slot}}" aria-label="{{this.label}}">
+      <option value="">Choose…</option>
+      {{#each this.options}}
+      <option value="{{this.name}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+      {{/each}}
+    </select>
+    {{else}}
+    <span class="cts-language-chip is-locked">{{#if this.selected}}{{this.selected}}{{else}}Open slot{{/if}}</span>
+    {{/if}}
+  </label>
+  {{else}}
+  <p class="notes">No Master Linguist language slots at this level.</p>
+  {{/each}}
+  {{/if}}
+
+  <h4>Other languages</h4>
+  <div class="cts-language-chips">
+    {{#each languageSummary.extra}}
     <span class="cts-language-chip">
       {{this}}
-      {{#if ../editable}}
+      {{#if ../languageSummary.gmOverride}}
       <button type="button" class="cts-language-remove" data-language="{{this}}" title="Remove {{this}}">&times;</button>
       {{/if}}
     </span>
     {{else}}
-    <span class="notes">No languages listed.</span>
+    <span class="notes">No extra languages.</span>
     {{/each}}
   </div>
-  {{#if editable}}
+  {{#if languageSummary.gmOverride}}
   <div class="cts-language-add-row">
     <select class="cts-language-pick" aria-label="Add a language">
       <option value="">Add a language…</option>
@@ -29,11 +116,16 @@
     <button type="button" class="cts-btn secondary cts-language-apply-racial">Apply racial languages</button>
   </div>
   {{/if}}
+
   <input type="hidden" name="system.details.languages" value="{{system.details.languages}}" />
+  {{#if editable}}
   <label class="cts-inline-checkbox">Literate
     <select name="system.details.literate">
       <option value="true" {{#if system.details.literate}}selected{{/if}}>Yes</option>
       <option value="false" {{#unless system.details.literate}}selected{{/unless}}>No</option>
     </select>
   </label>
+  {{else}}
+  <input type="hidden" name="system.details.literate" value="{{#if system.details.literate}}true{{else}}false{{/if}}" />
+  {{/if}}
 </div>

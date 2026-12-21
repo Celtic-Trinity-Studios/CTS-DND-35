@@ -730,6 +730,9 @@
           </div>
         </div>
       </div>
+      {{#if languageStep.masterSlots}}
+      {{> "systems/cts-dnd-35/templates/apps/wizard-languages.hbs"}}
+      {{/if}}
       {{/if}}
 
       {{#if isFeatTabFlaws}}

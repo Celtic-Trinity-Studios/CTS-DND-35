@@ -7,6 +7,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.115] — 2026-12-21
+
+- Master Linguist grants a language slot for the level it is taken and for each later level
+- Languages have their own sheet tab: chosen languages stay locked, open slots can be filled, and the GM can override
+- Master Linguist is available in the feats compendium and requires speaking four or more languages
+
 ## [0.14.114] — 2026-12-21
 
 - Place newly created player characters in a Party folder, creating the folder if it does not exist

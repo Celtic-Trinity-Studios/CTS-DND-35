@@ -156,12 +156,15 @@ export class CTSDND35Actor extends Actor {
     systemData.details.eyes ??= "";
     systemData.details.hair ??= "";
     systemData.details.languages ??= "";
-    systemData.details.languageBuild ??= { bonus: [], learned: [], extra: [], literacyBought: false };
+    systemData.details.languageBuild ??= { bonus: [], learned: [], masterLinguist: [], extra: [], literacyBought: false, masterLinguistTakenLevel: 0 };
     systemData.details.languageBuild.bonus = Array.isArray(systemData.details.languageBuild.bonus)
       ? systemData.details.languageBuild.bonus
       : [];
     systemData.details.languageBuild.learned = Array.isArray(systemData.details.languageBuild.learned)
       ? systemData.details.languageBuild.learned
+      : [];
+    systemData.details.languageBuild.masterLinguist = Array.isArray(systemData.details.languageBuild.masterLinguist)
+      ? systemData.details.languageBuild.masterLinguist
       : [];
     systemData.details.languageBuild.extra = Array.isArray(systemData.details.languageBuild.extra)
       ? systemData.details.languageBuild.extra
@@ -169,6 +172,10 @@ export class CTSDND35Actor extends Actor {
     systemData.details.languageBuild.literacyBought =
       systemData.details.languageBuild.literacyBought === true ||
       systemData.details.languageBuild.literacyBought === "true";
+    systemData.details.languageBuild.masterLinguistTakenLevel = Math.max(
+      0,
+      Math.floor(Number(systemData.details.languageBuild.masterLinguistTakenLevel) || 0),
+    );
     systemData.details.literate ??= true;
     systemData.details.favoredClass ??= "";
     systemData.details.racialFavoredClass ??= "";

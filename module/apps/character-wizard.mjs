@@ -7,6 +7,8 @@ import {
   isSpeakLanguageKey,
   languageBuildPatch,
   languageSelectionError,
+  masterLinguistSlots,
+  namesIncludeMasterLinguist,
   normalizeLanguageBuild,
   resizeLanguagePicks,
   speakLanguagePointCost,
@@ -291,6 +293,7 @@ export class CharacterWizard extends BaseApplication {
       skillSpecialties: [],
       bonusLanguages: [],
       learnedLanguages: [],
+      masterLinguistLanguages: [],
       literacyBought: false,
       featTab: "feats",
       featSearch: "",
@@ -1925,6 +1928,7 @@ export class CharacterWizard extends BaseApplication {
     const savedLanguages = normalizeLanguageBuild(actorSystem.details?.languageBuild);
     this.state.bonusLanguages = savedLanguages.bonus;
     this.state.learnedLanguages = savedLanguages.learned;
+    this.state.masterLinguistLanguages = savedLanguages.masterLinguist;
     this.state.literacyBought = savedLanguages.literacyBought;
 
     const actorFeats = this.actor.items.filter((i) => i.type === "feat");
@@ -2162,9 +2166,26 @@ export class CharacterWizard extends BaseApplication {
     return Math.max(0, Math.floor(primary + secondary));
   }
 
+  _selectedFeatNames() {
+    return (this.state.selectedFeatUuids || [])
+      .map((uuid) => this.featChoices.find((feat) => feat.uuid === uuid)?.name)
+      .filter(Boolean);
+  }
+
+  _masterLinguistSlots() {
+    const hasFeat = namesIncludeMasterLinguist(this._selectedFeatNames())
+      || this.actor.items.some((item) => item.type === "feat" && /^master linguist\b/i.test(item.name));
+    return masterLinguistSlots({
+      hasFeat,
+      characterLevel: this._getTotalCharacterLevel(),
+      takenAtLevel: this._getTotalCharacterLevel() || 1,
+    });
+  }
+
   _syncLanguageState(intScore) {
     this.state.bonusLanguages = resizeLanguagePicks(this.state.bonusLanguages, bonusLanguageSlots(intScore));
     this.state.learnedLanguages = resizeLanguagePicks(this.state.learnedLanguages, this._speakLanguageRanks());
+    this.state.masterLinguistLanguages = resizeLanguagePicks(this.state.masterLinguistLanguages, this._masterLinguistSlots());
     if (!actorStartsIlliterate(this._languageClassNames())) this.state.literacyBought = false;
   }
 
@@ -2176,6 +2197,8 @@ export class CharacterWizard extends BaseApplication {
       bonusPicks: this.state.bonusLanguages,
       learnedPicks: this.state.learnedLanguages,
       learnedSlots: this._speakLanguageRanks(),
+      masterPicks: this.state.masterLinguistLanguages,
+      masterSlots: this._masterLinguistSlots(),
       literacyBought: this.state.literacyBought,
     });
   }
@@ -2196,8 +2219,10 @@ export class CharacterWizard extends BaseApplication {
       classNames: this._languageClassNames(),
       bonus: filledLanguagePicks(step.bonus),
       learned: filledLanguagePicks(step.learned),
+      masterLinguist: filledLanguagePicks(step.master),
       literate: step.literate,
       literacyBought: this.state.literacyBought,
+      masterLinguistTakenLevel: this._masterLinguistSlots() ? (this._getTotalCharacterLevel() || 1) : 0,
     });
   }
 
@@ -3431,6 +3456,12 @@ export class CharacterWizard extends BaseApplication {
       this.state.learnedLanguages[slot] = ev.currentTarget.value;
       this.render();
     });
+    html.find("[data-language-master]").change((ev) => {
+      const slot = Number(ev.currentTarget.dataset.languageMaster);
+      this.state.masterLinguistLanguages = resizeLanguagePicks(this.state.masterLinguistLanguages, Math.max(this.state.masterLinguistLanguages.length, slot + 1));
+      this.state.masterLinguistLanguages[slot] = ev.currentTarget.value;
+      this.render();
+    });
     html.find("[data-language-literacy]").change((ev) => {
       this.state.literacyBought = Boolean(ev.currentTarget.checked);
       this.render();
@@ -3616,7 +3647,7 @@ export class CharacterWizard extends BaseApplication {
     }
     const languageError = this._languageSelectionError();
     if (languageError && !this._gmOverrideActive()) {
-      this.state.step = 7;
+      this.state.step = /Master Linguist/.test(languageError) ? 8 : 7;
       this.render();
       ui.notifications.warn(languageError);
       return;

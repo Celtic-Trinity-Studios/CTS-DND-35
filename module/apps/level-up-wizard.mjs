@@ -6,8 +6,12 @@ import {
   classNamesFrom,
   filledLanguagePicks,
   isSpeakLanguageKey,
+  actorHasMasterLinguist,
   languageBuildPatch,
   languageSelectionError,
+  masterLinguistSlots,
+  masterLinguistTakenLevel,
+  namesIncludeMasterLinguist,
   normalizeLanguageBuild,
   raceKeyFromLabel,
   resizeLanguagePicks,
@@ -154,6 +158,7 @@ export class LevelUpWizard extends BaseApplication {
       skillRanks: this._initSkillRanks(),
       skillSpecialties: listSkillSpecialties(actor?.system?.skills),
       learnedLanguages: [],
+      masterLinguistLanguages: [],
       literacyBought: false,
       featSearch: "",
       featTypeFilter: "all",
@@ -683,14 +688,44 @@ export class LevelUpWizard extends BaseApplication {
     return names;
   }
 
+  _levelUpFeatNames() {
+    const names = [];
+    const selected = this.featChoices.find((feat) => feat.uuid === this.state.selectedFeatUuid);
+    if (selected?.name) names.push(selected.name);
+    for (const uuid of this.state.domainTradeFeatUuids || []) {
+      const feat = this.featChoices.find((entry) => entry.uuid === uuid);
+      if (feat?.name) names.push(feat.name);
+    }
+    return names;
+  }
+
+  _masterLinguistPlan() {
+    const saved = normalizeLanguageBuild(this.actor.system?.details?.languageBuild);
+    const already = actorHasMasterLinguist(this.actor);
+    const taking = namesIncludeMasterLinguist(this._levelUpFeatNames());
+    const nextLevel = this._nextLevel();
+    const takenAtLevel = already
+      ? masterLinguistTakenLevel(this.actor, saved)
+      : (taking ? nextLevel : 0);
+    const totalSlots = masterLinguistSlots({
+      hasFeat: already || taking,
+      characterLevel: nextLevel,
+      takenAtLevel,
+    });
+    const openSlots = Math.max(0, totalSlots - saved.masterLinguist.length);
+    return { saved, already, taking, nextLevel, takenAtLevel, totalSlots, openSlots };
+  }
+
   _languageStepContext() {
     const learnedSlots = Math.max(0, Math.floor(Number(this.state.skillRanks?.spl) || 0));
     this.state.learnedLanguages = resizeLanguagePicks(this.state.learnedLanguages, learnedSlots);
+    const plan = this._masterLinguistPlan();
+    this.state.masterLinguistLanguages = resizeLanguagePicks(this.state.masterLinguistLanguages, plan.openSlots);
     const classNames = this._levelUpClassNames();
     const alreadyLiterate = this.actor.system?.details?.literate === true
       || !actorStartsIlliterate(classNamesFrom(this.actor));
     const intScore = Number(this.actor.system?.abilities?.int?.effective ?? this.actor.system?.abilities?.int?.value) || 10;
-    const saved = normalizeLanguageBuild(this.actor.system?.details?.languageBuild);
+    const saved = plan.saved;
     return buildLanguageStepContext({
       raceKey: raceKeyFromLabel(this.actor.system?.details?.race) || this.actor.system?.details?.race,
       classNames,
@@ -699,6 +734,8 @@ export class LevelUpWizard extends BaseApplication {
       bonusSlots: saved.bonus.length,
       learnedPicks: this.state.learnedLanguages,
       learnedSlots,
+      masterPicks: this.state.masterLinguistLanguages,
+      masterSlots: plan.openSlots,
       literacyBought: this.state.literacyBought,
       alreadyLiterate: alreadyLiterate || !actorStartsIlliterate(classNames),
     });
@@ -710,6 +747,11 @@ export class LevelUpWizard extends BaseApplication {
     const raceKey = raceKeyFromLabel(this.actor.system?.details?.race) || this.actor.system?.details?.race;
     const step = this._languageStepContext();
     const learned = uniqueLanguages([...saved.learned, ...filledLanguagePicks(this.state.learnedLanguages)]);
+    const plan = this._masterLinguistPlan();
+    const masterLinguist = uniqueLanguages([
+      ...saved.masterLinguist,
+      ...filledLanguagePicks(this.state.masterLinguistLanguages),
+    ]);
     const extra = uniqueLanguages([
       ...saved.extra,
       ...actorLanguageList(this.actor),
@@ -722,9 +764,11 @@ export class LevelUpWizard extends BaseApplication {
       classNames,
       bonus: saved.bonus,
       learned,
+      masterLinguist,
       extra,
       literate,
       literacyBought: saved.literacyBought || this.state.literacyBought,
+      masterLinguistTakenLevel: plan.takenAtLevel || saved.masterLinguistTakenLevel,
     });
   }
 
@@ -1774,6 +1818,12 @@ export class LevelUpWizard extends BaseApplication {
       this.state.learnedLanguages[slot] = ev.currentTarget.value;
       this.render();
     });
+    html.find("[data-language-master]").change((ev) => {
+      const slot = Number(ev.currentTarget.dataset.languageMaster);
+      this.state.masterLinguistLanguages = resizeLanguagePicks(this.state.masterLinguistLanguages, Math.max(this.state.masterLinguistLanguages.length, slot + 1));
+      this.state.masterLinguistLanguages[slot] = ev.currentTarget.value;
+      this.render();
+    });
     html.find("[data-language-literacy]").change((ev) => {
       this.state.literacyBought = Boolean(ev.currentTarget.checked);
       this.render();
@@ -2076,7 +2126,9 @@ export class LevelUpWizard extends BaseApplication {
     }
     const languageError = languageSelectionError(this._languageStepContext(), { requireBonus: false });
     if (languageError && !this._gmOverrideActive()) {
-      this.state.step = "skills";
+      this.state.step = /Master Linguist/.test(languageError) && this._masterLinguistPlan().taking && !this._masterLinguistPlan().already
+        ? "feats"
+        : "skills";
       this.render();
       ui.notifications.warn(languageError);
       return;

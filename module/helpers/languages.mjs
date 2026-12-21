@@ -246,17 +246,56 @@ export function speakLanguageRankStep(currentRanks, cap) {
   return current < (Number(cap) || 0) ? 1 : 0;
 }
 
+export function isMasterLinguistName(name) {
+  return /^master linguist\b/i.test(String(name || "").trim());
+}
+
+export function actorMasterLinguistFeat(actor) {
+  return (actor?.items || []).find((item) => item?.type === "feat" && isMasterLinguistName(item.name)) || null;
+}
+
+export function actorHasMasterLinguist(actor) {
+  return Boolean(actorMasterLinguistFeat(actor));
+}
+
+export function namesIncludeMasterLinguist(names) {
+  return (names || []).some((name) => isMasterLinguistName(name));
+}
+
+/** One language for the level the feat is taken, then one more each later level. */
+export function masterLinguistSlots({ hasFeat, characterLevel, takenAtLevel } = {}) {
+  if (!hasFeat) return 0;
+  const level = Math.max(0, Math.floor(Number(characterLevel) || 0));
+  if (level < 1) return 0;
+  const takenRaw = Math.floor(Number(takenAtLevel) || 0);
+  const taken = Math.max(1, Math.min(level, takenRaw > 0 ? takenRaw : level));
+  return level - taken + 1;
+}
+
+export function masterLinguistTakenLevel(actor, build = null) {
+  const saved = normalizeLanguageBuild(build || actor?.system?.details?.languageBuild);
+  if (saved.masterLinguistTakenLevel > 0) return saved.masterLinguistTakenLevel;
+  const feat = actorMasterLinguistFeat(actor);
+  const flagged = Math.floor(Number(feat?.flags?.["cts-dnd-35"]?.takenAtLevel) || 0);
+  if (flagged > 0) return flagged;
+  const level = Math.max(0, Math.floor(Number(actor?.system?.details?.level?.value) || 0));
+  return level > 0 ? level : 1;
+}
+
 export function emptyLanguageBuild() {
-  return { bonus: [], learned: [], extra: [], literacyBought: false };
+  return { bonus: [], learned: [], masterLinguist: [], extra: [], literacyBought: false, masterLinguistTakenLevel: 0 };
 }
 
 export function normalizeLanguageBuild(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
+  const taken = Math.max(0, Math.floor(Number(src.masterLinguistTakenLevel) || 0));
   return {
     bonus: uniqueLanguages(src.bonus),
     learned: uniqueLanguages(src.learned),
+    masterLinguist: uniqueLanguages(src.masterLinguist),
     extra: uniqueLanguages(src.extra),
     literacyBought: src.literacyBought === true || src.literacyBought === "true",
+    masterLinguistTakenLevel: taken,
   };
 }
 
@@ -265,12 +304,14 @@ export function composeKnownLanguages({
   classNames,
   bonus = [],
   learned = [],
+  masterLinguist = [],
   extra = [],
 } = {}) {
   return uniqueLanguages([
     ...automaticLanguagesFor({ raceKey, classNames }),
     ...bonus,
     ...learned,
+    ...masterLinguist,
     ...extra,
   ]);
 }
@@ -333,16 +374,26 @@ export function languageBuildPatch({
   classNames,
   bonus = [],
   learned = [],
+  masterLinguist = [],
   extra = [],
   literate,
   literacyBought = false,
+  masterLinguistTakenLevel = 0,
 } = {}) {
-  const build = normalizeLanguageBuild({ bonus, learned, extra, literacyBought });
+  const build = normalizeLanguageBuild({
+    bonus,
+    learned,
+    masterLinguist,
+    extra,
+    literacyBought,
+    masterLinguistTakenLevel,
+  });
   const languages = composeKnownLanguages({
     raceKey,
     classNames,
     bonus: build.bonus,
     learned: build.learned,
+    masterLinguist: build.masterLinguist,
     extra: build.extra,
   });
   return {
@@ -350,6 +401,219 @@ export function languageBuildPatch({
     "system.details.languageBuild": build,
     "system.details.literate": literate !== false,
   };
+}
+
+function takeAssignedLanguages(preferred, pool, count, blockedKeys, fillFromPool) {
+  const picks = [];
+  const used = new Set(blockedKeys);
+  const poolKeys = new Set(pool.map(languageKey));
+  for (const raw of preferred || []) {
+    if (picks.length >= count) break;
+    const name = normalizeLanguageName(raw);
+    const key = languageKey(name);
+    if (!name || used.has(key) || !poolKeys.has(key)) continue;
+    used.add(key);
+    picks.push(name);
+  }
+  if (fillFromPool) {
+    for (const name of pool) {
+      if (picks.length >= count) break;
+      const key = languageKey(name);
+      if (!key || used.has(key)) continue;
+      used.add(key);
+      picks.push(name);
+    }
+  }
+  return { picks, used };
+}
+
+/**
+ * Assign known languages into locked slot groups for the sheet and wizards.
+ * Saved picks win; leftover known languages fill any still-empty slots.
+ */
+export function reconcileLanguageSlots({
+  known = [],
+  automatic = [],
+  bonusSlots = 0,
+  learnedSlots = 0,
+  masterSlots = 0,
+  build = {},
+} = {}) {
+  const saved = normalizeLanguageBuild(build);
+  const automaticList = uniqueLanguages(automatic);
+  const automaticKeys = new Set(automaticList.map(languageKey));
+  const knownList = uniqueLanguages(known);
+  const pool = knownList.filter((name) => !automaticKeys.has(languageKey(name)));
+  const fillFromPool = !(saved.bonus.length || saved.learned.length || saved.masterLinguist.length || saved.extra.length);
+  const bonus = takeAssignedLanguages(saved.bonus, pool, Math.max(0, bonusSlots), automaticKeys, fillFromPool);
+  const learned = takeAssignedLanguages(saved.learned, pool, Math.max(0, learnedSlots), bonus.used, fillFromPool);
+  const master = takeAssignedLanguages(saved.masterLinguist, pool, Math.max(0, masterSlots), learned.used, fillFromPool);
+  const extra = uniqueLanguages([
+    ...saved.extra.filter((name) => pool.some((knownName) => languageKey(knownName) === languageKey(name))),
+    ...pool.filter((name) => !master.used.has(languageKey(name))),
+  ]).filter((name) => !master.used.has(languageKey(name)));
+  return {
+    automatic: automaticList,
+    bonus: bonus.picks,
+    learned: learned.picks,
+    masterLinguist: master.picks,
+    extra,
+  };
+}
+
+function languageSlotRows({ group, label, picks, slots, optionNames, canEdit, gmOverride }) {
+  const rows = [];
+  const resized = resizeLanguagePicks(picks, slots);
+  for (let slot = 0; slot < resized.length; slot += 1) {
+    const selected = resized[slot] || "";
+    const locked = Boolean(selected) && !gmOverride;
+    rows.push({
+      group,
+      slot,
+      label: `${label} ${slot + 1}`,
+      selected,
+      locked,
+      editable: Boolean(canEdit) && !locked,
+      options: languagePickRows(
+        [selected],
+        uniqueLanguages([selected, ...(optionNames || [])]),
+      )[0].options,
+    });
+  }
+  return rows;
+}
+
+export function buildActorLanguageSheet({
+  actor,
+  canEdit = false,
+  isGM = false,
+  gmOverride = false,
+} = {}) {
+  const raceKey = raceKeyFromLabel(actor?.system?.details?.race) || actor?.system?.details?.race;
+  const classNames = classNamesFrom(actor);
+  const automatic = automaticLanguagesFor({ raceKey, classNames });
+  const intScore = Number(actor?.system?.abilities?.int?.effective ?? actor?.system?.abilities?.int?.value) || 10;
+  const bonusSlots = bonusLanguageSlots(intScore);
+  const learnedSlots = Math.max(0, Math.floor(Number(actor?.system?.skills?.[SPEAK_LANGUAGE_KEY]?.ranks) || 0));
+  const hasFeat = actorHasMasterLinguist(actor);
+  const characterLevel = Math.max(0, Math.floor(Number(actor?.system?.details?.level?.value) || 0));
+  const takenAtLevel = hasFeat ? masterLinguistTakenLevel(actor) : 0;
+  const masterSlots = masterLinguistSlots({ hasFeat, characterLevel, takenAtLevel });
+  const saved = normalizeLanguageBuild(actor?.system?.details?.languageBuild);
+  const known = uniqueLanguages([
+    ...automatic,
+    ...actorLanguageList(actor),
+    ...saved.bonus,
+    ...saved.learned,
+    ...saved.masterLinguist,
+    ...saved.extra,
+  ]);
+  const assigned = reconcileLanguageSlots({
+    known,
+    automatic,
+    bonusSlots,
+    learnedSlots,
+    masterSlots,
+    build: saved,
+  });
+  const override = Boolean(isGM && gmOverride);
+  const knownNow = uniqueLanguages([
+    ...assigned.automatic,
+    ...assigned.bonus,
+    ...assigned.learned,
+    ...assigned.masterLinguist,
+    ...assigned.extra,
+  ]);
+  const bonusRows = languageSlotRows({
+    group: "bonus",
+    label: "Bonus language",
+    picks: assigned.bonus,
+    slots: bonusSlots,
+    optionNames: bonusLanguageOptions({ raceKey, classNames, known: knownNow }),
+    canEdit,
+    gmOverride: override,
+  });
+  const learnedRows = languageSlotRows({
+    group: "learned",
+    label: "Speak Language",
+    picks: assigned.learned,
+    slots: learnedSlots,
+    optionNames: speakLanguageOptions({
+      known: knownNow,
+      grantedSecret: automatic.filter((name) => languageKey(name) === "druidic"),
+    }),
+    canEdit,
+    gmOverride: override,
+  });
+  const masterRows = languageSlotRows({
+    group: "masterLinguist",
+    label: "Master Linguist",
+    picks: assigned.masterLinguist,
+    slots: masterSlots,
+    optionNames: speakLanguageOptions({
+      known: knownNow,
+      grantedSecret: automatic.filter((name) => languageKey(name) === "druidic"),
+    }),
+    canEdit,
+    gmOverride: override,
+  });
+  const openSlots = [...bonusRows, ...learnedRows, ...masterRows].filter((row) => !row.selected).length;
+  const literate = actor?.system?.details?.literate === true || actor?.system?.details?.literate === "true";
+  return {
+    known: knownNow,
+    automatic: assigned.automatic,
+    automaticLabel: formatLanguageList(assigned.automatic) || "Common",
+    automaticHint: raceLanguageSummary(raceKey),
+    bonusSlots,
+    learnedSlots,
+    masterSlots,
+    hasMasterLinguist: hasFeat,
+    masterLinguistTakenLevel: takenAtLevel,
+    bonusRows,
+    learnedRows,
+    masterRows,
+    extra: assigned.extra,
+    openSlots,
+    literate,
+    canEdit: Boolean(canEdit),
+    isGM: Boolean(isGM),
+    gmOverride: override,
+    canOverride: Boolean(canEdit && isGM),
+    addOptions: speakLanguageOptions({
+      known: knownNow,
+      grantedSecret: automatic.filter((name) => languageKey(name) === "druidic"),
+    }),
+    assigned,
+  };
+}
+
+export function applyLanguageSlotChoice(sheet, { group, slot, name } = {}) {
+  const build = normalizeLanguageBuild({
+    ...sheet.assigned,
+    literacyBought: sheet.assigned?.literacyBought,
+    masterLinguistTakenLevel: sheet.masterLinguistTakenLevel,
+    extra: sheet.extra,
+  });
+  const key = group === "masterLinguist" ? "masterLinguist" : group;
+  if (!["bonus", "learned", "masterLinguist"].includes(key)) return null;
+  const slots = key === "bonus" ? sheet.bonusSlots : key === "learned" ? sheet.learnedSlots : sheet.masterSlots;
+  const picks = resizeLanguagePicks(build[key], slots);
+  const index = Math.max(0, Math.floor(Number(slot) || 0));
+  if (index >= picks.length) return null;
+  const nextName = normalizeLanguageName(name);
+  if (nextName) {
+    const taken = uniqueLanguages([
+      ...sheet.automatic,
+      ...build.bonus,
+      ...build.learned,
+      ...build.masterLinguist,
+      ...build.extra,
+    ]).some((entry) => languageKey(entry) === languageKey(nextName) && languageKey(entry) !== languageKey(picks[index]));
+    if (taken) return null;
+  }
+  picks[index] = nextName;
+  build[key] = filledLanguagePicks(picks);
+  return build;
 }
 
 export function describeSpeakLanguage(actor) {
@@ -378,6 +642,8 @@ export function buildLanguageStepContext({
   bonusPicks = [],
   learnedPicks = [],
   learnedSlots = 0,
+  masterPicks = [],
+  masterSlots = 0,
   literacyBought = false,
   alreadyLiterate = false,
   bonusSlots = null,
@@ -387,7 +653,8 @@ export function buildLanguageStepContext({
   const slots = bonusSlots == null ? bonusLanguageSlots(intScore) : Math.max(0, Math.floor(Number(bonusSlots) || 0));
   const bonus = resizeLanguagePicks(bonusPicks, slots);
   const learned = resizeLanguagePicks(learnedPicks, learnedSlots);
-  const knownBase = uniqueLanguages([...automatic, ...filledLanguagePicks(bonus)]);
+  const master = resizeLanguagePicks(masterPicks, masterSlots);
+  const knownBase = uniqueLanguages([...automatic, ...filledLanguagePicks(bonus), ...filledLanguagePicks(learned)]);
   const startsIlliterate = actorStartsIlliterate(classNames);
   const literate = alreadyLiterate || !startsIlliterate || literacyBought;
   return {
@@ -429,21 +696,45 @@ export function buildLanguageStepContext({
         }),
       )[0].options,
     })),
+    masterSlots,
+    masterFilled: filledLanguagePicks(master).length,
+    masterRows: languagePickRows(
+      master,
+      speakLanguageOptions({ known: uniqueLanguages([...knownBase, ...filledLanguagePicks(master)]) }),
+    ).map((row) => ({
+      ...row,
+      options: languagePickRows(
+        [row.selected],
+        speakLanguageOptions({
+          known: uniqueLanguages([
+            ...automatic,
+            ...filledLanguagePicks(bonus),
+            ...filledLanguagePicks(learned),
+            ...filledLanguagePicks(master).filter((name) => languageKey(name) !== languageKey(row.selected)),
+          ]),
+          grantedSecret: automatic,
+        }),
+      )[0].options,
+    })),
     startsIlliterate,
     canBuyLiteracy: startsIlliterate && !alreadyLiterate,
     literacyBought: literacyBought === true,
     literate,
     bonus,
     learned,
+    master,
   };
 }
 
-export function languageSelectionError(step, { requireBonus = true, requireLearned = true } = {}) {
+export function languageSelectionError(step, { requireBonus = true, requireLearned = true, requireMaster = true } = {}) {
   if (requireBonus && step.bonusFilled < step.bonusSlots) {
     return `Choose ${step.bonusSlots} bonus language${step.bonusSlots === 1 ? "" : "s"} from Intelligence.`;
   }
   if (requireLearned && step.learnedFilled < step.learnedSlots) {
     return `Choose a language for each Speak Language rank (${step.learnedFilled}/${step.learnedSlots}).`;
+  }
+  if (requireMaster && (step.masterSlots || 0) > 0 && (step.masterFilled || 0) < step.masterSlots) {
+    return `Choose a language for each Master Linguist slot (${step.masterFilled || 0}/${step.masterSlots}).`;
   }
   return "";
 }

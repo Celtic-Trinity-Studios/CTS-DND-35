@@ -5,14 +5,17 @@ import {
   automaticLanguagesFor,
   bonusLanguageOptions,
   bonusLanguageSlots,
+  buildActorLanguageSheet,
   buildLanguageStepContext,
   composeKnownLanguages,
   languageSelectionError,
+  masterLinguistSlots,
   missingLanguageRequirements,
   speakLanguageOptions,
   speakLanguagePointCost,
   speakLanguageRankCap,
 } from "../module/helpers/languages.mjs";
+import { evaluateFeatPrerequisites } from "../module/helpers/progression-rules.mjs";
 import { evaluateClassAvailability } from "../module/helpers/progression-rules.mjs";
 
 assert.deepEqual(automaticLanguagesFor({ raceKey: "elf" }), ["Common", "Elven"]);
@@ -82,5 +85,77 @@ assert.equal(evaluateClassAvailability({
   actor,
   knownFeatNames: new Set(),
 }).ok, false);
+
+assert.equal(masterLinguistSlots({ hasFeat: false, characterLevel: 5, takenAtLevel: 1 }), 0);
+assert.equal(masterLinguistSlots({ hasFeat: true, characterLevel: 1, takenAtLevel: 1 }), 1);
+assert.equal(masterLinguistSlots({ hasFeat: true, characterLevel: 5, takenAtLevel: 3 }), 3);
+assert.equal(masterLinguistSlots({ hasFeat: true, characterLevel: 5, takenAtLevel: 5 }), 1);
+
+const linguistActor = {
+  system: {
+    details: {
+      race: "Human",
+      level: { value: 4 },
+      languages: "Common, Elven, Dwarven, Giant",
+      languageBuild: {
+        bonus: ["Elven"],
+        learned: [],
+        masterLinguist: ["Dwarven"],
+        extra: ["Giant"],
+        masterLinguistTakenLevel: 3,
+      },
+      literate: true,
+    },
+    abilities: { int: { value: 12, effective: 12 } },
+    skills: { spl: { ranks: 0 } },
+  },
+  items: [{ type: "feat", name: "Master Linguist" }],
+};
+const sheet = buildActorLanguageSheet({ actor: linguistActor, canEdit: true, isGM: false });
+assert.equal(sheet.masterSlots, 2);
+assert.equal(sheet.masterRows[0].selected, "Dwarven");
+assert.equal(sheet.masterRows[0].locked, true);
+assert.equal(sheet.masterRows[0].editable, false);
+assert.equal(sheet.masterRows[1].selected, "");
+assert.equal(sheet.masterRows[1].editable, true);
+assert.equal(sheet.bonusRows[0].locked, true);
+
+const gmSheet = buildActorLanguageSheet({ actor: linguistActor, canEdit: true, isGM: true, gmOverride: true });
+assert.equal(gmSheet.masterRows[0].editable, true);
+assert.equal(gmSheet.bonusRows[0].locked, false);
+
+const linguistStep = buildLanguageStepContext({
+  raceKey: "human",
+  classNames: ["Fighter"],
+  intScore: 10,
+  masterPicks: ["Goblin"],
+  masterSlots: 1,
+});
+assert.equal(linguistStep.masterSlots, 1);
+assert.equal(languageSelectionError(linguistStep, { requireBonus: false }), "");
+assert.match(languageSelectionError({ ...linguistStep, masterFilled: 0 }, { requireBonus: false }), /Master Linguist/);
+
+const fewLanguages = {
+  system: { details: { languages: "Common, Elven, Dwarven" } },
+  items: [],
+};
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "Ability to speak four or more languages.",
+  abilities: {},
+  bab: 1,
+  totalLevel: 3,
+  knownFeatNames: new Set(),
+  featName: "Master Linguist",
+  actor: fewLanguages,
+}).ok, false);
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "Ability to speak four or more languages.",
+  abilities: {},
+  bab: 1,
+  totalLevel: 3,
+  knownFeatNames: new Set(),
+  featName: "Master Linguist",
+  actor: { system: { details: { languages: "Common, Elven, Dwarven, Giant" } }, items: [] },
+}).ok, true);
 
 console.log("languages tests passed");

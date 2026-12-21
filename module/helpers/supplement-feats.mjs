@@ -5,7 +5,8 @@
  * Open Game Content notice:
  * Races of Destiny, Copyright 2004, Wizards of the Coast, Inc.;
  * Authors Jesse Decker, David Noonan, Chris Thomasson, James Jacobs, Robin D. Laws.
- * Complete Champion, Copyright 2007, Wizards of the Coast, Inc.
+ * Complete Champion, Copyright 2007, Wizards of the Coast, Inc.;
+ * Races of Eberron, Copyright 2005, Wizards of the Coast, Inc.
  */
 
 export const OGL_SUPPLEMENT_FEATS = Object.freeze([
@@ -20,6 +21,16 @@ export const OGL_SUPPLEMENT_FEATS = Object.freeze([
       "<p><strong>Benefit:</strong> All skill ranks cost 1 skill point for you to purchase, even if the skill is cross-class for you. The maximum number of ranks you can purchase in a cross-class skill remains the same. This feat does not affect the skill point cost to learn a language or to gain literacy (for a barbarian or other illiterate character).</p>" +
       "<p><strong>Normal:</strong> Cross-class skills cost 2 skill points per rank.</p>" +
       "<p><strong>Special:</strong> This feat may only be taken at 1st level.</p>",
+  },
+  {
+    name: "Master Linguist",
+    featType: "general",
+    prerequisites: "Ability to speak four or more languages.",
+    source: "Races of Eberron (OGL)",
+    description:
+      "<p>You have a broad knowledge of language.</p>" +
+      "<p><strong>Prerequisite:</strong> Ability to speak four or more languages.</p>" +
+      "<p><strong>Benefit:</strong> Each time you gain a level, including the level at which you select this feat, you learn a new language (as if you had spent 1 skill point on the Speak Language skill).</p>",
   },
   {
     name: "Knowledge Devotion",

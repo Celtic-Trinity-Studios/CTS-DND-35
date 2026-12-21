@@ -5,6 +5,7 @@
     Automatic: <strong>{{languageStep.automaticLabel}}</strong>.
     Intelligence bonus languages: <strong>{{languageStep.bonusFilled}}</strong> / {{languageStep.bonusSlots}}.
     Speak Language: <strong>{{languageStep.learnedFilled}}</strong> / {{languageStep.learnedSlots}}.
+    {{#if languageStep.masterSlots}}Master Linguist: <strong>{{languageStep.masterFilled}}</strong> / {{languageStep.masterSlots}}.{{/if}}
   </p>
   {{#if languageStep.classBonusLabel}}
   <p class="notes">Class bonus languages: {{languageStep.classBonusLabel}}.</p>
@@ -30,6 +31,20 @@
     {{#each languageStep.learnedRows}}
     <label class="wizard-language-row">Speak Language {{this.index}}
       <select data-language-learned="{{this.slot}}">
+        <option value="">Choose…</option>
+        {{#each this.options}}
+        <option value="{{this.name}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+        {{/each}}
+      </select>
+    </label>
+    {{/each}}
+  </div>
+  {{/if}}
+  {{#if languageStep.masterSlots}}
+  <div class="wizard-language-master">
+    {{#each languageStep.masterRows}}
+    <label class="wizard-language-row">Master Linguist {{this.index}}
+      <select data-language-master="{{this.slot}}">
         <option value="">Choose…</option>
         {{#each this.options}}
         <option value="{{this.name}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>

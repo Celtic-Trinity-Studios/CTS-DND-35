@@ -7,18 +7,14 @@ import { applySensesToTokens } from "../hooks/token-combat.mjs";
 import { applySpellAsBuff } from "../hooks/spell-automation.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
 import {
-  actorLanguageList,
-  automaticLanguagesFor,
-  bonusLanguageSlots,
+  applyLanguageSlotChoice,
+  buildActorLanguageSheet,
   classNamesFrom,
   describeSpeakLanguage,
-  formatLanguageList,
+  languageBuildPatch,
   languageKey,
   normalizeLanguageBuild,
   raceKeyFromLabel,
-  raceLanguageSummary,
-  speakLanguageOptions,
-  uniqueLanguages,
 } from "../helpers/languages.mjs";
 import { CharacterWizard } from "../apps/character-wizard.mjs";
 import { canOpenCharacterWizard } from "../helpers/character-wizard-access.mjs";
@@ -102,6 +98,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     );
     this._statusSubTab = "conditions";
     this._detailsSubTab = "identity";
+    this._languageGmOverride = false;
   }
 
   /** @override */
@@ -332,6 +329,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.isStatusSpellsTab = this._statusSubTab === "spells";
     context.detailsSubTab = this._detailsSubTab || "identity";
     context.languageSummary = this._languageSummary();
+    context.languageOpenSlots = context.languageSummary.openSlots || 0;
 
     if (this.actor.type === "character" || this.actor.type === "npc") {
       const classTabs = buildClassTabEntries({
@@ -673,6 +671,9 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     html.on("change", ".cts-language-pick", this._onAddLanguage.bind(this));
     html.on("click", ".cts-language-remove", this._onRemoveLanguage.bind(this));
     html.on("click", ".cts-language-apply-racial", this._onApplyRacialLanguages.bind(this));
+    html.on("change", ".cts-language-slot", this._onLanguageSlot.bind(this));
+    html.on("click", ".cts-language-override", this._onLanguageOverride.bind(this));
+    html.on("change", ".cts-master-linguist-level", this._onMasterLinguistLevel.bind(this));
     html.on("click", ".skill-specialty-add", this._onAddSkillSpecialty.bind(this));
     html.on("click", ".skill-specialty-remove", this._onRemoveSkillSpecialty.bind(this));
 
@@ -2048,67 +2049,133 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
    * Handle skill check rolls.
    */
   _languageSummary() {
-    const raceKey = raceKeyFromLabel(this.actor.system?.details?.race) || this.actor.system?.details?.race;
-    const classNames = classNamesFrom(this.actor);
-    const known = actorLanguageList(this.actor);
-    const automatic = automaticLanguagesFor({ raceKey, classNames });
-    const intScore = Number(this.actor.system?.abilities?.int?.effective ?? this.actor.system?.abilities?.int?.value) || 10;
-    return {
-      known,
-      automatic,
-      bonusSlots: bonusLanguageSlots(intScore),
-      literate: this.actor.system?.details?.literate === true,
-      automaticHint: raceLanguageSummary(raceKey),
-      addOptions: speakLanguageOptions({
-        known,
-        grantedSecret: automatic.filter((name) => languageKey(name) === "druidic"),
-      }),
-    };
+    return buildActorLanguageSheet({
+      actor: this.actor,
+      canEdit: this.isEditable,
+      isGM: Boolean(game.user?.isGM),
+      gmOverride: this._languageGmOverride === true,
+    });
   }
 
-  async _writeLanguages(list, extraPatch = {}) {
-    const languages = uniqueLanguages(list);
-    const build = normalizeLanguageBuild(this.actor.system?.details?.languageBuild);
-    const knownKeys = new Set(languages.map(languageKey));
-    build.bonus = build.bonus.filter((name) => knownKeys.has(languageKey(name)));
-    build.learned = build.learned.filter((name) => knownKeys.has(languageKey(name)));
-    build.extra = uniqueLanguages([
-      ...build.extra.filter((name) => knownKeys.has(languageKey(name))),
-      ...languages.filter((name) => !build.bonus.some((b) => languageKey(b) === languageKey(name))
-        && !build.learned.some((b) => languageKey(b) === languageKey(name))),
-    ]);
+  _languageWriteAllowed({ changingLocked = false } = {}) {
+    if (!this.isEditable) return false;
+    if (!changingLocked) return true;
+    return Boolean(game.user?.isGM && this._languageGmOverride);
+  }
+
+  async _saveLanguageSheet(build, extraPatch = {}) {
+    const raceKey = raceKeyFromLabel(this.actor.system?.details?.race) || this.actor.system?.details?.race;
+    const classNames = classNamesFrom(this.actor);
+    const literate = this.actor.system?.details?.literate === true || this.actor.system?.details?.literate === "true";
     await this.actor.update({
-      "system.details.languages": formatLanguageList(languages),
-      "system.details.languageBuild": build,
+      ...languageBuildPatch({
+        raceKey,
+        classNames,
+        bonus: build.bonus,
+        learned: build.learned,
+        masterLinguist: build.masterLinguist,
+        extra: build.extra,
+        literate,
+        literacyBought: build.literacyBought,
+        masterLinguistTakenLevel: build.masterLinguistTakenLevel,
+      }),
       ...extraPatch,
     });
   }
 
+  async _onLanguageSlot(event) {
+    event.preventDefault();
+    const group = String(event.currentTarget.dataset.languageGroup || "");
+    const slot = Number(event.currentTarget.dataset.languageSlot);
+    const summary = this._languageSummary();
+    const row = [...summary.bonusRows, ...summary.learnedRows, ...summary.masterRows]
+      .find((entry) => entry.group === group && entry.slot === slot);
+    if (!row || !this._languageWriteAllowed({ changingLocked: Boolean(row.selected) })) {
+      this.render(false);
+      return;
+    }
+    const next = applyLanguageSlotChoice(summary, {
+      group,
+      slot,
+      name: event.currentTarget.value,
+    });
+    if (!next) {
+      ui.notifications.warn("That language is already known.");
+      this.render(false);
+      return;
+    }
+    const saved = normalizeLanguageBuild(this.actor.system?.details?.languageBuild);
+    next.literacyBought = saved.literacyBought;
+    next.masterLinguistTakenLevel = summary.masterLinguistTakenLevel || saved.masterLinguistTakenLevel;
+    await this._saveLanguageSheet(next);
+  }
+
+  _onLanguageOverride(event) {
+    event.preventDefault();
+    if (!this.isEditable || !game.user?.isGM) return;
+    this._languageGmOverride = !this._languageGmOverride;
+    this.render(false);
+  }
+
+  async _onMasterLinguistLevel(event) {
+    event.preventDefault();
+    if (!this.isEditable || !game.user?.isGM) return;
+    const summary = this._languageSummary();
+    if (!summary.hasMasterLinguist) return;
+    const level = Math.max(1, Math.floor(Number(this.actor.system?.details?.level?.value) || 1));
+    const taken = Math.max(1, Math.min(level, Math.floor(Number(event.currentTarget.value) || level)));
+    const build = normalizeLanguageBuild({
+      ...summary.assigned,
+      extra: summary.extra,
+      literacyBought: this.actor.system?.details?.languageBuild?.literacyBought,
+      masterLinguistTakenLevel: taken,
+    });
+    const feat = this.actor.items.find((item) => item.type === "feat" && /^master linguist\b/i.test(item.name));
+    if (feat) await feat.setFlag("cts-dnd-35", "takenAtLevel", taken);
+    await this._saveLanguageSheet(build);
+  }
+
   async _onAddLanguage(event) {
     event.preventDefault();
-    if (!this.isEditable) return;
+    if (!this._languageWriteAllowed({ changingLocked: true })) return;
     const name = String(event.currentTarget.value || "").trim();
     event.currentTarget.value = "";
     if (!name) return;
-    await this._writeLanguages([...actorLanguageList(this.actor), name]);
+    const summary = this._languageSummary();
+    const build = normalizeLanguageBuild({
+      ...summary.assigned,
+      extra: [...summary.extra, name],
+      literacyBought: this.actor.system?.details?.languageBuild?.literacyBought,
+      masterLinguistTakenLevel: summary.masterLinguistTakenLevel,
+    });
+    await this._saveLanguageSheet(build);
   }
 
   async _onRemoveLanguage(event) {
     event.preventDefault();
-    if (!this.isEditable) return;
+    if (!this._languageWriteAllowed({ changingLocked: true })) return;
     const name = event.currentTarget.dataset.language;
-    await this._writeLanguages(actorLanguageList(this.actor).filter((entry) => languageKey(entry) !== languageKey(name)));
+    const summary = this._languageSummary();
+    const build = normalizeLanguageBuild({
+      ...summary.assigned,
+      extra: summary.extra.filter((entry) => languageKey(entry) !== languageKey(name)),
+      literacyBought: this.actor.system?.details?.languageBuild?.literacyBought,
+      masterLinguistTakenLevel: summary.masterLinguistTakenLevel,
+    });
+    await this._saveLanguageSheet(build);
   }
 
   async _onApplyRacialLanguages(event) {
     event.preventDefault();
-    if (!this.isEditable) return;
-    const raceKey = raceKeyFromLabel(this.actor.system?.details?.race) || this.actor.system?.details?.race;
-    const classNames = classNamesFrom(this.actor);
-    await this._writeLanguages([
-      ...automaticLanguagesFor({ raceKey, classNames }),
-      ...actorLanguageList(this.actor),
-    ]);
+    if (!this.isEditable || !game.user?.isGM) return;
+    const summary = this._languageSummary();
+    const build = normalizeLanguageBuild({
+      ...summary.assigned,
+      extra: summary.extra,
+      literacyBought: this.actor.system?.details?.languageBuild?.literacyBought,
+      masterLinguistTakenLevel: summary.masterLinguistTakenLevel,
+    });
+    await this._saveLanguageSheet(build);
   }
 
   async _onSkillInfo(event) {

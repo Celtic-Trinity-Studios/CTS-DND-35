@@ -1,6 +1,6 @@
 import { CTSDND35 } from "./config.mjs";
 import { getSizeIndex } from "./size-rules.mjs";
-import { missingLanguageRequirements } from "./languages.mjs";
+import { actorHasPolyglot, actorLanguageList, missingLanguageRequirements } from "./languages.mjs";
 
 export const EPIC_MIN_COMBINED_LEVEL = 21;
 
@@ -947,6 +947,14 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
     const skillName = m[2].trim();
     const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName);
     if (have < req) reasons.push(`${skillName} ${req} ranks required`);
+  }
+
+  const spokenMatch = raw.match(/\bspeak(?:ing)?\s+(two|three|four|five|six|\d+)\s+or more languages\b/i);
+  if (spokenMatch) {
+    const words = { two: 2, three: 3, four: 4, five: 5, six: 6 };
+    const need = words[spokenMatch[1].toLowerCase()] || Number(spokenMatch[1]) || 0;
+    const have = actorHasPolyglot(actor) ? need : actorLanguageList(actor).length;
+    if (need > 0 && have < need) reasons.push(`Ability to speak ${need} or more languages required`);
   }
 
   for (const clause of clauses) {

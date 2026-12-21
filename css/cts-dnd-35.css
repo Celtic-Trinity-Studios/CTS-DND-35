@@ -4809,6 +4809,7 @@ select.cts-actor-group-filter {
 }
 
 .cts-language-add-row,
+.cts-language-slot-row,
 .wizard-language-row {
   display: flex;
   flex-wrap: wrap;
@@ -4817,7 +4818,20 @@ select.cts-actor-group-filter {
   margin: 6px 0;
 }
 
+.cts-language-slot-row > span:first-child {
+  min-width: 140px;
+}
+
+.cts-language-chip.is-locked {
+  opacity: 0.92;
+}
+
+.cts-card-sheet .cts-pc-sheet-tabs .cts-languages-tab-item.has-open {
+  color: #f6e05e;
+}
+
 .cts-language-add-row select,
+.cts-language-slot-row select,
 .wizard-language-row select {
   min-width: 180px;
 }
