@@ -45,6 +45,7 @@ import {
   xpToReachNextLevel,
 } from "../helpers/open-rules.mjs";
 import { critImmuneType, flurryPenalty, monkUnarmedDamage, skillTypedBonus, weaponSizePenalty } from "../helpers/phb-rest.mjs";
+import { knowledgeDevotionClassSkillKey } from "../helpers/knowledge-devotion.mjs";
 import { getClassFeatureGrants, normalizeClassSkillKeys, skillRankBonus } from "../helpers/progression-rules.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel, getSizeMods, getSizeReachFt } from "../helpers/size-rules.mjs";
 import { armorCheckPenaltyMagnitude, armorPieceAcBonus } from "../helpers/item-status.mjs";
@@ -1205,6 +1206,8 @@ export class CTSDND35Actor extends Actor {
       const { bonusClassSkills } = resolveDomainData(dom, CTSDND35.skills);
       for (const k of bonusClassSkills) classSkillSet.add(k);
     }
+    const devotionSkill = knowledgeDevotionClassSkillKey(this);
+    if (devotionSkill) classSkillSet.add(devotionSkill);
 
     const skillEntries = [];
     for (const [key, skillDef] of Object.entries(CTSDND35.skills)) {

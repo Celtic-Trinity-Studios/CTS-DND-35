@@ -611,6 +611,16 @@ function getCachedFeatNamesLower(allNames) {
 function getActorSkillRanks(actorSkills, skillLabelMap, rawSkillName) {
   const norm = String(rawSkillName || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   if (!norm) return 0;
+  if (norm === "knowledgeany") {
+    let best = 0;
+    for (const [key, skill] of Object.entries(actorSkills || {})) {
+      const label = String(skill?.label || "").toLowerCase();
+      const knowledgeKey = /^k[a-z]{2}$/.test(key) && key !== "knw";
+      if (!knowledgeKey && !label.startsWith("knowledge")) continue;
+      best = Math.max(best, Number(skill?.ranks) || 0);
+    }
+    return best;
+  }
   const mappedKey = skillLabelMap.get(norm);
   if (mappedKey && actorSkills?.[mappedKey] != null) {
     return Number(actorSkills[mappedKey]?.ranks) || 0;

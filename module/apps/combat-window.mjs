@@ -31,6 +31,7 @@ import {
 import { concealmentNote } from "../helpers/lighting.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
 import { formatCreatureNameHtml, getVisibleCreatureName } from "../hooks/monster-knowledge.mjs";
+import { peekKnowledgeDevotionBonus, resolveKnowledgeDevotion } from "../helpers/knowledge-devotion.mjs";
 import { healingBlastEffect } from "../helpers/special-classes.mjs";
 import { appendWarlockAttacks } from "../helpers/warlock-blast.mjs";
 import { applyDamageToTarget, applyHealingToTarget, undoDamageOnTarget } from "../utils/combat-damage.mjs";
@@ -345,12 +346,13 @@ export class CombatWindow extends BaseApplication {
 
     const tempAttack = Math.floor(Number(this.state.tempAttack) || 0);
     const tempDamage = Math.floor(Number(this.state.tempDamage) || 0);
+    const knowledgeDevotionBonus = peekKnowledgeDevotionBonus(attacker, target);
     const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker)).map((atk) => {
       const sheetFlanking = (atk.notes || []).some((n) => String(n).includes("Flanking"));
       const hr = getHouseRules();
       const flankAmt = hr.flankingBonus ?? 2;
       const flankBonus = !atk.mode.isRanged && flanking && !sheetFlanking ? flankAmt : 0;
-      const totalModShift = tempAttack + flankBonus;
+      const totalModShift = tempAttack + flankBonus + knowledgeDevotionBonus;
       const adjustedBonuses = atk.attackBonuses.map((b) => b + totalModShift);
       const rangeLimit = atk.rangeFt ?? reachFt;
       const outOfReach = isAttackOutOfReach({
@@ -359,7 +361,7 @@ export class CombatWindow extends BaseApplication {
         reachFt,
         rangeFt: atk.rangeFt ?? null,
       });
-      const effectiveDamage = composeDamageFormula(atk.damageFormula, tempDamage, 1);
+      const effectiveDamage = composeDamageFormula(atk.damageFormula, tempDamage + knowledgeDevotionBonus, 1);
 
       return {
         ...atk,
@@ -819,7 +821,9 @@ export class CombatWindow extends BaseApplication {
 
       const bonuses = fullAttack ? attack.attackBonuses : [attack.attackBonuses[0]];
       const tempAttack = Math.floor(Number(this.state.tempAttack) || 0);
-      const tempDamage = Math.floor(Number(this.state.tempDamage) || 0);
+      const knowledgeDevotion = await resolveKnowledgeDevotion(attacker, target);
+      const knowledgeDevotionBonus = Math.max(0, Math.floor(Number(knowledgeDevotion.bonus) || 0));
+      const tempDamage = Math.floor(Number(this.state.tempDamage) || 0) + knowledgeDevotionBonus;
       const flanking = this._isFlanking(attacker);
       const sheetFlanking = (attack.notes || []).some((n) => String(n).includes("Flanking"));
       const hr = getHouseRules();
@@ -874,7 +878,7 @@ export class CombatWindow extends BaseApplication {
           break;
         }
 
-        const bonus = bonuses[i] + tempAttack + flankBonus;
+        const bonus = bonuses[i] + tempAttack + flankBonus + knowledgeDevotionBonus;
         const swingTag = bonuses.length > 1 ? ` #${i + 1}` : "";
         const healingBlast = attack.healingBlast === true;
         const atkRes = healingBlast
@@ -941,6 +945,7 @@ export class CombatWindow extends BaseApplication {
         if (atkRes.manual) notes.push("Manual d20");
         if (flankBonus) notes.push(`Flanking +${flankBonus}`);
         if (tempAttack) notes.push(`Mod ${formatSigned(tempAttack)}`);
+        if (knowledgeDevotion.note) notes.push(knowledgeDevotion.note);
         if (defense?.concealment > 0 && concealmentRollVal != null) {
           notes.push(`Concealment ${defense.concealment}%: rolled ${concealmentRollVal}${concealmentManual ? " (manual)" : ""}`);
         }

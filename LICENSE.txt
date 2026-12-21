@@ -128,6 +128,7 @@ Unearthed Arcana, Copyright 2004, Wizards of the Coast, Inc.; Authors Andy Colli
 Jesse Decker, David Noonan, Rich Redman.
 Races of Destiny, Copyright 2004, Wizards of the Coast, Inc.; Authors Jesse Decker,
 David Noonan, Chris Thomasson, James Jacobs, Robin D. Laws.
+Complete Champion, Copyright 2007, Wizards of the Coast, Inc.
 CTS 3.5e SRD Foundry VTT System Copyright 2026, Celtic Trinity Studios.
 
 ================================================================================

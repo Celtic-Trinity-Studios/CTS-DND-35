@@ -28,6 +28,7 @@ import {
   parseDomainSpellEntryId,
   spellNameKey,
 } from "../helpers/domains.mjs";
+import { resolveKnowledgeDevotion } from "../helpers/knowledge-devotion.mjs";
 import { formatCreatureNameHtml, getVisibleCreatureName } from "../hooks/monster-knowledge.mjs";
 import {
   detectSpellTouchAttack,
@@ -1047,7 +1048,9 @@ export class SpellcastingWindow extends BaseApplication {
       const sizeAttack = CTSDND35.sizeMods[sizeKey]?.attack || 0;
       const bab = Math.floor(Number(caster.system?.attributes?.bab?.total) || 0);
       const abil = Math.floor(Number(caster.system?.abilities?.[mode === "ranged" ? "dex" : "str"]?.mod) || 0);
-      const bonus = bab + abil + sizeAttack;
+      const knowledgeDevotion = await resolveKnowledgeDevotion(caster, target);
+      const knowledgeDevotionBonus = Math.max(0, Math.floor(Number(knowledgeDevotion.bonus) || 0));
+      const bonus = bab + abil + sizeAttack + knowledgeDevotionBonus;
 
       const roll = new foundry.dice.Roll(`1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`);
       await roll.evaluate();
@@ -1078,12 +1081,15 @@ export class SpellcastingWindow extends BaseApplication {
         outcomeClass,
         outcomeLabel,
         summary: `<strong>${roll.total}</strong> <small>(d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(vsNote)}</small>`,
-        notesText: "",
+        notesText: knowledgeDevotion.note || "",
       });
 
+      const devotionNote = knowledgeDevotion.note ? `<p>${_escapeHtml(knowledgeDevotion.note)}</p>` : "";
       const content = `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(title)}</h3>` +
         (targetToken ? `<p>Target: <strong>${touchTargetHtml}</strong></p>` : "") +
-        `<p><strong>${outcomeLabel}</strong> — <strong>${roll.total}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(vsNote)}</p></div>`;
+        `<p><strong>${outcomeLabel}</strong> — <strong>${roll.total}</strong> (d20: ${natural}, ${formatSigned(bonus)})${_escapeHtml(vsNote)}</p>` +
+        devotionNote +
+        `</div>`;
 
       await this._postChat(caster, casterToken, {
         flavor: `${_escapeHtml(casterToken?.name || caster.name)}: ${_escapeHtml(title)}`,

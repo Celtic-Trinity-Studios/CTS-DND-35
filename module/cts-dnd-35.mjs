@@ -27,6 +27,7 @@ import { registerCombatSockets } from "./hooks/combat-socket.mjs";
 import { registerLootSockets } from "./hooks/loot-socket.mjs";
 import { registerLootHooks } from "./hooks/loot.mjs";
 import { registerCombatTrackerHooks } from "./hooks/combat-tracker.mjs";
+import { registerKnowledgeDevotionHooks } from "./helpers/knowledge-devotion.mjs";
 import {
   CombatWindow,
   registerCombatWindowHooks,
@@ -680,6 +681,7 @@ Hooks.once("init", function () {
   registerMonsterKnowledgeHooks();
   registerStatusEffectHooks();
   registerCombatTrackerHooks();
+  registerKnowledgeDevotionHooks();
   registerCombatWindowHooks();
   registerSpellcastingWindowHooks();
   registerTouchInteractionHooks();

@@ -6,10 +6,12 @@
 import {
   classifyAttackMode,
   isAttackOutOfReach,
+  composeDamageFormula,
   resolveActorReachFt,
   resolveIncomingDamage,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
+import { resolveKnowledgeDevotion } from "../helpers/knowledge-devotion.mjs";
 import {
   describeDamageRoll,
   mitigationSteps,
@@ -333,6 +335,9 @@ export class CTSDND35Item extends Item {
     if (derived.cannotAttack) lines.push("A current condition or total defense normally prevents attacks.");
     if (flanked) lines.push("Token positions show flanking.");
     for (const note of derived.notes || []) lines.push(note);
+    const knowledgeDevotion = await resolveKnowledgeDevotion(actor, targetActor, { rolls });
+    const knowledgeDevotionBonus = Math.max(0, Math.floor(Number(knowledgeDevotion.bonus) || 0));
+    if (knowledgeDevotion.note) lines.push(knowledgeDevotion.note);
 
     let anyNat20Crit = false;
     let anyAutoKill = false;
@@ -350,7 +355,7 @@ export class CTSDND35Item extends Item {
 
     for (let i = 0; i < derived.attackBonuses.length; i++) {
       attacksRolled += 1;
-      let bonus = derived.attackBonuses[i];
+      let bonus = derived.attackBonuses[i] + knowledgeDevotionBonus;
       if (flanked && !(derived.notes || []).some((note) => String(note).includes("Flanking"))) bonus += (hr.flankingBonus ?? 2);
       const roll = new foundry.dice.Roll(`1d20 + ${bonus}`);
       await roll.evaluate();
@@ -574,9 +579,12 @@ export class CTSDND35Item extends Item {
     if (lightNote) lines.push(lightNote);
 
     const skipDamage = anyAutoKill || (fumbleEndedTurn && attacksRolled === 1);
-    if (!skipDamage && derived.damageFormula && derived.damageFormula !== "0") {
+    const damageFormula = knowledgeDevotionBonus
+      ? composeDamageFormula(derived.damageFormula, knowledgeDevotionBonus, 1)
+      : derived.damageFormula;
+    if (!skipDamage && damageFormula && damageFormula !== "0") {
       try {
-        const damage = new foundry.dice.Roll(derived.damageFormula);
+        const damage = new foundry.dice.Roll(damageFormula);
         await damage.evaluate();
         rolls.push(damage);
         const targetDefense = targetActor
@@ -592,14 +600,18 @@ export class CTSDND35Item extends Item {
           : { finalAmount: Math.max(0, Math.floor(Number(damage.total) || 0)), notes: [] };
         const typeNote = derived.damageType ? ` ${esc(derived.damageType)}` : "";
         const lethal = derived.nonlethal ? " nonlethal" : "";
-        const rollDetail = describeDamageRoll(damage, { formula: derived.damageFormula, total: damage.total });
+        const rollDetail = describeDamageRoll(damage, { formula: damageFormula, total: damage.total });
         const steps = targetDefense ? mitigationSteps(reduced) : [];
         const breakdown = [rollDetail, ...steps, `Total ${reduced.finalAmount}`].filter(Boolean).join(" · ");
         lines.push(`Damage${typeNote}${lethal}: <strong>${reduced.finalAmount}</strong> <small>(${esc(breakdown)})</small>`);
 
         if (anyNat20Crit && (derived.multiplier ?? 2) > 1) {
           const critMult = Math.max(2, Math.floor(Number(derived.multiplier) || 2)) + critExtraMult;
-          const multBase = derived.damageFormulaNoSneak || derived.damageFormula;
+          const multBase = composeDamageFormula(
+            derived.damageFormulaNoSneak || derived.damageFormula,
+            knowledgeDevotionBonus,
+            1,
+          );
           let critFormula = multiplyDamageFormula(multBase, critMult, cfSettings.critDamageMode);
           if (derived.sneakDamageFormula) critFormula = `${critFormula} + ${derived.sneakDamageFormula}`;
           const critDamage = new foundry.dice.Roll(critFormula);

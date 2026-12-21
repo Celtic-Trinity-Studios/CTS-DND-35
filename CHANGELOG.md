@@ -7,6 +7,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.107] — 2026-12-21
+
+- Add Knowledge Devotion to the feat compendium
+- Choosing the feat asks which Knowledge skill becomes a class skill
+- Attacking a creature rolls the matching Knowledge check once per creature type and adds the insight bonus to attack and damage rolls for the rest of the combat
+- Knowledge (any) 5 ranks now counts as meeting that feat prerequisite
+
 ## [0.14.106] — 2026-12-21
 
 - Show the Details categories in a horizontal row: Identity, Advancement, Creature, Abilities, Options, and Biography

@@ -14,6 +14,7 @@ import {
   describeDamageRoll,
   resolveAttackDamage,
 } from "../helpers/damage-breakdown.mjs";
+import { resolveKnowledgeDevotion } from "../helpers/knowledge-devotion.mjs";
 import { healingBlastEffect, warlockEldritchBlast } from "../helpers/special-classes.mjs";
 import {
   buildWarlockAttackRows,
@@ -133,7 +134,13 @@ export async function resolveWarlockBlastCast({
   const lines = [];
   const notes = [];
   const label = spellName || attack.name;
-  const bonus = Math.floor(Number(attack.attackBonuses?.[0]) || 0);
+  const healingBlast = kind === "heal" || attack.healingBlast === true;
+  const knowledgeDevotion = healingBlast
+    ? { bonus: 0, note: "" }
+    : await resolveKnowledgeDevotion(caster, targetActor, { rolls });
+  const knowledgeDevotionBonus = Math.max(0, Math.floor(Number(knowledgeDevotion.bonus) || 0));
+  const bonus = Math.floor(Number(attack.attackBonuses?.[0]) || 0) + knowledgeDevotionBonus;
+  if (knowledgeDevotion.note) lines.push(knowledgeDevotion.note);
 
   const failureChance = Math.max(0, Math.floor(Number(caster.system?.spellcasting?.arcaneSpellFailureTotal) || 0));
   const divine = caster.system?.specialClasses?.warlock?.divine === true;
@@ -209,8 +216,11 @@ export async function resolveWarlockBlastCast({
   const dmgMult = confirmedCrit ? attack.multiplier : 1;
   const sourceParts = damagePartsForAttack(attack);
   const rolledParts = [];
+  let devotionDamageApplied = false;
   for (const part of sourceParts) {
-    const formula = composeDamageFormula(part.formula, 0, dmgMult, "", "standard");
+    const partBonus = !devotionDamageApplied && !healingBlast ? knowledgeDevotionBonus : 0;
+    devotionDamageApplied = true;
+    const formula = composeDamageFormula(part.formula, partBonus, dmgMult, "", "standard");
     if (formula && formula !== "0") {
       const partRoll = await rollFormula(formula);
       rolls.push(partRoll);
