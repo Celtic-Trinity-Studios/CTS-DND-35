@@ -2603,6 +2603,10 @@
   background: white;
 }
 
+.cts-dnd-35 .skills-list .skill-ranks {
+  width: 42px;
+}
+
 .cts-dnd-35 .skills-list .skill-total {
   font-weight: bold;
   color: var(--cts-secondary);

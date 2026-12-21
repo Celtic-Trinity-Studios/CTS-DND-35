@@ -34,7 +34,7 @@
     </span>
     <span class="skill-col skill-ability">{{this.ability}}</span>
     <span class="skill-col">{{cts-sign this.abilityMod}}</span>
-    <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.ranks" value="{{this.ranks}}" data-dtype="Number" />
+    <input class="skill-col skill-input skill-ranks" type="number" name="system.skills.{{this.key}}.ranks" value="{{this.ranks}}" data-dtype="Number" min="0" step="0.5" title="Class skills use whole ranks. Cross-class skills can have half ranks; a half rank does not add to the check until it becomes a full rank." />
     <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.circumstance" value="{{this.circumstance}}" data-dtype="Number" title="{{#if ../stackAllBonuses}}Masterwork tools: enter 2. All bonuses stack (house rule active).{{else}}Masterwork tools: enter 2. Circumstance does not stack; the higher one is used.{{/if}}" />
     <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.competence" value="{{this.competence}}" data-dtype="Number" />
     <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.insight" value="{{this.insight}}" data-dtype="Number" />

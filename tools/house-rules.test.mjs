@@ -96,8 +96,12 @@ assert.equal(isGeneralFeatLevel(5, "every2"), false);
 
 // --- Skills ---
 assert.equal(getSkillPointCost(false, 1, { crossClassCost1: false }), 2);
+assert.equal(getSkillPointCost(false, 0.5, { crossClassCost1: false }), 1);
 assert.equal(getSkillPointCost(false, 1, { crossClassCost1: true }), 1);
+assert.equal(getSkillPointCost(false, 1, { ableLearner: true }), 1);
+assert.equal(getSkillPointCost(false, 2.5, { ableLearner: true }), 3);
 assert.equal(getSkillRankCap(5, false, { crossClassFullCap: false }), 4);
+assert.equal(getSkillRankCap(2, false, { crossClassFullCap: false }), 2.5);
 assert.equal(getSkillRankCap(5, false, { crossClassFullCap: true }), 8);
 
 // --- Level-up HP ---

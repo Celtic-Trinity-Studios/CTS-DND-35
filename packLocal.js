@@ -566,6 +566,7 @@ async function packData() {
     if (!hasOnly || featsOnly) {
     console.log("Packing Feats...");
     const { UA_OGL_FLAWS } = await import('./module/helpers/flaws.mjs');
+    const { OGL_SUPPLEMENT_FEATS } = await import('./module/helpers/supplement-feats.mjs');
     const featsDb = await openFreshDb(path.join(basePath, 'srd-feats'));
     const rawFeats = readJson('raw_feats.json');
     batch = featsDb.batch();
@@ -607,8 +608,27 @@ async function packData() {
         batch.put(`!items!${item._id}`, JSON.stringify(item));
         flawCount++;
     }
+    let supplementCount = 0;
+    for (const feat of OGL_SUPPLEMENT_FEATS) {
+        if (seenFeatNames.has(feat.name.toLowerCase())) continue;
+        const item = {
+            _id: generateId(), name: feat.name, type: "feat", img: compendiumImageFor("feats", feat),
+            system: {
+                description: feat.description, source: feat.source,
+                featType: feat.featType, prerequisites: feat.prerequisites,
+                activation: { type: "", cost: 1 }, duration: { value: "", units: "" },
+                range: { value: null, units: "" }, target: { value: "", type: "" },
+                uses: { value: 0, max: 0, per: "" }, actionType: "", attackBonus: "",
+                damage: { parts: [] }, save: { ability: "", dc: null }, critical: { range: 20, multiplier: 2 },
+                quantity: 1, weight: 0, price: 0, identified: true
+            }
+        };
+        seenFeatNames.add(feat.name.toLowerCase());
+        batch.put(`!items!${item._id}`, JSON.stringify(item));
+        supplementCount++;
+    }
     await batch.write(); await featsDb.close();
-    console.log(`  ${featCount} feats and ${flawCount} UA OGL flaws packed (${featCount + flawCount} total).`);
+    console.log(`  ${featCount} feats, ${flawCount} UA OGL flaws, and ${supplementCount} supplement feats packed (${featCount + flawCount + supplementCount} total).`);
     if (featsOnly) {
         console.log("\n✅ Feats compendium packed successfully!");
         return;

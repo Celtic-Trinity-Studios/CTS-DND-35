@@ -81,8 +81,60 @@ export function isEpicSpell(spell) {
 }
 
 export function getSkillRankCap(totalLevel, isClassSkill, { crossClassFullCap = false } = {}) {
-  if (isClassSkill || crossClassFullCap) return totalLevel + 3;
-  return Math.floor((totalLevel + 3) / 2);
+  const classCap = (Number(totalLevel) || 0) + 3;
+  if (isClassSkill || crossClassFullCap) return classCap;
+  // PHB: half the class-skill max, without rounding up or down.
+  return classCap / 2;
+}
+
+/** Whole ranks grant the skill-check bonus. A leftover half rank does not. */
+export function skillRankBonus(ranks) {
+  return Math.floor(Number(ranks) || 0);
+}
+
+/** Snap a stored rank total to the 3.5e half-rank grid. */
+export function normalizeSkillRanks(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n * 2) / 2;
+}
+
+export function hasAbleLearnerFeat(featNames) {
+  if (!featNames) return false;
+  for (const name of featNames) {
+    if (String(name || "").trim().toLowerCase() === "able learner") return true;
+  }
+  return false;
+}
+
+export function actorHasAbleLearner(actor) {
+  return hasAbleLearnerFeat(getKnownFeatNames(actor));
+}
+
+/**
+ * Ranks gained from spending one skill point.
+ * Cross-class RAW buys ½ rank. Able Learner buys a full rank, or a leftover ½ rank at a x.5 cap.
+ */
+export function getSkillRankStep(isClassSkill, currentRanks, cap, { crossClassCost1 = false, ableLearner = false } = {}) {
+  const current = normalizeSkillRanks(currentRanks);
+  const remaining = Math.max(0, (Number(cap) || 0) - current);
+  if (remaining <= 0) return 0;
+  if (isClassSkill || crossClassCost1) return remaining >= 1 ? 1 : 0;
+  if (ableLearner) {
+    if (remaining >= 1) return 1;
+    return remaining >= 0.5 ? 0.5 : 0;
+  }
+  return remaining >= 0.5 ? 0.5 : 0;
+}
+
+/** Ranks removed by one skill-point refund, matching the purchase step. */
+export function getSkillRankDrop(isClassSkill, currentRanks, { crossClassCost1 = false, ableLearner = false } = {}) {
+  const current = normalizeSkillRanks(currentRanks);
+  if (current <= 0) return 0;
+  const hasHalf = Math.round(current * 2) % 2 === 1;
+  if (isClassSkill || crossClassCost1) return Math.min(1, current);
+  if (ableLearner) return hasHalf ? 0.5 : Math.min(1, current);
+  return Math.min(0.5, current);
 }
 
 /**
@@ -324,8 +376,13 @@ export function alignmentRequirementMatches(requirement, actorAlignment) {
   return alignmentClauseMatches(req, actorCode);
 }
 
-export function getSkillPointCost(isClassSkill, rankDelta = 1, { crossClassCost1 = false } = {}) {
-  return isClassSkill || crossClassCost1 ? rankDelta : rankDelta * 2;
+export function getSkillPointCost(isClassSkill, rankDelta = 1, { crossClassCost1 = false, ableLearner = false } = {}) {
+  const ranks = Math.max(0, Number(rankDelta) || 0);
+  if (ranks === 0) return 0;
+  if (isClassSkill || crossClassCost1) return ranks;
+  // Able Learner: 1 point per rank, and a leftover half rank still costs 1 point.
+  if (ableLearner) return Math.ceil(ranks - 1e-9);
+  return ranks * 2;
 }
 
 export function getKnownFeatNames(actor) {
@@ -791,6 +848,9 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
     const needLvl = Number(charLevelMatch[1]) || 0;
     const haveLvl = Number(totalLevel) || 0;
     if (haveLvl < needLvl) reasons.push(`Level ${needLvl}+ required`);
+  } else if (/\b(?:only be taken at 1st level|1st level only)\b/i.test(raw)) {
+    const haveLvl = Number(totalLevel) || 0;
+    if (haveLvl > 1) reasons.push("This feat may only be taken at 1st level");
   } else {
     const bareLevelMatch = raw.match(/(?:^|[;,]\s*)level\s*([0-9]+)/i);
     if (bareLevelMatch) {

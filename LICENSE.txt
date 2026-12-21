@@ -126,6 +126,8 @@ Rich Redman, Bruce R. Cordell, John D. Rateliff, Thomas Reid, James Wyatt, based
 original material by E. Gary Gygax and Dave Arneson.
 Unearthed Arcana, Copyright 2004, Wizards of the Coast, Inc.; Authors Andy Collins,
 Jesse Decker, David Noonan, Rich Redman.
+Races of Destiny, Copyright 2004, Wizards of the Coast, Inc.; Authors Jesse Decker,
+David Noonan, Chris Thomasson, James Jacobs, Robin D. Laws.
 CTS 3.5e SRD Foundry VTT System Copyright 2026, Celtic Trinity Studios.
 
 ================================================================================

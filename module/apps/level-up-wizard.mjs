@@ -13,8 +13,14 @@ import {
   evaluateFeatPrerequisites,
   getClassFeatureGrants,
   getKnownFeatNames,
+  actorHasAbleLearner,
   getSkillPointCost,
   getSkillRankCap,
+  getSkillRankDrop,
+  getSkillRankStep,
+  hasAbleLearnerFeat,
+  normalizeSkillRanks,
+  skillRankBonus,
   getSpellcastingProgression,
   isEpicClass,
   isEpicFeat,
@@ -562,10 +568,32 @@ export class LevelUpWizard extends BaseApplication {
     return [...keys];
   }
 
-  _skillPointCostFor(skillKey, rankDelta) {
-    return getSkillPointCost(this._isClassSkill(skillKey), rankDelta, {
+  _hasAbleLearner() {
+    if (actorHasAbleLearner(this.actor)) return true;
+    const selected = this.featChoices.find((feat) => feat.uuid === this.state.selectedFeatUuid);
+    const traded = (this.state.domainTradeFeatUuids || [])
+      .map((uuid) => this.featChoices.find((feat) => feat.uuid === uuid)?.name)
+      .filter(Boolean);
+    return hasAbleLearnerFeat([selected?.name, ...traded].filter(Boolean));
+  }
+
+  _buysAsClassSkill(skillKey) {
+    return (
+      this._isClassSkill(skillKey) ||
+      Boolean(this.actor.system?.skills?.[skillKey]?.classSkill) ||
+      Boolean(this.actor.system?.skills?.[classSkillKeyFor(skillKey)]?.classSkill)
+    );
+  }
+
+  _skillCostOptions() {
+    return {
       crossClassCost1: getHouseRules().crossClassCost1,
-    });
+      ableLearner: this._hasAbleLearner(),
+    };
+  }
+
+  _skillPointCostFor(skillKey, rankDelta) {
+    return getSkillPointCost(this._buysAsClassSkill(skillKey), rankDelta, this._skillCostOptions());
   }
 
   _skillRankCap(skillKey) {
@@ -1126,6 +1154,7 @@ export class LevelUpWizard extends BaseApplication {
     context.skillPointBudget = budget;
     context.skillPointSpent = spent;
     context.skillPointRemaining = budget - spent;
+    context.ableLearnerActive = this._hasAbleLearner();
 
     const spellcastingMode = this._spellcastingModeForClass(classDoc);
     context.spellcastingMode = spellcastingMode;
@@ -1206,6 +1235,7 @@ export class LevelUpWizard extends BaseApplication {
       const isClassSkill = selectedClassSkills.includes(classSkillKeyFor(key));
       const rankCap = this._skillRankCap(key);
       const projectedRanks = currentRanks + addRanks;
+      const nextStep = getSkillRankStep(this._buysAsClassSkill(key), projectedRanks, rankCap, this._skillCostOptions());
       return {
         key,
         label: def.label,
@@ -1217,8 +1247,10 @@ export class LevelUpWizard extends BaseApplication {
         canAddSpecialty: def.canAddSpecialty,
         canRemoveSpecialty: def.isSpecialty && !this.actor.system?.skills?.[key],
         rankCap,
-        pointCost: this._skillPointCostFor(key, 1),
-        projectedTotal: projectedRanks + abilityMod
+        pointCost: nextStep > 0
+          ? (this._skillPointCostFor(key, addRanks + nextStep) - this._skillPointCostFor(key, addRanks))
+          : this._skillPointCostFor(key, nextStep || 0.5),
+        projectedTotal: skillRankBonus(projectedRanks) + abilityMod
       };
     });
     const skillFilter = this.state.skillFilter || "all";
@@ -1602,10 +1634,11 @@ export class LevelUpWizard extends BaseApplication {
       const curr = Number(this.state.skillRanks[key]) || 0;
       const currentRanks = Number(this.actor.system?.skills?.[key]?.ranks) || 0;
       const cap = this._skillRankCap(key);
-      if (currentRanks + curr >= cap) return;
-      const nextCost = this._skillPointCostFor(key, 1);
+      const step = getSkillRankStep(this._buysAsClassSkill(key), currentRanks + curr, cap, this._skillCostOptions());
+      if (step <= 0) return;
+      const nextCost = this._skillPointCostFor(key, curr + step) - this._skillPointCostFor(key, curr);
       if (this._skillSpent() + nextCost > this._skillPointBudget()) return;
-      this.state.skillRanks[key] = curr + 1;
+      this.state.skillRanks[key] = normalizeSkillRanks(curr + step);
       this.render();
     });
 
@@ -1623,7 +1656,9 @@ export class LevelUpWizard extends BaseApplication {
       ev.preventDefault();
       const key = ev.currentTarget.dataset.skill;
       if (!key) return;
-      this.state.skillRanks[key] = Math.max(0, (this.state.skillRanks[key] || 0) - 1);
+      const curr = Number(this.state.skillRanks[key]) || 0;
+      const drop = getSkillRankDrop(this._buysAsClassSkill(key), curr, this._skillCostOptions());
+      this.state.skillRanks[key] = normalizeSkillRanks(Math.max(0, curr - drop));
       this.render();
     });
 
@@ -2051,11 +2086,11 @@ export class LevelUpWizard extends BaseApplication {
     for (const [key, add] of Object.entries(this.state.skillRanks)) {
       const addNum = Number(add) || 0;
       if (addNum === 0) continue;
-      updates[`system.skills.${key}.ranks`] = (Number(this.actor.system?.skills?.[key]?.ranks) || 0) + addNum;
+      updates[`system.skills.${key}.ranks`] = normalizeSkillRanks((Number(this.actor.system?.skills?.[key]?.ranks) || 0) + addNum);
     }
     for (const spec of this.state.skillSpecialties || []) {
       if (this.actor.system?.skills?.[spec.key]) continue;
-      updates[`system.skills.${spec.key}.ranks`] = Number(this.state.skillRanks[spec.key]) || 0;
+      updates[`system.skills.${spec.key}.ranks`] = normalizeSkillRanks(this.state.skillRanks[spec.key]);
       updates[`system.skills.${spec.key}.misc`] = 0;
       updates[`system.skills.${spec.key}.parent`] = spec.parent;
       updates[`system.skills.${spec.key}.specialty`] = spec.specialty;

@@ -45,7 +45,7 @@ import {
   xpToReachNextLevel,
 } from "../helpers/open-rules.mjs";
 import { critImmuneType, flurryPenalty, monkUnarmedDamage, skillTypedBonus, weaponSizePenalty } from "../helpers/phb-rest.mjs";
-import { getClassFeatureGrants, normalizeClassSkillKeys } from "../helpers/progression-rules.mjs";
+import { getClassFeatureGrants, normalizeClassSkillKeys, skillRankBonus } from "../helpers/progression-rules.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel, getSizeMods, getSizeReachFt } from "../helpers/size-rules.mjs";
 import { armorCheckPenaltyMagnitude, armorPieceAcBonus } from "../helpers/item-status.mjs";
 import {
@@ -1241,9 +1241,9 @@ export class CTSDND35Actor extends Actor {
       skill.typedBonus = typed.total;
       const sizeHide = key === "hid" ? getSizeMods(systemData.traits?.effectiveSize || systemData.traits?.size || "med").hide || 0 : 0;
       skill.sizeBonus = sizeHide;
-      skill.untrainedBlocked = skillDef.untrained === false && Math.floor(Number(skill.ranks) || 0) < 1;
+      skill.untrainedBlocked = skillDef.untrained === false && skillRankBonus(skill.ranks) < 1;
       skill.total =
-        (skill.ranks || 0) +
+        skillRankBonus(skill.ranks) +
         abilityMod +
         (skill.misc || 0) +
         synergy.bonus +

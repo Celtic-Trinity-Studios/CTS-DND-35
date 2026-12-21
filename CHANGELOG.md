@@ -7,6 +7,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.103] — 2026-12-20
+
+- Able Learner now makes every skill rank cost 1 skill point, including cross-class skills
+- Cross-class skills can take half ranks: 1 skill point buys ½ rank, and a half rank does not add to the check until it becomes a full rank
+- Cross-class maximum ranks keep the half-rank cap, such as 2½ at 2nd level
+- Add Able Learner to the feat compendium
+
 ## [0.14.102] — 2026-12-20
 
 - Add Autohypnosis, Psicraft, Use Psionic Device, Knowledge (Psionics), Iaijutsu Focus, Martial Lore, and Truespeak to the skill list

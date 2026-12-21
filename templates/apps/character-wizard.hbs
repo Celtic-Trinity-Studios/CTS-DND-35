@@ -583,6 +583,13 @@
         &nbsp;|&nbsp; {{secondaryClassLabel}} points: <strong>{{skillBudget.secondaryRemaining}}</strong> / {{skillBudget.secondary}}
         {{/if}}
       </p>
+      <p class="notes">
+        {{#if ableLearnerActive}}
+        Able Learner: each skill point buys 1 rank, including cross-class skills. Cross-class maximum ranks stay halved, and a leftover half rank is allowed when the cap ends in ½.
+        {{else}}
+        Class skills: 1 skill point buys 1 rank. Cross-class skills: 1 skill point buys ½ rank. A half rank does not add to the skill check until it becomes a full rank. If you take Able Learner on the Feats step, return here so the cheaper ranks apply.
+        {{/if}}
+      </p>
       <div class="wizard-skill-table-wrap">
         <div class="flexrow" style="font-weight: bold; margin-bottom: 6px;">
           <div style="flex: 2;">Skill</div>
