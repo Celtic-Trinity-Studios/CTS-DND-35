@@ -85,6 +85,14 @@ import { ItemWizard } from "./apps/item-wizard.mjs";
 import { registerItemWizardHooks } from "./hooks/item-wizard-ui.mjs";
 import { PdfImportDialog } from "./apps/pdf-import-dialog.mjs";
 import { registerPdfImportHooks } from "./hooks/pdf-import-ui.mjs";
+import {
+  JsonImportDialog,
+  clearImportedPacks,
+  importParsedDocuments,
+  registerJsonImportHooks,
+} from "./importer/json-importer.mjs";
+import { parseImportFile } from "./importer/database-import.mjs";
+import { parseImportJson } from "./importer/json-import-parse.mjs";
 import { convertActorType, promptConvertActorType } from "./helpers/actor-type.mjs";
 import { registerActorTypeHooks } from "./hooks/actor-type-ui.mjs";
 import {
@@ -239,6 +247,11 @@ Hooks.once("init", function () {
     openHouseRulesWiki: (options) => HouseRulesWikiApp.open(options),
     openItemWizard: (options) => ItemWizard.open(options),
     openPdfImport: (options) => PdfImportDialog.open(options),
+    openJsonImport: () => new JsonImportDialog().render(true),
+    parseImportJson,
+    parseImportFile,
+    importParsedDocuments,
+    clearImportedPacks,
     convertActorType: (actor, targetType, options) => convertActorType(actor, targetType, options),
     promptConvertActorType: (actor) => promptConvertActorType(actor),
     createCharacter: (user) => createCharacterForUser(user),
@@ -780,6 +793,7 @@ Hooks.once("init", function () {
   registerTeleportPadHooks();
   registerItemWizardHooks();
   registerPdfImportHooks();
+  registerJsonImportHooks();
   registerActorTypeHooks();
   registerUserConfigHooks();
   registerTokenPlacementHooks();
