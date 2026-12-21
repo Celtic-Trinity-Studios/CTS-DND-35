@@ -333,4 +333,68 @@ assert.equal(evaluateFeatPrerequisites({
   skillCatalog: theskCatalog,
 }).ok, true);
 
+// Dragontouched: select draconic feats as if a sorcerer of character level
+const fighterNoSorc = {
+  items: [
+    { type: "class", name: "Fighter", system: { level: 3 } },
+    { type: "feat", name: "Dragontouched", system: { featType: "general" } },
+  ],
+  system: { details: {}, attributes: {}, skills: {} },
+};
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "Sorcerer level 1st",
+  abilities: { cha: { value: 12 } },
+  bab: 3,
+  totalLevel: 3,
+  knownFeatNames: new Set(["dragontouched"]),
+  allFeatNames: ["Dragontouched", "Draconic Heritage"],
+  featName: "Draconic Heritage",
+  featType: "draconic",
+  actor: fighterNoSorc,
+}).ok, true, "Dragontouched should satisfy sorcerer level for draconic feats");
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "Draconic Heritage; Sorcerer level 1 or higher",
+  abilities: { cha: { value: 12 } },
+  bab: 3,
+  totalLevel: 3,
+  knownFeatNames: new Set(["dragontouched", "draconic heritage"]),
+  allFeatNames: ["Dragontouched", "Draconic Heritage", "Draconic Armor"],
+  featName: "Draconic Armor",
+  featType: "draconic",
+  actor: fighterNoSorc,
+}).ok, true, "Dragontouched should satisfy 'Sorcerer level 1 or higher'");
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "sorcerer level 3rd",
+  abilities: {},
+  bab: 2,
+  totalLevel: 2,
+  knownFeatNames: new Set(["dragontouched"]),
+  allFeatNames: ["Dragontouched"],
+  featName: "Black Dragon Lineage",
+  featType: "draconic",
+  actor: fighterNoSorc,
+}).ok, false, "Dragontouched uses character level, so level 2 cannot meet sorcerer 3rd");
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "Sorcerer level 1st",
+  abilities: {},
+  bab: 3,
+  totalLevel: 3,
+  knownFeatNames: new Set(["dragontouched"]),
+  allFeatNames: ["Dragontouched"],
+  featName: "Some Arcane Feat",
+  featType: "general",
+  actor: fighterNoSorc,
+}).ok, false, "Dragontouched must not grant sorcerer levels for non-draconic feats");
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "Dragonblood subtype",
+  abilities: {},
+  bab: 3,
+  totalLevel: 3,
+  knownFeatNames: new Set(["dragontouched"]),
+  allFeatNames: ["Dragontouched"],
+  featName: "Dragonblood Test",
+  featType: "general",
+  actor: { items: [], system: { details: {}, traits: {} } },
+}).ok, true, "Dragontouched should grant the dragonblood subtype for prerequisites");
+
 console.log("class availability tests passed");

@@ -34,6 +34,15 @@ export function isEpicFeatType(featType) {
 }
 
 /**
+ * Return true if a featType string designates a draconic feat (e.g. "Draconic", "draconic, general").
+ * @param {string} featType
+ * @returns {boolean}
+ */
+export function isDraconicFeatType(featType) {
+  return /\bdraconic\b/i.test(String(featType || "").trim());
+}
+
+/**
  * Return true if a feat choice object or Foundry Item document is an epic feat.
  * Uses featType rather than source alone so non-epic [General] feats printed
  * in the SRD EpicFeats table remain visible below level 21.
@@ -785,6 +794,42 @@ function getActorClassLevels(actor) {
   return levels;
 }
 
+/**
+ * Dragontouched (Races of the Dragon / Dragon Magic): select draconic feats as if
+ * you were a sorcerer of your character level.
+ * @param {Map<string, number>} actorClassLevels
+ * @param {{ featType?: string, knownFeatNames?: Set<string>, actorFeatures?: Set<string>, totalLevel?: number }} opts
+ * @returns {Map<string, number>}
+ */
+function applyDragontouchedSorcererEquivalence(actorClassLevels, { featType, knownFeatNames, actorFeatures, totalLevel } = {}) {
+  if (!isDraconicFeatType(featType)) return actorClassLevels;
+  const hasDragontouched = hasFeatMatch(knownFeatNames || new Set(), "dragontouched")
+    || Boolean(actorFeatures?.has("dragontouched"));
+  if (!hasDragontouched) return actorClassLevels;
+  const equiv = Math.max(0, Number(totalLevel) || 0);
+  if (equiv <= 0) return actorClassLevels;
+  const have = actorClassLevels.get("sorcerer") || 0;
+  if (equiv <= have) return actorClassLevels;
+  const next = new Map(actorClassLevels);
+  next.set("sorcerer", equiv);
+  return next;
+}
+
+function actorHasDragonbloodSubtype(actor, knownFeatNames = new Set(), actorFeatures = new Set()) {
+  const have = `${actor?.system?.details?.creatureType || ""} ${actor?.system?.details?.creatureSubtype || ""} ${actor?.system?.details?.humanoidSubtype || ""} ${actor?.system?.traits?.type || ""} ${actor?.system?.traits?.subtype || ""}`.toLowerCase();
+  if (have.includes("dragonblood")) return true;
+  // Dragontouched and Draconic Heritage both grant the dragonblood subtype.
+  if (hasFeatMatch(knownFeatNames, "dragontouched") || actorFeatures.has("dragontouched")) return true;
+  if (hasFeatMatch(knownFeatNames, "draconic heritage") || actorFeatures.has("draconic heritage")) return true;
+  for (const name of knownFeatNames) {
+    if (name === "draconic heritage" || name.startsWith("draconic heritage (")) return true;
+  }
+  for (const name of actorFeatures) {
+    if (name === "draconic heritage" || name.startsWith("draconic heritage (")) return true;
+  }
+  return false;
+}
+
 function checkSpellcastingClause(clause, spellClasses, actorItems) {
   const castLvl = clause.match(/(?:able|ability)\s+to\s+cast\s+(\d+)(?:st|nd|rd|th)?[-\s]+level\s+(?:(arcane|divine|psionic)\s+)?spells?/i)
     || clause.match(/^(\d+)(?:st|nd|rd|th)?[-\s]+level\s+(arcane|divine|psionic)\s+spells?$/i);
@@ -844,7 +889,7 @@ function checkExtraVariableClause(clause, { actor, actorFeatures, knownFeatNames
     return { matched: true, ok: have >= need, reason: have >= need ? "" : `Base ${key.toUpperCase()} save +${need} required` };
   }
 
-  const clsLvl = clause.match(/^([A-Za-z][A-Za-z -]{1,30}?)\s+level\s+([0-9]+)(?:st|nd|rd|th)?$/i);
+  const clsLvl = clause.match(/^([A-Za-z][A-Za-z -]{1,30}?)\s+level\s+([0-9]+)(?:st|nd|rd|th)?(?:\s+or\s+higher|\+)?$/i);
   if (clsLvl && !/^(character|caster|manifester|initiator|class|spell)$/i.test(clsLvl[1].trim())) {
     const clsName = clsLvl[1].trim();
     const need = Number(clsLvl[2]) || 0;
@@ -982,8 +1027,13 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
   const actorRace = String(actor?.system?.details?.race || "").toLowerCase();
   const actorAlignment = String(actor?.system?.details?.alignment || "").toLowerCase();
   const spellClasses = Object.values(actor?.system?.spellcasting?.classes || {});
-  const actorClassLevels = getActorClassLevels(actor);
   const current = knownFeatNames || new Set();
+  const actorClassLevels = applyDragontouchedSorcererEquivalence(getActorClassLevels(actor), {
+    featType,
+    knownFeatNames: current,
+    actorFeatures,
+    totalLevel
+  });
   const allNames = allFeatNames || [];
   const selfName = String(featName || "").toLowerCase();
 
@@ -1069,8 +1119,11 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
     if (/\b(creature type|subtype|must be)\b/i.test(clause)) {
       const typeMatch = clause.match(/\b(undead|construct|elemental|ooze|dragon|fey|giant|humanoid|outsider|plant|vermin|aberration|dragonblood|planetouched)\b/i);
       if (typeMatch) {
-        const have = `${actor?.system?.details?.creatureType || ""} ${actor?.system?.details?.creatureSubtype || ""} ${actor?.system?.details?.humanoidSubtype || ""} ${actor?.system?.traits?.type || ""} ${actor?.system?.traits?.subtype || ""}`.toLowerCase();
-        if (!have.includes(typeMatch[1].toLowerCase())) reasons.push(`Creature type ${typeMatch[1]} required`);
+        const want = typeMatch[1].toLowerCase();
+        const have = want === "dragonblood"
+          ? actorHasDragonbloodSubtype(actor, current, actorFeatures)
+          : `${actor?.system?.details?.creatureType || ""} ${actor?.system?.details?.creatureSubtype || ""} ${actor?.system?.details?.humanoidSubtype || ""} ${actor?.system?.traits?.type || ""} ${actor?.system?.traits?.subtype || ""}`.toLowerCase().includes(want);
+        if (!have) reasons.push(`Creature type ${typeMatch[1]} required`);
         continue;
       }
     }

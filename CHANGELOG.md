@@ -7,6 +7,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.130] — 2026-12-21
+
+- Dragontouched lets you qualify for draconic feats as a sorcerer of your character level (for example Draconic Heritage)
+- Dragontouched and Draconic Heritage also count as the dragonblood subtype for feat prerequisites
+- Class level prerequisites written as "Sorcerer level 1 or higher" are checked correctly
+
 ## [0.14.129] — 2026-12-21
 
 - Character and Level Up wizards open class, feat, and spell lists much faster after large imports
