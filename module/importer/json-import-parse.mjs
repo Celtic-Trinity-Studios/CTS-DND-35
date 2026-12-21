@@ -11,6 +11,7 @@ import {
   createDefaultItemSystem,
   mergePlain,
 } from "./document-defaults.mjs";
+import { inferClassVariantParent } from "../helpers/srd-variant-classes.mjs";
 
 const KIND_MAP = {
   spell: { documentName: "Item", type: "spell" },
@@ -260,47 +261,6 @@ function buildItemSystem(record, type, featureType) {
   if (record.source && !system.source) system.source = String(record.source);
   if (type === "class") stampClassVariant(record, system);
   return system;
-}
-
-const SRD_VARIANT_PARENTS = {
-  "cloistered cleric": "Cleric",
-  "paladin of freedom": "Paladin",
-  "paladin of slaughter": "Paladin",
-  "paladin of tyranny": "Paladin",
-  "urban ranger": "Ranger",
-  "battle sorcerer": "Sorcerer",
-  "bardic sage": "Bard",
-  "divine bard": "Bard",
-  "savage bard": "Bard",
-  thug: "Fighter",
-  "martial rogue": "Rogue",
-  "wilderness rogue": "Rogue",
-  "martial wizard": "Wizard",
-  "domain wizard": "Wizard",
-  "totem barbarian": "Barbarian",
-  "druidic avenger": "Druid",
-};
-
-function inferClassVariantParent(name, description = "") {
-  const known = SRD_VARIANT_PARENTS[String(name || "").trim().toLowerCase()];
-  if (known) return known;
-  const plain = String(description || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-  const described = plain.match(/\bvariant(?:\s+character)?\s+class\s+of\s+(?:the\s+)?([A-Za-z][A-Za-z'\/ -]{1,40})/i)
-    || plain.match(/\bvariant\s+of\s+(?:the\s+)?([A-Za-z][A-Za-z'\/ -]{1,40})/i);
-  if (described) {
-    const parent = described[1].replace(/\s+(class|from|in|for)\b.*$/i, "").trim();
-    if (parent) return parent;
-  }
-  const raw = String(name || "").trim();
-  const variantName = raw.match(/^(.+?)\s+Variant(?:\s*:.*)?$/i);
-  if (variantName) {
-    const parent = variantName[1].trim();
-    if (/^sorcerer\s*\/\s*wizard$/i.test(parent)) return "Wizard";
-    return parent;
-  }
-  const labeled = raw.match(/^.+\s+\(variant\s+([^)]+)\)$/i);
-  if (labeled) return labeled[1].trim();
-  return "";
 }
 
 function stampClassVariant(record, system) {

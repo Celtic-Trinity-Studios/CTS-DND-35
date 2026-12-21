@@ -41,8 +41,17 @@ assert.equal(variantClass.documents[0].data.system.variantOf, "Cleric");
 assert.equal(variantClass.documents[0].data.system.isVariant, true);
 assert.match(variantClass.documents[0].data.system.classType, /variant/);
 
-const namedVariant = parseImportJson({
+const namedVariantShell = parseImportJson({
   classes: [{ name: "Paladin Variant", classType: "base" }],
+});
+assert.equal(namedVariantShell.documents[0].data.system.variantOf || "", "");
+
+const namedVariant = parseImportJson({
+  classes: [{
+    name: "Paladin Variant",
+    classType: "base",
+    description: "Gain: smite evil as a paladin of freedom. Lose: detect evil and divine grace.",
+  }],
 });
 assert.equal(namedVariant.documents[0].data.system.variantOf, "Paladin");
 

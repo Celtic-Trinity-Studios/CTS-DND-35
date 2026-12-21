@@ -63,7 +63,11 @@ import {
   STARTING_GEAR_TYPES
 } from "../helpers/starting-equipment.mjs";
 import { gpToCp, walletFromCp, walletToCp } from "../utils/currency.mjs";
-import { groupClassesWithVariants, resolveClassVariant } from "../helpers/srd-variant-classes.mjs";
+import {
+  groupClassesWithVariants,
+  isIncompleteClassVariantShell,
+  resolveClassVariant,
+} from "../helpers/srd-variant-classes.mjs";
 import { TEMPLATE_KINDS, formatTemplateSummary, normalizeTemplateSystem } from "../helpers/creature-templates.mjs";
 import { applyTemplateToActor, raiseCharacterXpToEclFloor, revertTemplateFromActor } from "../utils/apply-template.mjs";
 import { templateLevelAdjustmentDelta } from "../utils/class-xp.mjs";
@@ -1276,6 +1280,7 @@ export class CharacterWizard extends BaseApplication {
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "class");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
     this.classChoices = docs
+      .filter((doc) => !isIncompleteClassVariantShell(doc))
       .map((doc) => ({
         uuid: doc.uuid,
         name: doc.name,

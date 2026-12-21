@@ -682,9 +682,51 @@ const SRD_VARIANT_PARENT_BY_NAME = new Map(
   SRD_VARIANT_CLASSES.map((entry) => [entry.name.toLowerCase(), entry.variantOf])
 );
 
+/** Minimum plain-text length before a bare "X Variant" name is treated as a real subclass. */
+const BARE_VARIANT_BODY_MIN = 60;
+
+/**
+ * Strip HTML from a class description for labeling checks.
+ * @param {object|string|null|undefined} clsOrDescription
+ * @returns {string}
+ */
+export function plainClassDescription(clsOrDescription) {
+  const raw = typeof clsOrDescription === "string"
+    ? clsOrDescription
+    : (clsOrDescription?.system?.description ?? clsOrDescription?.description ?? "");
+  return String(raw || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * True when the class name is exactly "{Base} Variant" with no subtitle
+ * (dndtools' label for UA simple feature-swap pages).
+ * @param {string} name
+ * @returns {boolean}
+ */
+export function isBareNamedClassVariant(name) {
+  const raw = String(name || "").trim();
+  if (!raw || /Variant\s*:/i.test(raw)) return false;
+  return /^.+\s+Variant$/i.test(raw);
+}
+
+/**
+ * Incomplete import shells named like "Druid Variant" / "Fighter Variant":
+ * bare title, not an SRD named variant, and no usable rules text yet.
+ * These should not appear as subclasses in the wizards.
+ * @param {object} cls
+ * @returns {boolean}
+ */
+export function isIncompleteClassVariantShell(cls) {
+  if (!cls || !isBareNamedClassVariant(cls.name)) return false;
+  const key = String(cls.name || "").trim().toLowerCase();
+  if (SRD_VARIANT_CLASS_NAMES.has(key) || SRD_VARIANT_PARENT_BY_NAME.has(key)) return false;
+  return plainClassDescription(cls).length < BARE_VARIANT_BODY_MIN;
+}
+
 /**
  * Find the base class a variant belongs under.
  * Uses the stored parent, the SRD variant list, then the class name or rules text.
+ * Bare "X Variant" names only nest when they have real rules text (or a subtitle).
  * @param {string} name
  * @param {string} [description]
  * @returns {string}
@@ -693,7 +735,7 @@ export function inferClassVariantParent(name, description = "") {
   const known = SRD_VARIANT_PARENT_BY_NAME.get(String(name || "").trim().toLowerCase());
   if (known) return known;
 
-  const plain = String(description || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const plain = plainClassDescription(description);
   const described = plain.match(/\bvariant(?:\s+character)?\s+class\s+of\s+(?:the\s+)?([A-Za-z][A-Za-z'\/ -]{1,40})/i)
     || plain.match(/\bvariant\s+of\s+(?:the\s+)?([A-Za-z][A-Za-z'\/ -]{1,40})/i);
   if (described) {
@@ -706,6 +748,8 @@ export function inferClassVariantParent(name, description = "") {
   if (variantName) {
     const parent = variantName[1].trim();
     if (/^sorcerer\s*\/\s*wizard$/i.test(parent)) return "Wizard";
+    // dndtools often ships empty "Druid Variant" chassis; don't nest those.
+    if (isBareNamedClassVariant(raw) && plain.length < BARE_VARIANT_BODY_MIN) return "";
     return parent;
   }
   const labeled = raw.match(/^.+\s+\(variant\s+([^)]+)\)$/i);
@@ -716,10 +760,12 @@ export function inferClassVariantParent(name, description = "") {
 /**
  * Resolve whether a class is a variant and which base class it nests under.
  * Imported copies that lost `variantOf` still nest when the name or text identifies the parent.
+ * Empty bare "X Variant" shells are ignored even if the importer stamped variant fields.
  * @param {object} cls
  * @returns {{ isVariant: boolean, variantOf: string }}
  */
 export function resolveClassVariant(cls) {
+  if (isIncompleteClassVariantShell(cls)) return { isVariant: false, variantOf: "" };
   const storedParent = String(cls?.variantOf ?? cls?.system?.variantOf ?? "").trim();
   if (storedParent && isVariantClass(cls)) return { isVariant: true, variantOf: storedParent };
   const classType = String(cls?.system?.classType ?? cls?.classType ?? "");
@@ -736,7 +782,7 @@ export function resolveClassVariant(cls) {
  * @returns {object}
  */
 export function applyClassVariantLink(target, link = null) {
-  if (!target) return target;
+  if (!target || isIncompleteClassVariantShell(target)) return target;
   const resolved = link?.variantOf ? link : resolveClassVariant(target);
   if (!resolved?.variantOf) return target;
   const system = target.system && typeof target.system === "object" ? target.system : target;
@@ -803,6 +849,8 @@ export function groupClassesWithVariants(
 
   for (const cls of classes || []) {
     if (!cls) continue;
+    // Drop empty dndtools "X Variant" shells so they never nest or clutter the list.
+    if (isIncompleteClassVariantShell(cls)) continue;
     const link = resolveClassVariant(cls);
     const variantOf = link.variantOf;
     if (link.isVariant && variantOf) {

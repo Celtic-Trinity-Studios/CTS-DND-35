@@ -118,7 +118,11 @@ import {
   sumDomainAllowance,
 } from "../helpers/domains.mjs";
 import { loadDomainChoiceDocuments } from "../helpers/domain-choices.mjs";
-import { groupClassesWithVariants, resolveClassVariant } from "../helpers/srd-variant-classes.mjs";
+import {
+  groupClassesWithVariants,
+  isIncompleteClassVariantShell,
+  resolveClassVariant,
+} from "../helpers/srd-variant-classes.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -255,7 +259,9 @@ export class LevelUpWizard extends BaseApplication {
     });
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "class");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
-    this.classChoices = docs.map((doc) => ({
+    this.classChoices = docs
+      .filter((doc) => !isIncompleteClassVariantShell(doc))
+      .map((doc) => ({
       uuid: doc.uuid,
       name: doc.name,
       source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),

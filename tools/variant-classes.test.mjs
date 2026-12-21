@@ -5,6 +5,7 @@ import {
   deriveVariantSpellProgression,
   groupClassesWithVariants,
   inferClassVariantParent,
+  isIncompleteClassVariantShell,
   isVariantClass,
   resolveClassVariant,
 } from "../module/helpers/srd-variant-classes.mjs";
@@ -74,11 +75,26 @@ assert.equal(activeGrouped.find((g) => g.name === "Bard").expanded, true);
 assert.equal(activeGrouped.find((g) => g.name === "Cleric").expanded, false);
 
 assert.equal(inferClassVariantParent("Cloistered Cleric"), "Cleric");
-assert.equal(inferClassVariantParent("Paladin Variant"), "Paladin");
+assert.equal(inferClassVariantParent("Paladin Variant"), "");
+assert.equal(
+  inferClassVariantParent(
+    "Paladin Variant",
+    "Gain: smite evil as a paladin of freedom. Lose: detect evil and divine grace."
+  ),
+  "Paladin"
+);
 assert.equal(inferClassVariantParent("Monk Variant: Fighting Styles"), "Monk");
 assert.equal(inferClassVariantParent("Erudite (variant Psion)"), "Psion");
 assert.equal(resolveClassVariant({ name: "Cloistered Cleric", system: { classType: "base" } }).variantOf, "Cleric");
 assert.equal(resolveClassVariant({ name: "Cloistered Cleric", system: { classType: "base" } }).isVariant, true);
+
+const emptyDruidVariant = {
+  uuid: "u-druid-variant",
+  name: "Druid Variant",
+  system: { classType: "base, variant", isVariant: true, variantOf: "Druid", description: "" },
+};
+assert.equal(isIncompleteClassVariantShell(emptyDruidVariant), true);
+assert.deepEqual(resolveClassVariant(emptyDruidVariant), { isVariant: false, variantOf: "" });
 
 const importedGrouped = groupClassesWithVariants([
   { uuid: "u-cleric", name: "Cleric", isVariant: false, variantOf: "" },
@@ -86,5 +102,14 @@ const importedGrouped = groupClassesWithVariants([
 ]);
 assert.deepEqual(importedGrouped.map((group) => group.name), ["Cleric"]);
 assert.deepEqual(importedGrouped[0].variants.map((entry) => entry.name), ["Cloistered Cleric"]);
+
+const druidGrouped = groupClassesWithVariants([
+  { uuid: "u-druid", name: "Druid", isVariant: false, variantOf: "" },
+  emptyDruidVariant,
+  { uuid: "u-avenger", name: "Druidic Avenger", isVariant: true, variantOf: "Druid" },
+]);
+assert.deepEqual(druidGrouped.map((group) => group.name), ["Druid"]);
+assert.deepEqual(druidGrouped[0].variants.map((entry) => entry.name), ["Druidic Avenger"]);
+assert.equal(druidGrouped[0].variantCount, 1);
 
 console.log("variant-classes.test.mjs passed!");

@@ -7,6 +7,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.127] — 2026-12-21
+
+- Empty imported shells named like "Druid Variant" or "Fighter Variant" no longer show as subclasses under the parent class
+- Named variants such as Druidic Avenger still nest normally; a bare "X Variant" entry only nests once it has real rules text
+
 ## [0.14.126] — 2026-12-21
 
 - GMs open **Import Data** from the Settings sidebar (next to House Rules), not from Actors or Items
