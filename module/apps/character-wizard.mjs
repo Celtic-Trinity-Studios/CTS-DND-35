@@ -80,6 +80,10 @@ import {
   evaluateClassAvailability,
   raceRequirementMatches
 } from "../helpers/progression-rules.mjs";
+import {
+  canGmOverrideRequirements,
+  gmRequirementOverrideActive,
+} from "../helpers/requirement-override.mjs";
 import { resolveClassCombatProgression } from "../helpers/combat-rules.mjs";
 import {
   getSpellClassLevelEntries,
@@ -256,6 +260,7 @@ export class CharacterWizard extends BaseApplication {
       activeEquipmentUuid: "",
       equipmentBuyQty: 1,
       showUnavailable: false,
+      gmOverrideRequirements: false,
       skillFilter: "all",
       skillRanks: {
         primary: this._initSkillRanks(),
@@ -310,8 +315,10 @@ export class CharacterWizard extends BaseApplication {
     const context = super.getData() ?? {};
     const isLevel0 = this.state.level0Mode === true;
     const allowGestalt = !isLevel0 && game.settings.get("cts-dnd-35", "enableGestalt");
-    const showUnavailable = this.state.showUnavailable === true;
+    const showUnavailable = this._showUnavailableOptions();
     context.actor = this.actor;
+    context.isGM = canGmOverrideRequirements();
+    context.gmOverrideRequirements = this._gmOverrideActive();
     context.state = this.state;
     context.isTweakMode = this._tweakMode === true;
     context.lockClassLevels = this._tweakMode === true;
@@ -465,7 +472,7 @@ export class CharacterWizard extends BaseApplication {
     };
     context.ableLearnerActive = this._hasAbleLearner();
 
-    const epicUnlocked = this._isEpicUnlocked(allowGestalt);
+    const epicUnlocked = this._epicContentVisible(allowGestalt);
     context.isEpicUnlocked = epicUnlocked;
     const visibleBaseClasses = epicUnlocked
       ? this.classChoices
@@ -477,17 +484,20 @@ export class CharacterWizard extends BaseApplication {
       .map((c) => ({ c, check: this._isClassAvailable(c) }))
       .filter(({ check }) => showUnavailable || check.ok)
       .map(({ c }) => c);
+    const keepClassUuid = (uuid) => {
+      const choice = visibleBaseClasses.find((c) => c.uuid === uuid);
+      if (!choice) return false;
+      return this._isClassAvailable(choice).ok || this._gmOverrideActive();
+    };
     if (allowGestalt) {
-      if (this.state.classes.primary && !selectableClassChoices.some((c) => c.uuid === this.state.classes.primary && this._isClassAvailable(c).ok)) {
+      if (this.state.classes.primary && !keepClassUuid(this.state.classes.primary)) {
         this.state.classes.primary = "";
       }
-      if (this.state.classes.secondary && !selectableClassChoices.some((c) => c.uuid === this.state.classes.secondary && this._isClassAvailable(c).ok)) {
+      if (this.state.classes.secondary && !keepClassUuid(this.state.classes.secondary)) {
         this.state.classes.secondary = "";
       }
     } else {
-      this.state.selectedClasses = (this.state.selectedClasses || []).filter((entry) =>
-        selectableClassChoices.some((c) => c.uuid === entry.uuid && this._isClassAvailable(c).ok)
-      );
+      this.state.selectedClasses = (this.state.selectedClasses || []).filter((entry) => keepClassUuid(entry.uuid));
       this._syncPrimaryFromSelected();
     }
     if (this.state.activeClassUuid && !visibleBaseClasses.some((c) => c.uuid === this.state.activeClassUuid)) {
@@ -843,7 +853,11 @@ export class CharacterWizard extends BaseApplication {
           };
         })
       : [];
-    const allowedSpellMap = new Map(annotatedSpells.filter((spell) => spell.available).map((spell) => [spell.uuid, spell]));
+    const allowedSpellMap = new Map(
+      annotatedSpells
+        .filter((spell) => spell.available || this._gmOverrideActive())
+        .map((spell) => [spell.uuid, spell])
+    );
     if (onSpellStep) {
       this._availableSpellLevelsByUuid = Object.fromEntries(
         Array.from(allowedSpellMap.values()).map((spell) => [spell.uuid, Number(spell.spellLevel) || 0])
@@ -2008,6 +2022,26 @@ export class CharacterWizard extends BaseApplication {
     return isEpicLevelUnlocked(this._getTotalCharacterLevel(allowGestalt));
   }
 
+  _gmOverrideActive() {
+    return gmRequirementOverrideActive(this.state);
+  }
+
+  _showUnavailableOptions() {
+    return this.state.showUnavailable === true || this._gmOverrideActive();
+  }
+
+  _epicContentVisible(allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
+    return this._isEpicUnlocked(allowGestalt) || this._gmOverrideActive();
+  }
+
+  _warnUnmetRequirement(kind, reasons = []) {
+    const detail = (reasons || []).filter(Boolean).join("; ");
+    const suffix = canGmOverrideRequirements()
+      ? " Turn on Override requirements to add it anyway."
+      : "";
+    ui.notifications?.warn(`${kind} requirements not met${detail ? `: ${detail}` : ""}.${suffix}`);
+  }
+
   _getLevelForClassUuid(uuid, allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
     if (!uuid) return 0;
     const hit = this._getChosenClasses(allowGestalt).find((c) => c.uuid === uuid);
@@ -2258,8 +2292,8 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _filteredClassesList() {
-    const showUnavailable = this.state.showUnavailable === true;
-    const epicUnlocked = this._isEpicUnlocked();
+    const showUnavailable = this._showUnavailableOptions();
+    const epicUnlocked = this._epicContentVisible();
     const baseClasses = epicUnlocked
       ? this.classChoices
       : this.classChoices.filter((c) => !isEpicClass(c));
@@ -2435,7 +2469,7 @@ export class CharacterWizard extends BaseApplication {
 
   _filteredFeatsList(finalAbilities, knownFeatNames, showUnavailable) {
     const featSearch = this.state.featSearch.trim().toLowerCase();
-    const epicUnlocked = this._isEpicUnlocked();
+    const epicUnlocked = this._epicContentVisible();
     const baseFeats = epicUnlocked
       ? this.featChoices
       : this.featChoices.filter((feat) => !isEpicFeat(feat));
@@ -2501,7 +2535,11 @@ export class CharacterWizard extends BaseApplication {
   _setPrimaryClass(uuid) {
     if (!uuid) return;
     const choice = this.classChoices.find((c) => c.uuid === uuid);
-    if (!choice || !this._isClassAvailable(choice).ok) return;
+    const check = choice ? this._isClassAvailable(choice) : { ok: false, reasons: [] };
+    if (!choice || (!check.ok && !this._gmOverrideActive())) {
+      if (choice) this._warnUnmetRequirement(choice.name, check.reasons);
+      return;
+    }
     if (this.state.classes.primary !== uuid) {
       this.state.selectedSpellUuids = [];
     }
@@ -2517,7 +2555,11 @@ export class CharacterWizard extends BaseApplication {
     if (!game.settings.get("cts-dnd-35", "enableGestalt")) return;
     if (!uuid || uuid === this.state.classes.primary) return;
     const choice = this.classChoices.find((c) => c.uuid === uuid);
-    if (!choice || !this._isClassAvailable(choice).ok) return;
+    const check = choice ? this._isClassAvailable(choice) : { ok: false, reasons: [] };
+    if (!choice || (!check.ok && !this._gmOverrideActive())) {
+      if (choice) this._warnUnmetRequirement(choice.name, check.reasons);
+      return;
+    }
     if (this.state.classes.secondary !== uuid) {
       this.state.selectedSpellUuids = [];
     }
@@ -2529,7 +2571,11 @@ export class CharacterWizard extends BaseApplication {
   _addClass(uuid) {
     if (!uuid) return;
     const choice = this.classChoices.find((c) => c.uuid === uuid);
-    if (!choice || !this._isClassAvailable(choice).ok) return;
+    const check = choice ? this._isClassAvailable(choice) : { ok: false, reasons: [] };
+    if (!choice || (!check.ok && !this._gmOverrideActive())) {
+      if (choice) this._warnUnmetRequirement(choice.name, check.reasons);
+      return;
+    }
     this.state.selectedClasses = Array.isArray(this.state.selectedClasses) ? this.state.selectedClasses : [];
     const existing = this.state.selectedClasses.find((c) => c.uuid === uuid);
     if (existing) {
@@ -2556,7 +2602,10 @@ export class CharacterWizard extends BaseApplication {
     const finalAbilities = this._finalAbilitiesPlain();
     const baseSpeed = Number(this._getActiveRaceDef().speed) || 30;
     const check = this._checkFlawEligibility(flaw, finalAbilities, baseSpeed, this._projectedKnownFeatNames());
-    if (!check.ok) return;
+    if (!check.ok && !this._gmOverrideActive()) {
+      this._warnUnmetRequirement(flaw.name, check.reasons);
+      return;
+    }
     this.state.selectedFlawUuids.push(uuid);
     this.render();
   }
@@ -2565,10 +2614,13 @@ export class CharacterWizard extends BaseApplication {
     if (!uuid || this.state.selectedFeatUuids.includes(uuid)) return;
     const feat = this.featChoices.find((f) => f.uuid === uuid);
     if (feat) {
-      if (isEpicFeat(feat) && !this._isEpicUnlocked()) return;
+      if (isEpicFeat(feat) && !this._epicContentVisible()) return;
       const finalAbilities = this._finalAbilitiesPlain();
       const check = this._evaluateWizardFeatPrerequisites(feat, finalAbilities);
-      if (!check.ok) return;
+      if (!check.ok && !this._gmOverrideActive()) {
+        this._warnUnmetRequirement(feat.name, check.reasons);
+        return;
+      }
     }
     const slotLimit = Math.max(1, Number(this.state.featSlots) || 1);
     if (this.state.selectedFeatUuids.length >= slotLimit) return;
@@ -2579,11 +2631,17 @@ export class CharacterWizard extends BaseApplication {
   _addSpell(uuid) {
     if (this.state.infusionOnly) return;
     if (!uuid || this.state.selectedSpellUuids.includes(uuid)) return;
-    const spellLevel = this._availableSpellLevelsByUuid?.[uuid];
-    if (spellLevel === undefined) return;
     const spell = this.spellChoices.find((s) => s.uuid === uuid);
+    let spellLevel = this._availableSpellLevelsByUuid?.[uuid];
+    if (spellLevel === undefined) {
+      if (!this._gmOverrideActive() || !spell) {
+        if (spell) this._warnUnmetRequirement(spell.name, ["Not eligible for the chosen class"]);
+        return;
+      }
+      spellLevel = Number(spell.spellLevel) || 0;
+    }
     const lvlKey = String(Number(spellLevel ?? spell?.spellLevel ?? 0) || 0);
-    if (this.state.spellPickCap > 0) {
+    if (this.state.spellPickCap > 0 && !this._gmOverrideActive()) {
       const selectedByLevel = this._selectedSpellCountsByLevel();
       const levelCap = Number(this.state.spellPickCapsByLevel?.[lvlKey]) || 0;
       if (levelCap <= 0) return;
@@ -3248,6 +3306,13 @@ export class CharacterWizard extends BaseApplication {
       this.render();
     });
 
+    html.find(".gm-override-requirements").change((ev) => {
+      if (!canGmOverrideRequirements()) return;
+      this.state.gmOverrideRequirements = Boolean(ev.currentTarget.checked);
+      if (this.state.gmOverrideRequirements) this.state.showUnavailable = true;
+      this.render();
+    });
+
     html.find(".set-availability-view").click((ev) => {
       ev.preventDefault();
       const show = ev.currentTarget.dataset.showUnavailable === "true";
@@ -3415,12 +3480,13 @@ export class CharacterWizard extends BaseApplication {
       return;
     }
     for (const uuid of this.state.selectedSpellUuids) {
+      if (this._gmOverrideActive()) continue;
       if (this._availableSpellLevelsByUuid && !Object.hasOwn(this._availableSpellLevelsByUuid, uuid)) {
         ui.notifications.warn("One or more selected spells are not eligible for the chosen class.");
         return;
       }
     }
-    if (this.state.isSpontaneousOnly || this.state.spellPickCap > 0) {
+    if (!this._gmOverrideActive() && (this.state.isSpontaneousOnly || this.state.spellPickCap > 0)) {
       const totalCap = Number(this.state.spellPickCap) || 0;
       if (this.state.selectedSpellUuids.length > totalCap) {
         ui.notifications.warn(`You may pick at most ${totalCap} starting spells.`);

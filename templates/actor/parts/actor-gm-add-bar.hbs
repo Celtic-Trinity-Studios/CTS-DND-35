@@ -1,0 +1,10 @@
+{{#if @root.canGmAddItems}}
+<div class="cts-gm-add-bar" role="group" aria-label="GM add items">
+  <span class="cts-gm-add-label">GM Add</span>
+  {{#each gmAddKinds}}
+  <button type="button" class="cts-btn secondary cts-gm-add-item" data-add-kind="{{this.kind}}" title="{{this.title}}">
+    <i class="fas fa-plus"></i> {{this.label}}
+  </button>
+  {{/each}}
+</div>
+{{/if}}

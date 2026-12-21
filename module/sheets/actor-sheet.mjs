@@ -8,6 +8,8 @@ import { applySpellAsBuff } from "../hooks/spell-automation.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
 import { CharacterWizard } from "../apps/character-wizard.mjs";
 import { canOpenCharacterWizard } from "../helpers/character-wizard-access.mjs";
+import { ActorAddItemDialog, confirmGmOverride } from "../apps/actor-add-item-dialog.mjs";
+import { evaluateActorItemRequirements } from "../helpers/requirement-override.mjs";
 import { LevelUpWizard } from "../apps/level-up-wizard.mjs";
 import { CombatWindow } from "../apps/combat-window.mjs";
 import { SpellcastingWindow } from "../apps/spellcasting-window.mjs";
@@ -341,6 +343,16 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     context.sheetVisualTheme = game.settings.get("cts-dnd-35", "actorSheetVisualTheme") || "angled";
     context.isGM = Boolean(game.user?.isGM);
+    context.canGmAddItems = Boolean(this.isEditable && game.user?.isGM);
+    context.gmAddKinds = [
+      { kind: "class", label: "Class", title: "Add a class to this character" },
+      { kind: "feat", label: "Feat", title: "Add a feat to this character" },
+      { kind: "feature", label: "Feature", title: "Add a feature to this character" },
+      { kind: "domain", label: "Domain", title: "Add a domain to this character" },
+      { kind: "spell", label: "Spell", title: "Add a spell to this character" },
+      { kind: "gear", label: "Gear", title: "Add gear to this character" },
+      { kind: "template", label: "Template", title: "Add a creature template to this character" },
+    ];
     const hr = getHouseRules();
     context.stackAllBonuses = Boolean(hr.stackAllBonuses);
     context.classLevelXp = Boolean(hr.classLevelXp);
@@ -802,6 +814,13 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     html.on("click", ".cts-browse-templates", (ev) => {
       ev.preventDefault();
       CompendiumSearchApp.open({ category: "template" });
+    });
+
+    html.on("click", ".cts-gm-add-item", (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable || !game.user?.isGM) return;
+      const kind = ev.currentTarget.dataset.addKind || "feat";
+      ActorAddItemDialog.open(this.actor, kind);
     });
 
     // Wizard buttons
@@ -1622,6 +1641,17 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     });
   }
 
+  async _allowDroppedItemRequirements(item) {
+    if (!item || !["class", "feat"].includes(item.type)) return true;
+    const check = evaluateActorItemRequirements(item, this.actor);
+    if (check.ok) return true;
+    if (!game.user?.isGM) {
+      ui.notifications?.warn(`${item.name} requirements not met: ${(check.reasons || []).join("; ")}. Ask the GM to add it.`);
+      return false;
+    }
+    return confirmGmOverride(item.name, check.reasons || []);
+  }
+
   async _resolveDroppedItem(data) {
     try {
       const item = await Item.implementation.fromDropData(data);
@@ -1694,6 +1724,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     }
     const droppedItem = await this._resolveDroppedItem(data);
     if (!droppedItem) return false;
+    if (droppedItem.parent?.id !== this.actor.id) {
+      const allowed = await this._allowDroppedItemRequirements(droppedItem);
+      if (!allowed) return false;
+    }
     if (droppedItem.type === "template" && droppedItem.parent?.id !== this.actor.id) {
       const itemData = droppedItem.toObject();
       delete itemData._id;
@@ -1925,7 +1959,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         });
         return { uuid: doc.uuid, name: doc.name, ok: check.ok, reason: (check.reasons || []).join("; ") };
       })
-      .filter((row) => row.ok)
+      .filter((row) => row.ok || game.user?.isGM)
       .sort((a, b) => a.name.localeCompare(b.name));
     if (!choices.length) {
       ui.notifications.warn("No eligible feats are available to take in place of this domain.");
@@ -1936,7 +1970,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
-    const options = choices.map((row) => `<option value="${escape(row.uuid)}">${escape(row.name)}</option>`).join("");
+    const options = choices.map((row) => {
+      const label = row.ok ? row.name : `${row.name} (requirements not met)`;
+      return `<option value="${escape(row.uuid)}">${escape(label)}</option>`;
+    }).join("");
     const featUuid = await new Promise((resolve) => {
       const dlg = new foundry.appv1.api.Dialog({
         title: `Give Up ${domainName}`,
@@ -1959,6 +1996,15 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     if (!featDoc) {
       ui.notifications.warn("That feat could not be loaded.");
       return;
+    }
+    const chosen = choices.find((row) => row.uuid === featUuid);
+    if (chosen && !chosen.ok) {
+      if (!game.user?.isGM) {
+        ui.notifications.warn(`Feat prerequisites not met: ${chosen.reason}`);
+        return;
+      }
+      const allowed = await confirmGmOverride(featDoc.name, chosen.reason ? [chosen.reason] : []);
+      if (!allowed) return;
     }
     const already = this.actor.items.some((item) => item.type === "feat" && item.name.toLowerCase() === featDoc.name.toLowerCase());
     if (!already) await this.actor.createEmbeddedDocuments("Item", [featDoc.toObject()]);

@@ -13,6 +13,10 @@
       </div>
     </div>
     <div class="cts-class-tab-actions">
+      {{#if @root.canGmAddItems}}
+      <button type="button" class="cts-btn secondary cts-gm-add-item" data-add-kind="spell" title="Add a spell to this character"><i class="fas fa-plus"></i> Spell</button>
+      <button type="button" class="cts-btn secondary cts-gm-add-item" data-add-kind="domain" title="Add a domain to this character"><i class="fas fa-plus"></i> Domain</button>
+      {{/if}}
       {{#if this.spellcasting}}
       <button type="button" class="cts-btn secondary cts-open-spellcasting-window" title="Open Spellcasting Window"><i class="fas fa-magic"></i> Spells</button>
       {{/if}}

@@ -1,0 +1,34 @@
+<form class="cts-dnd-35 cts-actor-add-item-form" autocomplete="off" onsubmit="event.preventDefault();">
+  <p class="notes">Search the {{kindLabel}} list and add it to this character. Unmet requirements are marked; you can still add the item.</p>
+  <div class="form-group">
+    <label>Search</label>
+    <input type="text" class="cts-add-item-search" value="{{search}}" placeholder="Type to filter" />
+  </div>
+  <label class="cts-add-item-show-all-label">
+    <input type="checkbox" class="cts-add-item-show-all" {{#if showUnavailable}}checked{{/if}} />
+    Show choices whose requirements are not met
+  </label>
+  <div class="cts-add-item-split">
+    <div class="cts-add-item-list">
+      {{#each choices}}
+      <button type="button" class="cts-add-item-choice{{#if (cts-eq this.uuid ../active.uuid)}} active{{/if}}{{#unless this.ok}} is-unmet{{/unless}}" data-uuid="{{this.uuid}}">
+        <strong>{{this.name}}</strong>
+        {{#unless this.ok}}<span class="notes">Requirements</span>{{/unless}}
+      </button>
+      {{else}}
+      <p class="notes">No matching items.</p>
+      {{/each}}
+    </div>
+    <div class="cts-add-item-detail">
+      {{#if active}}
+      <h3>{{active.name}}</h3>
+      {{#unless active.ok}}
+      <p class="cts-add-item-unmet">Requirements not met: {{active.reason}}</p>
+      {{/unless}}
+      <button type="button" class="cts-btn cts-add-item-confirm"><i class="fas fa-plus"></i> Add {{kindLabel}}</button>
+      {{else}}
+      <p class="notes">Select an item to add.</p>
+      {{/if}}
+    </div>
+  </div>
+</form>

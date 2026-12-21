@@ -32,6 +32,10 @@ import {
   evaluateClassAvailability
 } from "../helpers/progression-rules.mjs";
 import {
+  canGmOverrideRequirements,
+  gmRequirementOverrideActive,
+} from "../helpers/requirement-override.mjs";
+import {
   getSpellClassLevelEntries,
   getSpellPickCapsByLevel,
   maxSpellLevelForClass,
@@ -110,6 +114,7 @@ export class LevelUpWizard extends BaseApplication {
       expandedClassParents: {},
       activeClassUuid: "",
       showUnavailable: false,
+      gmOverrideRequirements: false,
       selectedDomainUuids: [],
       ownedDomainUuids: [],
       unmatchedOwnedDomainNames: [],
@@ -503,6 +508,26 @@ export class LevelUpWizard extends BaseApplication {
     return isEpicLevelUnlocked(this._nextLevel());
   }
 
+  _gmOverrideActive() {
+    return gmRequirementOverrideActive(this.state);
+  }
+
+  _showUnavailableOptions() {
+    return this.state.showUnavailable === true || this._gmOverrideActive();
+  }
+
+  _epicContentVisible() {
+    return this._isEpicUnlocked() || this._gmOverrideActive();
+  }
+
+  _warnUnmetRequirement(kind, reasons = []) {
+    const detail = (reasons || []).filter(Boolean).join("; ");
+    const suffix = canGmOverrideRequirements()
+      ? " Turn on Override requirements to add it anyway."
+      : "";
+    ui.notifications?.warn(`${kind} requirements not met${detail ? `: ${detail}` : ""}.${suffix}`);
+  }
+
   _isLevel0Origin() {
     return Boolean(this.actor.getFlag?.("cts-dnd-35", "level0Origin"));
   }
@@ -810,13 +835,15 @@ export class LevelUpWizard extends BaseApplication {
     await this._hydrateActorDomains();
 
     const context = super.getData() ?? {};
-    const showUnavailable = this.state.showUnavailable === true;
+    const showUnavailable = this._showUnavailableOptions();
     const featSearch = this.state.featSearch.toLowerCase().trim();
     const nextLevel = this._nextLevel();
 
     const hr = getHouseRules();
     const useClassLevelXp = Boolean(hr.classLevelXp);
     const isGM = Boolean(game.user?.isGM);
+    context.isGM = isGM;
+    context.gmOverrideRequirements = this._gmOverrideActive();
     const classXpSummary = useClassLevelXp ? getActorClassXpSummary(this.actor) : null;
     const classXpByName = new Map(
       (classXpSummary?.rows ?? []).map((r) => [String(r.name || "").trim().toLowerCase(), r])
@@ -850,7 +877,7 @@ export class LevelUpWizard extends BaseApplication {
       }
     }
 
-    const epicUnlocked = this._isEpicUnlocked();
+    const epicUnlocked = this._epicContentVisible();
     context.isEpicUnlocked = epicUnlocked;
     const visibleBaseClasses = epicUnlocked
       ? this.classChoices
@@ -869,7 +896,7 @@ export class LevelUpWizard extends BaseApplication {
       const isNewAdditional = !isOwned && hasExistingClass;
       const needsTrainerGate = isNewAdditional && requireTrainer;
       const needsTrainingStart = isNewAdditional && (requireTrainer || unlockBase > 0);
-      const canStartTraining = needsTrainingStart && check.ok && (!requireTrainer || isGM);
+      const canStartTraining = needsTrainingStart && (check.ok || this._gmOverrideActive()) && (!requireTrainer || isGM);
       const extraReasons = [];
       let available = check.ok;
       if (needsTrainerGate) {
@@ -905,7 +932,7 @@ export class LevelUpWizard extends BaseApplication {
       };
     });
     // Validate selected class against unfiltered availability so searching never clears it.
-    if (this.state.selectedClassUuid && !allClassChoices.some((c) => c.uuid === this.state.selectedClassUuid && c.available)) {
+    if (this.state.selectedClassUuid && !allClassChoices.some((c) => c.uuid === this.state.selectedClassUuid && (c.available || (this._gmOverrideActive() && c.baseAvailable === false)))) {
       this.state.selectedClassUuid = "";
       this.state.selectedSpellUuids = [];
       this.state.activeSpellUuid = "";
@@ -1028,7 +1055,8 @@ export class LevelUpWizard extends BaseApplication {
     context.classListActiveUuid = previewUuid || "";
     if (activeClassRaw) {
       context.activeClass = { ...activeClassRaw, description: await this._enrichHtml(activeClassRaw.description) };
-      context.activeClassIsAvailable = activeClassRaw.available;
+      const trainingBlocked = activeClassRaw.available === false && activeClassRaw.baseAvailable !== false;
+      context.activeClassIsAvailable = Boolean(activeClassRaw.available || (this._gmOverrideActive() && !trainingBlocked));
       context.activeClassRequirementText = activeClassRaw.unavailableReason || "";
       context.activeClassIsSelected = activeClassRaw.uuid === this.state.selectedClassUuid;
       context.activeClassParentName = activeClassRaw.isVariant ? (activeClassRaw.variantOf || "") : "";
@@ -1177,7 +1205,7 @@ export class LevelUpWizard extends BaseApplication {
     }
     if (this.state.selectedFeatUuid) {
       const existingSelectedFeat = visibleBaseFeats.find((f) => f.uuid === this.state.selectedFeatUuid);
-      if (!existingSelectedFeat || !this._evaluateFeatPrerequisites(existingSelectedFeat).ok) {
+      if (!existingSelectedFeat || (!this._evaluateFeatPrerequisites(existingSelectedFeat).ok && !this._gmOverrideActive())) {
         this.state.selectedFeatUuid = "";
       }
     }
@@ -1420,7 +1448,11 @@ export class LevelUpWizard extends BaseApplication {
   _setLevelUpClass(uuid) {
     if (!uuid) return;
     const choice = this.classChoices.find((c) => c.uuid === uuid);
-    if (!choice || !this._isClassAvailable(choice).ok) return;
+    const check = choice ? this._isClassAvailable(choice) : { ok: false, reasons: [] };
+    if (!choice || (!check.ok && !this._gmOverrideActive())) {
+      if (choice) this._warnUnmetRequirement(choice.name, check.reasons);
+      return;
+    }
     const hr = getHouseRules();
     if (hr.classLevelXp && !this._isFreeLevel1()) {
       const key = String(choice.name || "").trim().toLowerCase();
@@ -1465,7 +1497,11 @@ export class LevelUpWizard extends BaseApplication {
       return;
     }
     const choice = this.classChoices.find((c) => c.uuid === uuid);
-    if (!choice || !this._isClassAvailable(choice).ok) return;
+    const check = choice ? this._isClassAvailable(choice) : { ok: false, reasons: [] };
+    if (!choice || (!check.ok && !this._gmOverrideActive())) {
+      if (choice) this._warnUnmetRequirement(choice.name, check.reasons);
+      return;
+    }
     const savedActor = actorForPersist(this.actor);
     if (!savedActor) return;
     const key = String(choice.name || "").trim().toLowerCase();
@@ -1498,7 +1534,10 @@ export class LevelUpWizard extends BaseApplication {
     const feat = this.featChoices.find((f) => f.uuid === uuid);
     if (!feat) return;
     const check = this._evaluateFeatPrerequisites(feat);
-    if (!check.ok) return;
+    if (!check.ok && !this._gmOverrideActive()) {
+      this._warnUnmetRequirement(feat.name, check.reasons);
+      return;
+    }
     const tradeSlots = this._sessionDomainTradeCount();
     const tradeTaken = (this.state.domainTradeFeatUuids || []).length;
     const classDoc = await this._classDocument();
@@ -1560,10 +1599,13 @@ export class LevelUpWizard extends BaseApplication {
     const spell = this.spellChoices.find((s) => s.uuid === uuid);
     const maxSpellLevel = this._maxSpellLevelAfterGain(classDoc);
     const availability = this._spellAvailability(spell, classDoc || cls?.name || "", maxSpellLevel);
-    if (!availability.available) return;
-    const lvlKey = String(Number(availability.spellLevel) || 0);
+    if (!availability.available && !this._gmOverrideActive()) {
+      this._warnUnmetRequirement(spell?.name || "Spell", [availability.reason]);
+      return;
+    }
+    const lvlKey = String(Number(availability.spellLevel ?? spell?.spellLevel) || 0);
     const currentByLevel = this._selectedSpellCountsByLevel(classDoc);
-    if (cappedMode) {
+    if (cappedMode && !this._gmOverrideActive()) {
       if ((Number(capsByLevel[lvlKey]) || 0) <= 0) return;
       if ((currentByLevel[lvlKey] || 0) >= (Number(capsByLevel[lvlKey]) || 0)) return;
       if (this.state.selectedSpellUuids.length >= cap) return;
@@ -1738,6 +1780,13 @@ export class LevelUpWizard extends BaseApplication {
     html.find(".start-class-training").click(async (ev) => {
       ev.preventDefault();
       await this._startClassTraining(this.state.activeClassUuid);
+    });
+
+    html.find(".gm-override-requirements").change((ev) => {
+      if (!canGmOverrideRequirements()) return;
+      this.state.gmOverrideRequirements = Boolean(ev.currentTarget.checked);
+      if (this.state.gmOverrideRequirements) this.state.showUnavailable = true;
+      this.render();
     });
 
     html.find(".set-availability-view").click((ev) => {
@@ -1956,7 +2005,7 @@ export class LevelUpWizard extends BaseApplication {
       const selectedFeat = this.featChoices.find((f) => f.uuid === uuid);
       if (!selectedFeat) continue;
       const check = this._evaluateFeatPrerequisites(selectedFeat);
-      if (!check.ok) {
+      if (!check.ok && !this._gmOverrideActive()) {
         ui.notifications.warn(`Feat prerequisites not met: ${check.reasons.join(", ")}`);
         return;
       }
@@ -1965,7 +2014,7 @@ export class LevelUpWizard extends BaseApplication {
       const selectedFeat = this.featChoices.find((f) => f.uuid === this.state.selectedFeatUuid);
       if (selectedFeat) {
         const check = this._evaluateFeatPrerequisites(selectedFeat);
-        if (!check.ok) {
+        if (!check.ok && !this._gmOverrideActive()) {
           ui.notifications.warn(`Feat prerequisites not met: ${check.reasons.join(", ")}`);
           return;
         }
@@ -1979,7 +2028,7 @@ export class LevelUpWizard extends BaseApplication {
     for (const uuid of this.state.selectedSpellUuids) {
       const spell = this.spellChoices.find((s) => s.uuid === uuid);
       const avail = this._spellAvailability(spell, classDoc || cls?.name || "", maxSpellLevelPreview);
-      if (!avail.available) {
+      if (!avail.available && !this._gmOverrideActive()) {
         ui.notifications.warn(`Selected spell "${spell?.name || uuid}" is not eligible for this class/level.`);
         return;
       }
@@ -1987,7 +2036,7 @@ export class LevelUpWizard extends BaseApplication {
     const cappedPreview = mode === "spontaneous" || mode === "invocation";
     const spellPickCap = cappedPreview ? this._spellPickCapForLevel(classDoc, previewOldClassLevel, newClassLevelPreview) : 0;
     const spellPickCapsByLevel = cappedPreview ? this._spellPickCapsByLevelForGain(classDoc, previewOldClassLevel, newClassLevelPreview) : {};
-    if (cappedPreview) {
+    if (cappedPreview && !this._gmOverrideActive()) {
       if (this.state.selectedSpellUuids.length > spellPickCap) {
         ui.notifications.warn(`You may pick at most ${spellPickCap} new spells for this level.`);
         return;

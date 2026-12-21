@@ -24,6 +24,7 @@
       <button type="button" class="step-indicator {{#if isStep9}}active{{/if}}" data-step="9">Spells</button>
       <button type="button" class="step-indicator {{#if isStep10}}active{{/if}}" data-step="10">Equipment</button>
       <div class="wizard-nav-spacer"></div>
+      {{> "systems/cts-dnd-35/templates/apps/wizard-gm-override.hbs"}}
       <button type="button" class="cts-btn secondary cancel-wizard">Cancel</button>
       {{#if isLastStep}}
       <button type="button" class="cts-btn apply-wizard">{{applyWizardLabel}}</button>

@@ -7,6 +7,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.105] — 2026-12-21
+
+- Let the GM turn on Override requirements in the Character Wizard and Level Up wizard
+- With that override, the GM can add classes, feats, flaws, and spells whose requirements are not met
+- Add GM Add buttons on the character and NPC sheets for classes, feats, features, domains, spells, gear, and templates
+- When a class or feat is dropped onto a sheet, players are blocked if requirements are not met; the GM can confirm and add it anyway
+
 ## [0.14.104] — 2026-12-21
 
 - Split the character Details tab into Identity, Advancement, Creature, Abilities, Options, and Biography

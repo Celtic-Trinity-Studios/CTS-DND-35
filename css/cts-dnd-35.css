@@ -10921,5 +10921,71 @@ button.cts-open-changelog {
   margin: 8px 0 4px;
 }
 
+/* GM requirement override + add-item picker */
+.cts-dnd-35.wizard .wizard-gm-override {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  color: #e8eef5;
+  cursor: pointer;
+}
+.cts-dnd-35.wizard .wizard-gm-override input {
+  margin: 0;
+}
+.cts-gm-add-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px 0;
+}
+.cts-gm-add-label {
+  font-weight: 700;
+  margin-right: 4px;
+}
+.cts-actor-add-item-form .cts-add-item-show-all-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px 0;
+}
+.cts-add-item-split {
+  display: flex;
+  gap: 10px;
+  min-height: 360px;
+}
+.cts-add-item-list {
+  flex: 1 1 48%;
+  overflow: auto;
+  border: 1px solid var(--cts-border);
+  background: #fff;
+  max-height: 460px;
+}
+.cts-add-item-choice {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-bottom: 1px solid #e0d6c0;
+  background: transparent;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.cts-add-item-choice.active {
+  background: #efe4c8;
+}
+.cts-add-item-choice.is-unmet {
+  color: #8b2e2e;
+}
+.cts-add-item-detail {
+  flex: 1 1 48%;
+}
+.cts-add-item-unmet {
+  color: #8b2e2e;
+}
+
 
 
