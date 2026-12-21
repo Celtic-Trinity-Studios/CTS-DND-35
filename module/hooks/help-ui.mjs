@@ -31,6 +31,46 @@ function _createHouseRulesSidebarButton(refBtn) {
   return btn;
 }
 
+function _createImportDataSidebarButton(refBtn) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "cts-dnd-35-import-data-sidebar";
+  btn.setAttribute("data-cts-action", "import-data");
+  btn.className = refBtn?.className || "button";
+
+  const icon = document.createElement("i");
+  icon.className = "fas fa-file-import";
+  const span = document.createElement("span");
+  span.textContent = "Import Data";
+  btn.append(icon, span);
+
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    game.ctsdnd35?.openJsonImport?.();
+  });
+  return btn;
+}
+
+function _tryInjectImportDataSidebar() {
+  if (!game.user?.isGM) return;
+  if (document.querySelector("#cts-dnd-35-import-data-sidebar")) return;
+  const houseRulesBtn = document.querySelector("#cts-dnd-35-house-rules-sidebar");
+  if (houseRulesBtn?.insertAdjacentElement) {
+    houseRulesBtn.insertAdjacentElement("afterend", _createImportDataSidebarButton(houseRulesBtn));
+    return;
+  }
+  for (const root of _sidebarRoots()) {
+    const gameSection =
+      root.querySelector("#settings-game") ??
+      root.querySelector("[data-application-part='game']") ??
+      root.querySelector("section.settings");
+    if (!gameSection) continue;
+    const ref = gameSection.querySelector("button");
+    gameSection.appendChild(_createImportDataSidebarButton(ref));
+    return;
+  }
+}
+
 function _createChangelogSidebarButton(refBtn) {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -92,23 +132,25 @@ function _tryInjectHouseRulesWikiSidebar() {
 function _tryInjectHouseRulesSidebar() {
   _tryInjectHouseRulesWikiSidebar();
   _tryInjectChangelogSidebar();
-  if (document.querySelector("#cts-dnd-35-house-rules-sidebar")) return;
-  for (const root of _sidebarRoots()) {
-    const gameSection =
-      root.querySelector("#settings-game") ??
-      root.querySelector("[data-application-part='game']") ??
-      root.querySelector("section.settings");
-    if (gameSection) {
-      const ref = gameSection.querySelector("button");
-      gameSection.appendChild(_createHouseRulesSidebarButton(ref));
-      return;
-    }
-    const helpBtn = root.querySelector("#cts-dnd-35-help-sidebar");
-    if (helpBtn?.insertAdjacentElement) {
-      helpBtn.insertAdjacentElement("beforebegin", _createHouseRulesSidebarButton(helpBtn));
-      return;
+  if (!document.querySelector("#cts-dnd-35-house-rules-sidebar")) {
+    for (const root of _sidebarRoots()) {
+      const gameSection =
+        root.querySelector("#settings-game") ??
+        root.querySelector("[data-application-part='game']") ??
+        root.querySelector("section.settings");
+      if (gameSection) {
+        const ref = gameSection.querySelector("button");
+        gameSection.appendChild(_createHouseRulesSidebarButton(ref));
+        break;
+      }
+      const helpBtn = root.querySelector("#cts-dnd-35-help-sidebar");
+      if (helpBtn?.insertAdjacentElement) {
+        helpBtn.insertAdjacentElement("beforebegin", _createHouseRulesSidebarButton(helpBtn));
+        break;
+      }
     }
   }
+  _tryInjectImportDataSidebar();
 }
 
 function _injectConfigureSettingsButton(html) {

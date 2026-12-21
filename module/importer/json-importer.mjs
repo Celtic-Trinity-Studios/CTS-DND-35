@@ -499,30 +499,6 @@ async function migrateImportPackLabels() {
   await writePackSetting(saved);
 }
 
-function directoryRoot(html, tab) {
-  if (html instanceof HTMLElement) return html;
-  if (html?.[0] instanceof HTMLElement) return html[0];
-  return document.querySelector(`#sidebar #${tab}`) ?? document.querySelector(`#sidebar [data-tab="${tab}"]`);
-}
-
-function injectButton(html, tab) {
-  if (!game.user?.isGM) return;
-  const root = directoryRoot(html, tab);
-  if (!(root instanceof HTMLElement)) return;
-  if (root.querySelector(".cts-open-json-import")) return;
-  const actions = root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
-  if (!(actions instanceof HTMLElement)) return;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "cts-open-json-import";
-  button.innerHTML = `<i class="fas fa-file-import" aria-hidden="true"></i> <span>Import Data</span>`;
-  button.addEventListener("click", (event) => {
-    event.preventDefault();
-    new JsonImportDialog().render(true);
-  });
-  actions.appendChild(button);
-}
-
 export function registerJsonImportHooks() {
   game.settings.register(SYSTEM_ID, PACK_SETTING, {
     scope: "world",
@@ -531,33 +507,20 @@ export function registerJsonImportHooks() {
     default: {},
   });
 
-  Hooks.on("renderItemDirectory", (_app, html) => voidMicrotask(() => injectButton(html, "items")));
-  Hooks.on("renderActorDirectory", (_app, html) => voidMicrotask(() => injectButton(html, "actors")));
-  Hooks.on("renderApplicationV2", (app, element) => {
-    const name = app?.constructor?.name;
-    if (name === "ItemDirectory") voidMicrotask(() => injectButton(element, "items"));
-    if (name === "ActorDirectory") voidMicrotask(() => injectButton(element, "actors"));
-  });
-
   Hooks.once("ready", () => {
-    if (game.user?.isGM) {
-      voidMicrotask(async () => {
-        try {
-          const legacy = game.settings.get(LEGACY_MODULE_ID, PACK_SETTING);
-          const current = game.settings.get(SYSTEM_ID, PACK_SETTING) || {};
-          if (legacy && Object.keys(legacy).length && !Object.keys(current).length) {
-            await writePackSetting(legacy);
-          }
-        } catch {
-          /* legacy module may be disabled */
+    if (!game.user?.isGM) return;
+    voidMicrotask(async () => {
+      try {
+        const legacy = game.settings.get(LEGACY_MODULE_ID, PACK_SETTING);
+        const current = game.settings.get(SYSTEM_ID, PACK_SETTING) || {};
+        if (legacy && Object.keys(legacy).length && !Object.keys(current).length) {
+          await writePackSetting(legacy);
         }
-        await migrateImportPackLabels();
-        await restyleImportedBestiary();
-      });
-    }
-    voidMicrotask(() => {
-      injectButton(null, "items");
-      injectButton(null, "actors");
+      } catch {
+        /* legacy module may be disabled */
+      }
+      await migrateImportPackLabels();
+      await restyleImportedBestiary();
     });
   });
 

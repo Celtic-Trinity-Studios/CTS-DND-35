@@ -7,10 +7,14 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.126] — 2026-12-21
+
+- GMs open **Import Data** from the Settings sidebar (next to House Rules), not from Actors or Items
+
 ## [0.14.125] — 2026-12-21
 
 - The CTS 3.5 data importer is built into the system — no separate importer module needed
-- GMs can open **Import Data** from the Items or Actors sidebar and load a JSON file, SQL dump, or SQLite database into `3.5e` category compendiums
+- GMs can load a JSON file, SQL dump, or SQLite database into `3.5e` category compendiums
 - Worlds that used the old importer module keep their existing import packs; the separate module can be disabled
 
 ## [0.14.124] — 2026-12-21

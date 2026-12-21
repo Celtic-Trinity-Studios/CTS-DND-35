@@ -86,7 +86,7 @@ Mechanic gaps and audits stay under `docs/` as separate references.
 - **Extensible**: Clean module pattern, config-driven constants, template composition
 - **Foundry v14 Compatible**: ES modules, modern API patterns
 - **Auto-Update**: Install via manifest URL, updates delivered through GitHub Releases
-- **Data Importer**: Built-in GM tool (Items/Actors → **Import Data**) that builds documents from a JSON file, SQL dump, or SQLite database into `3.5e` world compendiums — no separate importer module required
+- **Data Importer**: Built-in GM tool (Settings sidebar → **Import Data**, next to House Rules) that builds documents from a JSON file, SQL dump, or SQLite database into `3.5e` world compendiums — no separate importer module required
 
 ## AI Usage Disclosure
 
