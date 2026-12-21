@@ -6,6 +6,20 @@
 import { applySensesToTokens } from "../hooks/token-combat.mjs";
 import { applySpellAsBuff } from "../hooks/spell-automation.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
+import {
+  actorLanguageList,
+  automaticLanguagesFor,
+  bonusLanguageSlots,
+  classNamesFrom,
+  describeSpeakLanguage,
+  formatLanguageList,
+  languageKey,
+  normalizeLanguageBuild,
+  raceKeyFromLabel,
+  raceLanguageSummary,
+  speakLanguageOptions,
+  uniqueLanguages,
+} from "../helpers/languages.mjs";
 import { CharacterWizard } from "../apps/character-wizard.mjs";
 import { canOpenCharacterWizard } from "../helpers/character-wizard-access.mjs";
 import { ActorAddItemDialog, confirmGmOverride } from "../apps/actor-add-item-dialog.mjs";
@@ -276,6 +290,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         take10: skillData.take10 === null ? "—" : (skillData.take10 ?? 0),
         take20: skillData.take20 || 0,
         untrainedBlocked: !!skillData.untrainedBlocked,
+        noCheck: !!skillData.noCheck,
         parent: extras.parent || "",
         specialty: extras.specialty || "",
         isSpecialty: Boolean(extras.isSpecialty),
@@ -315,6 +330,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.hasActorSpells = flatSpells.length > 0;
     context.isStatusSpellsTab = this._statusSubTab === "spells";
     context.detailsSubTab = this._detailsSubTab || "identity";
+    context.languageSummary = this._languageSummary();
 
     if (this.actor.type === "character" || this.actor.type === "npc") {
       const classTabs = buildClassTabEntries({
@@ -651,6 +667,9 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     // Rollable skills
     html.on("click", ".skill-roll", this._onSkillRoll.bind(this));
+    html.on("change", ".cts-language-pick", this._onAddLanguage.bind(this));
+    html.on("click", ".cts-language-remove", this._onRemoveLanguage.bind(this));
+    html.on("click", ".cts-language-apply-racial", this._onApplyRacialLanguages.bind(this));
     html.on("click", ".skill-specialty-add", this._onAddSkillSpecialty.bind(this));
     html.on("click", ".skill-specialty-remove", this._onRemoveSkillSpecialty.bind(this));
 
@@ -2020,12 +2039,83 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
   /**
    * Handle skill check rolls.
    */
+  _languageSummary() {
+    const raceKey = raceKeyFromLabel(this.actor.system?.details?.race) || this.actor.system?.details?.race;
+    const classNames = classNamesFrom(this.actor);
+    const known = actorLanguageList(this.actor);
+    const automatic = automaticLanguagesFor({ raceKey, classNames });
+    const intScore = Number(this.actor.system?.abilities?.int?.effective ?? this.actor.system?.abilities?.int?.value) || 10;
+    return {
+      known,
+      automatic,
+      bonusSlots: bonusLanguageSlots(intScore),
+      literate: this.actor.system?.details?.literate === true,
+      automaticHint: raceLanguageSummary(raceKey),
+      addOptions: speakLanguageOptions({
+        known,
+        grantedSecret: automatic.filter((name) => languageKey(name) === "druidic"),
+      }),
+    };
+  }
+
+  async _writeLanguages(list, extraPatch = {}) {
+    const languages = uniqueLanguages(list);
+    const build = normalizeLanguageBuild(this.actor.system?.details?.languageBuild);
+    const knownKeys = new Set(languages.map(languageKey));
+    build.bonus = build.bonus.filter((name) => knownKeys.has(languageKey(name)));
+    build.learned = build.learned.filter((name) => knownKeys.has(languageKey(name)));
+    build.extra = uniqueLanguages([
+      ...build.extra.filter((name) => knownKeys.has(languageKey(name))),
+      ...languages.filter((name) => !build.bonus.some((b) => languageKey(b) === languageKey(name))
+        && !build.learned.some((b) => languageKey(b) === languageKey(name))),
+    ]);
+    await this.actor.update({
+      "system.details.languages": formatLanguageList(languages),
+      "system.details.languageBuild": build,
+      ...extraPatch,
+    });
+  }
+
+  async _onAddLanguage(event) {
+    event.preventDefault();
+    if (!this.isEditable) return;
+    const name = String(event.currentTarget.value || "").trim();
+    event.currentTarget.value = "";
+    if (!name) return;
+    await this._writeLanguages([...actorLanguageList(this.actor), name]);
+  }
+
+  async _onRemoveLanguage(event) {
+    event.preventDefault();
+    if (!this.isEditable) return;
+    const name = event.currentTarget.dataset.language;
+    await this._writeLanguages(actorLanguageList(this.actor).filter((entry) => languageKey(entry) !== languageKey(name)));
+  }
+
+  async _onApplyRacialLanguages(event) {
+    event.preventDefault();
+    if (!this.isEditable) return;
+    const raceKey = raceKeyFromLabel(this.actor.system?.details?.race) || this.actor.system?.details?.race;
+    const classNames = classNamesFrom(this.actor);
+    await this._writeLanguages([
+      ...automaticLanguagesFor({ raceKey, classNames }),
+      ...actorLanguageList(this.actor),
+    ]);
+  }
+
   async _onSkillRoll(event) {
     event.preventDefault();
     const skillKey = event.currentTarget.dataset.skill;
     const skillDef = skillDefinitionForKey(skillKey, this.actor.system?.skills);
     const skillData = this.actor.system.skills?.[skillKey];
     if (!skillDef || !skillData) return;
+    if (skillData.noCheck || skillKey === "spl") {
+      return ChatMessage.create({
+        speaker: foundry.documents.ChatMessage.getSpeaker({ actor: this.actor }),
+        flavor: "Speak Language",
+        content: `<p>${describeSpeakLanguage(this.actor)}</p>`,
+      });
+    }
 
     const hr = getHouseRules();
     const total = skillData.total;

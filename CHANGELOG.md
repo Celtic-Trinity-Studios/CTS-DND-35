@@ -7,6 +7,14 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.111] — 2026-12-21
+
+- Give characters racial automatic languages and Intelligence bonus languages from the 3.5e lists
+- Clerics, druids, and wizards can take their class bonus languages; druids also know Druidic
+- Speak Language buys one extra language per rank and has no skill check
+- Barbarians start illiterate and can spend 2 skill points to read and write; taking another class grants literacy
+- Pick languages in the Character Wizard and Level Up wizard, and edit them on the Identity tab
+
 ## [0.14.110] — 2026-12-21
 
 - Hovering a token now also shows a red range for squares it can reach by spending the whole turn on a double move

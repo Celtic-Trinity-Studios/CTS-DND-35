@@ -32,15 +32,24 @@
         {{/if}}
       {{/if}}
     </span>
-    <span class="skill-col skill-ability">{{this.ability}}</span>
-    <span class="skill-col">{{cts-sign this.abilityMod}}</span>
-    <input class="skill-col skill-input skill-ranks" type="number" name="system.skills.{{this.key}}.ranks" value="{{this.ranks}}" data-dtype="Number" min="0" step="0.5" title="Class skills use whole ranks. Cross-class skills can have half ranks; a half rank does not add to the check until it becomes a full rank." />
+    <span class="skill-col skill-ability">{{#if this.noCheck}}—{{else}}{{this.ability}}{{/if}}</span>
+    <span class="skill-col">{{#if this.noCheck}}—{{else}}{{cts-sign this.abilityMod}}{{/if}}</span>
+    <input class="skill-col skill-input skill-ranks" type="number" name="system.skills.{{this.key}}.ranks" value="{{this.ranks}}" data-dtype="Number" min="0" step="{{#if this.noCheck}}1{{else}}0.5{{/if}}" title="{{#if this.noCheck}}Each Speak Language rank is one extra language.{{else}}Class skills use whole ranks. Cross-class skills can have half ranks; a half rank does not add to the check until it becomes a full rank.{{/if}}" />
+    {{#if this.noCheck}}
+    <span class="skill-col">—</span>
+    <span class="skill-col">—</span>
+    <span class="skill-col">—</span>
+    <span class="skill-col">—</span>
+    <span class="skill-col derived">—</span>
+    <span class="skill-col skill-total rollable skill-roll" data-skill="{{this.key}}" title="Speak Language has no check. Click to list known languages.">Lang</span>
+    {{else}}
     <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.circumstance" value="{{this.circumstance}}" data-dtype="Number" title="{{#if ../stackAllBonuses}}Masterwork tools: enter 2. All bonuses stack (house rule active).{{else}}Masterwork tools: enter 2. Circumstance does not stack; the higher one is used.{{/if}}" />
     <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.competence" value="{{this.competence}}" data-dtype="Number" />
     <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.insight" value="{{this.insight}}" data-dtype="Number" />
     <input class="skill-col skill-input" type="number" name="system.skills.{{this.key}}.misc" value="{{this.misc}}" data-dtype="Number" />
     <span class="skill-col derived" title="From buffs & Active Effects">{{cts-sign this.effectBonus}}</span>
     <span class="skill-col skill-total rollable skill-roll" data-skill="{{this.key}}" title="Synergy {{cts-sign this.synergy}}. Take 10: {{this.take10}}. Take 20: {{this.take20}}.{{#if this.untrainedBlocked}} Untrained use is not allowed.{{/if}}">{{cts-sign this.total}}</span>
+    {{/if}}
   </div>
   {{/each}}
 </div>

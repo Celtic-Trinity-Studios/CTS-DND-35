@@ -1,0 +1,39 @@
+<div class="cts-language-panel">
+  <h4>Languages</h4>
+  <p class="cts-hint-block">
+    {{languageSummary.automaticHint}}
+    Bonus languages from Intelligence: {{languageSummary.bonusSlots}}.
+    Speak Language ranks each add one language.
+    {{#if languageSummary.literate}}This character can read and write every language spoken.{{else}}This character is illiterate and cannot read or write.{{/if}}
+  </p>
+  <div class="cts-language-chips">
+    {{#each languageSummary.known}}
+    <span class="cts-language-chip">
+      {{this}}
+      {{#if ../editable}}
+      <button type="button" class="cts-language-remove" data-language="{{this}}" title="Remove {{this}}">&times;</button>
+      {{/if}}
+    </span>
+    {{else}}
+    <span class="notes">No languages listed.</span>
+    {{/each}}
+  </div>
+  {{#if editable}}
+  <div class="cts-language-add-row">
+    <select class="cts-language-pick" aria-label="Add a language">
+      <option value="">Add a language…</option>
+      {{#each languageSummary.addOptions}}
+      <option value="{{this}}">{{this}}</option>
+      {{/each}}
+    </select>
+    <button type="button" class="cts-btn secondary cts-language-apply-racial">Apply racial languages</button>
+  </div>
+  {{/if}}
+  <input type="hidden" name="system.details.languages" value="{{system.details.languages}}" />
+  <label class="cts-inline-checkbox">Literate
+    <select name="system.details.literate">
+      <option value="true" {{#if system.details.literate}}selected{{/if}}>Yes</option>
+      <option value="false" {{#unless system.details.literate}}selected{{/unless}}>No</option>
+    </select>
+  </label>
+</div>

@@ -1,5 +1,20 @@
 import { CTSDND35 } from "../helpers/config.mjs";
 import {
+  actorStartsIlliterate,
+  bonusLanguageSlots,
+  buildLanguageStepContext,
+  filledLanguagePicks,
+  isSpeakLanguageKey,
+  languageBuildPatch,
+  languageSelectionError,
+  normalizeLanguageBuild,
+  resizeLanguagePicks,
+  speakLanguagePointCost,
+  speakLanguageRankCap,
+  speakLanguageRankStep,
+  LITERACY_SKILL_POINT_COST,
+} from "../helpers/languages.mjs";
+import {
   classSkillKeyFor,
   isSpecialtySkillKey,
   listSkillSpecialties,
@@ -267,6 +282,9 @@ export class CharacterWizard extends BaseApplication {
         secondary: this._initSkillRanks()
       },
       skillSpecialties: [],
+      bonusLanguages: [],
+      learnedLanguages: [],
+      literacyBought: false,
       featTab: "feats",
       featSearch: "",
       featTypeFilter: "all",
@@ -458,6 +476,7 @@ export class CharacterWizard extends BaseApplication {
     const activeAlignmentCheck = this._alignmentAvailability(this.state.basics.alignment);
     context.activeAlignmentAvailable = activeAlignmentCheck.ok;
     context.activeAlignmentRequirementText = activeAlignmentCheck.reasons.join("; ");
+    this._syncLanguageState(context.finalAbilities?.int);
     const primaryBudget = this._computeTrackSkillBudget("primary", intMod);
     const secondaryBudget = allowGestalt ? this._computeTrackSkillBudget("secondary", intMod) : 0;
     const primarySpent = this._skillCostSpent("primary");
@@ -471,6 +490,7 @@ export class CharacterWizard extends BaseApplication {
       secondaryRemaining: allowGestalt ? (secondaryBudget - secondarySpent) : 0
     };
     context.ableLearnerActive = this._hasAbleLearner();
+    context.languageStep = { ...this._languageStepContext(context.finalAbilities?.int), bonusEditable: true };
 
     const epicUnlocked = this._epicContentVisible(allowGestalt);
     context.isEpicUnlocked = epicUnlocked;
@@ -665,16 +685,17 @@ export class CharacterWizard extends BaseApplication {
       const abilityMod = Math.floor(((context.finalAbilities[skill.ability] || 10) - 10) / 2);
       const primaryIsClass = primaryClassSkills.has(classKey);
       const secondaryIsClass = secondaryClassSkills.has(classKey);
+      const noCheck = isSpeakLanguageKey(skill.key);
       return {
         key: skill.key,
         label: skill.label,
-        ability: skill.ability.toUpperCase(),
+        ability: noCheck ? "—" : skill.ability.toUpperCase(),
         primaryRanks: pRanks,
         secondaryRanks: sRanks,
         isClassSkill: primaryIsClass || secondaryIsClass,
         isSpecialty: skill.isSpecialty,
         canAddSpecialty: skill.canAddSpecialty,
-        total: skillRankBonus(totalRanks) + abilityMod
+        total: noCheck ? totalRanks : (skillRankBonus(totalRanks) + abilityMod)
       };
     });
     const skillFilter = this.state.skillFilter || "all";
@@ -685,7 +706,7 @@ export class CharacterWizard extends BaseApplication {
     } else if (skillFilter === "cross") {
       context.skillRows = context.skillRows.filter((row) => !row.isClassSkill);
     } else if (!showUnavailable && classSkillsKnown) {
-      context.skillRows = context.skillRows.filter((row) => row.isClassSkill || row.primaryRanks > 0 || row.secondaryRanks > 0);
+      context.skillRows = context.skillRows.filter((row) => row.isClassSkill || row.primaryRanks > 0 || row.secondaryRanks > 0 || row.key === "spl");
     }
     const chosenClassDocs = [];
     for (const entry of chosenClasses) {
@@ -1890,6 +1911,10 @@ export class CharacterWizard extends BaseApplication {
       this.state.skillRanks.primary[spec.key] = normalizeSkillRanks(actorSystem.skills?.[spec.key]?.ranks);
       this.state.skillRanks.secondary[spec.key] = 0;
     }
+    const savedLanguages = normalizeLanguageBuild(actorSystem.details?.languageBuild);
+    this.state.bonusLanguages = savedLanguages.bonus;
+    this.state.learnedLanguages = savedLanguages.learned;
+    this.state.literacyBought = savedLanguages.literacyBought;
 
     const actorFeats = this.actor.items.filter((i) => i.type === "feat");
     const selectedFeats = [];
@@ -2114,6 +2139,57 @@ export class CharacterWizard extends BaseApplication {
     return hasAbleLearnerFeat(this._projectedKnownFeatNames());
   }
 
+  _languageClassNames() {
+    if (this.state.level0Mode) return ["Commoner"];
+    return this._getChosenClasses().map((entry) => this.classChoices.find((cls) => cls.uuid === entry.uuid)?.name).filter(Boolean);
+  }
+
+  _speakLanguageRanks() {
+    const allowGestalt = !this.state.level0Mode && game.settings.get("cts-dnd-35", "enableGestalt");
+    const primary = Number(this.state.skillRanks?.primary?.spl) || 0;
+    const secondary = allowGestalt ? (Number(this.state.skillRanks?.secondary?.spl) || 0) : 0;
+    return Math.max(0, Math.floor(primary + secondary));
+  }
+
+  _syncLanguageState(intScore) {
+    this.state.bonusLanguages = resizeLanguagePicks(this.state.bonusLanguages, bonusLanguageSlots(intScore));
+    this.state.learnedLanguages = resizeLanguagePicks(this.state.learnedLanguages, this._speakLanguageRanks());
+    if (!actorStartsIlliterate(this._languageClassNames())) this.state.literacyBought = false;
+  }
+
+  _languageStepContext(intScore) {
+    return buildLanguageStepContext({
+      raceKey: this.state.basics.race,
+      classNames: this._languageClassNames(),
+      intScore,
+      bonusPicks: this.state.bonusLanguages,
+      learnedPicks: this.state.learnedLanguages,
+      learnedSlots: this._speakLanguageRanks(),
+      literacyBought: this.state.literacyBought,
+    });
+  }
+
+  _languageSelectionError() {
+    const raceDef = this._getActiveRaceDef();
+    const intScore = (Number(this.state.abilities.int) || 10) + (Number(raceDef?.abilities?.int) || 0);
+    this._syncLanguageState(intScore);
+    return languageSelectionError(this._languageStepContext(intScore));
+  }
+
+  _languageApplyPatch() {
+    const raceDef = this._getActiveRaceDef();
+    const intScore = (Number(this.state.abilities.int) || 10) + (Number(raceDef?.abilities?.int) || 0);
+    const step = this._languageStepContext(intScore);
+    return languageBuildPatch({
+      raceKey: this.state.basics.race,
+      classNames: this._languageClassNames(),
+      bonus: filledLanguagePicks(step.bonus),
+      learned: filledLanguagePicks(step.learned),
+      literate: step.literate,
+      literacyBought: this.state.literacyBought,
+    });
+  }
+
   _skillCostOptions() {
     return {
       crossClassCost1: getHouseRules().crossClassCost1,
@@ -2126,8 +2202,13 @@ export class CharacterWizard extends BaseApplication {
     const classSkills = this._classSkillsForTrack(which);
     const costOpts = this._skillCostOptions();
     for (const [key, ranks] of Object.entries(this.state.skillRanks[which])) {
-      spent += getSkillPointCost(classSkills.has(classSkillKeyFor(key)), Number(ranks) || 0, costOpts);
+      if (isSpeakLanguageKey(key)) {
+        spent += speakLanguagePointCost(classSkills.has(classSkillKeyFor(key)), ranks, costOpts);
+      } else {
+        spent += getSkillPointCost(classSkills.has(classSkillKeyFor(key)), Number(ranks) || 0, costOpts);
+      }
     }
+    if (which === "primary" && this.state.literacyBought) spent += LITERACY_SKILL_POINT_COST;
     return spent;
   }
 
@@ -2417,6 +2498,7 @@ export class CharacterWizard extends BaseApplication {
             ...(this.actor.system?.details || {}),
             race: raceDef.label || this.actor.system?.details?.race || "",
             alignment: this.state.basics.alignment || this.actor.system?.details?.alignment || "",
+            languages: this._languageApplyPatch()["system.details.languages"],
             racialHd
           },
           skills,
@@ -2775,6 +2857,7 @@ export class CharacterWizard extends BaseApplication {
         if (!this._allowCustomRace() && this.state.basics.race !== "custom") return;
         this.state.basics.race = "custom";
         this.state.basics.size = this.state.customRace?.size || "med";
+        this.state.bonusLanguages = [];
         this.render();
         return;
       }
@@ -2782,6 +2865,7 @@ export class CharacterWizard extends BaseApplication {
       if (CTSDND35.races[race].category === "nonstandard" && !this._allowNonStandardRaces() && this.state.basics.race !== race) return;
       this.state.basics.race = race;
       this.state.basics.size = CTSDND35.races[race].size;
+      this.state.bonusLanguages = [];
       this.render();
     });
 
@@ -3257,15 +3341,26 @@ export class CharacterWizard extends BaseApplication {
       const isClassSkill = classSkills.has(classSkillKeyFor(skill));
       const current = Number(this.state.skillRanks[which][skill]) || 0;
       const other = which === "primary" ? (Number(this.state.skillRanks.secondary[skill]) || 0) : (Number(this.state.skillRanks.primary[skill]) || 0);
-      const cap = getSkillRankCap(this._getTotalCharacterLevel(), this._isClassSkillForSelected(skill), {
-        crossClassFullCap: hr.crossClassFullCap,
-      });
-      const step = getSkillRankStep(isClassSkill, current + other, cap, this._skillCostOptions());
+      const speak = isSpeakLanguageKey(skill);
+      const cap = speak
+        ? speakLanguageRankCap(this._getTotalCharacterLevel(), this._isClassSkillForSelected(skill), {
+          crossClassFullCap: hr.crossClassFullCap,
+        })
+        : getSkillRankCap(this._getTotalCharacterLevel(), this._isClassSkillForSelected(skill), {
+          crossClassFullCap: hr.crossClassFullCap,
+        });
+      const step = speak
+        ? speakLanguageRankStep(current + other, cap)
+        : getSkillRankStep(isClassSkill, current + other, cap, this._skillCostOptions());
       if (step <= 0) return;
-      const nextCost = getSkillPointCost(isClassSkill, current + step, this._skillCostOptions())
-        - getSkillPointCost(isClassSkill, current, this._skillCostOptions());
+      const nextCost = speak
+        ? (speakLanguagePointCost(isClassSkill, current + step, this._skillCostOptions())
+          - speakLanguagePointCost(isClassSkill, current, this._skillCostOptions()))
+        : (getSkillPointCost(isClassSkill, current + step, this._skillCostOptions())
+          - getSkillPointCost(isClassSkill, current, this._skillCostOptions()));
       if (this._remainingSkillPoints(which) < nextCost) return;
-      this.state.skillRanks[which][skill] = normalizeSkillRanks(current + step);
+      this.state.skillRanks[which][skill] = speak ? Math.floor(current + step) : normalizeSkillRanks(current + step);
+      if (speak) this.state.learnedLanguages = resizeLanguagePicks(this.state.learnedLanguages, this._speakLanguageRanks());
       this.render();
     });
 
@@ -3287,8 +3382,32 @@ export class CharacterWizard extends BaseApplication {
       if (which === "secondary" && !game.settings.get("cts-dnd-35", "enableGestalt")) return;
       const current = Number(this.state.skillRanks[which][skill]) || 0;
       const classSkills = this._classSkillsForTrack(which);
-      const drop = getSkillRankDrop(classSkills.has(classSkillKeyFor(skill)), current, this._skillCostOptions());
-      this.state.skillRanks[which][skill] = normalizeSkillRanks(Math.max(0, current - drop));
+      const drop = isSpeakLanguageKey(skill)
+        ? (current > 0 ? 1 : 0)
+        : getSkillRankDrop(classSkills.has(classSkillKeyFor(skill)), current, this._skillCostOptions());
+      this.state.skillRanks[which][skill] = isSpeakLanguageKey(skill)
+        ? Math.max(0, Math.floor(current - drop))
+        : normalizeSkillRanks(Math.max(0, current - drop));
+      if (isSpeakLanguageKey(skill)) {
+        this.state.learnedLanguages = resizeLanguagePicks(this.state.learnedLanguages, this._speakLanguageRanks());
+      }
+      this.render();
+    });
+
+    html.find("[data-language-bonus]").change((ev) => {
+      const slot = Number(ev.currentTarget.dataset.languageBonus);
+      this.state.bonusLanguages = resizeLanguagePicks(this.state.bonusLanguages, Math.max(this.state.bonusLanguages.length, slot + 1));
+      this.state.bonusLanguages[slot] = ev.currentTarget.value;
+      this.render();
+    });
+    html.find("[data-language-learned]").change((ev) => {
+      const slot = Number(ev.currentTarget.dataset.languageLearned);
+      this.state.learnedLanguages = resizeLanguagePicks(this.state.learnedLanguages, Math.max(this.state.learnedLanguages.length, slot + 1));
+      this.state.learnedLanguages[slot] = ev.currentTarget.value;
+      this.render();
+    });
+    html.find("[data-language-literacy]").change((ev) => {
+      this.state.literacyBought = Boolean(ev.currentTarget.checked);
       this.render();
     });
 
@@ -3470,6 +3589,13 @@ export class CharacterWizard extends BaseApplication {
       ui.notifications.warn("Skill points are overspent. Adjust allocations before finishing.");
       return;
     }
+    const languageError = this._languageSelectionError();
+    if (languageError && !this._gmOverrideActive()) {
+      this.state.step = 7;
+      this.render();
+      ui.notifications.warn(languageError);
+      return;
+    }
     const maxFlaws = normalizeMaxFlaws(game.settings.get("cts-dnd-35", "maxFlawsPerCharacter"));
     if (this.state.selectedFlawUuids.length > maxFlaws) {
       ui.notifications.warn(`You may pick at most ${maxFlaws} flaws.`);
@@ -3554,6 +3680,7 @@ export class CharacterWizard extends BaseApplication {
       "system.details.gender": basics.gender || "male",
       "system.details.alignment": basics.alignment,
       "system.details.deity": basics.deity,
+      ...this._languageApplyPatch(),
       "system.traits.size": isCustomRace ? raceDef.size : basics.size,
       "system.attributes.speed.land.base": raceSpeedToSave,
       "system.spellcasting.classes": rebuild ? {} : foundry.utils.deepClone(this.actor.system?.spellcasting?.classes || {}),

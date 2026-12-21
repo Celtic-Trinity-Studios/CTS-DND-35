@@ -99,6 +99,7 @@
           {{/unless}}
           <div class="wizard-detail-body">
             <p>{{activeRaceDescription}}</p>
+            {{#if languageStep.automaticHint}}<p class="notes">{{languageStep.automaticHint}}</p>{{/if}}
             {{#if isCustomRace}}
             <div class="wizard-custom-race-form">
               <div class="form-group">
@@ -619,6 +620,7 @@
         </div>
         {{/each}}
       </div>
+      {{> "systems/cts-dnd-35/templates/apps/wizard-languages.hbs"}}
       {{/if}}
 
       {{#if isStep8}}

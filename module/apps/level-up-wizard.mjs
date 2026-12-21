@@ -1,5 +1,23 @@
 import { CTSDND35 } from "../helpers/config.mjs";
 import {
+  actorLanguageList,
+  actorStartsIlliterate,
+  buildLanguageStepContext,
+  classNamesFrom,
+  filledLanguagePicks,
+  isSpeakLanguageKey,
+  languageBuildPatch,
+  languageSelectionError,
+  normalizeLanguageBuild,
+  raceKeyFromLabel,
+  resizeLanguagePicks,
+  speakLanguagePointCost,
+  speakLanguageRankCap,
+  speakLanguageRankStep,
+  uniqueLanguages,
+  LITERACY_SKILL_POINT_COST,
+} from "../helpers/languages.mjs";
+import {
   classSkillKeyFor,
   listSkillSpecialties,
   skillDefinitionForKey,
@@ -128,6 +146,8 @@ export class LevelUpWizard extends BaseApplication {
       abilityIncreases: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
       skillRanks: this._initSkillRanks(),
       skillSpecialties: listSkillSpecialties(actor?.system?.skills),
+      learnedLanguages: [],
+      literacyBought: false,
       featSearch: "",
       featTypeFilter: "all",
       activeFeatUuid: "",
@@ -618,6 +638,9 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _skillPointCostFor(skillKey, rankDelta) {
+    if (isSpeakLanguageKey(skillKey)) {
+      return speakLanguagePointCost(this._buysAsClassSkill(skillKey), rankDelta, this._skillCostOptions());
+    }
     return getSkillPointCost(this._buysAsClassSkill(skillKey), rankDelta, this._skillCostOptions());
   }
 
@@ -627,6 +650,11 @@ export class LevelUpWizard extends BaseApplication {
       Boolean(this.actor.system?.skills?.[skillKey]?.classSkill) ||
       Boolean(this.actor.system?.skills?.[classSkillKeyFor(skillKey)]?.classSkill);
     const racialHd = Math.max(0, Math.floor(Number(this.actor.system?.details?.racialHd) || 0));
+    if (isSpeakLanguageKey(skillKey)) {
+      return speakLanguageRankCap(this._nextLevel() + racialHd, everClassSkill, {
+        crossClassFullCap: getHouseRules().crossClassFullCap,
+      });
+    }
     return getSkillRankCap(this._nextLevel() + racialHd, everClassSkill, {
       crossClassFullCap: getHouseRules().crossClassFullCap,
     });
@@ -637,7 +665,60 @@ export class LevelUpWizard extends BaseApplication {
     for (const [key, ranks] of Object.entries(this.state.skillRanks)) {
       spent += this._skillPointCostFor(key, Number(ranks) || 0);
     }
+    if (this.state.literacyBought) spent += LITERACY_SKILL_POINT_COST;
     return spent;
+  }
+
+  _levelUpClassNames() {
+    const names = classNamesFrom(this.actor);
+    const selected = this._selectedClass()?.name;
+    if (selected && !names.some((name) => name.toLowerCase() === selected.toLowerCase())) names.push(selected);
+    return names;
+  }
+
+  _languageStepContext() {
+    const learnedSlots = Math.max(0, Math.floor(Number(this.state.skillRanks?.spl) || 0));
+    this.state.learnedLanguages = resizeLanguagePicks(this.state.learnedLanguages, learnedSlots);
+    const classNames = this._levelUpClassNames();
+    const alreadyLiterate = this.actor.system?.details?.literate === true
+      || !actorStartsIlliterate(classNamesFrom(this.actor));
+    const intScore = Number(this.actor.system?.abilities?.int?.effective ?? this.actor.system?.abilities?.int?.value) || 10;
+    const saved = normalizeLanguageBuild(this.actor.system?.details?.languageBuild);
+    return buildLanguageStepContext({
+      raceKey: raceKeyFromLabel(this.actor.system?.details?.race) || this.actor.system?.details?.race,
+      classNames,
+      intScore,
+      bonusPicks: saved.bonus,
+      bonusSlots: saved.bonus.length,
+      learnedPicks: this.state.learnedLanguages,
+      learnedSlots,
+      literacyBought: this.state.literacyBought,
+      alreadyLiterate: alreadyLiterate || !actorStartsIlliterate(classNames),
+    });
+  }
+
+  _languageApplyPatch() {
+    const saved = normalizeLanguageBuild(this.actor.system?.details?.languageBuild);
+    const classNames = this._levelUpClassNames();
+    const raceKey = raceKeyFromLabel(this.actor.system?.details?.race) || this.actor.system?.details?.race;
+    const step = this._languageStepContext();
+    const learned = uniqueLanguages([...saved.learned, ...filledLanguagePicks(this.state.learnedLanguages)]);
+    const extra = uniqueLanguages([
+      ...saved.extra,
+      ...actorLanguageList(this.actor),
+    ]);
+    const literate = this.actor.system?.details?.literate === true
+      || step.literate
+      || !actorStartsIlliterate(classNames);
+    return languageBuildPatch({
+      raceKey,
+      classNames,
+      bonus: saved.bonus,
+      learned,
+      extra,
+      literate,
+      literacyBought: saved.literacyBought || this.state.literacyBought,
+    });
   }
 
   _isFeatLevel() {
@@ -1183,6 +1264,7 @@ export class LevelUpWizard extends BaseApplication {
     context.skillPointSpent = spent;
     context.skillPointRemaining = budget - spent;
     context.ableLearnerActive = this._hasAbleLearner();
+    context.languageStep = { ...this._languageStepContext(), bonusEditable: false };
 
     const spellcastingMode = this._spellcastingModeForClass(classDoc);
     context.spellcastingMode = spellcastingMode;
@@ -1263,11 +1345,14 @@ export class LevelUpWizard extends BaseApplication {
       const isClassSkill = selectedClassSkills.includes(classSkillKeyFor(key));
       const rankCap = this._skillRankCap(key);
       const projectedRanks = currentRanks + addRanks;
-      const nextStep = getSkillRankStep(this._buysAsClassSkill(key), projectedRanks, rankCap, this._skillCostOptions());
+      const speak = isSpeakLanguageKey(key);
+      const nextStep = speak
+        ? speakLanguageRankStep(projectedRanks, rankCap)
+        : getSkillRankStep(this._buysAsClassSkill(key), projectedRanks, rankCap, this._skillCostOptions());
       return {
         key,
         label: def.label,
-        ability: def.ability.toUpperCase(),
+        ability: speak ? "—" : def.ability.toUpperCase(),
         currentRanks,
         addRanks,
         isClassSkill,
@@ -1278,7 +1363,7 @@ export class LevelUpWizard extends BaseApplication {
         pointCost: nextStep > 0
           ? (this._skillPointCostFor(key, addRanks + nextStep) - this._skillPointCostFor(key, addRanks))
           : this._skillPointCostFor(key, nextStep || 0.5),
-        projectedTotal: skillRankBonus(projectedRanks) + abilityMod
+        projectedTotal: speak ? projectedRanks : (skillRankBonus(projectedRanks) + abilityMod)
       };
     });
     const skillFilter = this.state.skillFilter || "all";
@@ -1289,7 +1374,7 @@ export class LevelUpWizard extends BaseApplication {
     } else if (skillFilter === "cross") {
       context.skillRows = context.skillRows.filter((row) => !row.isClassSkill);
     } else if (!showUnavailable && classSkillsKnown) {
-      context.skillRows = context.skillRows.filter((row) => row.isClassSkill || row.currentRanks > 0 || row.addRanks > 0);
+      context.skillRows = context.skillRows.filter((row) => row.isClassSkill || row.currentRanks > 0 || row.addRanks > 0 || row.key === "spl");
     }
     hydrateSpecialClassSystem(classDoc?.name, classDoc?.system);
     context.spellcastingPreview = getSpellcastingProgression(
@@ -1669,6 +1754,17 @@ export class LevelUpWizard extends BaseApplication {
       this.render();
     });
 
+    html.find("[data-language-learned]").change((ev) => {
+      const slot = Number(ev.currentTarget.dataset.languageLearned);
+      this.state.learnedLanguages = resizeLanguagePicks(this.state.learnedLanguages, Math.max(this.state.learnedLanguages.length, slot + 1));
+      this.state.learnedLanguages[slot] = ev.currentTarget.value;
+      this.render();
+    });
+    html.find("[data-language-literacy]").change((ev) => {
+      this.state.literacyBought = Boolean(ev.currentTarget.checked);
+      this.render();
+    });
+
     html.find(".skill-inc").click((ev) => {
       ev.preventDefault();
       const key = ev.currentTarget.dataset.skill;
@@ -1676,11 +1772,15 @@ export class LevelUpWizard extends BaseApplication {
       const curr = Number(this.state.skillRanks[key]) || 0;
       const currentRanks = Number(this.actor.system?.skills?.[key]?.ranks) || 0;
       const cap = this._skillRankCap(key);
-      const step = getSkillRankStep(this._buysAsClassSkill(key), currentRanks + curr, cap, this._skillCostOptions());
+      const speak = isSpeakLanguageKey(key);
+      const step = speak
+        ? speakLanguageRankStep(currentRanks + curr, cap)
+        : getSkillRankStep(this._buysAsClassSkill(key), currentRanks + curr, cap, this._skillCostOptions());
       if (step <= 0) return;
       const nextCost = this._skillPointCostFor(key, curr + step) - this._skillPointCostFor(key, curr);
       if (this._skillSpent() + nextCost > this._skillPointBudget()) return;
-      this.state.skillRanks[key] = normalizeSkillRanks(curr + step);
+      this.state.skillRanks[key] = speak ? Math.floor(curr + step) : normalizeSkillRanks(curr + step);
+      if (speak) this.state.learnedLanguages = resizeLanguagePicks(this.state.learnedLanguages, this.state.skillRanks[key]);
       this.render();
     });
 
@@ -1699,8 +1799,10 @@ export class LevelUpWizard extends BaseApplication {
       const key = ev.currentTarget.dataset.skill;
       if (!key) return;
       const curr = Number(this.state.skillRanks[key]) || 0;
-      const drop = getSkillRankDrop(this._buysAsClassSkill(key), curr, this._skillCostOptions());
-      this.state.skillRanks[key] = normalizeSkillRanks(Math.max(0, curr - drop));
+      const speak = isSpeakLanguageKey(key);
+      const drop = speak ? (curr > 0 ? 1 : 0) : getSkillRankDrop(this._buysAsClassSkill(key), curr, this._skillCostOptions());
+      this.state.skillRanks[key] = speak ? Math.max(0, Math.floor(curr - drop)) : normalizeSkillRanks(Math.max(0, curr - drop));
+      if (speak) this.state.learnedLanguages = resizeLanguagePicks(this.state.learnedLanguages, this.state.skillRanks[key]);
       this.render();
     });
 
@@ -1958,6 +2060,13 @@ export class LevelUpWizard extends BaseApplication {
       ui.notifications.warn("You have spent more skill points than available.");
       return;
     }
+    const languageError = languageSelectionError(this._languageStepContext(), { requireBonus: false });
+    if (languageError && !this._gmOverrideActive()) {
+      this.state.step = "skills";
+      this.render();
+      ui.notifications.warn(languageError);
+      return;
+    }
     for (const [key, add] of Object.entries(this.state.skillRanks)) {
       const addNum = Number(add) || 0;
       if (addNum < 0) {
@@ -2114,10 +2223,12 @@ export class LevelUpWizard extends BaseApplication {
     const nextHpValue = isFreeLevel1
       ? Math.min(nextHpMax, hpValue + Math.max(0, nextHpMax - hpMax))
       : (hpValue + hpGain);
+    const languagePatch = this._languageApplyPatch();
     const updates = {
       "system.attributes.hp.max": nextHpMax,
       "system.attributes.hp.value": nextHpValue,
-      "system.spellcasting.classes": foundry.utils.deepClone(this.actor.system?.spellcasting?.classes || {})
+      "system.spellcasting.classes": foundry.utils.deepClone(this.actor.system?.spellcasting?.classes || {}),
+      ...languagePatch,
     };
     if (isFreeLevel1) {
       updates["flags.cts-dnd-35.level0PendingFreeLevel1"] = false;

@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 
-const identity = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-identity.hbs"), "utf8");
+const identity = [
+  fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-identity.hbs"), "utf8"),
+  fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-languages.hbs"), "utf8"),
+].join("\n");
 const css = fs.readFileSync(path.join(rootDir, "css/cts-dnd-35.css"), "utf8");
 const pcSheet = fs.readFileSync(path.join(rootDir, "templates/actor/actor-character-sheet.hbs"), "utf8");
 const npcBio = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-biography.hbs"), "utf8");

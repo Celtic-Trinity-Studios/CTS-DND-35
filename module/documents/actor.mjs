@@ -156,6 +156,19 @@ export class CTSDND35Actor extends Actor {
     systemData.details.eyes ??= "";
     systemData.details.hair ??= "";
     systemData.details.languages ??= "";
+    systemData.details.languageBuild ??= { bonus: [], learned: [], extra: [], literacyBought: false };
+    systemData.details.languageBuild.bonus = Array.isArray(systemData.details.languageBuild.bonus)
+      ? systemData.details.languageBuild.bonus
+      : [];
+    systemData.details.languageBuild.learned = Array.isArray(systemData.details.languageBuild.learned)
+      ? systemData.details.languageBuild.learned
+      : [];
+    systemData.details.languageBuild.extra = Array.isArray(systemData.details.languageBuild.extra)
+      ? systemData.details.languageBuild.extra
+      : [];
+    systemData.details.languageBuild.literacyBought =
+      systemData.details.languageBuild.literacyBought === true ||
+      systemData.details.languageBuild.literacyBought === "true";
     systemData.details.literate ??= true;
     systemData.details.favoredClass ??= "";
     systemData.details.racialFavoredClass ??= "";
@@ -1246,6 +1259,13 @@ export class CTSDND35Actor extends Actor {
       const sizeHide = key === "hid" ? getSizeMods(systemData.traits?.effectiveSize || systemData.traits?.size || "med").hide || 0 : 0;
       skill.sizeBonus = sizeHide;
       skill.untrainedBlocked = skillDef.untrained === false && skillRankBonus(skill.ranks) < 1;
+      skill.noCheck = skillDef.noCheck === true || key === "spl";
+      if (skill.noCheck) {
+        skill.total = 0;
+        skill.take10 = null;
+        skill.take20 = null;
+        continue;
+      }
       skill.total =
         skillRankBonus(skill.ranks) +
         abilityMod +

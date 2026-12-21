@@ -63,6 +63,7 @@ import { postWarlockBlastChat, resolveWarlockBlastCast } from "../hooks/warlock-
 import { isWarlockBlastName, warlockBlastDisplayName, warlockSpellCastKind } from "../helpers/warlock-blast.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
+import { formatLanguageList, racialLanguageProfile, raceKeyFromLabel } from "../helpers/languages.mjs";
 import {
   applyAutoKill,
   applyBuiltinCritFumbleEffect,
@@ -131,6 +132,20 @@ export class CTSDND35Item extends Item {
 
     if (itemData.type === "template") {
       Object.assign(systemData, normalizeTemplateSystem(systemData));
+    }
+
+    if (itemData.type === "race") {
+      const profile = racialLanguageProfile(raceKeyFromLabel(itemData.name) || itemData.name);
+      systemData.automaticLanguages ??= "";
+      systemData.bonusLanguages ??= "";
+      if (!String(systemData.automaticLanguages || "").trim()) {
+        systemData.automaticLanguages = formatLanguageList(profile.automatic);
+      }
+      if (!String(systemData.bonusLanguages || "").trim()) {
+        systemData.bonusLanguages = (profile.bonus || []).includes("Any")
+          ? "Any (except secret languages such as Druidic)"
+          : formatLanguageList(profile.bonus);
+      }
     }
 
     if (itemCanHaveStatuses(itemData.type)) {

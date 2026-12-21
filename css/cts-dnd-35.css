@@ -4745,6 +4745,57 @@ select.cts-actor-group-filter {
   gap: 8px;
 }
 
+.cts-language-panel {
+  margin: 10px 0 12px;
+}
+
+.cts-language-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.cts-language-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 0.85em;
+}
+
+.cts-language-chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+
+.cts-language-add-row,
+.wizard-language-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.cts-language-add-row select,
+.wizard-language-row select {
+  min-width: 180px;
+}
+
+.wizard-language-panel {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
 .cts-mini-table {
   width: 100%;
   border-collapse: collapse;

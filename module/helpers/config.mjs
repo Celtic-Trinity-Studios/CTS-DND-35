@@ -345,7 +345,7 @@ CTSDND35.skills = {
   iaf: { label: "Iaijutsu Focus",        ability: "cha", untrained: false },
   mlo: { label: "Martial Lore",          ability: "int", untrained: false },
   tru: { label: "Truespeak",             ability: "int", untrained: false },
-  spl: { label: "Speak Language",        ability: "int", untrained: false },
+  spl: { label: "Speak Language",        ability: "int", untrained: false, noCheck: true },
 };
 
 /** Common 3.5e languages for the identity picker. Extra names can still be typed. */
@@ -366,6 +366,7 @@ CTSDND35.languages = [
   "Serusan", "Shaaran", "Shadowlands", "Shou", "Slaad", "Snow Weird", "Spirit Tongue",
   "Synad", "Syranian", "Tashalan", "Tasloi", "Tengu", "Thanoi", "Thorass", "Treant",
   "Tuigan", "Tuilvilanuue", "Turmic", "Uluik", "Untheric", "Vaasi", "Vanara", "Worg", "Yuan-Ti",
+  "Drow Sign Language", "Gol-Kaa", "Quori",
 ];
 
 /** Special weapon and armor materials that can be chosen on item sheets. */

@@ -1,0 +1,50 @@
+<div class="wizard-language-panel">
+  <h4>Languages</h4>
+  <p class="notes">{{languageStep.automaticHint}}</p>
+  <p class="notes">
+    Automatic: <strong>{{languageStep.automaticLabel}}</strong>.
+    Intelligence bonus languages: <strong>{{languageStep.bonusFilled}}</strong> / {{languageStep.bonusSlots}}.
+    Speak Language: <strong>{{languageStep.learnedFilled}}</strong> / {{languageStep.learnedSlots}}.
+  </p>
+  {{#if languageStep.classBonusLabel}}
+  <p class="notes">Class bonus languages: {{languageStep.classBonusLabel}}.</p>
+  {{/if}}
+  {{#if languageStep.bonusEditable}}
+  {{#if languageStep.bonusSlots}}
+  <div class="wizard-language-bonus">
+    {{#each languageStep.bonusRows}}
+    <label class="wizard-language-row">Bonus language {{this.index}}
+      <select data-language-bonus="{{this.slot}}">
+        <option value="">Choose…</option>
+        {{#each this.options}}
+        <option value="{{this.name}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+        {{/each}}
+      </select>
+    </label>
+    {{/each}}
+  </div>
+  {{/if}}
+  {{/if}}
+  {{#if languageStep.learnedSlots}}
+  <div class="wizard-language-learned">
+    {{#each languageStep.learnedRows}}
+    <label class="wizard-language-row">Speak Language {{this.index}}
+      <select data-language-learned="{{this.slot}}">
+        <option value="">Choose…</option>
+        {{#each this.options}}
+        <option value="{{this.name}}" {{#if this.selected}}selected{{/if}}>{{this.name}}</option>
+        {{/each}}
+      </select>
+    </label>
+    {{/each}}
+  </div>
+  {{/if}}
+  {{#if languageStep.canBuyLiteracy}}
+  <label class="cts-inline-checkbox">
+    <input type="checkbox" data-language-literacy {{#if languageStep.literacyBought}}checked{{/if}} />
+    Spend 2 skill points to become literate
+  </label>
+  {{else}}
+  <p class="notes">{{#if languageStep.literate}}Literate: can read and write every language spoken.{{else}}Illiterate until literacy is purchased or another class is gained.{{/if}}</p>
+  {{/if}}
+</div>

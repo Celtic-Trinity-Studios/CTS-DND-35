@@ -56,11 +56,16 @@
         <label>Favored class <input type="text" name="system.favoredClass" value="{{system.favoredClass}}" /></label>
       </div>
       <div class="form-group">
-        <label>Automatic languages <input type="text" name="system.automaticLanguages" value="{{system.automaticLanguages}}" /></label>
+        <label>Automatic languages <input type="text" name="system.automaticLanguages" value="{{system.automaticLanguages}}" list="cts-race-language-catalog" /></label>
       </div>
       <div class="form-group">
-        <label>Bonus languages <input type="text" name="system.bonusLanguages" value="{{system.bonusLanguages}}" /></label>
+        <label>Bonus languages <input type="text" name="system.bonusLanguages" value="{{system.bonusLanguages}}" list="cts-race-language-catalog" /></label>
       </div>
+      <datalist id="cts-race-language-catalog">
+        {{#each config.languages}}
+        <option value="{{this}}"></option>
+        {{/each}}
+      </datalist>
       <p class="notes">Race items are a record of traits. Size and speed on the character sheet are what combat uses — copy them over when you apply a race.</p>
     </div>
   </section>

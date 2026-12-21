@@ -1,5 +1,6 @@
 import { CTSDND35 } from "./config.mjs";
 import { getSizeIndex } from "./size-rules.mjs";
+import { missingLanguageRequirements } from "./languages.mjs";
 
 export const EPIC_MIN_COMBINED_LEVEL = 21;
 
@@ -1209,9 +1210,6 @@ export function evaluateClassAvailability({ requirements = {}, actor = {}, known
   const actorFeatures = new Set((actor?.items || []).map((i) => String(i.name || "").toLowerCase()));
   const spellClasses = Object.values(actor?.system?.spellcasting?.classes || {});
   const actorClassLevels = getActorClassLevels(actor);
-  const actorLanguages = Array.isArray(actor?.system?.traits?.languages)
-    ? actor.system.traits.languages.map((l) => String(l).toLowerCase())
-    : String(actor?.system?.traits?.languages || "").split(",").map((l) => l.trim().toLowerCase()).filter(Boolean);
 
   const reqBab = Number(String(requirements.req_base_attack_bonus || "").match(/\d+/)?.[0]) || 0;
   if (reqBab > 0 && bab < reqBab) reasons.push(`BAB +${reqBab} required`);
@@ -1312,9 +1310,8 @@ export function evaluateClassAvailability({ requirements = {}, actor = {}, known
 
   const reqLang = String(requirements.req_languages || "").trim();
   if (reqLang && reqLang.toLowerCase() !== "none") {
-    const needed = reqLang.split(",").map((s) => cleanPrereqClause(s).toLowerCase()).filter(Boolean);
-    const ok = needed.every((n) => actorLanguages.some((l) => l.includes(n)));
-    if (!ok) reasons.push(`Language requirement: ${reqLang}`);
+    const missing = missingLanguageRequirements(actor, reqLang);
+    if (missing.length) reasons.push(`Language requirement: ${reqLang}`);
   }
 
   const reqPsi = String(requirements.req_psionics || "").trim();
