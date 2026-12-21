@@ -102,6 +102,67 @@ function normalizeNameKey(name) {
   return String(name || "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+function flattenRulesText(value) {
+  if (value == null) return "";
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  if (typeof value === "object") {
+    return flattenRulesText(value.value ?? value.content ?? value.html ?? value.text ?? "");
+  }
+  return "";
+}
+
+/**
+ * Plain rules text from an item, actor, or compendium index entry.
+ * Used so a blank imported copy cannot replace a described SRD entry.
+ *
+ * @param {object} [doc]
+ * @returns {string}
+ */
+export function rulesTextFromDocument(doc) {
+  const description = flattenRulesText(doc?.system?.description ?? doc?.description);
+  const biography = flattenRulesText(doc?.system?.details?.biography ?? doc?.biography);
+  return `${description} ${biography}`
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * @param {object} [doc]
+ * @returns {boolean}
+ */
+export function hasRulesText(doc) {
+  if (!doc) return false;
+  if (doc.entry) return hasRulesText(doc.entry);
+  if (typeof doc.hasRulesText === "boolean" && doc.system == null && doc.description == null) {
+    return doc.hasRulesText;
+  }
+  return rulesTextFromDocument(doc).length > 0;
+}
+
+/**
+ * Keep a described copy over a blank one. When both copies have text, or
+ * neither does, `incomingWinsTies` decides whether the later copy replaces
+ * the current winner.
+ *
+ * @param {object|undefined} current
+ * @param {object} incoming
+ * @param {object} [options]
+ * @param {boolean} [options.incomingWinsTies]
+ * @returns {object}
+ */
+export function preferDescribedDuplicate(current, incoming, { incomingWinsTies = false } = {}) {
+  if (!current) return incoming;
+  const currentHas = hasRulesText(current);
+  const incomingHas = hasRulesText(incoming);
+  if (!currentHas && incomingHas) return incoming;
+  if (currentHas && !incomingHas) return current;
+  return incomingWinsTies ? incoming : current;
+}
+
+const RULES_TEXT_INDEX_FIELDS = ["system.description", "system.details.biography"];
+
 function packCollectionId(pack) {
   if (!pack) return "";
   if (typeof pack.collection === "string" && pack.collection) return pack.collection;
@@ -221,15 +282,16 @@ export async function getCompendiumItemIndex(
   { itemType = "", preferredIds = [], systemId = DEFAULT_SYSTEM_ID, includeWorld = true, fields = [] } = {}
 ) {
   const ordered = getSystemItemPacks(packs, { preferredIds, systemId, includeWorld });
-  const seenNames = new Set();
+  const chosen = new Map();
   const results = [];
   const wantType = String(itemType || "").trim();
+  const indexFields = [...new Set([...(fields || []), "name", "type", ...RULES_TEXT_INDEX_FIELDS])];
 
   for (const pack of ordered) {
     if (typeof pack.getIndex !== "function") continue;
     let index;
     try {
-      index = await (fields.length ? pack.getIndex({ fields }) : pack.getIndex());
+      index = await pack.getIndex({ fields: indexFields });
     } catch {
       continue;
     }
@@ -238,10 +300,19 @@ export async function getCompendiumItemIndex(
       if (wantType && entry?.type && entry.type !== wantType) continue;
       const nameKey = normalizeNameKey(entry?.name);
       const key = nameKey ? `${String(entry?.type || "").toLowerCase()}:${nameKey}` : "";
-      if (!key || seenNames.has(key)) continue;
-      seenNames.add(key);
+      if (!key) continue;
       const uuid = entry.uuid || (collection && entry._id ? `Compendium.${collection}.Item.${entry._id}` : "");
-      results.push({ pack, entry, uuid });
+      const row = { pack, entry, uuid };
+      const current = chosen.get(key);
+      const winner = preferDescribedDuplicate(current, row);
+      if (current === winner) continue;
+      chosen.set(key, winner);
+      if (current) {
+        const idx = results.indexOf(current);
+        if (idx >= 0) results[idx] = winner;
+      } else {
+        results.push(winner);
+      }
     }
   }
 
@@ -267,7 +338,7 @@ export async function getCompendiumItemDocuments(
 ) {
   const ordered = getSystemItemPacks(packs, { preferredIds, systemId, includeWorld });
   const wantType = String(itemType || "").trim();
-  const seenNames = new Set();
+  const chosen = new Map();
   const docs = [];
 
   for (const pack of ordered) {
@@ -275,10 +346,15 @@ export async function getCompendiumItemDocuments(
     if (wantType && typeof pack.getIndex === "function") {
       let hasAny = false;
       try {
-        const index = await pack.getIndex();
+        const index = await pack.getIndex({ fields: ["name", "type", ...RULES_TEXT_INDEX_FIELDS] });
         for (const entry of index ?? []) {
           const entryType = String(entry?.type || "").trim();
-          if ((!entryType || entryType === wantType) && !seenNames.has(normalizeNameKey(entry?.name))) {
+          if (entryType && entryType !== wantType) continue;
+          const nameKey = normalizeNameKey(entry?.name);
+          const key = nameKey ? `${String(entry?.type || wantType || "").toLowerCase()}:${nameKey}` : "";
+          if (!key) continue;
+          const current = chosen.get(key);
+          if (!current || (!hasRulesText(current) && hasRulesText(entry))) {
             hasAny = true;
             break;
           }
@@ -299,9 +375,17 @@ export async function getCompendiumItemDocuments(
       if (wantType && doc?.type !== wantType) continue;
       const nameKey = normalizeNameKey(doc?.name);
       const key = nameKey ? `${String(doc?.type || "").toLowerCase()}:${nameKey}` : "";
-      if (!key || seenNames.has(key)) continue;
-      seenNames.add(key);
-      docs.push(doc);
+      if (!key) continue;
+      const current = chosen.get(key);
+      const winner = preferDescribedDuplicate(current, doc);
+      if (current === winner) continue;
+      chosen.set(key, winner);
+      if (current) {
+        const idx = docs.indexOf(current);
+        if (idx >= 0) docs[idx] = winner;
+      } else {
+        docs.push(winner);
+      }
     }
   }
 
@@ -472,13 +556,16 @@ const DEFAULT_SEARCH_INDEX_FIELDS = [
   "system.variantOf",
   "system.details.cr",
   "system.details.challengeRating",
+  "system.description",
+  "system.details.biography",
 ];
 
 /**
  * Load all matching compendium pack indexes in parallel and deduplicate by
  * `(documentName, type, normalizedName)` in priority order
- * (world -> module -> preferred -> system). Earlier packs win on collision,
- * so companion modules override SRD entries without duplicating them.
+ * (world -> module -> preferred -> system). Earlier packs win on collision
+ * unless the earlier copy has no rules text and a later copy does, so a blank
+ * import cannot replace a described SRD entry.
  *
  * @param {Iterable|Map|Array} packs
  * @param {object} [options]
@@ -509,12 +596,13 @@ export async function getCompendiumSearchIndex(
   const settled = await Promise.allSettled(
     ordered.map(async (pack) => {
       if (typeof pack.getIndex !== "function") return { pack, index: [] };
-      const index = await (fields.length ? pack.getIndex({ fields }) : pack.getIndex());
+      const indexFields = [...new Set([...(fields || []), ...RULES_TEXT_INDEX_FIELDS])];
+      const index = await pack.getIndex({ fields: indexFields });
       return { pack, index: index ?? [] };
     })
   );
 
-  const seen = new Set();
+  const chosen = new Map();
   const results = [];
 
   for (const outcome of settled) {
@@ -531,8 +619,8 @@ export async function getCompendiumSearchIndex(
       if (!nameKey) continue;
       const type = String(entry?.type || "").trim();
       const dedupeKey = `${documentName}:${type.toLowerCase()}:${nameKey}`;
-      if (seen.has(dedupeKey)) continue;
-      seen.add(dedupeKey);
+      const current = chosen.get(dedupeKey);
+      if (current && preferDescribedDuplicate(current, entry) === current) continue;
 
       const id = String(entry._id || "");
       const uuid =
@@ -578,7 +666,14 @@ export async function getCompendiumSearchIndex(
         cr,
       };
       item.category = getCompendiumEntryCategory(item);
-      results.push(item);
+      item.hasRulesText = hasRulesText(entry);
+      chosen.set(dedupeKey, item);
+      if (current) {
+        const idx = results.indexOf(current);
+        if (idx >= 0) results[idx] = item;
+      } else {
+        results.push(item);
+      }
     }
   }
 
@@ -588,7 +683,8 @@ export async function getCompendiumSearchIndex(
 
 /**
  * Add world Items and Actors that are not already represented in a compendium
- * search index. Compendium entries win when the same type and name already exist.
+ * search index. Compendium entries win when the same type and name already exist,
+ * unless the compendium copy has no rules text and the world copy does.
  *
  * @param {Array<object>} entries
  * @param {Iterable<object>} documents
@@ -597,8 +693,11 @@ export async function getCompendiumSearchIndex(
  */
 export function appendWorldSearchEntries(entries, documents, documentName = "Item") {
   const results = Array.isArray(entries) ? entries.slice() : [];
-  const seen = new Set(
-    results.map((entry) => `${entry.documentName}:${String(entry.type || "").toLowerCase()}:${entry.nameLower || normalizeNameKey(entry.name)}`)
+  const chosen = new Map(
+    results.map((entry) => [
+      `${entry.documentName}:${String(entry.type || "").toLowerCase()}:${entry.nameLower || normalizeNameKey(entry.name)}`,
+      entry,
+    ])
   );
 
   for (const doc of documents || []) {
@@ -607,8 +706,8 @@ export function appendWorldSearchEntries(entries, documents, documentName = "Ite
     if (!nameKey) continue;
     const type = String(doc?.type || "").trim();
     const dedupeKey = `${documentName}:${type.toLowerCase()}:${nameKey}`;
-    if (seen.has(dedupeKey)) continue;
-    seen.add(dedupeKey);
+    const current = chosen.get(dedupeKey);
+    if (current && preferDescribedDuplicate(current, doc) === current) continue;
 
     const rawSource = documentName === "Actor"
       ? (doc?.system?.details?.source || doc?.system?.source || "")
@@ -646,7 +745,14 @@ export function appendWorldSearchEntries(entries, documents, documentName = "Ite
       cr: documentName === "Actor" && rawCr !== undefined && rawCr !== null && rawCr !== "" ? String(rawCr) : "",
     };
     item.category = getCompendiumEntryCategory(item);
-    results.push(item);
+    item.hasRulesText = hasRulesText(doc);
+    chosen.set(dedupeKey, item);
+    if (current) {
+      const idx = results.indexOf(current);
+      if (idx >= 0) results[idx] = item;
+    } else {
+      results.push(item);
+    }
   }
 
   results.sort((a, b) => a.name.localeCompare(b.name));

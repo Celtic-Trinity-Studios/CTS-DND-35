@@ -257,6 +257,12 @@ assert.deepEqual(
   ["Compendium.mm", "Item.eb", "Item.fb-custom"]
 );
 
+const keptSrd = mergeChoiceListsWithWorld(
+  [{ uuid: "Compendium.monk", name: "Monk", system: { description: "<p>SRD monk.</p>" } }],
+  [{ uuid: "Item.monk-blank", name: "Monk", system: { description: "" } }],
+);
+assert.equal(keptSrd.find((d) => d.name === "Monk").uuid, "Compendium.monk");
+
 // organizeWizardSpells (multiclass level/class/name sorting and filtering)
 const sampleSpells = [
   {

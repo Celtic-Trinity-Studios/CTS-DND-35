@@ -3,6 +3,8 @@
  * Pure functions so item sheets, character/level-up wizards, and tests share one path.
  */
 
+import { preferDescribedDuplicate } from "./compendium-packs.mjs";
+
 const SPELL_CLASS_ALIASES = {
   sor: "sorcerer",
   sorc: "sorcerer",
@@ -436,7 +438,8 @@ export function getSpellPickCapsByLevel(classSystem, fromLevel, toLevel) {
 }
 
 /**
- * Merge compendium documents with world documents, letting world items override matching names.
+ * Merge compendium documents with world documents. World items override matching
+ * names unless the world copy has no rules text and the pack copy does.
  * @template T
  * @param {T[]} packDocs
  * @param {T[]} worldDocs
@@ -452,7 +455,7 @@ export function mergeChoiceListsWithWorld(packDocs = [], worldDocs = []) {
   for (const doc of worldDocs) {
     const key = String(doc?.name || "").trim().toLowerCase();
     if (!key) continue;
-    byName.set(key, doc);
+    byName.set(key, preferDescribedDuplicate(byName.get(key), doc, { incomingWinsTies: true }));
   }
   return Array.from(byName.values());
 }

@@ -13,6 +13,8 @@ import {
   getCompendiumSearchIndex,
   appendWorldSearchEntries,
   filterCompendiumSearchEntries,
+  hasRulesText,
+  preferDescribedDuplicate,
   listClassSourceBooks,
   normalizeClassBookFilter,
   UNKNOWN_CLASS_SOURCE_BOOK,
@@ -118,6 +120,18 @@ test("world import packs stay searchable and world items fill gaps the packs do 
   ], "Item");
   assert.equal(merged.some((entry) => entry.name === "World Only Class" && entry.packLabel === "World"), true);
   assert.equal(merged.filter((entry) => entry.name === "Imported Class").length, 1);
+
+  const blankImport = await getCompendiumSearchIndex([makePack({
+    collection: "world.cts-35e-item-class",
+    packageType: "world",
+    packageName: "world",
+    system: "cts-dnd-35",
+    docs: [{ _id: "blank-monk", name: "Monk", type: "class", uuid: "blank-monk", system: { description: "" } }],
+  })]);
+  const restored = appendWorldSearchEntries(blankImport, [
+    { name: "Monk", type: "class", uuid: "Item.srd-monk", system: { description: "<p>SRD monk.</p>" } },
+  ], "Item");
+  assert.equal(restored.find((entry) => entry.name === "Monk").uuid, "Item.srd-monk");
 });
 
 test("getCompendiumItemDocuments skips hydrating packs with no matching itemType", async () => {
@@ -351,4 +365,60 @@ test("filterCompendiumSearchEntries filters gear by item subtype via gearType or
     filterCompendiumSearchEntries(entries, { category: "skill" }).items.map((e) => e.name),
     ["Tumble"]
   );
+});
+
+test("blank imported copies do not replace described SRD classes, feats, or search hits", async () => {
+  const srdClasses = makePack({
+    collection: "cts-dnd-35.srd-classes",
+    docs: [
+      { _id: "srd-monk", name: "Monk", type: "class", uuid: "srd-monk", system: { description: "<p>The monk description.</p>" } },
+      { _id: "srd-fighter", name: "Fighter", type: "class", uuid: "srd-fighter", system: { description: "<p>The fighter description.</p>" } },
+    ],
+  });
+  const importedClasses = makePack({
+    collection: "world.cts-35e-item-class",
+    packageType: "world",
+    packageName: "world",
+    system: "cts-dnd-35",
+    docs: [
+      { _id: "imp-monk", name: "Monk", type: "class", uuid: "imp-monk", system: { source: "Forgotten Realms Campaign Setting", description: "" } },
+      { _id: "imp-fighter", name: "Fighter", type: "class", uuid: "imp-fighter", system: { source: "Forgotten Realms Campaign Setting", description: "<p></p>" } },
+      { _id: "imp-harper", name: "Harper Scout", type: "class", uuid: "imp-harper", system: { source: "Forgotten Realms Campaign Setting", description: "" } },
+    ],
+  });
+
+  const docs = await getCompendiumItemDocuments([importedClasses, srdClasses], {
+    itemType: "class",
+    preferredIds: ["cts-dnd-35.srd-classes"],
+  });
+  const byName = new Map(docs.map((doc) => [doc.name, doc]));
+  assert.equal(byName.get("Monk").uuid, "srd-monk");
+  assert.equal(byName.get("Fighter").uuid, "srd-fighter");
+  assert.equal(byName.get("Harper Scout").uuid, "imp-harper");
+
+  const index = await getCompendiumSearchIndex([importedClasses, srdClasses]);
+  const search = new Map(index.map((entry) => [entry.name, entry]));
+  assert.equal(search.get("Monk").uuid, "srd-monk");
+  assert.equal(search.get("Fighter").uuid, "srd-fighter");
+  assert.equal(search.get("Harper Scout").uuid, "imp-harper");
+
+  const describedImport = makePack({
+    collection: "world.homebrew-classes",
+    packageType: "world",
+    packageName: "world",
+    docs: [{ _id: "home-monk", name: "Monk", type: "class", uuid: "home-monk", system: { description: "<p>Homebrew monk.</p>" } }],
+  });
+  const overridden = await getCompendiumItemDocuments([describedImport, srdClasses], { itemType: "class" });
+  assert.equal(overridden.find((doc) => doc.name === "Monk").uuid, "home-monk");
+
+  assert.equal(hasRulesText({ system: { description: "<p></p>" } }), false);
+  assert.equal(preferDescribedDuplicate(
+    { uuid: "blank", system: { description: "" } },
+    { uuid: "srd", system: { description: "Monk text" } },
+  ).uuid, "srd");
+  assert.equal(preferDescribedDuplicate(
+    { uuid: "pack", system: { description: "" } },
+    { uuid: "world", system: { description: "" } },
+    { incomingWinsTies: true },
+  ).uuid, "world");
 });

@@ -7,6 +7,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.120] — 2026-12-21
+
+- Blank imported copies no longer replace SRD entries that already have a description, so classes such as Monk and Fighter keep their SRD text after a Forgotten Realms import
+- Unique imported entries still appear, and a described homebrew copy can still override the matching SRD entry
+
 ## [0.14.119] — 2026-12-21
 
 - Choose a deity from a dropdown in the Character Wizard and on the character sheet
