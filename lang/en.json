@@ -448,7 +448,7 @@
     "CompendiumSearch.ShowPacks": "Show raw compendium packs",
     "CompendiumSearch.HidePacks": "Hide compendium packs",
     "CompendiumSearch.HideSettingName": "Hide compendium packs in sidebar",
-    "CompendiumSearch.HideSettingHint": "Hide system and companion-module compendium packs in the Compendium tab so users search with the unified Compendium Search instead. Packs remain accessible to wizards and search.",
+    "CompendiumSearch.HideSettingHint": "Hide system, companion-module, and imported CTS compendium packs in the Compendium tab so users search with the unified Compendium Search instead. Packs remain accessible to wizards and search.",
     "CompendiumSearch.HideAll": "Hide for everyone (GM can toggle)",
     "CompendiumSearch.HidePlayers": "Hide for players only",
     "CompendiumSearch.HideNone": "Show all packs",

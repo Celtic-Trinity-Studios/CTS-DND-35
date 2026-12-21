@@ -7,6 +7,7 @@ import {
   getSystemItemPacks,
   getSystemCompendiumPacks,
   isManagedSystemPack,
+  isSidebarHiddenPack,
   getCompendiumItemIndex,
   getCompendiumItemDocuments,
   getCompendiumSearchIndex,
@@ -211,6 +212,27 @@ test("getSystemCompendiumPacks includes Actor packs and isManagedSystemPack excl
   assert.equal(isManagedSystemPack(worldPack), false);
   assert.equal(isManagedSystemPack(foreignPack), false);
   assert.equal(isManagedSystemPack(otherSystem), false);
+
+  const importedWorld = makePack({
+    collection: "world.cts-35e-actor-npc",
+    type: "Actor",
+    packageType: "world",
+    packageName: "world",
+    system: "cts-dnd-35",
+  });
+  importedWorld.metadata.name = "cts-35e-actor-npc";
+  const customWorld = makePack({
+    collection: "world.custom",
+    type: "Item",
+    packageType: "world",
+    packageName: "world",
+    system: "",
+  });
+  assert.equal(isSidebarHiddenPack(srdMonsters), true);
+  assert.equal(isSidebarHiddenPack(modMonsters), true);
+  assert.equal(isSidebarHiddenPack(importedWorld), true);
+  assert.equal(isSidebarHiddenPack(customWorld), false);
+  assert.equal(isSidebarHiddenPack(foreignPack), false);
 });
 
 test("getCompendiumSearchIndex merges Item and Actor packs with module overriding SRD", async () => {

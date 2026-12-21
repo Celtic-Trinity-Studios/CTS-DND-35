@@ -7,6 +7,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.118] — 2026-12-21
+
+- Imported `3.5e` world compendiums are hidden in the Compendium tab the same way system and companion packs are, and stay available through Search Compendiums
+
 ## [0.14.117] — 2026-12-21
 
 - Imported and world content shows up in Search Compendiums and in the character and level-up wizards, including classes, feats, spells, domains, races, and gear

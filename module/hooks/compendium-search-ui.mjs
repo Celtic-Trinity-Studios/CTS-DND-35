@@ -9,7 +9,7 @@
  */
 
 import { CompendiumSearchApp } from "../apps/compendium-search-app.mjs";
-import { isManagedSystemPack } from "../helpers/compendium-packs.mjs";
+import { isSidebarHiddenPack } from "../helpers/compendium-packs.mjs";
 
 const SYSTEM_ID = "cts-dnd-35";
 const SETTING_KEY = "hideCompendiumPacks";
@@ -183,7 +183,9 @@ function applyPackVisibility(root) {
     if (!(el instanceof HTMLElement)) continue;
     const packId = el.getAttribute("data-pack") || "";
     const pack = packId ? game.packs?.get?.(packId) : null;
-    const managed = pack ? isManagedSystemPack(pack, SYSTEM_ID) : packId.startsWith(`${SYSTEM_ID}.`);
+    const managed = pack
+      ? isSidebarHiddenPack(pack, SYSTEM_ID)
+      : packId.startsWith(`${SYSTEM_ID}.`) || /^world\.(cts-35e-|json-import-)/.test(packId);
     if (hide && managed) {
       el.classList.add("cts-pack-hidden");
       hidAny = true;
@@ -254,4 +256,8 @@ export function registerCompendiumSearchHooks() {
   Hooks.on("updateActor", invalidateIfIndexed);
   Hooks.on("deleteActor", invalidateIfIndexed);
   Hooks.on("updateCompendium", () => CompendiumSearchApp.invalidateCache());
+  Hooks.on("ctsDnd35CompendiumChanged", () => {
+    CompendiumSearchApp.invalidateCache();
+    refreshCompendiumDirectory();
+  });
 }

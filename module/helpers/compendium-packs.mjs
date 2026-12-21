@@ -383,6 +383,24 @@ export function isManagedSystemPack(pack, systemId = DEFAULT_SYSTEM_ID) {
   return packCollectionId(pack).startsWith(`${systemId}.`);
 }
 
+/**
+ * Packs the compendium sidebar hides behind Search Compendiums.
+ * Includes system and companion-module packs, plus CTS world packs created by import.
+ *
+ * @param {any} pack
+ * @param {string} [systemId]
+ * @returns {boolean}
+ */
+export function isSidebarHiddenPack(pack, systemId = DEFAULT_SYSTEM_ID) {
+  if (isManagedSystemPack(pack, systemId)) return true;
+  if (!pack) return false;
+  const meta = pack.metadata || {};
+  if (String(meta.packageType || "").toLowerCase() !== "world") return false;
+  if (meta.system === systemId) return true;
+  const name = String(meta.name || packCollectionId(pack).replace(/^world\./, ""));
+  return /^(cts-35e-|json-import-)/.test(name);
+}
+
 export const COMPENDIUM_SEARCH_CATEGORIES = [
   { key: "all", label: "All" },
   { key: "spell", label: "Spells" },
