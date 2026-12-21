@@ -18,7 +18,9 @@
           <option value="{{key}}" {{#if (cts-eq key ../system.details.alignment)}}selected{{/if}}>{{label}}</option>
           {{/each}}
         </select>
-        <input type="text" name="system.details.deity" value="{{system.details.deity}}" placeholder="Deity" />
+        {{#if headerDeityPicker}}
+        {{> "systems/cts-dnd-35/templates/apps/deity-picker.hbs" deityPicker=headerDeityPicker}}
+        {{/if}}
       </div>
       <div class="cts-header-meta">
         <div class="cts-header-level {{#if classTabs.length}}has-classes{{/if}}">

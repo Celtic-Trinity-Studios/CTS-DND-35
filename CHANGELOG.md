@@ -7,6 +7,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.119] — 2026-12-21
+
+- Choose a deity from a dropdown in the Character Wizard and on the character sheet
+- Filter and sort the deity list by campaign setting and alignment
+- Custom deity names can still be typed when needed
+
 ## [0.14.118] — 2026-12-21
 
 - Imported `3.5e` world compendiums are hidden in the Compendium tab the same way system and companion packs are, and stay available through Search Compendiums

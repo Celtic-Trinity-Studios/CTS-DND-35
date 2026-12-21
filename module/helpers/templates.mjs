@@ -30,6 +30,7 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/apps/actor-add-item-dialog.hbs",
     "systems/cts-dnd-35/templates/apps/wizard-domain-step.hbs",
     "systems/cts-dnd-35/templates/apps/wizard-languages.hbs",
+    "systems/cts-dnd-35/templates/apps/deity-picker.hbs",
     "systems/cts-dnd-35/templates/apps/ability-grid-app.hbs",
     "systems/cts-dnd-35/templates/apps/combat-window.hbs",
     "systems/cts-dnd-35/templates/apps/combat-bar.hbs",

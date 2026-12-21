@@ -6,6 +6,7 @@
 import { applySensesToTokens } from "../hooks/token-combat.mjs";
 import { applySpellAsBuff } from "../hooks/spell-automation.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
+import { DEITY_CUSTOM_VALUE, buildDeityPicker, findDeity } from "../helpers/deities.mjs";
 import {
   applyLanguageSlotChoice,
   buildActorLanguageSheet,
@@ -99,6 +100,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     this._statusSubTab = "conditions";
     this._detailsSubTab = "identity";
     this._languageGmOverride = false;
+    this._deitySettingFilter = "all";
+    this._deityAlignmentFilter = "all";
+    this._deitySort = "setting";
+    this._deityCustomMode = false;
   }
 
   /** @override */
@@ -330,6 +335,29 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.detailsSubTab = this._detailsSubTab || "identity";
     context.languageSummary = this._languageSummary();
     context.languageOpenSlots = context.languageSummary.openSlots || 0;
+    if (this.actor.type === "character") {
+      const currentDeity = this.actor.system?.details?.deity || "";
+      const customMode = this._deityCustomMode === true || (Boolean(String(currentDeity).trim()) && !findDeity(currentDeity));
+      context.deityPicker = buildDeityPicker({
+        current: currentDeity,
+        setting: this._deitySettingFilter,
+        alignment: this._deityAlignmentFilter,
+        sort: this._deitySort,
+        customMode,
+        label: "Deity",
+        disabled: !this.isEditable,
+      });
+      context.headerDeityPicker = buildDeityPicker({
+        current: currentDeity,
+        setting: this._deitySettingFilter,
+        alignment: this._deityAlignmentFilter,
+        sort: this._deitySort,
+        customMode,
+        compact: true,
+        hideLabel: true,
+        disabled: !this.isEditable,
+      });
+    }
 
     if (this.actor.type === "character" || this.actor.type === "npc") {
       const classTabs = buildClassTabEntries({
@@ -780,6 +808,40 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     // Everything below here is only for editable sheets
     if (!this.isEditable) return;
+
+    html.on("change", ".cts-deity-setting", (ev) => {
+      ev.stopPropagation();
+      this._deitySettingFilter = ev.currentTarget.value || "all";
+      this.render();
+    });
+    html.on("change", ".cts-deity-alignment", (ev) => {
+      ev.stopPropagation();
+      this._deityAlignmentFilter = ev.currentTarget.value || "all";
+      this.render();
+    });
+    html.on("change", ".cts-deity-sort", (ev) => {
+      ev.stopPropagation();
+      this._deitySort = ev.currentTarget.value || "setting";
+      this.render();
+    });
+    html.on("change", ".cts-deity-select", async (ev) => {
+      ev.stopPropagation();
+      const value = String(ev.currentTarget.value ?? "");
+      if (value === DEITY_CUSTOM_VALUE) {
+        this._deityCustomMode = true;
+        const current = String(this.actor.system?.details?.deity ?? "").trim();
+        if (findDeity(current)) await this.actor.update({ "system.details.deity": "" });
+        else this.render();
+        return;
+      }
+      this._deityCustomMode = false;
+      await this.actor.update({ "system.details.deity": value });
+    });
+    html.on("change", ".cts-deity-custom", async (ev) => {
+      ev.stopPropagation();
+      this._deityCustomMode = true;
+      await this.actor.update({ "system.details.deity": String(ev.currentTarget.value ?? "").trim() });
+    });
 
     // Edit item
     html.on("click", ".item-edit", (ev) => {

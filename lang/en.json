@@ -51,6 +51,9 @@
     "Alignment": "Alignment",
     "Race": "Race",
     "Deity": "Deity",
+    "DeitySetting": "Setting",
+    "DeitySort": "Sort",
+    "DeityCustom": "Custom deity",
     "Class": "Class",
     "Size": "Size",
 

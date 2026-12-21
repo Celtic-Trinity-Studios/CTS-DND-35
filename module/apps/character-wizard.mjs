@@ -1,4 +1,5 @@
 import { CTSDND35 } from "../helpers/config.mjs";
+import { DEITY_CUSTOM_VALUE, buildDeityPicker, findDeity } from "../helpers/deities.mjs";
 import {
   actorStartsIlliterate,
   bonusLanguageSlots,
@@ -238,6 +239,10 @@ export class CharacterWizard extends BaseApplication {
         img: actor.img || "icons/svg/mystery-man.svg"
       },
       raceFilter: "all",
+      deitySettingFilter: "all",
+      deityAlignmentFilter: "all",
+      deitySort: "setting",
+      deityCustomMode: false,
       customRace: {
         label: "",
         size: "med",
@@ -408,6 +413,13 @@ export class CharacterWizard extends BaseApplication {
     }));
     context.activeAlignmentLabel = CTSDND35.alignments[this.state.basics.alignment] || "Alignment";
     context.activeAlignmentDescription = ALIGNMENT_DESCRIPTIONS[this.state.basics.alignment] || "Choose an alignment.";
+    context.deityPicker = buildDeityPicker({
+      current: this.state.basics.deity,
+      setting: this.state.deitySettingFilter,
+      alignment: this.state.deityAlignmentFilter,
+      sort: this.state.deitySort,
+      customMode: this.state.deityCustomMode === true,
+    });
     context.abilityStepDescription = "Ability scores define your character's core strengths. Choose a method, then adjust scores to fit your class concept.";
     
     // Calculate point buy
@@ -1856,6 +1868,7 @@ export class CharacterWizard extends BaseApplication {
       size: actorSystem.traits?.size || hydratedDef?.size || "med",
       img: this.actor.img || "icons/svg/mystery-man.svg",
     };
+    this.state.deityCustomMode = Boolean(this.state.basics.deity) && !findDeity(this.state.basics.deity);
 
     const raceMods = hydratedDef?.abilities || {};
     const hasSavedRace = Boolean(actorSystem.details?.race);
@@ -2901,6 +2914,36 @@ export class CharacterWizard extends BaseApplication {
       const alignment = ev.currentTarget.dataset.alignment;
       if (!alignment || !CTSDND35.alignments[alignment]) return;
       this.state.basics.alignment = alignment;
+      this.render();
+    });
+
+    html.find(".cts-deity-setting").change((ev) => {
+      this.state.deitySettingFilter = ev.currentTarget.value || "all";
+      this.render();
+    });
+    html.find(".cts-deity-alignment").change((ev) => {
+      this.state.deityAlignmentFilter = ev.currentTarget.value || "all";
+      this.render();
+    });
+    html.find(".cts-deity-sort").change((ev) => {
+      this.state.deitySort = ev.currentTarget.value || "setting";
+      this.render();
+    });
+    html.find(".cts-deity-select").change((ev) => {
+      const value = String(ev.currentTarget.value ?? "");
+      if (value === DEITY_CUSTOM_VALUE) {
+        this.state.deityCustomMode = true;
+        if (findDeity(this.state.basics.deity)) this.state.basics.deity = "";
+        this.render();
+        return;
+      }
+      this.state.deityCustomMode = false;
+      this.state.basics.deity = value;
+      this.render();
+    });
+    html.find(".cts-deity-custom").change((ev) => {
+      this.state.deityCustomMode = true;
+      this.state.basics.deity = String(ev.currentTarget.value ?? "").trim();
       this.render();
     });
 

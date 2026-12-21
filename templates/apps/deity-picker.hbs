@@ -1,0 +1,57 @@
+<div class="cts-deity-picker {{#if deityPicker.compact}}cts-deity-picker--compact{{/if}}">
+  {{#unless deityPicker.compact}}
+  <div class="cts-deity-picker-filters">
+    <label>Setting
+      <select class="cts-deity-setting" {{#if deityPicker.disabled}}disabled{{/if}} title="Filter deities by campaign setting">
+        {{#each deityPicker.settingChoices as |choice|}}
+        <option value="{{choice.key}}" {{#if choice.selected}}selected{{/if}}>{{choice.label}}</option>
+        {{/each}}
+      </select>
+    </label>
+    <label>Alignment
+      <select class="cts-deity-alignment" {{#if deityPicker.disabled}}disabled{{/if}} title="Filter deities by alignment">
+        {{#each deityPicker.alignmentChoices as |choice|}}
+        <option value="{{choice.key}}" {{#if choice.selected}}selected{{/if}}>{{choice.label}}</option>
+        {{/each}}
+      </select>
+    </label>
+    <label>Sort
+      <select class="cts-deity-sort" {{#if deityPicker.disabled}}disabled{{/if}} title="Sort deities by setting, alignment, or name">
+        {{#each deityPicker.sortChoices as |choice|}}
+        <option value="{{choice.key}}" {{#if choice.selected}}selected{{/if}}>{{choice.label}}</option>
+        {{/each}}
+      </select>
+    </label>
+  </div>
+  {{/unless}}
+  <label class="cts-deity-picker-choice">
+    {{#unless deityPicker.hideLabel}}<span>{{deityPicker.label}}</span>{{/unless}}
+    <select class="cts-deity-select" {{#if deityPicker.disabled}}disabled{{/if}} title="{{#if deityPicker.detail}}{{deityPicker.detail}}{{else}}Choose a deity{{/if}}">
+      <option value="" {{#unless deityPicker.selectedName}}{{#unless deityPicker.customSelected}}selected{{/unless}}{{/unless}}>None</option>
+      {{#each deityPicker.groups as |group|}}
+        {{#if group.label}}
+        <optgroup label="{{group.label}}">
+          {{#each group.options as |option|}}
+          <option value="{{option.value}}" {{#if option.selected}}selected{{/if}}>{{option.label}}</option>
+          {{/each}}
+        </optgroup>
+        {{else}}
+          {{#each group.options as |option|}}
+          <option value="{{option.value}}" {{#if option.selected}}selected{{/if}}>{{option.label}}</option>
+          {{/each}}
+        {{/if}}
+      {{/each}}
+      <option value="__custom__" {{#if deityPicker.customSelected}}selected{{/if}}>Custom…</option>
+    </select>
+  </label>
+  {{#if deityPicker.showCustom}}
+  <input type="text" class="cts-deity-custom" value="{{deityPicker.customValue}}" placeholder="Custom deity" {{#if deityPicker.disabled}}disabled{{/if}} />
+  {{/if}}
+  {{#unless deityPicker.compact}}
+    {{#if deityPicker.detail}}
+    <p class="notes cts-deity-detail">{{deityPicker.detail}}</p>
+    {{else}}
+    <p class="notes cts-deity-detail">{{deityPicker.matchCount}} deities match the current filters.</p>
+    {{/if}}
+  {{/unless}}
+</div>

@@ -347,10 +347,7 @@
           {{/unless}}
           <div class="wizard-detail-body">
             <p>{{activeAlignmentDescription}}</p>
-            <div class="form-group">
-              <label>Deity (optional)</label>
-              <input type="text" data-prop="basics.deity" value="{{state.basics.deity}}" />
-            </div>
+            {{> "systems/cts-dnd-35/templates/apps/deity-picker.hbs"}}
           </div>
         </div>
       </div>
