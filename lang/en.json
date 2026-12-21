@@ -457,7 +457,7 @@
     "UserConfig.AllowPlayerCreateHint": "Automatically grants Players and Trusted Players permission to create Actor documents and adds a Create Character button to User Configuration.",
     "UserConfig.CreateCharacter": "Create Character",
     "UserConfig.CreatingCharacter": "Creating Character...",
-    "UserConfig.CreateCharacterHint": "Create a new character, assign it to this player, and open the Character Wizard.",
+    "UserConfig.CreateCharacterHint": "Create a new character, assign it to this player, place it in the Party folder, and open the Character Wizard.",
     "UserConfig.DefaultCharacterName": "{name}'s Character",
     "UserConfig.ErrorDisabled": "Player character creation is disabled by the GM.",
     "UserConfig.ErrorNoPermission": "You do not have permission to create a character.",

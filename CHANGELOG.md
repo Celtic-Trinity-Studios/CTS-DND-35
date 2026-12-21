@@ -7,6 +7,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.114] — 2026-12-21
+
+- Place newly created player characters in a Party folder, creating the folder if it does not exist
+
 ## [0.14.113] — 2026-12-21
 
 - Filter the Character Wizard and Level Up class lists by source book with a By Book dropdown

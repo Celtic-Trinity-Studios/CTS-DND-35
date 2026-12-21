@@ -21,6 +21,7 @@ import { registerActorFactionGroupHooks } from "./hooks/actor-faction-groups.mjs
 import { registerCtsSidebarTabs } from "./sidebar/cts-sidebar-tabs.mjs";
 import { registerActorCharacterMechanicsHooks } from "./hooks/actor-character-mechanics.mjs";
 import { registerActorSrdFolderHooks } from "./hooks/actor-srd-folder.mjs";
+import { registerActorPartyFolderHooks } from "./hooks/actor-party-folder.mjs";
 import { registerMerchantSockets } from "./hooks/merchant-socket.mjs";
 import { registerMerchantHooks } from "./hooks/merchant.mjs";
 import { registerCombatSockets } from "./hooks/combat-socket.mjs";
@@ -867,6 +868,7 @@ Hooks.once("init", function () {
   registerActorFactionGroupHooks();
   registerActorCharacterMechanicsHooks();
   registerActorSrdFolderHooks();
+  registerActorPartyFolderHooks();
 
   Hooks.on("updateItem", (first, second) => {
     if (isFactionBulkPushActive()) return;
