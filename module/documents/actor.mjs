@@ -149,6 +149,7 @@ export class CTSDND35Actor extends Actor {
     systemData.details.biography ??= "";
     systemData.details.notes ??= "";
     systemData.details.age ??= "";
+    systemData.details.gender ??= "";
     systemData.details.height ??= "";
     systemData.details.weight ??= "";
     systemData.details.eyes ??= "";

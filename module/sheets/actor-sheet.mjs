@@ -84,6 +84,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       foundry.utils.mergeObject(options, { tabs }),
     );
     this._statusSubTab = "conditions";
+    this._detailsSubTab = "identity";
   }
 
   /** @override */
@@ -311,6 +312,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const flatSpells = Object.values(spellBuckets).flat();
     context.hasActorSpells = flatSpells.length > 0;
     context.isStatusSpellsTab = this._statusSubTab === "spells";
+    context.detailsSubTab = this._detailsSubTab || "identity";
 
     if (this.actor.type === "character" || this.actor.type === "npc") {
       const classTabs = buildClassTabEntries({
@@ -723,6 +725,21 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       });
       root.querySelectorAll(".cts-status-subpane").forEach((pane) => {
         pane.classList.toggle("is-active", pane.dataset.ctsStatusSub === sub);
+      });
+    });
+
+    html.on("click", ".cts-details-subtabs [data-cts-details-sub]", (ev) => {
+      ev.preventDefault();
+      const sub = ev.currentTarget.dataset.ctsDetailsSub;
+      if (!sub) return;
+      this._detailsSubTab = sub;
+      const root = ev.currentTarget.closest(".cts-details-panel");
+      if (!root) return;
+      root.querySelectorAll(".cts-details-subtabs [data-cts-details-sub]").forEach((el) => {
+        el.classList.toggle("active", el === ev.currentTarget);
+      });
+      root.querySelectorAll(".cts-details-subpane").forEach((pane) => {
+        pane.classList.toggle("is-active", pane.dataset.ctsDetailsSub === sub);
       });
     });
 

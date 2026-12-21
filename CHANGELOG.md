@@ -7,6 +7,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.104] — 2026-12-21
+
+- Split the character Details tab into Identity, Advancement, Creature, Abilities, Options, and Biography
+- Use the same Details categories on the NPC Bio tab
+- Show gender, biography, and notes on player character sheets
+
 ## [0.14.103] — 2026-12-20
 
 - Able Learner now makes every skill rank cost 1 skill point, including cross-class skills
