@@ -245,9 +245,11 @@ export function registerCompendiumSearchHooks() {
     schedule();
   });
 
+  let invalidateTimer = 0;
   const invalidateIfIndexed = (doc) => {
     if (!doc) return;
-    CompendiumSearchApp.invalidateCache();
+    clearTimeout(invalidateTimer);
+    invalidateTimer = setTimeout(() => CompendiumSearchApp.invalidateCache(), 250);
   };
   Hooks.on("createItem", invalidateIfIndexed);
   Hooks.on("updateItem", invalidateIfIndexed);

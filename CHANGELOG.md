@@ -7,6 +7,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.121] — 2026-12-21
+
+- Compendium search and the character, level-up, and add-item lists stay responsive after a large import
+- Search loads rules text only when two copies of the same name need to be compared, and later opens reuse the cached lists
+
 ## [0.14.120] — 2026-12-21
 
 - Blank imported copies no longer replace SRD entries that already have a description, so classes such as Monk and Fighter keep their SRD text after a Forgotten Realms import

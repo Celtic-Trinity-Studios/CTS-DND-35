@@ -14,6 +14,7 @@ import {
   appendWorldSearchEntries,
   filterCompendiumSearchEntries,
   getCompendiumSearchIndex,
+  invalidateCompendiumPackCache,
 } from "../helpers/compendium-packs.mjs";
 import { buildCompendiumDragData } from "../helpers/compendium-drag.mjs";
 
@@ -157,6 +158,7 @@ export class CompendiumSearchApp extends BaseApplication {
     _cachedIndex = null;
     _loadingPromise = null;
     _loadError = false;
+    invalidateCompendiumPackCache();
   }
 
   static async loadIndex({ force = false } = {}) {
@@ -169,6 +171,8 @@ export class CompendiumSearchApp extends BaseApplication {
     const promise = getCompendiumSearchIndex(game.packs, {
       documentTypes: ["Item", "Actor"],
       includeWorld: true,
+      worldItems: game.items ?? [],
+      worldActors: game.actors ?? [],
     })
       .then((entries) => {
         const withWorldItems = appendWorldSearchEntries(entries, game.items ?? [], "Item");

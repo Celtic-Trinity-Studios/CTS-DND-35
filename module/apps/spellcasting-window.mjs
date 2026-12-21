@@ -114,6 +114,12 @@ async function _loadSpellLookup() {
   return _spellLookupPromise;
 }
 
+if (typeof Hooks !== "undefined") {
+  Hooks.on("ctsDnd35CompendiumChanged", () => {
+    _spellLookupPromise = null;
+  });
+}
+
 function _actorSpellByName(caster, name) {
   const key = spellNameKey(name);
   if (!key) return null;

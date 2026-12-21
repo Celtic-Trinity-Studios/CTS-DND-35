@@ -163,6 +163,94 @@ export function preferDescribedDuplicate(current, incoming, { incomingWinsTies =
 
 const RULES_TEXT_INDEX_FIELDS = ["system.description", "system.details.biography"];
 
+let packIndexGeneration = 0;
+const packIndexCache = new WeakMap();
+const itemDocumentCache = new Map();
+
+/**
+ * Drop cached pack indexes and hydrated item lists after imports or pack edits.
+ */
+export function invalidateCompendiumPackCache() {
+  packIndexGeneration += 1;
+  itemDocumentCache.clear();
+}
+
+function indexFieldsKey(fields) {
+  return [...new Set((fields || []).filter(Boolean))].sort().join(",");
+}
+
+async function getCachedPackIndex(pack, fields) {
+  if (!pack || typeof pack.getIndex !== "function") return [];
+  let cached = packIndexCache.get(pack);
+  if (!cached || cached.generation !== packIndexGeneration) {
+    cached = { generation: packIndexGeneration, byKey: new Map() };
+    packIndexCache.set(pack, cached);
+  }
+  const key = indexFieldsKey(fields);
+  if (!cached.byKey.has(key)) {
+    const pending = Promise.resolve(pack.getIndex({ fields: [...new Set(fields)] }))
+      .then((index) => index ?? [])
+      .catch((err) => {
+        cached.byKey.delete(key);
+        throw err;
+      });
+    cached.byKey.set(key, pending);
+  }
+  return cached.byKey.get(key);
+}
+
+function mergeRulesText(entry, rulesEntry) {
+  if (!entry || !rulesEntry) return entry;
+  const description = rulesEntry.system?.description ?? rulesEntry.description;
+  const biography = rulesEntry.system?.details?.biography ?? rulesEntry.biography;
+  return {
+    ...entry,
+    description: entry.description ?? description,
+    biography: entry.biography ?? biography,
+    system: {
+      ...(entry.system || {}),
+      description: entry.system?.description ?? description,
+      details: {
+        ...(entry.system?.details || {}),
+        biography: entry.system?.details?.biography ?? biography,
+      },
+    },
+  };
+}
+
+async function rulesTextById(pack) {
+  const index = await getCachedPackIndex(pack, ["_id", "name", "type", ...RULES_TEXT_INDEX_FIELDS]);
+  const map = new Map();
+  for (const entry of index ?? []) {
+    if (entry?._id) map.set(entry._id, entry);
+  }
+  return map;
+}
+
+async function attachRulesText(rows, idKey = "entry") {
+  const packs = new Set();
+  for (const row of rows || []) {
+    if (row?.pack) packs.add(row.pack);
+  }
+  if (!packs.size) return;
+  const maps = new Map();
+  await Promise.all([...packs].map(async (pack) => {
+    try {
+      maps.set(pack, await rulesTextById(pack));
+    } catch {
+      maps.set(pack, new Map());
+    }
+  }));
+  for (const row of rows || []) {
+    const source = idKey === "row" ? row : row?.[idKey] ?? row;
+    const id = source?._id || source?.id;
+    const rules = maps.get(row.pack)?.get(id);
+    if (!rules) continue;
+    if (idKey === "row") Object.assign(row, mergeRulesText(row, rules));
+    else row[idKey] = mergeRulesText(row[idKey], rules);
+  }
+}
+
 function packCollectionId(pack) {
   if (!pack) return "";
   if (typeof pack.collection === "string" && pack.collection) return pack.collection;
@@ -282,19 +370,21 @@ export async function getCompendiumItemIndex(
   { itemType = "", preferredIds = [], systemId = DEFAULT_SYSTEM_ID, includeWorld = true, fields = [] } = {}
 ) {
   const ordered = getSystemItemPacks(packs, { preferredIds, systemId, includeWorld });
-  const chosen = new Map();
+  const candidates = new Map();
   const results = [];
   const wantType = String(itemType || "").trim();
-  const indexFields = [...new Set([...(fields || []), "name", "type", ...RULES_TEXT_INDEX_FIELDS])];
+  const indexFields = [...new Set([...(fields || []), "name", "type"])];
 
-  for (const pack of ordered) {
-    if (typeof pack.getIndex !== "function") continue;
-    let index;
+  const loaded = await Promise.all(ordered.map(async (pack) => {
+    if (typeof pack.getIndex !== "function") return { pack, index: [] };
     try {
-      index = await pack.getIndex({ fields: indexFields });
+      return { pack, index: await getCachedPackIndex(pack, indexFields) };
     } catch {
-      continue;
+      return { pack, index: [] };
     }
+  }));
+
+  for (const { pack, index } of loaded) {
     const collection = packCollectionId(pack);
     for (const entry of index ?? []) {
       if (wantType && entry?.type && entry.type !== wantType) continue;
@@ -303,17 +393,21 @@ export async function getCompendiumItemIndex(
       if (!key) continue;
       const uuid = entry.uuid || (collection && entry._id ? `Compendium.${collection}.Item.${entry._id}` : "");
       const row = { pack, entry, uuid };
-      const current = chosen.get(key);
-      const winner = preferDescribedDuplicate(current, row);
-      if (current === winner) continue;
-      chosen.set(key, winner);
-      if (current) {
-        const idx = results.indexOf(current);
-        if (idx >= 0) results[idx] = winner;
-      } else {
-        results.push(winner);
-      }
+      if (!candidates.has(key)) candidates.set(key, []);
+      candidates.get(key).push(row);
     }
+  }
+
+  const collisions = [];
+  for (const rows of candidates.values()) {
+    if (rows.length > 1) collisions.push(...rows);
+  }
+  if (collisions.length) await attachRulesText(collisions);
+
+  for (const rows of candidates.values()) {
+    let winner = null;
+    for (const row of rows) winner = preferDescribedDuplicate(winner, row);
+    if (winner) results.push(winner);
   }
 
   return results;
@@ -336,60 +430,70 @@ export async function getCompendiumItemDocuments(
   packs,
   { itemType, preferredIds = [], systemId = DEFAULT_SYSTEM_ID, includeWorld = true } = {}
 ) {
-  const ordered = getSystemItemPacks(packs, { preferredIds, systemId, includeWorld });
   const wantType = String(itemType || "").trim();
-  const chosen = new Map();
-  const docs = [];
+  const runtimeCache = typeof game !== "undefined" && packs === game.packs;
+  const cacheKey = runtimeCache
+    ? `${wantType}|${preferredIds.join(",")}|${systemId}|${includeWorld ? 1 : 0}|${packIndexGeneration}`
+    : "";
+  if (cacheKey && itemDocumentCache.has(cacheKey)) return itemDocumentCache.get(cacheKey);
 
-  for (const pack of ordered) {
-    if (typeof pack.getDocuments !== "function") continue;
-    if (wantType && typeof pack.getIndex === "function") {
-      let hasAny = false;
+
+  const load = (async () => {
+    const indexed = await getCompendiumItemIndex(packs, {
+      itemType: wantType,
+      preferredIds,
+      systemId,
+      includeWorld,
+    });
+    const winnersByPack = new Map();
+    for (const row of indexed) {
+      if (!row?.pack) continue;
+      if (!winnersByPack.has(row.pack)) winnersByPack.set(row.pack, new Set());
+      const id = row.entry?._id || row.entry?.id;
+      if (id) winnersByPack.get(row.pack).add(id);
+    }
+
+    const docs = [];
+    const loadedPacks = await Promise.all([...winnersByPack.entries()].map(async ([pack, ids]) => {
+      if (typeof pack.getDocuments !== "function") return [];
       try {
-        const index = await pack.getIndex({ fields: ["name", "type", ...RULES_TEXT_INDEX_FIELDS] });
-        for (const entry of index ?? []) {
-          const entryType = String(entry?.type || "").trim();
-          if (entryType && entryType !== wantType) continue;
-          const nameKey = normalizeNameKey(entry?.name);
-          const key = nameKey ? `${String(entry?.type || wantType || "").toLowerCase()}:${nameKey}` : "";
-          if (!key) continue;
-          const current = chosen.get(key);
-          if (!current || (!hasRulesText(current) && hasRulesText(entry))) {
-            hasAny = true;
-            break;
-          }
-        }
+        const loaded = await (wantType ? pack.getDocuments({ type: wantType }) : pack.getDocuments());
+        return (loaded ?? []).filter((doc) => {
+          if (wantType && doc?.type !== wantType) return false;
+          const id = doc.id || doc._id;
+          return !ids.size || !id || ids.has(id);
+        });
       } catch {
-        continue;
+        return [];
       }
-      if (!hasAny) continue;
-    }
+    }));
 
-    let loaded;
-    try {
-      loaded = await (wantType ? pack.getDocuments({ type: wantType }) : pack.getDocuments());
-    } catch {
-      continue;
-    }
-    for (const doc of loaded ?? []) {
-      if (wantType && doc?.type !== wantType) continue;
-      const nameKey = normalizeNameKey(doc?.name);
-      const key = nameKey ? `${String(doc?.type || "").toLowerCase()}:${nameKey}` : "";
-      if (!key) continue;
-      const current = chosen.get(key);
-      const winner = preferDescribedDuplicate(current, doc);
-      if (current === winner) continue;
-      chosen.set(key, winner);
-      if (current) {
-        const idx = docs.indexOf(current);
-        if (idx >= 0) docs[idx] = winner;
-      } else {
-        docs.push(winner);
+    const chosen = new Map();
+    for (const loaded of loadedPacks) {
+      for (const doc of loaded) {
+        const nameKey = normalizeNameKey(doc?.name);
+        const key = nameKey ? `${String(doc?.type || "").toLowerCase()}:${nameKey}` : "";
+        if (!key) continue;
+        const current = chosen.get(key);
+        const winner = preferDescribedDuplicate(current, doc);
+        if (current === winner) continue;
+        chosen.set(key, winner);
+        if (current) {
+          const idx = docs.indexOf(current);
+          if (idx >= 0) docs[idx] = winner;
+        } else {
+          docs.push(winner);
+        }
       }
     }
+    return docs;
+  })();
+
+  if (cacheKey) {
+    itemDocumentCache.set(cacheKey, load);
+    load.catch(() => itemDocumentCache.delete(cacheKey));
   }
-
-  return docs;
+  return load;
 }
 
 /**
@@ -556,8 +660,6 @@ const DEFAULT_SEARCH_INDEX_FIELDS = [
   "system.variantOf",
   "system.details.cr",
   "system.details.challengeRating",
-  "system.description",
-  "system.details.biography",
 ];
 
 /**
@@ -574,6 +676,8 @@ const DEFAULT_SEARCH_INDEX_FIELDS = [
  * @param {string} [options.systemId]
  * @param {boolean} [options.includeWorld]
  * @param {string[]} [options.fields]
+ * @param {Iterable<object>} [options.worldItems]
+ * @param {Iterable<object>} [options.worldActors]
  * @returns {Promise<Array<object>>}
  */
 export async function getCompendiumSearchIndex(
@@ -584,6 +688,8 @@ export async function getCompendiumSearchIndex(
     systemId = DEFAULT_SYSTEM_ID,
     includeWorld = true,
     fields = DEFAULT_SEARCH_INDEX_FIELDS,
+    worldItems = [],
+    worldActors = [],
   } = {}
 ) {
   const ordered = getSystemCompendiumPacks(packs, {
@@ -596,14 +702,12 @@ export async function getCompendiumSearchIndex(
   const settled = await Promise.allSettled(
     ordered.map(async (pack) => {
       if (typeof pack.getIndex !== "function") return { pack, index: [] };
-      const indexFields = [...new Set([...(fields || []), ...RULES_TEXT_INDEX_FIELDS])];
-      const index = await pack.getIndex({ fields: indexFields });
+      const index = await getCachedPackIndex(pack, fields);
       return { pack, index: index ?? [] };
     })
   );
 
-  const chosen = new Map();
-  const results = [];
+  const candidates = new Map();
 
   for (const outcome of settled) {
     if (outcome.status !== "fulfilled") continue;
@@ -619,62 +723,91 @@ export async function getCompendiumSearchIndex(
       if (!nameKey) continue;
       const type = String(entry?.type || "").trim();
       const dedupeKey = `${documentName}:${type.toLowerCase()}:${nameKey}`;
-      const current = chosen.get(dedupeKey);
-      if (current && preferDescribedDuplicate(current, entry) === current) continue;
-
       const id = String(entry._id || "");
       const uuid =
         entry.uuid || (packId && id ? `Compendium.${packId}.${documentName}.${id}` : "");
-      const rawSource = readNested(entry, ["system", "source"]);
-      const source = formatSourceLabel(rawSource, { uuid });
-      const rawSpellLevel = readNested(entry, ["system", "spellLevel"]);
-      const spellLevel =
-        type === "spell" && rawSpellLevel !== undefined && rawSpellLevel !== null && rawSpellLevel !== ""
-          ? Number(rawSpellLevel)
-          : null;
-      const featType = type === "feat" ? String(readNested(entry, ["system", "featType"]) || "").trim() : "";
-      const featureType = type === "feature" ? String(readNested(entry, ["system", "featureType"]) || "").trim() : "";
-      const equipmentType = type === "equipment" ? String(readNested(entry, ["system", "equipmentType"]) || "").trim() : "";
-      const classType = type === "class" ? String(readNested(entry, ["system", "classType"]) || "").trim() : "";
-      const isVariant = type === "class" && (readNested(entry, ["system", "isVariant"]) === true || /\bvariant\b/i.test(classType));
-      const variantOf = type === "class" ? String(readNested(entry, ["system", "variantOf"]) || "").trim() : "";
-      const rawCr =
-        readNested(entry, ["system", "details", "cr"]) ??
-        readNested(entry, ["system", "details", "challengeRating"]);
-      const cr = documentName === "Actor" && rawCr !== undefined && rawCr !== null && rawCr !== "" ? String(rawCr) : "";
-
-      const item = {
-        uuid,
-        id,
-        name,
-        nameLower: nameKey,
-        documentName,
-        type,
-        img: String(entry?.img || ""),
-        source,
-        sourceLower: source.toLowerCase(),
+      if (!candidates.has(dedupeKey)) candidates.set(dedupeKey, []);
+      candidates.get(dedupeKey).push({
+        pack,
+        entry,
         packId,
+        documentName,
         packLabel,
         packageType,
-        spellLevel: Number.isFinite(spellLevel) ? spellLevel : null,
-        featType,
-        featureType,
-        equipmentType,
-        classType,
-        isVariant,
-        variantOf,
-        cr,
-      };
-      item.category = getCompendiumEntryCategory(item);
-      item.hasRulesText = hasRulesText(entry);
-      chosen.set(dedupeKey, item);
-      if (current) {
-        const idx = results.indexOf(current);
-        if (idx >= 0) results[idx] = item;
-      } else {
-        results.push(item);
-      }
+        id,
+        uuid,
+        name,
+        nameKey,
+        type,
+      });
     }
+  }
+
+  const worldKeys = new Set();
+  for (const doc of worldItems || []) {
+    const nameKey = normalizeNameKey(doc?.name);
+    if (nameKey) worldKeys.add(`Item:${String(doc?.type || "").toLowerCase()}:${nameKey}`);
+  }
+  for (const doc of worldActors || []) {
+    const nameKey = normalizeNameKey(doc?.name);
+    if (nameKey) worldKeys.add(`Actor:${String(doc?.type || "").toLowerCase()}:${nameKey}`);
+  }
+
+  const needRules = [];
+  for (const [key, rows] of candidates) {
+    if (rows.length > 1 || worldKeys.has(key)) needRules.push(...rows);
+  }
+  if (needRules.length) await attachRulesText(needRules);
+
+  const results = [];
+  for (const rows of candidates.values()) {
+    let winner = null;
+    for (const row of rows) winner = preferDescribedDuplicate(winner, row);
+    if (!winner) continue;
+    const { pack, entry, packId, documentName, packLabel, packageType, id, uuid, name, nameKey, type } = winner;
+    const rawSource = readNested(entry, ["system", "source"]);
+    const source = formatSourceLabel(rawSource, { uuid });
+    const rawSpellLevel = readNested(entry, ["system", "spellLevel"]);
+    const spellLevel =
+      type === "spell" && rawSpellLevel !== undefined && rawSpellLevel !== null && rawSpellLevel !== ""
+        ? Number(rawSpellLevel)
+        : null;
+    const featType = type === "feat" ? String(readNested(entry, ["system", "featType"]) || "").trim() : "";
+    const featureType = type === "feature" ? String(readNested(entry, ["system", "featureType"]) || "").trim() : "";
+    const equipmentType = type === "equipment" ? String(readNested(entry, ["system", "equipmentType"]) || "").trim() : "";
+    const classType = type === "class" ? String(readNested(entry, ["system", "classType"]) || "").trim() : "";
+    const isVariant = type === "class" && (readNested(entry, ["system", "isVariant"]) === true || /\bvariant\b/i.test(classType));
+    const variantOf = type === "class" ? String(readNested(entry, ["system", "variantOf"]) || "").trim() : "";
+    const rawCr =
+      readNested(entry, ["system", "details", "cr"]) ??
+      readNested(entry, ["system", "details", "challengeRating"]);
+    const cr = documentName === "Actor" && rawCr !== undefined && rawCr !== null && rawCr !== "" ? String(rawCr) : "";
+
+    const item = {
+      uuid,
+      id,
+      name,
+      nameLower: nameKey,
+      documentName,
+      type,
+      img: String(entry?.img || ""),
+      source,
+      sourceLower: source.toLowerCase(),
+      packId,
+      packLabel,
+      packageType,
+      spellLevel: Number.isFinite(spellLevel) ? spellLevel : null,
+      featType,
+      featureType,
+      equipmentType,
+      classType,
+      isVariant,
+      variantOf,
+      cr,
+    };
+    item.category = getCompendiumEntryCategory(item);
+    item.hasRulesText = hasRulesText(entry);
+    results.push(item);
   }
 
   results.sort((a, b) => a.name.localeCompare(b.name));
