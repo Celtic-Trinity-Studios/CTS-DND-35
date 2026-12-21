@@ -2507,7 +2507,20 @@
 
 /* --- Skills List --- */
 .cts-dnd-35 .skills-list {
+  --cts-skill-col: 40px;
   font-size: 12px;
+}
+
+/* Shared grid so header labels and row values stay in the same columns.
+   Overrides .flex-row (flex + gap), which drifted when inputs used different widths. */
+.cts-dnd-35 .skills-list .skill-header,
+.cts-dnd-35 .skills-list .skill-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) repeat(9, var(--cts-skill-col));
+  align-items: center;
+  column-gap: 4px;
+  gap: 0;
+  row-gap: 0;
 }
 
 .cts-dnd-35 .skills-list .skill-header {
@@ -2522,13 +2535,15 @@
 }
 
 .cts-dnd-35 .skills-list .skill-header .skill-name-header {
-  flex: 1;
+  min-width: 0;
 }
 
 .cts-dnd-35 .skills-list .skill-col {
-  width: 40px;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
   text-align: center;
-  flex-shrink: 0;
+  box-sizing: border-box;
 }
 
 .cts-dnd-35 .skills-list .skill-row {
@@ -2555,7 +2570,6 @@
 }
 
 .cts-dnd-35 .skills-list .skill-name {
-  flex: 1;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2626,7 +2640,10 @@
 }
 
 .cts-dnd-35 .skills-list .skill-input {
-  width: 36px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   text-align: center;
   border: 1px solid var(--cts-border);
   border-radius: var(--cts-radius);
@@ -2636,7 +2653,7 @@
 }
 
 .cts-dnd-35 .skills-list .skill-ranks {
-  width: 42px;
+  width: 100%;
 }
 
 .cts-dnd-35 .skills-list .skill-total {

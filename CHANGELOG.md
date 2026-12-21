@@ -7,6 +7,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.131] — 2026-12-21
+
+- Skills tab columns (Abi, Mod, Ranks, and the bonus fields) line up with their headers again
+
 ## [0.14.130] — 2026-12-21
 
 - Dragontouched lets you qualify for draconic feats as a sorcerer of your character level (for example Draconic Heritage)
