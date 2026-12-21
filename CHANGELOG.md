@@ -7,6 +7,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.128] — 2026-12-21
+
+- Generic imported labels like "Druid Variant" or "Fighter Variant" are hidden from class subclasses entirely (even when they have rules text)
+- Named variants such as Druidic Avenger still nest under their parent class
+
 ## [0.14.127] — 2026-12-21
 
 - Empty imported shells named like "Druid Variant" or "Fighter Variant" no longer show as subclasses under the parent class

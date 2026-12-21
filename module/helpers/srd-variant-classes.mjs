@@ -682,9 +682,6 @@ const SRD_VARIANT_PARENT_BY_NAME = new Map(
   SRD_VARIANT_CLASSES.map((entry) => [entry.name.toLowerCase(), entry.variantOf])
 );
 
-/** Minimum plain-text length before a bare "X Variant" name is treated as a real subclass. */
-const BARE_VARIANT_BODY_MIN = 60;
-
 /**
  * Strip HTML from a class description for labeling checks.
  * @param {object|string|null|undefined} clsOrDescription
@@ -710,9 +707,9 @@ export function isBareNamedClassVariant(name) {
 }
 
 /**
- * Incomplete import shells named like "Druid Variant" / "Fighter Variant":
- * bare title, not an SRD named variant, and no usable rules text yet.
- * These should not appear as subclasses in the wizards.
+ * Generic dndtools labels like "Druid Variant" / "Fighter Variant".
+ * These are not named variant classes (Druidic Avenger, Cloistered Cleric, …)
+ * and should never appear as subclasses in the wizards.
  * @param {object} cls
  * @returns {boolean}
  */
@@ -720,13 +717,13 @@ export function isIncompleteClassVariantShell(cls) {
   if (!cls || !isBareNamedClassVariant(cls.name)) return false;
   const key = String(cls.name || "").trim().toLowerCase();
   if (SRD_VARIANT_CLASS_NAMES.has(key) || SRD_VARIANT_PARENT_BY_NAME.has(key)) return false;
-  return plainClassDescription(cls).length < BARE_VARIANT_BODY_MIN;
+  return true;
 }
 
 /**
  * Find the base class a variant belongs under.
  * Uses the stored parent, the SRD variant list, then the class name or rules text.
- * Bare "X Variant" names only nest when they have real rules text (or a subtitle).
+ * Generic bare "X Variant" labels are never treated as subclasses.
  * @param {string} name
  * @param {string} [description]
  * @returns {string}
@@ -734,6 +731,8 @@ export function isIncompleteClassVariantShell(cls) {
 export function inferClassVariantParent(name, description = "") {
   const known = SRD_VARIANT_PARENT_BY_NAME.get(String(name || "").trim().toLowerCase());
   if (known) return known;
+  // dndtools "Druid Variant" / "Fighter Variant" pages — never auto-nest.
+  if (isBareNamedClassVariant(name)) return "";
 
   const plain = plainClassDescription(description);
   const described = plain.match(/\bvariant(?:\s+character)?\s+class\s+of\s+(?:the\s+)?([A-Za-z][A-Za-z'\/ -]{1,40})/i)
@@ -748,8 +747,6 @@ export function inferClassVariantParent(name, description = "") {
   if (variantName) {
     const parent = variantName[1].trim();
     if (/^sorcerer\s*\/\s*wizard$/i.test(parent)) return "Wizard";
-    // dndtools often ships empty "Druid Variant" chassis; don't nest those.
-    if (isBareNamedClassVariant(raw) && plain.length < BARE_VARIANT_BODY_MIN) return "";
     return parent;
   }
   const labeled = raw.match(/^.+\s+\(variant\s+([^)]+)\)$/i);
@@ -760,7 +757,7 @@ export function inferClassVariantParent(name, description = "") {
 /**
  * Resolve whether a class is a variant and which base class it nests under.
  * Imported copies that lost `variantOf` still nest when the name or text identifies the parent.
- * Empty bare "X Variant" shells are ignored even if the importer stamped variant fields.
+ * Generic bare "X Variant" labels are ignored even if the importer stamped variant fields.
  * @param {object} cls
  * @returns {{ isVariant: boolean, variantOf: string }}
  */

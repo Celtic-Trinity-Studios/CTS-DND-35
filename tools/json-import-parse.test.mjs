@@ -46,14 +46,19 @@ const namedVariantShell = parseImportJson({
 });
 assert.equal(namedVariantShell.documents[0].data.system.variantOf || "", "");
 
-const namedVariant = parseImportJson({
+const namedVariantFilled = parseImportJson({
   classes: [{
     name: "Paladin Variant",
     classType: "base",
     description: "Gain: smite evil as a paladin of freedom. Lose: detect evil and divine grace.",
   }],
 });
-assert.equal(namedVariant.documents[0].data.system.variantOf, "Paladin");
+assert.equal(namedVariantFilled.documents[0].data.system.variantOf || "", "");
+
+const subtitledVariant = parseImportJson({
+  classes: [{ name: "Monk Variant: Fighting Styles", classType: "base" }],
+});
+assert.equal(subtitledVariant.documents[0].data.system.variantOf, "Monk");
 
 const records = parseImportJson({
   records: [{ kind: "domains", name: "Test Domain", description: "Domain notes.", domainSpells: { 1: "Bless" } }],

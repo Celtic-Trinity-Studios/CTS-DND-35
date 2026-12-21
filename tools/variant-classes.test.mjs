@@ -81,20 +81,25 @@ assert.equal(
     "Paladin Variant",
     "Gain: smite evil as a paladin of freedom. Lose: detect evil and divine grace."
   ),
-  "Paladin"
+  ""
 );
 assert.equal(inferClassVariantParent("Monk Variant: Fighting Styles"), "Monk");
 assert.equal(inferClassVariantParent("Erudite (variant Psion)"), "Psion");
 assert.equal(resolveClassVariant({ name: "Cloistered Cleric", system: { classType: "base" } }).variantOf, "Cleric");
 assert.equal(resolveClassVariant({ name: "Cloistered Cleric", system: { classType: "base" } }).isVariant, true);
 
-const emptyDruidVariant = {
+const filledDruidVariant = {
   uuid: "u-druid-variant",
   name: "Druid Variant",
-  system: { classType: "base, variant", isVariant: true, variantOf: "Druid", description: "" },
+  system: {
+    classType: "base, variant",
+    isVariant: true,
+    variantOf: "Druid",
+    description: "Gain: Bonus to Armor Class when unarmored. Lose: Armor and shield proficiency, wild shape.",
+  },
 };
-assert.equal(isIncompleteClassVariantShell(emptyDruidVariant), true);
-assert.deepEqual(resolveClassVariant(emptyDruidVariant), { isVariant: false, variantOf: "" });
+assert.equal(isIncompleteClassVariantShell(filledDruidVariant), true);
+assert.deepEqual(resolveClassVariant(filledDruidVariant), { isVariant: false, variantOf: "" });
 
 const importedGrouped = groupClassesWithVariants([
   { uuid: "u-cleric", name: "Cleric", isVariant: false, variantOf: "" },
@@ -105,7 +110,7 @@ assert.deepEqual(importedGrouped[0].variants.map((entry) => entry.name), ["Clois
 
 const druidGrouped = groupClassesWithVariants([
   { uuid: "u-druid", name: "Druid", isVariant: false, variantOf: "" },
-  emptyDruidVariant,
+  filledDruidVariant,
   { uuid: "u-avenger", name: "Druidic Avenger", isVariant: true, variantOf: "Druid" },
 ]);
 assert.deepEqual(druidGrouped.map((group) => group.name), ["Druid"]);
