@@ -2,7 +2,7 @@
   "id": "cts-dnd-35",
   "title": "CTS 3.5e SRD",
   "description": "CTS 3.5e SRD — A custom 3.5e SRD system by Celtic Trinity Studios. Clean, extensible, and built for Foundry VTT.",
-  "version": "0.14.105",
+  "version": "0.14.106",
   "authors": [
     {
       "name": "Celtic Trinity Studios"
@@ -13,7 +13,7 @@
   "readme": "README.md",
   "changelog": "https://github.com/Celtic-Trinity-Studios/CTS-DND-35/blob/main/CHANGELOG.md",
   "manifest": "https://github.com/Celtic-Trinity-Studios/CTS-DND-35/releases/latest/download/system.json",
-  "download": "https://github.com/Celtic-Trinity-Studios/CTS-DND-35/releases/download/v0.14.105/CTS-DND-35.zip",
+  "download": "https://github.com/Celtic-Trinity-Studios/CTS-DND-35/releases/download/v0.14.106/CTS-DND-35.zip",
   "media": [
     {
       "type": "setup",

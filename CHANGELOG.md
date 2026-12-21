@@ -7,6 +7,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.106] — 2026-12-21
+
+- Show the Details categories in a horizontal row: Identity, Advancement, Creature, Abilities, Options, and Biography
+- Keep the Status Conditions and Spells tabs in a horizontal row as well
+
 ## [0.14.105] — 2026-12-21
 
 - Let the GM turn on Override requirements in the Character Wizard and Level Up wizard

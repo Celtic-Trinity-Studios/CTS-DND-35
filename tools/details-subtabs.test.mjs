@@ -8,6 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 
 const identity = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-identity.hbs"), "utf8");
+const css = fs.readFileSync(path.join(rootDir, "css/cts-dnd-35.css"), "utf8");
 const pcSheet = fs.readFileSync(path.join(rootDir, "templates/actor/actor-character-sheet.hbs"), "utf8");
 const npcBio = fs.readFileSync(path.join(rootDir, "templates/actor/parts/actor-biography.hbs"), "utf8");
 const actorSheetJs = fs.readFileSync(path.join(rootDir, "module/sheets/actor-sheet.mjs"), "utf8");
@@ -75,6 +76,8 @@ test("details panel is split into category sub-tabs", () => {
   assert.match(npcBio, /actor-identity\.hbs/);
   assert.match(actorSheetJs, /_detailsSubTab/);
   assert.match(actorSheetJs, /cts-details-subtabs \[data-cts-details-sub\]/);
+  assert.match(css, /\.cts-details-subtabs\s*\{[^}]*flex-direction:\s*row/s);
+  assert.match(css, /\.cts-details-subtabs \.item\s*\{[^}]*width:\s*auto/s);
 });
 
 test("details categories keep the original character fields", () => {
