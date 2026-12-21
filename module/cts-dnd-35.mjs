@@ -71,6 +71,12 @@ import {
   registerChangelogSetting,
   showChangelogIfUpdated,
 } from "./apps/changelog-app.mjs";
+import {
+  WelcomeApp,
+  WelcomeMenuApp,
+  registerWelcomeSetting,
+  showWelcomeScreen,
+} from "./apps/welcome-app.mjs";
 import { CritFumbleSettingsApp } from "./apps/crit-fumble-settings-app.mjs";
 import { HouseRulesApp } from "./apps/house-rules-app.mjs";
 import { HouseRulesWikiApp } from "./apps/house-rules-wiki-app.mjs";
@@ -227,6 +233,7 @@ Hooks.once("init", function () {
     openRestDialog: (actor, options) => RestDialog.open(actor, options),
     restActor: (actor, options) => applyActorRest(actor, options),
     openHelp: () => CTSDND35HelpApp.open(),
+    openWelcome: (options) => WelcomeApp.open(options),
     openChangelog: (options) => ChangelogApp.open(options),
     openHouseRules: () => HouseRulesApp.open(),
     openHouseRulesWiki: (options) => HouseRulesWikiApp.open(options),
@@ -318,6 +325,7 @@ Hooks.once("init", function () {
 
   // System settings
   registerChangelogSetting();
+  registerWelcomeSetting();
   registerCalendarSettings();
 
   game.settings.register("cts-dnd-35", "allowPlayerCharacterCreation", {
@@ -803,6 +811,19 @@ Hooks.once("init", function () {
     console.warn("CTS 3.5e SRD | Update Log settings menu failed to register; continuing.", err);
   }
 
+  try {
+    game.settings.registerMenu("cts-dnd-35", "systemWelcome", {
+      name: game.i18n.localize("CTSDND35.Welcome.MenuName"),
+      label: game.i18n.localize("CTSDND35.Welcome.MenuLabel"),
+      hint: game.i18n.localize("CTSDND35.Welcome.MenuHint"),
+      icon: "fas fa-door-open",
+      type: WelcomeMenuApp,
+      restricted: false,
+    });
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Welcome settings menu failed to register; continuing.", err);
+  }
+
   // Register Actor sheet application classes
   foundry.documents.collections.Actors.unregisterSheet("core", foundry.appv1.sheets.ActorSheet);
   foundry.documents.collections.Actors.registerSheet("cts-dnd-35", CTSDND35ActorSheet, {
@@ -914,6 +935,12 @@ Hooks.once("ready", async function () {
     await startCalendarForWorld();
   } catch (err) {
     console.warn("CTS 3.5e SRD | Calendar failed to start.", err);
+  }
+
+  try {
+    showWelcomeScreen();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Unable to open the welcome screen.", err);
   }
 
   try {

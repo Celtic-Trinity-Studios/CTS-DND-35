@@ -10744,6 +10744,126 @@ body.cts-touch-mode .cts-cb-picker-row {
   margin-top: 8px;
 }
 
+/* --- Welcome screen --- */
+.cts-dnd-35.cts-welcome-app .window-content {
+  overflow: hidden;
+  padding: 0;
+}
+
+.cts-welcome-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cts-welcome-hero {
+  padding: 22px 20px 18px;
+  text-align: center;
+  background:
+    radial-gradient(ellipse at top, rgba(201, 168, 76, 0.22), transparent 55%),
+    linear-gradient(180deg, #1c2f4a 0%, #132338 100%);
+  border-bottom: 1px solid #28466d;
+  color: #f5f0e6;
+}
+
+.cts-welcome-studio {
+  margin: 0 0 4px;
+  font-family: var(--cts-font-heading);
+  font-size: 0.85em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #c9a84c;
+}
+
+.cts-welcome-heading {
+  margin: 0;
+  font-family: var(--cts-font-heading);
+  font-size: 1.55em;
+  line-height: 1.15;
+  color: #f5f0e6;
+}
+
+.cts-welcome-version {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 2px 10px;
+  border: 1px solid rgba(201, 168, 76, 0.55);
+  border-radius: 999px;
+  font-size: 0.78em;
+  color: #e8d9a8;
+}
+
+.cts-welcome-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px 18px;
+}
+
+.cts-welcome-lead {
+  margin: 0;
+  font-family: var(--cts-font-heading);
+  font-size: 1.15em;
+  color: var(--cts-secondary);
+}
+
+.cts-welcome-body-text {
+  margin: 0;
+  color: var(--cts-text);
+  line-height: 1.45;
+}
+
+.cts-welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cts-welcome-actions .cts-btn {
+  flex: 1 1 160px;
+  width: auto;
+}
+
+.cts-welcome-kofi {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid #8a3a1f;
+  border-radius: var(--cts-radius);
+  background: linear-gradient(180deg, #ff5e5b 0%, #d63b38 100%);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.cts-welcome-kofi:hover {
+  color: #fff;
+  filter: brightness(1.05);
+  text-decoration: none;
+}
+
+.cts-welcome-hide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--cts-text-light);
+  font-size: 0.92em;
+  cursor: pointer;
+}
+
+.cts-welcome-hide input {
+  margin: 0;
+}
+
+.cts-welcome-continue {
+  width: 100%;
+}
+
 /* --- In-game update log --- */
 .cts-dnd-35.cts-changelog-app .window-content {
   overflow: hidden;

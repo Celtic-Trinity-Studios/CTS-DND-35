@@ -1,0 +1,37 @@
+<div class="cts-welcome-shell">
+  <header class="cts-welcome-hero">
+    <p class="cts-welcome-studio">{{studio}}</p>
+    <h2 class="cts-welcome-heading">{{systemTitle}}</h2>
+    {{#if version}}
+      <span class="cts-welcome-version">{{localize "CTSDND35.Welcome.Version"}} {{version}}</span>
+    {{/if}}
+  </header>
+
+  <div class="cts-welcome-body">
+    <p class="cts-welcome-lead">{{localize "CTSDND35.Welcome.Lead"}}</p>
+    <p class="cts-welcome-body-text">{{localize "CTSDND35.Welcome.Body"}}</p>
+
+    <div class="cts-welcome-actions">
+      <button type="button" class="cts-btn cts-welcome-open-help">
+        <i class="fas fa-book-open"></i> {{localize "CTSDND35.Welcome.OpenHelp"}}
+      </button>
+      <button type="button" class="cts-btn secondary cts-welcome-open-changelog">
+        <i class="fas fa-clipboard-list"></i> {{localize "CTSDND35.Welcome.OpenChangelog"}}
+      </button>
+    </div>
+
+    <a class="cts-welcome-kofi" href="{{kofiUrl}}" target="_blank" rel="noopener noreferrer">
+      <i class="fas fa-mug-hot"></i>
+      <span>{{localize "CTSDND35.Welcome.Kofi"}}</span>
+    </a>
+
+    <label class="cts-welcome-hide">
+      <input type="checkbox" name="hideWelcomeScreen" {{#if hideChecked}}checked{{/if}} />
+      <span>{{localize "CTSDND35.Welcome.DontShowAgain"}}</span>
+    </label>
+
+    <button type="button" class="cts-btn cts-welcome-continue">
+      {{localize "CTSDND35.Welcome.Continue"}}
+    </button>
+  </div>
+</div>

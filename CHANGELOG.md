@@ -7,6 +7,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.124] — 2026-12-21
+
+- Welcome screen opens when you load into a world, with links to System Help, the Update Log, and Ko-fi support
+- Players can hide the welcome screen on future loads from the checkbox or Game Settings
+
 ## [0.14.123] — 2026-12-21
 
 - Variant classes such as Cloistered Cleric and Paladin of Freedom show under their parent class again in the character and level-up wizards
