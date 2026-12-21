@@ -9,6 +9,7 @@ import {
   isManagedSystemPack,
   isSidebarHiddenPack,
   getCompendiumItemIndex,
+  getCompendiumItemChoiceDocs,
   getCompendiumItemDocuments,
   getCompendiumSearchIndex,
   appendWorldSearchEntries,
@@ -18,10 +19,12 @@ import {
   listClassSourceBooks,
   normalizeClassBookFilter,
   UNKNOWN_CLASS_SOURCE_BOOK,
+  WIZARD_CLASS_INDEX_FIELDS,
 } from "../module/helpers/compendium-packs.mjs";
 
 function makePack({ collection, type = "Item", packageType = "system", packageName = "cts-dnd-35", system = "cts-dnd-35", visible = true, label = "", docs = [] }) {
   let getDocumentsCalls = 0;
+  let getDocumentCalls = 0;
   return {
     collection,
     documentName: type,
@@ -30,15 +33,46 @@ function makePack({ collection, type = "Item", packageType = "system", packageNa
     get getDocumentsCalls() {
       return getDocumentsCalls;
     },
-    async getIndex() {
-      return docs.map((d) => ({
-        _id: d._id,
-        name: d.name,
-        type: d.type,
-        uuid: d.uuid,
-        img: d.img,
-        system: d.system,
-      }));
+    get getDocumentCalls() {
+      return getDocumentCalls;
+    },
+    async getIndex({ fields = [] } = {}) {
+      return docs.map((d) => {
+        const entry = {
+          _id: d._id,
+          name: d.name,
+          type: d.type,
+          uuid: d.uuid,
+          img: d.img,
+        };
+        if (!fields.length) {
+          entry.system = d.system;
+          return entry;
+        }
+        entry.system = {};
+        for (const field of fields) {
+          if (!String(field).startsWith("system.")) continue;
+          const parts = String(field).slice(7).split(".");
+          let src = d.system;
+          let dest = entry.system;
+          for (let i = 0; i < parts.length; i++) {
+            const part = parts[i];
+            if (src == null || typeof src !== "object") break;
+            if (i === parts.length - 1) {
+              dest[part] = src[part];
+            } else {
+              dest[part] ??= {};
+              dest = dest[part];
+              src = src[part];
+            }
+          }
+        }
+        return entry;
+      });
+    },
+    async getDocument(id) {
+      getDocumentCalls++;
+      return docs.find((d) => d._id === id) || null;
     },
     async getDocuments(query = {}) {
       getDocumentsCalls++;
@@ -161,10 +195,44 @@ test("getCompendiumItemDocuments skips hydrating packs with no matching itemType
   });
 
   assert.equal(features.getDocumentsCalls, 0);
+  assert.equal(features.getDocumentCalls, 0);
+  assert.equal(modClasses.getDocumentsCalls, 0);
+  assert.ok(modClasses.getDocumentCalls >= 1);
   assert.deepEqual(
     docs.map((d) => d.uuid),
     ["u-fighter-mod", "u-wujen"]
   );
+});
+
+test("getCompendiumItemChoiceDocs returns index stubs without getDocuments", async () => {
+  const classes = makePack({
+    collection: "cts-dnd-35.srd-classes",
+    docs: [{
+      _id: "c1",
+      name: "Fighter",
+      type: "class",
+      uuid: "u-fighter",
+      system: {
+        source: "SRD",
+        classType: "base",
+        requirements: { req_base_attack_bonus: "+1" },
+        spellcasting: { type: "none", domainSlots: 0 },
+      },
+    }],
+  });
+
+  const docs = await getCompendiumItemChoiceDocs([classes], {
+    itemType: "class",
+    preferredIds: ["cts-dnd-35.srd-classes"],
+    fields: WIZARD_CLASS_INDEX_FIELDS,
+  });
+
+  assert.equal(classes.getDocumentsCalls, 0);
+  assert.equal(classes.getDocumentCalls, 0);
+  assert.equal(docs.length, 1);
+  assert.equal(docs[0].uuid, "u-fighter");
+  assert.equal(docs[0].system.classType, "base");
+  assert.equal(docs[0].system.requirements.req_base_attack_bonus, "+1");
 });
 
 test("formatSourceLabel cleans Hero Lab and SRD book labels", () => {

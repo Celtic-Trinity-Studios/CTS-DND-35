@@ -7,6 +7,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.129] — 2026-12-21
+
+- Character and Level Up wizards open class, feat, and spell lists much faster after large imports
+- Pickers read pack indexes instead of loading every full Item document up front
+- Class availability is computed once per refresh, and feat/spell catalogs load only when those steps need them
+
 ## [0.14.128] — 2026-12-21
 
 - Generic imported labels like "Druid Variant" or "Fighter Variant" are hidden from class subclasses entirely (even when they have rules text)

@@ -32,9 +32,13 @@ import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import {
   classMatchesBookFilter,
   formatSourceLabel,
-  getCompendiumItemDocuments,
+  getCompendiumItemChoiceDocs,
   listClassSourceBooks,
   normalizeClassBookFilter,
+  WIZARD_CLASS_INDEX_FIELDS,
+  WIZARD_FEAT_INDEX_FIELDS,
+  WIZARD_FEATURE_INDEX_FIELDS,
+  WIZARD_SPELL_INDEX_FIELDS,
 } from "../helpers/compendium-packs.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
 import {
@@ -251,44 +255,54 @@ export class LevelUpWizard extends BaseApplication {
     return text;
   }
 
+  _spellcastingTypeFromChoiceDoc(doc) {
+    const kind = specialClassKind(doc?.name);
+    if (kind === "warlock" || kind === "dragonfire") return "invocation";
+    if (kind === "artificer") return "infusion";
+    if (kind === "incarnate" || kind === "soulborn" || kind === "totemist") return "incarnum";
+    return String(doc?.system?.spellcasting?.type || "none");
+  }
+
   async _loadClassChoices() {
     if (this.classChoices.length) return;
-    const packDocs = await getCompendiumItemDocuments(game.packs, {
+    const packDocs = await getCompendiumItemChoiceDocs(game.packs, {
       itemType: "class",
-      preferredIds: ["cts-dnd-35.srd-classes"]
+      preferredIds: ["cts-dnd-35.srd-classes"],
+      fields: WIZARD_CLASS_INDEX_FIELDS
     });
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "class");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
     this.classChoices = docs
       .filter((doc) => !isIncompleteClassVariantShell(doc))
-      .map((doc) => ({
-      uuid: doc.uuid,
-      name: doc.name,
-      source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
-      rawSource: doc.system?.source || "",
-      classType: doc.system?.classType || "",
-      isVariant: resolveClassVariant(doc).isVariant,
-      variantOf: resolveClassVariant(doc).variantOf,
-      domainSlots: Number(doc.system?.spellcasting?.domainSlots) || 0,
-      description: this._descriptionText(doc.system?.description),
-      hitDie: doc.system?.hitDie || "d8",
-      skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
-      classSkills: normalizeClassSkillKeys(doc.system?.classSkills, CTSDND35.skills),
-      spellcastingType: (() => {
-        const system = foundry.utils.deepClone(doc.system || {});
-        hydrateSpecialClassSystem(doc.name, system);
-        return system.spellcasting?.type || "none";
-      })(),
-      requirements: normalizeClassRequirements(doc.system?.requirements)
-    })).sort((a, b) => a.name.localeCompare(b.name));
+      .map((doc) => {
+        const variant = resolveClassVariant(doc);
+        return {
+          uuid: doc.uuid,
+          name: doc.name,
+          source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
+          rawSource: doc.system?.source || "",
+          classType: doc.system?.classType || "",
+          isVariant: variant.isVariant,
+          variantOf: variant.variantOf,
+          domainSlots: Number(doc.system?.spellcasting?.domainSlots) || 0,
+          description: this._descriptionText(doc.system?.description),
+          hitDie: doc.system?.hitDie || "d8",
+          skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
+          classSkills: normalizeClassSkillKeys(doc.system?.classSkills, CTSDND35.skills),
+          spellcastingType: this._spellcastingTypeFromChoiceDoc(doc),
+          requirements: normalizeClassRequirements(doc.system?.requirements)
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
     this.classSkillMap = Object.fromEntries(this.classChoices.map((c) => [c.uuid, c.classSkills]));
   }
 
   async _loadFeatChoices() {
     if (this.featChoices.length) return;
-    const packDocs = await getCompendiumItemDocuments(game.packs, {
+    const packDocs = await getCompendiumItemChoiceDocs(game.packs, {
       itemType: "feat",
-      preferredIds: ["cts-dnd-35.srd-feats"]
+      preferredIds: ["cts-dnd-35.srd-feats"],
+      fields: WIZARD_FEAT_INDEX_FIELDS
     });
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "feat");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs).filter((doc) => !isFlawItem(doc));
@@ -305,9 +319,10 @@ export class LevelUpWizard extends BaseApplication {
 
   async _loadSpellChoices() {
     if (this.spellChoices.length) return;
-    const packDocs = await getCompendiumItemDocuments(game.packs, {
+    const packDocs = await getCompendiumItemChoiceDocs(game.packs, {
       itemType: "spell",
-      preferredIds: ["cts-dnd-35.srd-spells"]
+      preferredIds: ["cts-dnd-35.srd-spells"],
+      fields: WIZARD_SPELL_INDEX_FIELDS
     });
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "spell");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
@@ -320,7 +335,10 @@ export class LevelUpWizard extends BaseApplication {
       classLevels: String(doc.system?.classLevels || ""),
       description: this._descriptionText(doc.system?.description)
     }));
-    const featureDocs = await getCompendiumItemDocuments(game.packs, { itemType: "feature" });
+    const featureDocs = await getCompendiumItemChoiceDocs(game.packs, {
+      itemType: "feature",
+      fields: WIZARD_FEATURE_INDEX_FIELDS
+    });
     const worldFeatures = Array.from(game.items ?? []).filter((doc) => doc.type === "feature");
     const invocationRows = [];
     for (const doc of mergeChoiceListsWithWorld(featureDocs, worldFeatures)) {
@@ -769,6 +787,10 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _isClassAvailable(classChoice) {
+    const uuid = classChoice?.uuid || "";
+    if (uuid && this._classAvailabilityCache?.has(uuid)) {
+      return this._classAvailabilityCache.get(uuid);
+    }
     const check = evaluateClassAvailability({
       requirements: classChoice?.requirements || {},
       actor: this.actor,
@@ -779,14 +801,18 @@ export class LevelUpWizard extends BaseApplication {
       source: classChoice?.rawSource ?? classChoice?.source ?? "",
       classType: classChoice?.classType ?? ""
     });
-    if (this._isFreeLevel1() && !isStandardClassName(classChoice?.name)) {
-      return {
+    const result = this._isFreeLevel1() && !isStandardClassName(classChoice?.name)
+      ? {
         ...check,
         ok: false,
         reasons: ["Zero to Hero: Level 0 → 1 requires a standard class", ...(check.reasons || [])]
-      };
+      }
+      : check;
+    if (uuid) {
+      this._classAvailabilityCache ??= new Map();
+      this._classAvailabilityCache.set(uuid, result);
     }
-    return check;
+    return result;
   }
 
   _evaluateFeatPrerequisites(feat) {
@@ -943,10 +969,20 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   async getData() {
+    this._classAvailabilityCache = null;
+    this._allFeatNames = null;
     await this._loadClassChoices();
-    await this._loadFeatChoices();
-    await this._loadSpellChoices();
     await this._hydrateActorDomains();
+    if (
+      this.state.step === "feats"
+      || this.state.selectedFeatUuid
+      || (this.state.domainTradeFeatUuids || []).length
+    ) {
+      await this._loadFeatChoices();
+    }
+    if (this.state.step === "spells" || (this.state.selectedSpellUuids || []).length) {
+      await this._loadSpellChoices();
+    }
 
     const context = super.getData() ?? {};
     const showUnavailable = this._showUnavailableOptions();
@@ -1324,7 +1360,7 @@ export class LevelUpWizard extends BaseApplication {
     if (!epicUnlocked && isEpicFeatType(this.state.featTypeFilter)) {
       this.state.featTypeFilter = "all";
     }
-    if (this.state.selectedFeatUuid) {
+    if (this.state.selectedFeatUuid && this.featChoices.length) {
       const existingSelectedFeat = visibleBaseFeats.find((f) => f.uuid === this.state.selectedFeatUuid);
       if (!existingSelectedFeat || (!this._evaluateFeatPrerequisites(existingSelectedFeat).ok && !this._gmOverrideActive())) {
         this.state.selectedFeatUuid = "";
@@ -2086,6 +2122,12 @@ export class LevelUpWizard extends BaseApplication {
       ui.notifications.warn("Select a class to level up.");
       return;
     }
+    if (this.state.selectedFeatUuid || (this.state.domainTradeFeatUuids || []).length) {
+      await this._loadFeatChoices();
+    }
+    if ((this.state.selectedSpellUuids || []).length) {
+      await this._loadSpellChoices();
+    }
     await this._hydrateActorDomains();
     const domainInfo = this._getDomainAllowance();
     if (domainInfo.total > 0) {
@@ -2405,6 +2447,7 @@ export class LevelUpWizard extends BaseApplication {
         await this.actor.createEmbeddedDocuments("Item", [spellData]);
       }
     }
+    await this._loadSpellChoices();
     await this._grantArtificerInfusions(classDoc);
 
     savedActor.sheet?.render(true);

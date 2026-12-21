@@ -78,9 +78,14 @@ import { AbilityGridApp } from "./ability-grid-app.mjs";
 import {
   classMatchesBookFilter,
   formatSourceLabel,
+  getCompendiumItemChoiceDocs,
   getCompendiumItemDocuments,
   listClassSourceBooks,
   normalizeClassBookFilter,
+  WIZARD_CLASS_INDEX_FIELDS,
+  WIZARD_FEAT_INDEX_FIELDS,
+  WIZARD_FEATURE_INDEX_FIELDS,
+  WIZARD_SPELL_INDEX_FIELDS,
 } from "../helpers/compendium-packs.mjs";
 import {
   computeFeatSlotBudget,
@@ -342,7 +347,15 @@ export class CharacterWizard extends BaseApplication {
     });
   }
 
+  _clearWizardRenderCaches() {
+    this._projectedFeatCheckStateCache = null;
+    this._classAvailabilityCache = null;
+    this._classListFilterCache = null;
+    this._allFeatNames = null;
+  }
+
   async getData() {
+    this._clearWizardRenderCaches();
     await registerCompendiumRaces();
     await this._hydrateFromActor();
     if (this.state.step === 6 || (this.state.selectedTemplateUuids || []).length) {
@@ -497,7 +510,13 @@ export class CharacterWizard extends BaseApplication {
     const intMod = Math.floor(((context.finalAbilities.int || 10) - 10) / 2);
     await registerCompendiumRaces();
     await this._loadClassChoices();
-    if ((this.state.selectedFeatUuids || []).length || this.state.step === 7 || this.state.step === 8) {
+    await this._ensureHydratedClassSystems(this._classUuidsNeedingFullSystem(allowGestalt));
+    if (
+      (this.state.selectedFeatUuids || []).length
+      || (this.state.selectedFlawUuids || []).length
+      || this.state.step === 7
+      || this.state.step === 8
+    ) {
       await this._loadFeatChoices();
     }
     context.raceChoices = this._filteredRaceChoices(showUnavailable);
@@ -744,16 +763,19 @@ export class CharacterWizard extends BaseApplication {
     } else if (!showUnavailable && classSkillsKnown) {
       context.skillRows = context.skillRows.filter((row) => row.isClassSkill || row.primaryRanks > 0 || row.secondaryRanks > 0 || row.key === "spl");
     }
-    const chosenClassDocs = [];
-    for (const entry of chosenClasses) {
-      const doc = entry.uuid ? await fromUuid(entry.uuid) : null;
-      if (doc) chosenClassDocs.push({ doc, level: entry.level });
-    }
-    const allFeaturePreviews = chosenClassDocs.flatMap(({ doc, level }) =>
-      getClassFeatureGrants(doc?.system, 0, level || 0)
-    );
+    const allFeaturePreviews = chosenClasses.flatMap((entry) => {
+      const cls = this.classChoices.find((c) => c.uuid === entry.uuid);
+      return getClassFeatureGrants(cls?.system, 0, entry.level || 0);
+    });
 
-    await this._loadFeatChoices();
+    if (
+      (this.state.selectedFeatUuids || []).length
+      || (this.state.selectedFlawUuids || []).length
+      || this.state.step === 7
+      || this.state.step === 8
+    ) {
+      await this._loadFeatChoices();
+    }
     const maxFlaws = normalizeMaxFlaws(game.settings.get("cts-dnd-35", "maxFlawsPerCharacter"));
     const flawsEnabled = maxFlaws > 0;
     if (!flawsEnabled) {
@@ -766,8 +788,12 @@ export class CharacterWizard extends BaseApplication {
     const visibleBaseFeats = epicUnlocked
       ? this.featChoices
       : this.featChoices.filter((f) => !isEpicFeat(f));
-    const allowedFeatUuids = new Set(visibleBaseFeats.map((f) => f.uuid));
-    this.state.selectedFeatUuids = this.state.selectedFeatUuids.filter((uuid) => allowedFeatUuids.has(uuid));
+    if (this.featChoices.length || this.flawChoices.length) {
+      const allowedFeatUuids = new Set(visibleBaseFeats.map((f) => f.uuid));
+      this.state.selectedFeatUuids = this.state.selectedFeatUuids.filter((uuid) => allowedFeatUuids.has(uuid));
+      const allFlawUuids = new Set(this.flawChoices.map((f) => f.uuid));
+      this.state.selectedFlawUuids = this.state.selectedFlawUuids.filter((uuid) => allFlawUuids.has(uuid));
+    }
     if (!epicUnlocked && isEpicFeatType(this.state.featTypeFilter)) {
       this.state.featTypeFilter = "all";
     }
@@ -829,8 +855,6 @@ export class CharacterWizard extends BaseApplication {
     const active = onFeatStep ? context.featChoices.find((f) => f.uuid === this.state.activeFeatUuid) : null;
     context.activeFeat = active ?? null;
 
-    const allFlawUuids = new Set(this.flawChoices.map((f) => f.uuid));
-    this.state.selectedFlawUuids = this.state.selectedFlawUuids.filter((uuid) => allFlawUuids.has(uuid));
     const baseSpeed = Number(currentRace.speed) || 30;
     context.flawChoices = onFeatStep && flawsEnabled
       ? this._filteredFlawsList(context.finalAbilities, baseSpeed, knownFeatNames, showUnavailable)
@@ -868,9 +892,14 @@ export class CharacterWizard extends BaseApplication {
     context.featsOverspent = context.featsRemaining < 0;
     const onSpellStep = this.state.step === 9;
     const spellSearch = this.state.spellSearch.toLowerCase().trim();
-    const castingDocs = chosenClassDocs.map((entry) => entry.doc);
+    const castingDocs = chosenClasses
+      .map((entry) => this.classChoices.find((c) => c.uuid === entry.uuid))
+      .filter(Boolean)
+      .map((cls) => {
+        hydrateSpecialClassSystem(cls.name, cls.system);
+        return { name: cls.name, uuid: cls.uuid, system: cls.system, type: "class" };
+      });
     const activeCastingDocs = castingDocs.filter((doc) => {
-      hydrateSpecialClassSystem(doc?.name, doc?.system);
       const type = String(doc?.system?.spellcasting?.type || "").trim().toLowerCase();
       return Boolean(type && type !== "none" && type !== "incarnum");
     });
@@ -1248,11 +1277,92 @@ export class CharacterWizard extends BaseApplication {
     return String(value.value ?? value.content ?? value.html ?? value.text ?? "");
   }
 
+  _spellcastingTypeFromChoiceDoc(doc) {
+    const kind = specialClassKind(doc?.name);
+    if (kind === "warlock" || kind === "dragonfire") return "invocation";
+    if (kind === "artificer") return "infusion";
+    if (kind === "incarnate" || kind === "soulborn" || kind === "totemist") return "incarnum";
+    return String(doc?.system?.spellcasting?.type || "none");
+  }
+
+  _mapClassChoiceDoc(doc) {
+    const variant = resolveClassVariant(doc);
+    const system = doc.system || {};
+    return {
+      uuid: doc.uuid,
+      name: doc.name,
+      source: formatSourceLabel(system.source, { uuid: doc.uuid }),
+      rawSource: system.source || "",
+      classType: system.classType || "",
+      isVariant: variant.isVariant,
+      variantOf: variant.variantOf,
+      startingGold: system.startingGold || "",
+      domainSlots: Number(system.spellcasting?.domainSlots) || 0,
+      description: this._descriptionText(system.description),
+      skillRanksPerLevel: Number(system.skillRanksPerLevel) || 2,
+      classSkills: normalizeClassSkillKeys(system.classSkills, CTSDND35.skills),
+      system,
+      _fullSystem: false,
+      spellcastingType: this._spellcastingTypeFromChoiceDoc(doc),
+      requirements: normalizeClassRequirements(system.requirements)
+    };
+  }
+
+  _classUuidsNeedingFullSystem(allowGestalt = !this.state.level0Mode && game.settings.get("cts-dnd-35", "enableGestalt")) {
+    const uuids = new Set();
+    for (const entry of this._getChosenClasses(allowGestalt)) {
+      if (entry?.uuid) uuids.add(entry.uuid);
+    }
+    if (this.state.activeClassUuid) uuids.add(this.state.activeClassUuid);
+    if (this.state.classes?.primary) uuids.add(this.state.classes.primary);
+    if (this.state.classes?.secondary) uuids.add(this.state.classes.secondary);
+    if (this.state.level0Mode) {
+      const commoner = this._findCommonerClassChoice();
+      if (commoner?.uuid) uuids.add(commoner.uuid);
+    }
+    return [...uuids];
+  }
+
+  async _ensureHydratedClassSystems(uuids = []) {
+    const want = [...new Set((uuids || []).filter(Boolean))];
+    if (!want.length) return;
+    await Promise.all(want.map(async (uuid) => {
+      const choice = this.classChoices.find((c) => c.uuid === uuid);
+      if (!choice || choice._fullSystem) return;
+      const actorItem = this.actor.items.find(
+        (i) => i.type === "class" && String(i.name || "").toLowerCase() === String(choice.name || "").toLowerCase()
+      );
+      let system = null;
+      if (actorItem?.system) {
+        system = foundry.utils.deepClone(actorItem.system);
+      } else {
+        const doc = await fromUuid(uuid);
+        if (doc?.system) system = foundry.utils.deepClone(doc.system);
+      }
+      if (!system) {
+        choice._fullSystem = true;
+        return;
+      }
+      hydrateSpecialClassSystem(choice.name, system);
+      choice.system = system;
+      choice._fullSystem = true;
+      choice.domainSlots = Number(system.spellcasting?.domainSlots) || choice.domainSlots || 0;
+      choice.skillRanksPerLevel = Number(system.skillRanksPerLevel) || choice.skillRanksPerLevel || 2;
+      choice.classSkills = normalizeClassSkillKeys(system.classSkills, CTSDND35.skills);
+      choice.spellcastingType = system.spellcasting?.type || choice.spellcastingType || "none";
+      choice.startingGold = system.startingGold || choice.startingGold || "";
+      choice.requirements = normalizeClassRequirements(system.requirements);
+      if (!choice.description) choice.description = this._descriptionText(system.description);
+      this.classSkillMap[uuid] = choice.classSkills;
+    }));
+  }
+
   async _loadFeatChoices() {
     if (this.featChoices.length || this.flawChoices.length) return;
-    const packDocs = await getCompendiumItemDocuments(game.packs, {
+    const packDocs = await getCompendiumItemChoiceDocs(game.packs, {
       itemType: "feat",
-      preferredIds: ["cts-dnd-35.srd-feats"]
+      preferredIds: ["cts-dnd-35.srd-feats"],
+      fields: WIZARD_FEAT_INDEX_FIELDS
     });
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "feat");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
@@ -1273,35 +1383,16 @@ export class CharacterWizard extends BaseApplication {
 
   async _loadClassChoices() {
     if (this.classChoices.length) return;
-    const packDocs = await getCompendiumItemDocuments(game.packs, {
+    const packDocs = await getCompendiumItemChoiceDocs(game.packs, {
       itemType: "class",
-      preferredIds: ["cts-dnd-35.srd-classes"]
+      preferredIds: ["cts-dnd-35.srd-classes"],
+      fields: WIZARD_CLASS_INDEX_FIELDS
     });
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "class");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
     this.classChoices = docs
       .filter((doc) => !isIncompleteClassVariantShell(doc))
-      .map((doc) => ({
-        uuid: doc.uuid,
-        name: doc.name,
-        source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
-        rawSource: doc.system?.source || "",
-        classType: doc.system?.classType || "",
-        isVariant: resolveClassVariant(doc).isVariant,
-        variantOf: resolveClassVariant(doc).variantOf,
-        startingGold: doc.system?.startingGold || "",
-        domainSlots: Number(doc.system?.spellcasting?.domainSlots) || 0,
-        description: this._descriptionText(doc.system?.description),
-        skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
-        classSkills: normalizeClassSkillKeys(doc.system?.classSkills, CTSDND35.skills),
-        system: foundry.utils.deepClone(doc.system || {}),
-        spellcastingType: (() => {
-          const system = foundry.utils.deepClone(doc.system || {});
-          hydrateSpecialClassSystem(doc.name, system);
-          return system.spellcasting?.type || "none";
-        })(),
-        requirements: normalizeClassRequirements(doc.system?.requirements)
-      }))
+      .map((doc) => this._mapClassChoiceDoc(doc))
       .sort((a, b) => a.name.localeCompare(b.name));
 
     this.classSkillMap = Object.fromEntries(this.classChoices.map((c) => [c.uuid, c.classSkills]));
@@ -1666,9 +1757,10 @@ export class CharacterWizard extends BaseApplication {
 
   async _loadSpellChoices() {
     if (this.spellChoices.length) return;
-    const packDocs = await getCompendiumItemDocuments(game.packs, {
+    const packDocs = await getCompendiumItemChoiceDocs(game.packs, {
       itemType: "spell",
-      preferredIds: ["cts-dnd-35.srd-spells"]
+      preferredIds: ["cts-dnd-35.srd-spells"],
+      fields: WIZARD_SPELL_INDEX_FIELDS
     });
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "spell");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
@@ -1681,7 +1773,10 @@ export class CharacterWizard extends BaseApplication {
       classLevels: String(doc.system?.classLevels || ""),
       description: this._descriptionText(doc.system?.description)
     }));
-    const featureDocs = await getCompendiumItemDocuments(game.packs, { itemType: "feature" });
+    const featureDocs = await getCompendiumItemChoiceDocs(game.packs, {
+      itemType: "feature",
+      fields: WIZARD_FEATURE_INDEX_FIELDS
+    });
     const worldFeatures = Array.from(game.items ?? []).filter((doc) => doc.type === "feature");
     const invocationRows = [];
     for (const doc of mergeChoiceListsWithWorld(featureDocs, worldFeatures)) {
@@ -2275,8 +2370,12 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _isClassAvailable(classChoice) {
+    const uuid = classChoice?.uuid || "";
+    if (uuid && this._classAvailabilityCache?.has(uuid)) {
+      return this._classAvailabilityCache.get(uuid);
+    }
     const projected = this._projectedFeatCheckState();
-    return evaluateClassAvailability({
+    const result = evaluateClassAvailability({
       requirements: classChoice?.requirements || {},
       actor: projected.actor,
       knownFeatNames: this._projectedKnownFeatNames(),
@@ -2286,6 +2385,11 @@ export class CharacterWizard extends BaseApplication {
       source: classChoice?.rawSource ?? classChoice?.source ?? "",
       classType: classChoice?.classType ?? ""
     });
+    if (uuid) {
+      this._classAvailabilityCache ??= new Map();
+      this._classAvailabilityCache.set(uuid, result);
+    }
+    return result;
   }
 
   _selectedClassRequirements() {
@@ -2407,6 +2511,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _classChoicesMatchingListFilters() {
+    if (this._classListFilterCache) return this._classListFilterCache;
     const showUnavailable = this._showUnavailableOptions();
     const epicUnlocked = this._epicContentVisible();
     const baseClasses = epicUnlocked
@@ -2426,6 +2531,7 @@ export class CharacterWizard extends BaseApplication {
     } else if (typeFilter === "prestige") {
       list = list.filter((c) => String(c.classType || "").toLowerCase() === "prestige");
     }
+    this._classListFilterCache = list;
     return list;
   }
 
@@ -2458,6 +2564,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _projectedFeatCheckState() {
+    if (this._projectedFeatCheckStateCache) return this._projectedFeatCheckStateCache;
     const raceDef = this._getActiveRaceDef();
     const allowGestalt = !this.state.level0Mode && game.settings.get("cts-dnd-35", "enableGestalt");
     const chosen = this._getChosenClasses(allowGestalt);
@@ -2535,7 +2642,7 @@ export class CharacterWizard extends BaseApplication {
       ? (this.state.basics.size || raceDef.size || "med")
       : (raceDef.size || this.state.basics.size || "med");
     const speed = Math.max(5, Math.floor(Number(raceDef.speed) || 30));
-    return {
+    const result = {
       bab: totalBab,
       actor: {
         system: {
@@ -2577,6 +2684,8 @@ export class CharacterWizard extends BaseApplication {
         items
       }
     };
+    this._projectedFeatCheckStateCache = result;
+    return result;
   }
 
   _evaluateWizardFeatPrerequisites(feat, finalAbilities, knownFeatNames = this._projectedKnownFeatNames()) {

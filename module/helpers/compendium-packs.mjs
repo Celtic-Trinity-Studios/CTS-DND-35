@@ -15,6 +15,47 @@ const DEFAULT_SYSTEM_ID = "cts-dnd-35";
 
 const CLASS_VARIANT_INDEX_FIELDS = ["system.classType", "system.isVariant", "system.variantOf"];
 
+/** Index fields for character / level-up class pickers (list + availability, not full Item docs). */
+export const WIZARD_CLASS_INDEX_FIELDS = [
+  "system.source",
+  "system.classType",
+  "system.isVariant",
+  "system.variantOf",
+  "system.description",
+  "system.startingGold",
+  "system.skillRanksPerLevel",
+  "system.classSkills",
+  "system.hitDie",
+  "system.requirements",
+  "system.spellcasting.domainSlots",
+  "system.spellcasting.type",
+];
+
+/** Index fields for feat / flaw pickers. */
+export const WIZARD_FEAT_INDEX_FIELDS = [
+  "system.source",
+  "system.featType",
+  "system.description",
+  "system.prerequisites",
+];
+
+/** Index fields for spell pickers. */
+export const WIZARD_SPELL_INDEX_FIELDS = [
+  "system.source",
+  "system.spellLevel",
+  "system.classLevels",
+  "system.description",
+];
+
+/** Index fields used to detect warlock-style invocation features without hydrating every feature. */
+export const WIZARD_FEATURE_INDEX_FIELDS = [
+  "system.source",
+  "system.description",
+  "system.classSource",
+  "system.spellLevel",
+  "system.featureType",
+];
+
 function carryClassVariantLink(winner, rows) {
   if (!winner) return winner;
   const entry = winner.entry || winner;
@@ -441,9 +482,74 @@ export async function getCompendiumItemIndex(
 }
 
 /**
+ * Lightweight Item-shaped stubs from pack indexes for wizard / picker UIs.
+ * Prefer this over `getCompendiumItemDocuments` when only list fields are needed;
+ * hydrate a selected row with `fromUuid` when full system data is required.
+ *
+ * @param {Iterable|Map|Array} packs
+ * @param {object} [options]
+ * @param {string} [options.itemType]
+ * @param {string[]} [options.preferredIds]
+ * @param {string} [options.systemId]
+ * @param {boolean} [options.includeWorld]
+ * @param {string[]} [options.fields]
+ * @returns {Promise<Array<{ uuid: string, id: string, name: string, type: string, img: string, system: object }>>}
+ */
+export async function getCompendiumItemChoiceDocs(
+  packs,
+  { itemType = "", preferredIds = [], systemId = DEFAULT_SYSTEM_ID, includeWorld = true, fields = [] } = {}
+) {
+  const wantType = String(itemType || "").trim();
+  const indexed = await getCompendiumItemIndex(packs, {
+    itemType: wantType,
+    preferredIds,
+    systemId,
+    includeWorld,
+    fields,
+  });
+  return indexed.map(({ entry, uuid }) => ({
+    uuid,
+    id: String(entry?._id || entry?.id || ""),
+    name: String(entry?.name || ""),
+    type: String(entry?.type || wantType || ""),
+    img: String(entry?.img || ""),
+    system: entry?.system && typeof entry.system === "object" ? entry.system : {},
+  }));
+}
+
+async function loadPackWinnerDocuments(pack, ids, wantType) {
+  if (!pack) return [];
+  const idList = [...(ids || [])].filter(Boolean);
+  if (typeof pack.getDocument === "function" && idList.length) {
+    try {
+      const docs = await Promise.all(idList.map((id) => pack.getDocument(id).catch(() => null)));
+      return docs.filter((doc) => {
+        if (!doc) return false;
+        if (wantType && doc.type !== wantType) return false;
+        return true;
+      });
+    } catch {
+      /* fall through to getDocuments */
+    }
+  }
+  if (typeof pack.getDocuments !== "function") return [];
+  try {
+    const loaded = await (wantType ? pack.getDocuments({ type: wantType }) : pack.getDocuments());
+    return (loaded ?? []).filter((doc) => {
+      if (wantType && doc?.type !== wantType) return false;
+      const id = doc.id || doc._id;
+      return !idList.length || !id || ids.has(id);
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Load and deduplicate full Item documents of `itemType` across all matching packs.
  * Checks each pack's index first so unrelated packs (e.g. thousands of features
  * or equipment items) are never hydrated when searching for a specific type.
+ * Winner IDs are fetched individually via `getDocument` when available.
  *
  * @param {Iterable|Map|Array} packs
  * @param {object} [options]
@@ -481,19 +587,9 @@ export async function getCompendiumItemDocuments(
     }
 
     const docs = [];
-    const loadedPacks = await Promise.all([...winnersByPack.entries()].map(async ([pack, ids]) => {
-      if (typeof pack.getDocuments !== "function") return [];
-      try {
-        const loaded = await (wantType ? pack.getDocuments({ type: wantType }) : pack.getDocuments());
-        return (loaded ?? []).filter((doc) => {
-          if (wantType && doc?.type !== wantType) return false;
-          const id = doc.id || doc._id;
-          return !ids.size || !id || ids.has(id);
-        });
-      } catch {
-        return [];
-      }
-    }));
+    const loadedPacks = await Promise.all(
+      [...winnersByPack.entries()].map(([pack, ids]) => loadPackWinnerDocuments(pack, ids, wantType))
+    );
 
     const chosen = new Map();
     for (const loaded of loadedPacks) {
