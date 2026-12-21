@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  classMatchesBookFilter,
+  classSourceBook,
   formatSourceLabel,
   getSystemItemPacks,
   getSystemCompendiumPacks,
@@ -9,6 +11,9 @@ import {
   getCompendiumItemDocuments,
   getCompendiumSearchIndex,
   filterCompendiumSearchEntries,
+  listClassSourceBooks,
+  normalizeClassBookFilter,
+  UNKNOWN_CLASS_SOURCE_BOOK,
 } from "../module/helpers/compendium-packs.mjs";
 
 function makePack({ collection, type = "Item", packageType = "system", packageName = "cts-dnd-35", system = "cts-dnd-35", visible = true, label = "", docs = [] }) {
@@ -132,6 +137,37 @@ test("formatSourceLabel cleans Hero Lab and SRD book labels", () => {
   assert.equal(formatSourceLabel("DL - Dragons of Krynn"), "DL: Dragons of Krynn");
   assert.equal(formatSourceLabel("", { uuid: "Compendium.cts-dnd-35.srd-classes.Item.abc" }), "SRD 3.5");
   assert.equal(formatSourceLabel(""), "");
+});
+
+test("class book filters list unique sources and match a selected book", () => {
+  const classes = [
+    { name: "Barbarian", source: "SRD 3.5 Classes" },
+    { name: "Bane of Infidels", source: "Masters of the Wild: A Guidebook to Barbarians, Druids, and Rangers" },
+    { name: "Archivist", source: "Heroes of Horror" },
+    { name: "Ardent", source: "Complete Psionic" },
+    { name: "Homebrew Knight", source: "" },
+    { name: "Homebrew Scout", rawSource: "3.5 - Complete Adventurer" },
+  ];
+  assert.equal(classSourceBook(classes[4]), UNKNOWN_CLASS_SOURCE_BOOK);
+  assert.equal(classSourceBook(classes[5]), "Complete Adventurer");
+  assert.deepEqual(listClassSourceBooks(classes), [
+    "Complete Adventurer",
+    "Complete Psionic",
+    "Heroes of Horror",
+    "Masters of the Wild: A Guidebook to Barbarians, Druids, and Rangers",
+    "SRD 3.5 Classes",
+    UNKNOWN_CLASS_SOURCE_BOOK,
+  ]);
+  assert.equal(normalizeClassBookFilter("all", listClassSourceBooks(classes)), "all");
+  assert.equal(normalizeClassBookFilter("heroes of horror", listClassSourceBooks(classes)), "Heroes of Horror");
+  assert.equal(normalizeClassBookFilter("Missing Book", listClassSourceBooks(classes)), "all");
+  assert.equal(classMatchesBookFilter(classes[2], "all"), true);
+  assert.equal(classMatchesBookFilter(classes[2], "Heroes of Horror"), true);
+  assert.equal(classMatchesBookFilter(classes[2], "Complete Psionic"), false);
+  assert.equal(
+    classes.filter((cls) => classMatchesBookFilter(cls, "Complete Psionic")).map((cls) => cls.name).join(","),
+    "Ardent",
+  );
 });
 
 test("getSystemCompendiumPacks includes Actor packs and isManagedSystemPack excludes world/foreign packs", () => {

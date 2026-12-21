@@ -65,7 +65,13 @@ import { getHouseRules } from "../utils/house-rules.mjs";
 import { promptActorPortrait } from "../helpers/actor-portrait.mjs";
 import { createEmptyGridState, getGridLine, getLineSum, getLineValues, gridHasUnrerolledLowFaces } from "../helpers/ability-grid.mjs";
 import { AbilityGridApp } from "./ability-grid-app.mjs";
-import { formatSourceLabel, getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
+import {
+  classMatchesBookFilter,
+  formatSourceLabel,
+  getCompendiumItemDocuments,
+  listClassSourceBooks,
+  normalizeClassBookFilter,
+} from "../helpers/compendium-packs.mjs";
 import {
   computeFeatSlotBudget,
   evaluateFlawEligibility,
@@ -252,6 +258,7 @@ export class CharacterWizard extends BaseApplication {
       divineWarlock: false,
       classSearch: "",
       classTypeFilter: "all",
+      classBookFilter: "all",
       expandedClassParents: {},
       activeClassUuid: "",
       selectedDomainUuids: [],
@@ -499,6 +506,10 @@ export class CharacterWizard extends BaseApplication {
       : this.classChoices.filter((c) => !isEpicClass(c));
     const rawClassTypeFilter = this.state.classTypeFilter || "all";
     context.classTypeFilter = ["all", "base", "prestige"].includes(rawClassTypeFilter) ? rawClassTypeFilter : "all";
+    const classListForBooks = this._classChoicesMatchingListFilters();
+    context.classBookChoices = listClassSourceBooks(classListForBooks);
+    this.state.classBookFilter = normalizeClassBookFilter(this.state.classBookFilter, context.classBookChoices);
+    context.classBookFilter = this.state.classBookFilter;
     context.classChoicesForSelect = this._filteredClassesList();
     const selectableClassChoices = visibleBaseClasses
       .map((c) => ({ c, check: this._isClassAvailable(c) }))
@@ -2372,7 +2383,7 @@ export class CharacterWizard extends BaseApplication {
     return { ok: false, reason: "Not on this class spell list", spellLevel: documentLevel };
   }
 
-  _filteredClassesList() {
+  _classChoicesMatchingListFilters() {
     const showUnavailable = this._showUnavailableOptions();
     const epicUnlocked = this._epicContentVisible();
     const baseClasses = epicUnlocked
@@ -2391,6 +2402,18 @@ export class CharacterWizard extends BaseApplication {
       list = list.filter((c) => String(c.classType || "base").toLowerCase() !== "prestige");
     } else if (typeFilter === "prestige") {
       list = list.filter((c) => String(c.classType || "").toLowerCase() === "prestige");
+    }
+    return list;
+  }
+
+  _filteredClassesList() {
+    let list = this._classChoicesMatchingListFilters();
+    const bookFilter = normalizeClassBookFilter(
+      this.state.classBookFilter,
+      listClassSourceBooks(list)
+    );
+    if (bookFilter !== "all") {
+      list = list.filter((c) => classMatchesBookFilter(c, bookFilter));
     }
     const selectedUuids = new Set(this._getChosenClasses().map((c) => c.uuid));
     const activeUuid = this.state.activeClassUuid || this._getChosenClasses()[0]?.uuid || "";
@@ -3267,6 +3290,8 @@ export class CharacterWizard extends BaseApplication {
           this.state.classLevels.secondary = Math.max(0, parseInt(el.value) || 0);
         } else if (prop === "classSearch") {
           this.state.classSearch = el.value;
+        } else if (prop === "classBookFilter") {
+          this.state.classBookFilter = el.value || "all";
         } else if (prop === "domainSearch") {
           this.state.domainSearch = el.value;
         } else if (prop === "templateSearch") {

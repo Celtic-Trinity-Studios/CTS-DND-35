@@ -1200,6 +1200,24 @@
   height: 30px;
   padding: 2px 8px;
 }
+.cts-dnd-35.wizard-classic .wizard-class-query-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px 0;
+}
+.cts-dnd-35.wizard-classic .wizard-class-query-row > .form-group {
+  flex: 1 1 220px;
+  margin: 0;
+  min-width: 0;
+}
+.cts-dnd-35.wizard-classic .wizard-class-query-row > .wizard-book-filter {
+  flex: 1 1 260px;
+}
+.cts-dnd-35.wizard-classic .wizard-class-query-row .form-group > label {
+  min-width: 0;
+}
 .cts-dnd-35.wizard-classic .wizard-ability-method-bar {
   display: flex;
   align-items: center;

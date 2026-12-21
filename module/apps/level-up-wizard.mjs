@@ -25,7 +25,13 @@ import {
   specialtyCreatePatch,
 } from "../helpers/skill-specialties.mjs";
 import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
-import { formatSourceLabel, getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
+import {
+  classMatchesBookFilter,
+  formatSourceLabel,
+  getCompendiumItemDocuments,
+  listClassSourceBooks,
+  normalizeClassBookFilter,
+} from "../helpers/compendium-packs.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
 import {
   evaluateFeatPrerequisites,
@@ -129,6 +135,7 @@ export class LevelUpWizard extends BaseApplication {
       divineWarlock: false,
       classSearch: "",
       classTypeFilter: "all",
+      classBookFilter: "all",
       expandedClassParents: {},
       activeClassUuid: "",
       showUnavailable: false,
@@ -1108,6 +1115,12 @@ export class LevelUpWizard extends BaseApplication {
     } else if (classTypeFilter === "prestige") {
       visibleClassChoices = visibleClassChoices.filter((c) => c.isOwned || String(c.classType || "").toLowerCase() === "prestige");
     }
+    context.classBookChoices = listClassSourceBooks(visibleClassChoices);
+    this.state.classBookFilter = normalizeClassBookFilter(this.state.classBookFilter, context.classBookChoices);
+    context.classBookFilter = this.state.classBookFilter;
+    if (context.classBookFilter !== "all") {
+      visibleClassChoices = visibleClassChoices.filter((c) => c.isOwned || classMatchesBookFilter(c, context.classBookFilter));
+    }
     const annotatedClassChoices = visibleClassChoices.map((c) => ({
       ...c,
       isSelected: c.uuid === this.state.selectedClassUuid,
@@ -1741,6 +1754,7 @@ export class LevelUpWizard extends BaseApplication {
       if (!prop) return;
       if (prop === "selectedClassUuid") this.state.selectedClassUuid = el.value;
       else if (prop === "classSearch") this.state.classSearch = el.value;
+      else if (prop === "classBookFilter") this.state.classBookFilter = el.value || "all";
       else if (prop === "domainSearch") this.state.domainSearch = el.value;
       else if (prop === "hpMethod") this.state.hpMethod = el.value;
       else if (prop === "hpManual") this.state.hpManual = Math.max(1, Number(el.value) || 1);

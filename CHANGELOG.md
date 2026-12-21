@@ -7,6 +7,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.113] — 2026-12-21
+
+- Filter the Character Wizard and Level Up class lists by source book with a By Book dropdown
+
 ## [0.14.112] — 2026-12-21
 
 - Add a Skills category to Compendium Search so you can look up what each skill does

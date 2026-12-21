@@ -89,9 +89,20 @@
       <p class="notes" style="margin:0;">Current level: <strong>{{totalLevel}}</strong> | New class level after gain: <strong>{{classLevelAfterGain}}</strong></p>
       {{/if}}
 
-      <div class="form-group">
-        <label>Class Search</label>
-        <input type="text" data-prop="classSearch" value="{{state.classSearch}}" placeholder="Type here to search classes or subclasses" />
+      <div class="wizard-class-query-row">
+        <div class="form-group">
+          <label>Class Search</label>
+          <input type="text" data-prop="classSearch" value="{{state.classSearch}}" placeholder="Type here to search classes or subclasses" />
+        </div>
+        <div class="form-group wizard-book-filter">
+          <label>By Book</label>
+          <select data-prop="classBookFilter" title="Filter classes by source book">
+            <option value="all" {{#if (cts-eq classBookFilter "all")}}selected{{/if}}>All Books</option>
+            {{#each classBookChoices as |book|}}
+            <option value="{{book}}" {{#if (cts-eq book ../classBookFilter)}}selected{{/if}}>{{book}}</option>
+            {{/each}}
+          </select>
+        </div>
       </div>
       <div class="wizard-split">
         <div class="wizard-scroll-list wizard-choice-list">

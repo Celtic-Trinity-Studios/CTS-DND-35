@@ -36,6 +36,68 @@ export function formatSourceLabel(raw, { uuid = "" } = {}) {
   return s;
 }
 
+/** Fallback label for classes whose source book is blank. */
+export const UNKNOWN_CLASS_SOURCE_BOOK = "Unknown";
+
+/**
+ * Book label used by class pickers. Prefers the already-formatted `source`
+ * shown on the class row, then `rawSource`.
+ *
+ * @param {object} [entry]
+ * @returns {string}
+ */
+export function classSourceBook(entry) {
+  const formatted = String(entry?.source || "").replace(/\s+/g, " ").trim();
+  if (formatted) return formatted;
+  const raw = formatSourceLabel(entry?.rawSource, { uuid: entry?.uuid });
+  return raw || UNKNOWN_CLASS_SOURCE_BOOK;
+}
+
+/**
+ * Unique, alphabetized source-book labels from a class list.
+ *
+ * @param {Array<object>} entries
+ * @returns {string[]}
+ */
+export function listClassSourceBooks(entries) {
+  const books = [];
+  const seen = new Set();
+  for (const entry of entries || []) {
+    const book = classSourceBook(entry);
+    const key = book.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    books.push(book);
+  }
+  books.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  return books;
+}
+
+/**
+ * Keep a saved book filter only when it still matches a listed book.
+ *
+ * @param {string} raw
+ * @param {string[]} [books]
+ * @returns {string}
+ */
+export function normalizeClassBookFilter(raw, books = []) {
+  const filter = String(raw || "all").replace(/\s+/g, " ").trim();
+  if (!filter || filter.toLowerCase() === "all") return "all";
+  const match = (books || []).find((book) => String(book || "").toLowerCase() === filter.toLowerCase());
+  return match || "all";
+}
+
+/**
+ * @param {object} entry
+ * @param {string} bookFilter
+ * @returns {boolean}
+ */
+export function classMatchesBookFilter(entry, bookFilter) {
+  const filter = String(bookFilter || "all").replace(/\s+/g, " ").trim();
+  if (!filter || filter.toLowerCase() === "all") return true;
+  return classSourceBook(entry).toLowerCase() === filter.toLowerCase();
+}
+
 function normalizeNameKey(name) {
   return String(name || "").replace(/\s+/g, " ").trim().toLowerCase();
 }
