@@ -7,6 +7,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.109] — 2026-12-21
+
+- Add a world setting that keeps players from moving tokens during combat unless it is their turn
+- The GM can still move any token, and the setting can be turned off for free movement
+
 ## [0.14.108] — 2026-12-21
 
 - Show every damage die on a critical hit, including each multiplied weapon roll

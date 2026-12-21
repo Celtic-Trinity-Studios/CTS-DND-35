@@ -112,6 +112,7 @@ import {
   syncAllTokenDisplayNamesForExistingWorld,
   syncAllTokenSizesForExistingWorld,
 } from "./hooks/token-combat.mjs";
+import { registerCombatTurnMovementHooks } from "./hooks/combat-turn-movement.mjs";
 import {
   monsterKnowledgeApi,
   refreshAllMonsterNames,
@@ -484,6 +485,15 @@ Hooks.once("init", function () {
     default: true,
   });
 
+  game.settings.register("cts-dnd-35", "restrictMovementToCombatTurn", {
+    name: game.i18n.localize("CTSDND35.CombatTurnMovement.EnableName"),
+    hint: game.i18n.localize("CTSDND35.CombatTurnMovement.EnableHint"),
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+  });
+
   game.settings.register("cts-dnd-35", "autoApplyHealthConditions", {
     name: "Auto-apply HP & nonlethal status effects",
     hint: "Automatically applies and clears Staggered, Unconscious, Disabled, Dying, and Dead based on current HP and nonlethal damage (3.5e SRD rules).",
@@ -678,6 +688,7 @@ Hooks.once("init", function () {
   });
 
   registerTokenCombatHooks();
+  registerCombatTurnMovementHooks();
   registerMonsterKnowledgeHooks();
   registerStatusEffectHooks();
   registerCombatTrackerHooks();

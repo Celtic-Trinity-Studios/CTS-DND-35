@@ -473,6 +473,10 @@
     "UserConfig.ErrorNameTimeout": "Timed out waiting for the GM to update your player name.",
     "UserConfig.ErrorNameGeneric": "Could not update player name.",
 
+    "CombatTurnMovement.EnableName": "Restrict player movement to their combat turn",
+    "CombatTurnMovement.EnableHint": "During combat, players in the encounter can move tokens only on their own turn. The GM can still move any token. Turn this off to allow free movement.",
+    "CombatTurnMovement.Blocked": "You can only move your token on your turn during combat.",
+
     "TokenPlacement.AllowName": "Allow players to place their character on the map",
     "TokenPlacement.AllowHint": "Adds a Place on Map button to character sheets and the Token toolbar (and supports dragging owned characters onto the map) when the character is not already on the scene. Routes through the active GM if the player lacks Foundry's Create New Tokens permission.",
     "TokenPlacement.Button": "Place on Map",
