@@ -16,14 +16,25 @@ function titleCase(value) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+function isRollTermObject(value) {
+  return Boolean(value) && typeof value === "object";
+}
+
+function describeNestedTerms(terms) {
+  if (!Array.isArray(terms)) return "";
+  return terms.map((child) => describeRollTerm(child)).filter(Boolean).join(" ");
+}
+
 /**
  * Describe one Foundry roll term, including nested dice.
+ * Critical hits wrap each multiplied copy in a ParentheticalTerm, whose `term`
+ * is the formula string and whose evaluated dice live on `roll.terms`.
  * @param {object} term
  * @returns {string}
  */
 export function describeRollTerm(term) {
   if (!term || typeof term !== "object") return "";
-  if (Array.isArray(term.results) && (term.faces || term.number)) {
+  if (Array.isArray(term.results) && (term.faces || term.number) && !Array.isArray(term.rolls)) {
     const active = term.results.filter((row) => row && row.active !== false && !row.discarded);
     const values = active.map((row) => row.result);
     const count = Math.floor(Number(term.number) || values.length || 0);
@@ -33,18 +44,37 @@ export function describeRollTerm(term) {
     return `${label} [${values.join(", ")}]`;
   }
   if (term.operator) return String(term.operator);
-  if (term.number != null && term.faces == null && !term.results) return String(term.number);
-  const nested = Array.isArray(term.terms)
-    ? term.terms
-    : term.term
-      ? [term.term]
-      : Array.isArray(term.rolls)
-        ? term.rolls.flatMap((roll) => roll?.terms || [])
-        : null;
-  if (nested?.length) {
-    const inner = nested.map((child) => describeRollTerm(child)).filter(Boolean).join(" ");
-    return inner ? `(${inner})` : "";
+  if (term.number != null && term.faces == null && !term.results && !term.roll && !term.fn) {
+    return String(term.number);
   }
+
+  // ParentheticalTerm: `term` is the inner formula string after evaluation.
+  if (isRollTermObject(term.roll) && Array.isArray(term.roll.terms)) {
+    const inner = describeNestedTerms(term.roll.terms);
+    if (inner) return `(${inner})`;
+  }
+  if (isRollTermObject(term.term)) {
+    const inner = Array.isArray(term.term.terms)
+      ? describeNestedTerms(term.term.terms)
+      : describeRollTerm(term.term);
+    if (inner) return `(${inner})`;
+  }
+
+  if (term.fn && Array.isArray(term.rolls) && term.rolls.length) {
+    const args = term.rolls.map((roll) => describeNestedTerms(roll?.terms)).join(", ");
+    if (args.replace(/,/g, "").trim()) return `${term.fn}(${args})`;
+  }
+
+  if (Array.isArray(term.rolls) && term.rolls.some((roll) => Array.isArray(roll?.terms))) {
+    const inner = term.rolls.map((roll) => describeNestedTerms(roll?.terms)).filter(Boolean).join(", ");
+    if (inner) return `{${inner}}`;
+  }
+
+  if (Array.isArray(term.terms) && term.terms.some(isRollTermObject)) {
+    const inner = describeNestedTerms(term.terms);
+    if (inner) return inner;
+  }
+
   if (term.expression) return String(term.expression);
   return "";
 }

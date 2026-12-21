@@ -7,6 +7,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.108] — 2026-12-21
+
+- Show every damage die on a critical hit, including each multiplied weapon roll
+
 ## [0.14.107] — 2026-12-21
 
 - Add Knowledge Devotion to the feat compendium

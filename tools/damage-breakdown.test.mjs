@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   damagePartsForAttack,
   describeDamageRoll,
+  describeRollTerm,
   mitigationSteps,
   resolveAttackDamage,
   resolveEnergyDamage,
@@ -20,6 +21,35 @@ const roll = {
 };
 assert.equal(describeDamageRoll(roll, { formula: "1d8 + 3", total: 8 }), "1d8 [5] + 3 = 8");
 assert.equal(describeDamageRoll(null, { formula: "1d8 + 3", total: 8, manual: true }), "manual 1d8 + 3 = 8");
+
+const greatswordDie = (first, second) => ({
+  number: 2,
+  faces: 6,
+  results: [{ result: first, active: true }, { result: second, active: true }],
+});
+const critCopy = (first, second, bonus) => ({
+  term: `2d6 + ${bonus}`,
+  expression: `(2d6 + ${bonus})`,
+  roll: {
+    terms: [greatswordDie(first, second), { operator: "+" }, { number: bonus }],
+  },
+});
+const critRoll = {
+  total: 15,
+  terms: [critCopy(4, 3, 1), { operator: "+" }, critCopy(2, 4, 1)],
+};
+assert.equal(describeRollTerm(critRoll.terms[0]), "(2d6 [4, 3] + 1)");
+assert.equal(
+  describeDamageRoll(critRoll, { formula: "(2d6 + 1) + (2d6 + 1)", total: 15 }),
+  "(2d6 [4, 3] + 1) + (2d6 [2, 4] + 1) = 15",
+);
+assert.equal(
+  describeDamageRoll({
+    total: 16,
+    terms: [critCopy(5, 2, 1), { operator: "*" }, { number: 2 }],
+  }, { formula: "(2d6 + 1) * 2", total: 16 }),
+  "(2d6 [5, 2] + 1) * 2 = 16",
+);
 
 const vulnerable = applyEnergyToDamage(10, "fire", { vulnerable: { fire: true }, resist: { fire: 4 } });
 assert.equal(vulnerable.afterVulnerability, 15);
