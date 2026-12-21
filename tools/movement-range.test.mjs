@@ -32,12 +32,19 @@ class FakeGraphics {
   constructor() {
     this.destroyed = false;
     this.rects = [];
+    this._pending = null;
   }
   rect(x, y, w, h) {
-    this.rects.push([x, y, w, h]);
+    this._pending = [x, y, w, h];
     return this;
   }
-  fill() { return this; }
+  fill(style) {
+    if (this._pending) {
+      this.rects.push({ box: this._pending, color: style?.color });
+      this._pending = null;
+    }
+    return this;
+  }
   stroke() { return this; }
   destroy() {
     this.destroyed = true;
@@ -117,4 +124,24 @@ test("drawMoveRange draws overlay for owned tokens for a player and any token fo
   assert.equal(npcToken.children.length, 1);
   assert.equal(npcToken.children[0].name, "cts-move-range");
   assert.ok(npcToken.children[0].rects.length > 0);
+});
+
+test("drawMoveRange paints a reddish full-turn band past the land-speed squares", () => {
+  const token = makeToken({ isOwner: true, speed: 10, hover: true });
+  withFoundryGlobals(playerUser, () => {
+    drawMoveRange(token, true);
+  });
+
+  const rects = token.children[0].rects;
+  const moveColor = 0x3a86ff;
+  const fullTurnColor = 0xd64545;
+  const moveRects = rects.filter((rect) => rect.color === moveColor);
+  const fullTurnRects = rects.filter((rect) => rect.color === fullTurnColor);
+  assert.ok(moveRects.length > 0);
+  assert.ok(fullTurnRects.length > 0);
+
+  const chebyshev = (rect) => Math.max(Math.abs(rect.box[0] / 100), Math.abs(rect.box[1] / 100));
+  const maxMove = Math.max(...moveRects.map(chebyshev));
+  const maxFullTurn = Math.max(...fullTurnRects.map(chebyshev));
+  assert.ok(maxFullTurn > maxMove);
 });

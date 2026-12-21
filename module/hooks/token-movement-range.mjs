@@ -1,11 +1,13 @@
 /**
  * Movement range overlay: highlights every square a token can reach with its
- * land speed while the token is hovered. Uses the 3.5e SRD 5-10-5 diagonal rule
- * when that setting is on, and respects walls when Foundry exposes the test.
+ * land speed (move action) and, farther out, with a double move that spends the
+ * whole turn. Uses the 3.5e SRD 5-10-5 diagonal rule when that setting is on,
+ * and respects walls when Foundry exposes the test.
  */
 
 const OVERLAY_NAME = "cts-move-range";
 const MOVE_COLOR = 0x3a86ff;
+const FULL_TURN_COLOR = 0xd64545;
 const FILL_ALPHA = 0.22;
 const LINE_ALPHA = 0.7;
 const LINE_WIDTH = 1.5;
@@ -49,9 +51,9 @@ function blockedByWall(center, grid, fromX, fromY, toX, toY) {
 /**
  * Dijkstra over grid squares relative to the token's starting square.
  * State includes the diagonal parity so the 5-10-5 rule is tracked exactly.
- * @returns {Set<string>} "x,y" offsets (excluding the start square) within budget.
+ * @returns {Map<string, number>} "x,y" offsets (excluding start) to cheapest cost.
  */
-function reachableOffsets(token, budgetFt, feet) {
+function reachableCosts(token, budgetFt, feet) {
   const grid = canvas.grid?.size || 100;
   const center = tokenCenter(token);
   const fiveTenFive = settingEnabled("enforceD35Diagonals");
@@ -59,7 +61,7 @@ function reachableOffsets(token, budgetFt, feet) {
   const best = new Map([[stateKey(0, 0, 0), 0]]);
   const queue = [{ x: 0, y: 0, p: 0, cost: 0 }];
   const wallCache = new Map();
-  const reached = new Set();
+  const reached = new Map();
 
   while (queue.length) {
     let idx = 0;
@@ -94,34 +96,44 @@ function reachableOffsets(token, budgetFt, feet) {
 
       best.set(nk, ncost);
       queue.push({ x: nx, y: ny, p: np, cost: ncost });
-      if (nx !== 0 || ny !== 0) reached.add(`${nx},${ny}`);
+      if (nx !== 0 || ny !== 0) {
+        const key = `${nx},${ny}`;
+        const prev = reached.get(key);
+        if (prev == null || ncost < prev) reached.set(key, ncost);
+      }
     }
   }
   return reached;
 }
 
-function paintCells(graphic, offsets, grid, width = 1, height = 1) {
-  const w = Math.max(1, Math.round(Number(width) || 1));
-  const h = Math.max(1, Math.round(Number(height) || 1));
+function startFootprint(width, height) {
   const startSet = new Set();
-  for (let dx = 0; dx < w; dx++) {
-    for (let dy = 0; dy < h; dy++) startSet.add(`${dx},${dy}`);
+  for (let dx = 0; dx < width; dx++) {
+    for (let dy = 0; dy < height; dy++) startSet.add(`${dx},${dy}`);
   }
+  return startSet;
+}
+
+function expandOffsets(offsets, width, height, startSet) {
   const expanded = new Set();
   for (const key of offsets) {
     const [x, y] = key.split(",").map(Number);
-    for (let dx = 0; dx < w; dx++) {
-      for (let dy = 0; dy < h; dy++) {
+    for (let dx = 0; dx < width; dx++) {
+      for (let dy = 0; dy < height; dy++) {
         const ck = `${x + dx},${y + dy}`;
         if (!startSet.has(ck)) expanded.add(ck);
       }
     }
   }
-  const cells = [...expanded].map((key) => key.split(",").map(Number));
+  return expanded;
+}
+
+function paintCells(graphic, cells, grid, color) {
+  if (!cells.length) return;
   if (typeof graphic.beginFill === "function") {
     // PIXI v7
-    graphic.lineStyle(LINE_WIDTH, MOVE_COLOR, LINE_ALPHA);
-    graphic.beginFill(MOVE_COLOR, FILL_ALPHA);
+    graphic.lineStyle(LINE_WIDTH, color, LINE_ALPHA);
+    graphic.beginFill(color, FILL_ALPHA);
     for (const [x, y] of cells) graphic.drawRect(x * grid, y * grid, grid, grid);
     graphic.endFill();
     return;
@@ -130,9 +142,13 @@ function paintCells(graphic, offsets, grid, width = 1, height = 1) {
   for (const [x, y] of cells) {
     graphic
       .rect(x * grid, y * grid, grid, grid)
-      .fill({ color: MOVE_COLOR, alpha: FILL_ALPHA })
-      .stroke({ width: LINE_WIDTH, color: MOVE_COLOR, alpha: LINE_ALPHA });
+      .fill({ color, alpha: FILL_ALPHA })
+      .stroke({ width: LINE_WIDTH, color, alpha: LINE_ALPHA });
   }
+}
+
+function cellsFromSet(cellSet) {
+  return [...cellSet].map((key) => key.split(",").map(Number));
 }
 
 function removeOverlay(token) {
@@ -187,8 +203,23 @@ export function drawMoveRange(token, active = Boolean(token?.hover)) {
   graphic.ctsOriginKey = originKey;
   token.addChild(graphic);
 
-  const offsets = reachableOffsets(token, speed, feet);
-  paintCells(graphic, offsets, grid, w, h);
+  const costs = reachableCosts(token, speed * 2, feet);
+  const moveOffsets = new Set();
+  const fullTurnOffsets = new Set();
+  for (const [key, cost] of costs) {
+    if (cost <= speed) moveOffsets.add(key);
+    else fullTurnOffsets.add(key);
+  }
+
+  const width = Math.max(1, Math.round(Number(w) || 1));
+  const height = Math.max(1, Math.round(Number(h) || 1));
+  const startSet = startFootprint(width, height);
+  const moveCells = expandOffsets(moveOffsets, width, height, startSet);
+  const fullTurnCells = expandOffsets(fullTurnOffsets, width, height, startSet);
+  for (const key of moveCells) fullTurnCells.delete(key);
+
+  paintCells(graphic, cellsFromSet(fullTurnCells), grid, FULL_TURN_COLOR);
+  paintCells(graphic, cellsFromSet(moveCells), grid, MOVE_COLOR);
 }
 
 function safeDraw(token, active) {

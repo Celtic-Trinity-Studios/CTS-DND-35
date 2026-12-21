@@ -478,7 +478,7 @@ Hooks.once("init", function () {
 
   game.settings.register("cts-dnd-35", "showMoveRange", {
     name: "Show movement range on hover",
-    hint: "Highlights every square a token can reach with its land speed while the token is hovered.",
+    hint: "Highlights squares a token can reach with its land speed in blue, and farther squares it can reach by spending the whole turn on a double move in red.",
     scope: "world",
     config: true,
     type: Boolean,
