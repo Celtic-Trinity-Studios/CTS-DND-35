@@ -3,7 +3,9 @@
  * Zero Foundry globals so everything can be unit-tested directly with Node.
  */
 
-import { experienceForCr, multiclassXpPenalty, expandedThreat, xpRequiredForLevel, xpToReachNextLevel } from "./open-rules.mjs";
+import { effectiveCharacterLevel, experienceForCr, multiclassXpPenalty, expandedThreat, xpRequiredForLevel, xpToReachNextLevel } from "./open-rules.mjs";
+
+export { effectiveCharacterLevel };
 
 export const DEFAULT_HOUSE_RULES = Object.freeze({
   // --- Crits & Fumbles ---
@@ -688,6 +690,15 @@ export function xpToReachNextLevelForCurve(currentLevel, curve = "d35", multipli
   return xpRequiredForCurve(Math.floor(Number(currentLevel) || 1) + 1, curve, multiplier);
 }
 
+/**
+ * XP table level used for advancement. ECL 0 (Zero to Hero) still looks up as level 1.
+ * @param {number} ecl
+ * @returns {number}
+ */
+export function xpLevelFromEcl(ecl) {
+  return Math.max(1, Math.floor(Number(ecl) || 1));
+}
+
 function clampXpPercent(value, fallback = 0) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
@@ -752,6 +763,9 @@ export function normalizeClassXpSplits(classes = [], opts = {}) {
     const xp = Math.max(0, Math.floor(Number(c.xp ?? c.system?.xp) || 0));
     const isCharacter = Boolean(c.isCharacter);
     const isApprentice = !isCharacter && level === 0;
+    const ecl = isCharacter
+      ? xpLevelFromEcl(c.ecl ?? level)
+      : Math.max(1, level);
     let unlockXp = 0;
     let xpNext = 0;
     let ready = false;
@@ -765,13 +779,14 @@ export function normalizeClassXpSplits(classes = [], opts = {}) {
       xpNext = unlockXp;
       ready = xpNext > 0 ? xp >= xpNext : Boolean(c.trained ?? c.system?.trained);
     } else {
-      xpNext = xpToReachNextLevelForCurve(Math.max(1, level), xpCurve, isCharacter ? 1 : multiplier);
+      xpNext = xpToReachNextLevelForCurve(isCharacter ? ecl : Math.max(1, level), xpCurve, isCharacter ? 1 : multiplier);
       ready = xpNext > 0 && xp >= xpNext;
     }
     return {
       id: String(c.id ?? c._id ?? `class-${idx}`),
       name: String(c.name || "Class"),
       level,
+      ecl: isCharacter ? ecl : level,
       xp,
       xpNext,
       unlockXp,

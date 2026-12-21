@@ -53,6 +53,18 @@ export function xpToReachNextLevel(currentLevel) {
 }
 
 /**
+ * 3.5e ECL = class levels + racial Hit Dice + level adjustment.
+ * @param {{ classLevel?: number, racialHd?: number, levelAdjustment?: number }} [parts]
+ * @returns {number}
+ */
+export function effectiveCharacterLevel({ classLevel = 0, racialHd = 0, levelAdjustment = 0 } = {}) {
+  const classes = Math.max(0, Math.floor(Number(classLevel) || 0));
+  const rhd = Math.max(0, Math.floor(Number(racialHd) || 0));
+  const la = Math.max(0, Math.floor(Number(levelAdjustment) || 0));
+  return classes + rhd + la;
+}
+
+/**
  * 3.5e SRD Table 3–6. −20% for each class more than one level behind the highest,
  * after setting aside one favored class.
  * @param {{name: string, level: number}[]} classes

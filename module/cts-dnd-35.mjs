@@ -932,6 +932,12 @@ Hooks.once("ready", async function () {
     console.warn("CTS 3.5e SRD | Unable to sync existing character token images.", err);
   }
   await syncAllCharactersLevelUpStatus();
+  try {
+    const { repairAllCharacterTemplateLevelAdjustments } = await import("./utils/apply-template.mjs");
+    await repairAllCharacterTemplateLevelAdjustments();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Unable to repair template level adjustments.", err);
+  }
 
   if (!game.settings.get("cts-dnd-35", "tokenSizesMigrated")) {
     try {

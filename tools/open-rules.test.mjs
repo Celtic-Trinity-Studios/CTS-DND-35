@@ -15,6 +15,7 @@ import {
   slotLoad,
   sneakDiceForClasses,
   synergyForSkill,
+  effectiveCharacterLevel,
   xpRequiredForLevel,
   xpToReachNextLevel,
 } from "../module/helpers/open-rules.mjs";
@@ -22,7 +23,10 @@ import {
 assert.equal(xpRequiredForLevel(1), 0);
 assert.equal(xpRequiredForLevel(5), 10000);
 assert.equal(xpToReachNextLevel(1), 1000);
+assert.equal(xpToReachNextLevel(4), 10000);
 assert.equal(xpToReachNextLevel(20), 210000);
+assert.equal(effectiveCharacterLevel({ classLevel: 1, levelAdjustment: 3 }), 4);
+assert.equal(effectiveCharacterLevel({ classLevel: 1, racialHd: 2, levelAdjustment: 1 }), 4);
 
 // 3.5e SRD Table 3-6: favored class is excluded before comparing remaining classes
 assert.deepEqual(multiclassXpPenalty([{ name: "Fighter", level: 5 }, { name: "Wizard", level: 2 }], "fighter"), {

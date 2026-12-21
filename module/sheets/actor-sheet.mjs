@@ -70,7 +70,7 @@ import {
 } from "../helpers/skill-specialties.mjs";
 import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
-import { promptApplyTemplate, promptDeleteTemplate, revertTemplateFromActor } from "../utils/apply-template.mjs";
+import { promptApplyTemplate, promptDeleteTemplate, repairActorTemplateLevelAdjustment, revertTemplateFromActor } from "../utils/apply-template.mjs";
 import { buildClassXpTable, buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
@@ -148,6 +148,13 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
   /** @override */
   async getData() {
+    if (this.actor?.isOwner || game.user?.isGM) {
+      try {
+        await repairActorTemplateLevelAdjustment(this.actor);
+      } catch (err) {
+        console.warn("CTS 3.5e SRD | Unable to repair template level adjustment.", err);
+      }
+    }
     const context = await super.getData();
 
     // Add the actor's data to context for easier access in templates

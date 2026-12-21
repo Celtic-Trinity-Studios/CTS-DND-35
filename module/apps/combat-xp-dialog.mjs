@@ -11,8 +11,8 @@ import {
   isCombatantDefeated,
   xpForCombatant,
 } from "../helpers/combat-xp.mjs";
-import { splitXpByClassPercentage, xpToReachNextLevelForCurve } from "../helpers/house-rules.mjs";
-import { applyActorXpGain, getActorClassXpInputs, getActorLaBuyoffXp, getActorSpellCraftingPool, getActorXpSplitInputs, getClassXpOptions, getActorLaBuyoffPercent } from "../utils/class-xp.mjs";
+import { splitXpByClassPercentage, xpLevelFromEcl, xpToReachNextLevelForCurve } from "../helpers/house-rules.mjs";
+import { applyActorXpGain, getActorClassXpInputs, getActorEffectiveCharacterLevel, getActorLaBuyoffXp, getActorSpellCraftingPool, getActorXpSplitInputs, getClassXpOptions, getActorLaBuyoffPercent } from "../utils/class-xp.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 
@@ -35,7 +35,8 @@ function _buildRecipientRow(id, actor, included, inCombat) {
   const currentXp = classLevelXp
     ? getActorClassXpInputs(actor).reduce((sum, c) => sum + c.xp, 0) + getActorSpellCraftingPool(actor) + getActorLaBuyoffXp(actor)
     : Math.max(0, Math.floor(Number(details.level?.xp) || 0));
-  const xpNext = Math.max(0, Math.floor(Number(details.level?.xpNext) || 0)) || xpToReachNextLevelForCurve(level, getHouseRules().xpCurve, 1);
+  const ecl = xpLevelFromEcl(getActorEffectiveCharacterLevel(actor) || level);
+  const xpNext = Math.max(0, Math.floor(Number(details.level?.xpNext) || 0)) || xpToReachNextLevelForCurve(ecl, getHouseRules().xpCurve, 1);
   const multiclassPenaltyPct = Math.max(0, Math.floor(Number(details.xpPenalty?.percent) || 0));
   return {
     id,

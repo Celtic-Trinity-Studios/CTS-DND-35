@@ -86,7 +86,10 @@
           <td class="col-class">
             <div class="cts-class-xp-name-wrap">
               <span class="cts-class-xp-pool-icon" aria-hidden="true"><i class="fas fa-user"></i></span>
-              <span class="cts-class-xp-pool-name" title="XP that counts toward the next character level">Character XP</span>
+              <span class="cts-class-xp-pool-name" title="XP that counts toward the next character level{{#if classXp.levelAdjustment}} (ECL {{classXp.ecl}}){{/if}}">Character XP</span>
+              {{#if classXp.ecl}}{{#if classXp.levelAdjustment}}
+              <span class="cts-class-xp-pool-tag" title="Effective character level: class levels + racial Hit Dice + level adjustment">ECL {{classXp.ecl}}</span>
+              {{/if}}{{/if}}
               {{#if classXp.characterRow.ready}}
               <button type="button" class="cts-class-ready-badge open-levelup" title="Enough XP to advance — click to level up">Level Up</button>
               {{/if}}
@@ -103,7 +106,7 @@
                   {{#if classXp.characterRow.ready}}Ready!{{else}}({{classXp.characterRow.xpRemainingFormatted}} left){{/if}}
                 </span>
               </div>
-              <div class="cts-class-xp-progress" title="Level {{classXp.characterRow.level}} → {{classXp.characterRow.nextLevel}}: {{classXp.characterRow.progressPct}}%">
+              <div class="cts-class-xp-progress" title="ECL {{classXp.characterRow.ecl}} → next: {{classXp.characterRow.progressPct}}%">
                 <div class="cts-class-xp-progress-fill {{#if classXp.characterRow.ready}}is-ready{{/if}}" style="width: {{classXp.characterRow.progressPct}}%;"></div>
               </div>
             </div>

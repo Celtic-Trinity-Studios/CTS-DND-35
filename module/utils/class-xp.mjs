@@ -6,9 +6,11 @@
 import {
   XP_CURVE_LABELS,
   computeClassUnlockCost,
+  effectiveCharacterLevel,
   equalPercentages,
   normalizeClassXpSplits,
   splitXpByClassPercentage,
+  xpLevelFromEcl,
   xpRequiredForCurve,
   xpToReachNextLevelForCurve,
 } from "../helpers/house-rules.mjs";
@@ -53,12 +55,57 @@ export function getActorLevelXpPercent(actor) {
   return clampPercent(raw, 100);
 }
 
-export function getActorLevelAdjustment(actor) {
-  return clampXp(actor?.system?.details?.levelAdjustment);
+function templateSnapshotRecordedLevelAdjustment(item) {
+  const snap = item?.system?.snapshot;
+  return Boolean(snap && typeof snap === "object" && Object.prototype.hasOwnProperty.call(snap, "system.details.levelAdjustment"));
 }
 
-export function laBuyoffStepCost(level, la) {
-  const ecl = Math.max(0, Math.floor(Number(level) || 0)) + Math.max(0, Math.floor(Number(la) || 0));
+export function templateLevelAdjustmentDelta(item) {
+  const delta = Math.max(0, Math.floor(Number(item?.system?.levelAdjustmentDelta) || 0));
+  if (delta) return delta;
+  const match = String(item?.system?.levelAdjustment || "").match(/\+(\d+)/);
+  return match ? Math.max(0, Math.floor(Number(match[1]) || 0)) : 0;
+}
+
+/**
+ * LA from applied templates that were applied before template LA was written
+ * onto the actor. After a repair, those snapshots include `system.details.levelAdjustment`.
+ * @param {Actor|object} actor
+ * @returns {number}
+ */
+export function getUnrecordedAppliedTemplateLevelAdjustment(actor) {
+  let sum = 0;
+  for (const item of actor?.items ?? []) {
+    if (item?.type !== "template") continue;
+    const applied = item.system?.applied === true || item.system?.applied === "true";
+    if (!applied) continue;
+    if (templateSnapshotRecordedLevelAdjustment(item)) continue;
+    sum += templateLevelAdjustmentDelta(item);
+  }
+  return sum;
+}
+
+export function getActorRacialHd(actor) {
+  return clampXp(actor?.system?.details?.racialHd);
+}
+
+export function getActorLevelAdjustment(actor) {
+  const stored = clampXp(actor?.system?.details?.levelAdjustment);
+  if (stored > 0) return stored;
+  return getUnrecordedAppliedTemplateLevelAdjustment(actor);
+}
+
+export function getActorEffectiveCharacterLevel(actor) {
+  const classLevel = Math.max(0, Math.floor(Number(actor?.system?.details?.level?.value) || 0));
+  return effectiveCharacterLevel({
+    classLevel,
+    racialHd: getActorRacialHd(actor),
+    levelAdjustment: getActorLevelAdjustment(actor),
+  });
+}
+
+export function laBuyoffStepCost(level, la, racialHd = 0) {
+  const ecl = effectiveCharacterLevel({ classLevel: level, racialHd, levelAdjustment: la });
   return Math.max(0, ecl - 1) * 1000;
 }
 
@@ -99,6 +146,7 @@ export function getActorClassXpInputs(actor) {
 export function getActorCharacterXpInput(actor) {
   const hr = getHouseRules();
   const level = Math.max(0, Math.floor(Number(actor?.system?.details?.level?.value) || 0));
+  const ecl = xpLevelFromEcl(getActorEffectiveCharacterLevel(actor) || level);
   const xp = clampXp(actor?.system?.details?.level?.xp);
   const storedPercent = getActorLevelXpPercent(actor);
   return {
@@ -107,9 +155,10 @@ export function getActorCharacterXpInput(actor) {
     img: "",
     hitDie: "",
     level,
+    ecl,
     xp,
     xpPercent: storedPercent,
-    xpNext: xpToReachNextLevelForCurve(Math.max(1, level), hr.xpCurve, 1),
+    xpNext: xpToReachNextLevelForCurve(ecl, hr.xpCurve, 1),
     isCharacter: true,
   };
 }
@@ -143,7 +192,7 @@ export function getActorClassXpSummary(actor) {
     const isCharacter = r.id === CHARACTER_XP_SPLIT_ID;
     const isApprentice = Boolean(r.isApprentice) && !isCharacter;
     const xpCurrent = isCharacter
-      ? xpRequiredForCurve(Math.max(1, r.level), xpCurve, 1)
+      ? xpRequiredForCurve(Math.max(1, r.ecl || r.level), xpCurve, 1)
       : (isApprentice ? 0 : xpRequiredForCurve(Math.max(1, r.level), xpCurve, multiplier));
     const nextLevel = isApprentice ? 1 : Math.max(1, r.level) + 1;
     const span = Math.max(1, r.xpNext - xpCurrent);
@@ -173,7 +222,9 @@ export function getActorClassXpSummary(actor) {
   const laXp = getActorLaBuyoffXp(actor);
   const la = getActorLevelAdjustment(actor);
   const level = Math.max(0, Math.floor(Number(actor?.system?.details?.level?.value) || 0));
-  const nextBuyoffCost = la > 0 ? laBuyoffStepCost(level, la) : 0;
+  const racialHd = getActorRacialHd(actor);
+  const ecl = effectiveCharacterLevel({ classLevel: level, racialHd, levelAdjustment: la });
+  const nextBuyoffCost = la > 0 ? laBuyoffStepCost(level, la, racialHd) : 0;
   const totalXp = classTotalXp + poolXp + laXp;
   const readyClasses = classLevelXp ? enriched.filter((r) => r.ready) : [];
   const multiplierLabel = Number.isInteger(multiplier) ? `${multiplier}×` : `${multiplier}×`;
@@ -208,6 +259,8 @@ export function getActorClassXpSummary(actor) {
     requireTrainerForNewClass: classLevelXp && opts.requireTrainerForNewClass,
     classUnlockXpBase: opts.classUnlockXpBase,
     levelAdjustment: la,
+    racialHd,
+    ecl,
     nextBuyoffCost,
     nextBuyoffCostFormatted: nextBuyoffCost.toLocaleString("en-US"),
     buyoffReady: nextBuyoffCost > 0 && laXp >= nextBuyoffCost,

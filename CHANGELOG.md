@@ -7,6 +7,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.122] — 2026-12-21
+
+- Creature templates such as Half-Dragon now add their level adjustment to the character
+- Character XP uses ECL (class levels + racial Hit Dice + level adjustment), so a 1st-level Half-Dragon needs 10,000 XP to advance and starts at the ECL 4 total of 6,000 XP
+- Already-applied templates pick up missing level adjustment when the sheet or world loads
+
 ## [0.14.121] — 2026-12-21
 
 - Compendium search and the character, level-up, and add-item lists stay responsive after a large import

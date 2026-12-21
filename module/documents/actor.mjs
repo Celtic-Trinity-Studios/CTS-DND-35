@@ -26,10 +26,11 @@ import {
   createTypedBonusPool,
   hasExplicitNpcXp,
   monsterXpForCr,
+  xpLevelFromEcl,
   xpToReachNextLevelForCurve,
 } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
-import { getActorClassXpSummary } from "../utils/class-xp.mjs";
+import { getActorClassXpSummary, getActorEffectiveCharacterLevel } from "../utils/class-xp.mjs";
 import { resetActorEffectBuckets } from "../helpers/modifier-pipeline.mjs";
 import { resolveBuffModifierTypes } from "../helpers/spell-automation.mjs";
 import {
@@ -809,7 +810,9 @@ export class CTSDND35Actor extends Actor {
     const hr = getHouseRules();
     const level = Math.max(0, Math.floor(Number(systemData.details?.level?.value) || 0));
     const isFreeLevel1 = level === 0 && Boolean(actorData.getFlag?.("cts-dnd-35", "level0PendingFreeLevel1"));
-    systemData.details.level.xpNext = isFreeLevel1 ? 0 : xpToReachNextLevelForCurve(Math.max(1, level), hr.xpCurve, 1);
+    const ecl = getActorEffectiveCharacterLevel(actorData);
+    systemData.details.ecl = ecl;
+    systemData.details.level.xpNext = isFreeLevel1 ? 0 : xpToReachNextLevelForCurve(xpLevelFromEcl(ecl || level), hr.xpCurve, 1);
     const classItems = actorData.items.filter((item) => item.type === "class");
     const classes = classItems.map((item) => ({ name: item.name, level: item.system?.level || 0 }));
     const favored = systemData.details?.favoredClass || systemData.details?.racialFavoredClass || "";

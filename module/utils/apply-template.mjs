@@ -8,6 +8,9 @@ import {
   buildTemplateRevert,
   normalizeTemplateSystem,
 } from "../helpers/creature-templates.mjs";
+import { xpRequiredForCurve } from "../helpers/house-rules.mjs";
+import { getHouseRules } from "./house-rules.mjs";
+import { getActorEffectiveCharacterLevel, templateLevelAdjustmentDelta } from "./class-xp.mjs";
 
 function escapeHtml(value) {
   const s = String(value ?? "");
@@ -44,11 +47,103 @@ export async function applyTemplateToActor(actor, templateItem, { rename = true,
     "system.snapshot": snapshot,
   });
 
+  if (applyStats) {
+    await raiseCharacterXpToEclFloor(actor, templateItem);
+  }
+
   const msg = changes.length
     ? `Applied template "${templateItem.name}" to ${actor.name} (${changes.length} change${changes.length === 1 ? "" : "s"}).`
     : `Marked template "${templateItem.name}" as applied on ${actor.name}.`;
   ui.notifications?.info(msg);
   return { ok: true, changes, warnings };
+}
+
+function isInheritedTemplate(templateItem) {
+  const kind = String(templateItem?.system?.templateKind || "inherited").trim().toLowerCase();
+  return kind !== "acquired";
+}
+
+/**
+ * Inherited LA raises ECL, so a character below that ECL's minimum XP is brought up to it.
+ * Acquired templates increase ECL without granting the missing XP.
+ *
+ * @param {Actor} actor
+ * @param {Item} [templateItem]
+ */
+export async function raiseCharacterXpToEclFloor(actor, templateItem = null) {
+  if (!actor || actor.type !== "character") return;
+  if (templateItem && !isInheritedTemplate(templateItem)) return;
+  const ecl = Math.max(1, getActorEffectiveCharacterLevel(actor));
+  const floor = xpRequiredForCurve(ecl, getHouseRules().xpCurve, 1);
+  const current = Math.max(0, Math.floor(Number(actor.system?.details?.level?.xp) || 0));
+  if (current >= floor) return;
+  await actor.update({ "system.details.level.xp": floor });
+}
+
+/**
+ * Write LA from already-applied templates that never recorded it, then raise
+ * inherited-template characters to the matching ECL XP floor.
+ *
+ * @param {Actor} actor
+ * @returns {Promise<boolean>} Whether the actor was updated.
+ */
+export async function repairActorTemplateLevelAdjustment(actor) {
+  if (!actor || (actor.type !== "character" && actor.type !== "npc")) return false;
+  if (!actor.isOwner && !game.user?.isGM) return false;
+
+  const missing = [];
+  for (const item of actor.items ?? []) {
+    if (item?.type !== "template") continue;
+    const applied = item.system?.applied === true || item.system?.applied === "true";
+    if (!applied) continue;
+    const snap = item.system?.snapshot && typeof item.system.snapshot === "object" ? item.system.snapshot : {};
+    if (Object.prototype.hasOwnProperty.call(snap, "system.details.levelAdjustment")) continue;
+    const delta = templateLevelAdjustmentDelta(item);
+    if (!delta) continue;
+    missing.push({ item, delta, snap });
+  }
+  if (!missing.length) return false;
+
+  const stored = Math.max(0, Math.floor(Number(actor.system?.details?.levelAdjustment) || 0));
+  const missingTotal = missing.reduce((sum, row) => sum + row.delta, 0);
+  const shouldAdd = stored === 0;
+  let la = shouldAdd ? 0 : stored;
+  const itemUpdates = [];
+  for (const row of missing) {
+    const prevLa = shouldAdd ? la : Math.max(0, stored - missingTotal);
+    if (shouldAdd) la += row.delta;
+    itemUpdates.push({
+      _id: row.item.id,
+      "system.snapshot": { ...row.snap, "system.details.levelAdjustment": prevLa },
+    });
+  }
+
+  if (shouldAdd) await actor.update({ "system.details.levelAdjustment": la });
+  if (itemUpdates.length) await actor.updateEmbeddedDocuments("Item", itemUpdates);
+  if (actor.type === "character") await raiseInheritedTemplateXpFloor(actor);
+  return true;
+}
+
+async function raiseInheritedTemplateXpFloor(actor) {
+  const inheritedApplied = Array.from(actor.items ?? []).some((item) => {
+    if (item?.type !== "template") return false;
+    const applied = item.system?.applied === true || item.system?.applied === "true";
+    return applied && isInheritedTemplate(item) && templateLevelAdjustmentDelta(item) > 0;
+  });
+  if (!inheritedApplied) return;
+  await raiseCharacterXpToEclFloor(actor);
+}
+
+export async function repairAllCharacterTemplateLevelAdjustments() {
+  if (!game.user?.isGM) return;
+  for (const actor of game.actors ?? []) {
+    if (actor.type !== "character" && actor.type !== "npc") continue;
+    try {
+      await repairActorTemplateLevelAdjustment(actor);
+    } catch (err) {
+      console.warn(`CTS 3.5e SRD | Unable to repair template LA on ${actor.name}:`, err);
+    }
+  }
 }
 
 /**

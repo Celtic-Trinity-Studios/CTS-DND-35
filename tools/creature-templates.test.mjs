@@ -53,7 +53,7 @@ function makeGoblin() {
           burrow: { base: 0 },
         },
       },
-      details: { cr: "1/3", creatureType: "Humanoid", creatureSubtype: "Goblinoid" },
+      details: { cr: "1/3", creatureType: "Humanoid", creatureSubtype: "Goblinoid", levelAdjustment: 0 },
       traits: {
         size: "sm",
         type: "Humanoid",
@@ -117,6 +117,7 @@ test("Half-Dragon applies cleanly and reverts to exact original goblin", () => {
   assert.equal(res.updates["system.traits.type"], "Dragon");
   assert.equal(res.updates["system.traits.subtype"], "Goblinoid, Augmented Humanoid");
   assert.equal(res.updates["system.details.cr"], "3"); // 1/3 + 2, min 3
+  assert.equal(res.updates["system.details.levelAdjustment"], 3);
   assert.equal(res.updates["system.abilities.str.value"], 19);
   assert.equal(res.updates["system.abilities.con.value"], 14);
   assert.equal(res.updates["system.abilities.int.value"], 12);

@@ -510,6 +510,15 @@ export function buildTemplateApplication(actorData, templateItem, { rename = tru
     }
   }
 
+  // Level adjustment (PCs; also stored on NPCs that track details.levelAdjustment)
+  if (tpl.levelAdjustmentDelta) {
+    const prevLa = Math.max(0, toInt(sys.details?.levelAdjustment, 0));
+    const nextLa = Math.max(0, prevLa + tpl.levelAdjustmentDelta);
+    if (nextLa !== prevLa) {
+      record("system.details.levelAdjustment", nextLa, `Level Adjustment: ${prevLa} → ${nextLa}`);
+    }
+  }
+
   // CR (NPCs)
   if (isNpc) {
     const crDelta = resolveEffectiveCrDelta(tpl, hd);

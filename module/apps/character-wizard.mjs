@@ -65,7 +65,8 @@ import {
 import { gpToCp, walletFromCp, walletToCp } from "../utils/currency.mjs";
 import { groupClassesWithVariants, isVariantClass } from "../helpers/srd-variant-classes.mjs";
 import { TEMPLATE_KINDS, formatTemplateSummary, normalizeTemplateSystem } from "../helpers/creature-templates.mjs";
-import { applyTemplateToActor, revertTemplateFromActor } from "../utils/apply-template.mjs";
+import { applyTemplateToActor, raiseCharacterXpToEclFloor, revertTemplateFromActor } from "../utils/apply-template.mjs";
+import { templateLevelAdjustmentDelta } from "../utils/class-xp.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { promptActorPortrait } from "../helpers/actor-portrait.mjs";
 import { createEmptyGridState, getGridLine, getLineSum, getLineValues, gridHasUnrerolledLowFaces } from "../helpers/ability-grid.mjs";
@@ -3755,6 +3756,11 @@ export class CharacterWizard extends BaseApplication {
       name: basics.name,
       "system.details.race": raceDef ? raceDef.label : basics.race,
       "system.details.customRaceAbilities": isCustomRace ? foundry.utils.deepClone(raceDef.abilities) : null,
+      "system.details.levelAdjustment": Math.max(0, Math.floor(Number(raceDef?.la) || 0))
+        + this.actor.items
+          .filter((item) => item.type === "template" && (item.system?.applied === true || item.system?.applied === "true"))
+          .reduce((sum, item) => sum + templateLevelAdjustmentDelta(item), 0),
+      "system.details.racialHd": Math.max(0, Math.floor(Number(raceDef?.rhd) || 0)),
       "system.details.gender": basics.gender || "male",
       "system.details.alignment": basics.alignment,
       "system.details.deity": basics.deity,
@@ -4028,6 +4034,9 @@ export class CharacterWizard extends BaseApplication {
           await applyTemplateToActor(this.actor, embedded, { rename: shouldRename, applyStats: true });
         }
       }
+    }
+    if (this.actor.type === "character") {
+      await raiseCharacterXpToEclFloor(this.actor);
     }
 
     await this.actor.setFlag("cts-dnd-35", CHARACTER_WIZARD_FLAG, nextCharacterWizardFlagAfterApply(this.actor, {

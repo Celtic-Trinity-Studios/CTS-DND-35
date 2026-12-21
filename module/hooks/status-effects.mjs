@@ -4,7 +4,8 @@
  */
 
 import { CTSDND35 } from "../helpers/config.mjs";
-import { computeDeathThreshold, getClassLevelUpStatus, xpToReachNextLevelForCurve } from "../helpers/house-rules.mjs";
+import { computeDeathThreshold, getClassLevelUpStatus, xpLevelFromEcl, xpToReachNextLevelForCurve } from "../helpers/house-rules.mjs";
+import { getActorEffectiveCharacterLevel } from "../utils/class-xp.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { applyClassXpGain, getClassXpOptions, syncActorTotalXpFromClasses } from "../utils/class-xp.mjs";
 import { getItemAndActorFromHookArgs, getUpdateItemHookContext } from "../utils/item-hook-args.mjs";
@@ -362,7 +363,8 @@ export async function syncCharacterLevelUpStatus(actor) {
   } else {
     const xp = actor.system?.details?.level?.xp ?? 0;
     const level = _getCharacterLevel(actor);
-    const xpNext = xpToReachNextLevelForCurve(Math.max(1, level), hr.xpCurve, 1);
+    const ecl = xpLevelFromEcl(getActorEffectiveCharacterLevel(actor) || level);
+    const xpNext = xpToReachNextLevelForCurve(ecl, hr.xpCurve, 1);
     want = isReadyToLevelUp({ xp, level, xpNext });
   }
   const cur = Boolean(actor.system?.details?.status?.conditions?.[LEVEL_UP_STATUS_KEY]);
@@ -420,7 +422,8 @@ export function registerStatusEffectHooks() {
         const hr = getHouseRules();
         const nextXp = Math.max(0, Math.floor(Number(foundry.utils.getProperty(changed, "system.details.level.xp")) || 0));
         const lvl = _getCharacterLevel(actor);
-        const xpNext = xpToReachNextLevelForCurve(Math.max(1, lvl), hr.xpCurve, 1);
+        const ecl = xpLevelFromEcl(getActorEffectiveCharacterLevel(actor) || lvl);
+        const xpNext = xpToReachNextLevelForCurve(ecl, hr.xpCurve, 1);
         const wantLevelUp = isReadyToLevelUp({ xp: nextXp, level: lvl, xpNext });
         const curLevelUp = Boolean(actor.system?.details?.status?.conditions?.[LEVEL_UP_STATUS_KEY]);
         if (wantLevelUp !== curLevelUp) {

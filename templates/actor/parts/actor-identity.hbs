@@ -55,7 +55,7 @@
       <p class="cts-hint-block"><strong>Zero to Hero:</strong> Next level (Level 1) is free — choose a standard class when ready. (+2 stat points per level up to Level 12, max +1 per stat.)</p>
       {{else}}
       {{#unless classLevelXp}}
-      <p class="cts-hint-block">Next level at {{system.details.level.xpNext}} XP.</p>
+      <p class="cts-hint-block">Next level at {{system.details.level.xpNext}} XP{{#if system.details.ecl}} (ECL {{system.details.ecl}}){{/if}}.</p>
       {{/unless}}
       {{/if}}
       {{#if system.details.xpMulticlassHint}}

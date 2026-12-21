@@ -33,6 +33,7 @@ import {
   normalizeHouseRules,
   parseCrNumber,
   splitXpByClassPercentage,
+  xpLevelFromEcl,
   xpRequiredForCurve,
   xpToReachNextLevelForCurve,
 } from "../module/helpers/house-rules.mjs";
@@ -459,6 +460,18 @@ assert.deepEqual(equalPercentages(3), [34, 33, 33]);
   assert.equal(xpRequiredForCurve(2, "pf1Slow"), 3000);
   assert.equal(xpRequiredForCurve(20, "pf1Medium"), 3600000);
   assert.equal(xpToReachNextLevelForCurve(1, "pf1Medium", 1.5), 3000);
+  assert.equal(xpLevelFromEcl(4), 4);
+  assert.equal(xpRequiredForCurve(4, "d35"), 6000);
+  assert.equal(xpToReachNextLevelForCurve(4, "d35"), 10000);
+
+{
+  const halfDragon = normalizeClassXpSplits([
+    { id: "__character__", name: "Character XP", level: 1, ecl: 4, xp: 6000, isCharacter: true },
+  ]);
+  assert.equal(halfDragon.rows[0].xpNext, 10000);
+  assert.equal(halfDragon.rows[0].ready, false);
+  assert.equal(halfDragon.rows[0].ecl, 4);
+}
 
   assert.equal(monsterXpForCr("1/3", "d35"), 100);
   assert.equal(monsterXpForCr("1/3", "pf1Medium"), 135);
