@@ -7,6 +7,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.117] — 2026-12-21
+
+- Imported and world content shows up in Search Compendiums and in the character and level-up wizards, including classes, feats, spells, domains, races, and gear
+- Search refreshes after items or compendiums are added, so newly imported entries can be found without reloading
+
 ## [0.14.116] — 2026-12-21
 
 - Knowledge (Local) can be split into regional skills such as Knowledge (Local) (Thesk)

@@ -242,4 +242,16 @@ export function registerCompendiumSearchHooks() {
   Hooks.once("ready", () => {
     schedule();
   });
+
+  const invalidateIfIndexed = (doc) => {
+    if (!doc) return;
+    CompendiumSearchApp.invalidateCache();
+  };
+  Hooks.on("createItem", invalidateIfIndexed);
+  Hooks.on("updateItem", invalidateIfIndexed);
+  Hooks.on("deleteItem", invalidateIfIndexed);
+  Hooks.on("createActor", invalidateIfIndexed);
+  Hooks.on("updateActor", invalidateIfIndexed);
+  Hooks.on("deleteActor", invalidateIfIndexed);
+  Hooks.on("updateCompendium", () => CompendiumSearchApp.invalidateCache());
 }

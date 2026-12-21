@@ -10,6 +10,7 @@ import {
   getCompendiumItemIndex,
   getCompendiumItemDocuments,
   getCompendiumSearchIndex,
+  appendWorldSearchEntries,
   filterCompendiumSearchEntries,
   listClassSourceBooks,
   normalizeClassBookFilter,
@@ -94,6 +95,28 @@ test("getCompendiumItemIndex deduplicates by normalized name preferring preferre
   assert.equal(rows[0].uuid, "Compendium.cts-dnd-35-local-hl.hl-spells.Item.mod1");
   assert.equal(rows[1].entry.name, "Orb of Fire");
   assert.equal(rows[1].uuid, "Compendium.cts-dnd-35-local-hl.hl-spells.Item.mod2");
+});
+
+test("world import packs stay searchable and world items fill gaps the packs do not cover", async () => {
+  const importClasses = makePack({
+    collection: "world.cts-35e-item-class",
+    packageType: "world",
+    packageName: "world",
+    system: "cts-dnd-35",
+    label: "3.5e Classes",
+    docs: [{ _id: "imp1", name: "Imported Class", type: "class", system: { source: "Test Book", classType: "prestige" } }],
+  });
+  const index = await getCompendiumSearchIndex([importClasses]);
+  assert.equal(index.length, 1);
+  assert.equal(index[0].name, "Imported Class");
+  assert.equal(index[0].packLabel, "3.5e Classes");
+
+  const merged = appendWorldSearchEntries(index, [
+    { name: "Imported Class", type: "class", uuid: "Item.worlddup" },
+    { name: "World Only Class", type: "class", uuid: "Item.worldonly", system: { source: "Homebrew" } },
+  ], "Item");
+  assert.equal(merged.some((entry) => entry.name === "World Only Class" && entry.packLabel === "World"), true);
+  assert.equal(merged.filter((entry) => entry.name === "Imported Class").length, 1);
 });
 
 test("getCompendiumItemDocuments skips hydrating packs with no matching itemType", async () => {

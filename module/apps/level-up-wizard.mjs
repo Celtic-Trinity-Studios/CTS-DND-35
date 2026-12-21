@@ -57,7 +57,8 @@ import {
   isEpicSpell,
   normalizeClassSkillKeys,
   parseHitDieSides,
-  evaluateClassAvailability
+  evaluateClassAvailability,
+  normalizeClassRequirements
 } from "../helpers/progression-rules.mjs";
 import {
   canGmOverrideRequirements,
@@ -116,6 +117,7 @@ import {
   resolveDomainData,
   sumDomainAllowance,
 } from "../helpers/domains.mjs";
+import { loadDomainChoiceDocuments } from "../helpers/domain-choices.mjs";
 import { groupClassesWithVariants, isVariantClass } from "../helpers/srd-variant-classes.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
@@ -271,7 +273,7 @@ export class LevelUpWizard extends BaseApplication {
         hydrateSpecialClassSystem(doc.name, system);
         return system.spellcasting?.type || "none";
       })(),
-      requirements: doc.system?.requirements || {}
+      requirements: normalizeClassRequirements(doc.system?.requirements)
     })).sort((a, b) => a.name.localeCompare(b.name));
     this.classSkillMap = Object.fromEntries(this.classChoices.map((c) => [c.uuid, c.classSkills]));
   }
@@ -331,33 +333,7 @@ export class LevelUpWizard extends BaseApplication {
   async _loadDomainChoices() {
     if (this._domainsLoaded) return;
     this._domainsLoaded = true;
-    const docs = [];
-    const seen = new Set();
-    const packs = Array.from(game.packs ?? [])
-      .filter((p) => (p.documentName === "Item" || p.metadata?.type === "Item") && /domain/i.test(String(p.collection || p.metadata?.id || p.metadata?.name || "")))
-      .sort((a, b) => {
-        const aCore = a.collection === "cts-dnd-35.srd-domains" ? 0 : 1;
-        const bCore = b.collection === "cts-dnd-35.srd-domains" ? 0 : 1;
-        return aCore - bCore || String(a.collection).localeCompare(String(b.collection));
-      });
-    for (const pack of packs) {
-      try {
-        const packDocs = await pack.getDocuments();
-        for (const d of packDocs) {
-          if (!isDomainItem(d)) continue;
-          const key = `${String(d.name || "").trim().toLowerCase()}::${String(d.system?.source || "").trim().toLowerCase()}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          docs.push(d);
-        }
-      } catch (err) {
-        console.warn(`CTS 3.5e | Failed loading domain pack ${pack.collection}:`, err);
-      }
-    }
-    for (const d of Array.from(game.items ?? [])) {
-      if (!isDomainItem(d)) continue;
-      docs.push(d);
-    }
+    const docs = await loadDomainChoiceDocuments();
     this.domainChoices = docs
       .map((doc) => {
         const resolved = resolveDomainData(doc, CTSDND35.skills);

@@ -57,7 +57,7 @@ export function isEpicClass(cls) {
   if (EPIC_TYPE_TOKEN_RX.test(String(classType || ""))) return true;
   const source = cls.rawSource ?? cls.system?.source ?? cls.source ?? "";
   if (EPIC_CLASS_SOURCE_RX.test(String(source))) return true;
-  const reqEpic = String(cls.system?.requirements?.req_epic_feat ?? cls.requirements?.req_epic_feat ?? "").trim();
+  const reqEpic = String(normalizeClassRequirements(cls.system?.requirements ?? cls.requirements).req_epic_feat ?? "").trim();
   return Boolean(reqEpic && reqEpic.toLowerCase() !== "none");
 }
 
@@ -1307,7 +1307,15 @@ export function getSpellcastingProgression(classSystem, className, classLevel, a
   };
 }
 
+export function normalizeClassRequirements(requirements) {
+  if (requirements && typeof requirements === "object" && !Array.isArray(requirements)) return requirements;
+  const text = String(requirements || "").trim();
+  if (!text || text.toLowerCase() === "none") return {};
+  return { req_special: text };
+}
+
 export function evaluateClassAvailability({ requirements = {}, actor = {}, knownFeatNames = new Set(), skillCatalog = {}, ignoreAlignmentRestrictions = false, totalLevel, source = "", classType = "" }) {
+  requirements = normalizeClassRequirements(requirements);
   const reasons = [];
   const warnings = [];
   if (totalLevel !== undefined && isEpicClass({ requirements, source, classType }) && !isEpicLevelUnlocked(totalLevel)) {

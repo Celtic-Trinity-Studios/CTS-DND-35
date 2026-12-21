@@ -237,6 +237,7 @@ Hooks.once("init", function () {
     createCharacter: (user) => createCharacterForUser(user),
     placeCharacterOnMap: (actor, options) => startPlaceActorOnMap(actor, options),
     openCompendiumSearch: (options) => CompendiumSearchApp.open(options),
+    invalidateCompendiumSearch: () => CompendiumSearchApp.invalidateCache(),
     openCalendar: () => CalendarApp.open(),
     openTeleportPads: () => TeleportPadsApp.open(),
     getTeleportPads: (scene) => getTeleportPads(scene),
@@ -889,6 +890,12 @@ Hooks.once("init", function () {
 
 Hooks.once("ready", async function () {
   console.log("CTS 3.5e SRD | System Ready");
+  try {
+    const { registerCompendiumRaces } = await import("./helpers/compendium-races.mjs");
+    await registerCompendiumRaces();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Unable to register compendium races.", err);
+  }
   try {
     await migrateCharacterSheetOffCastHotkey();
   } catch (err) {

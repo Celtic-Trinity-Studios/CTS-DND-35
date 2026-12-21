@@ -11,6 +11,7 @@ import {
   COMPENDIUM_GEAR_TYPES,
   COMPENDIUM_SEARCH_CATEGORIES,
   GEAR_ITEM_TYPES,
+  appendWorldSearchEntries,
   filterCompendiumSearchEntries,
   getCompendiumSearchIndex,
 } from "../helpers/compendium-packs.mjs";
@@ -169,6 +170,10 @@ export class CompendiumSearchApp extends BaseApplication {
       documentTypes: ["Item", "Actor"],
       includeWorld: true,
     })
+      .then((entries) => {
+        const withWorldItems = appendWorldSearchEntries(entries, game.items ?? [], "Item");
+        return appendWorldSearchEntries(withWorldItems, game.actors ?? [], "Actor");
+      })
       .then((entries) => {
         if (gen === _loadGeneration) _cachedIndex = entries;
         return entries;

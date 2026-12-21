@@ -235,7 +235,7 @@ export async function getCompendiumItemIndex(
     }
     const collection = packCollectionId(pack);
     for (const entry of index ?? []) {
-      if (wantType && entry?.type !== wantType) continue;
+      if (wantType && entry?.type && entry.type !== wantType) continue;
       const nameKey = normalizeNameKey(entry?.name);
       const key = nameKey ? `${String(entry?.type || "").toLowerCase()}:${nameKey}` : "";
       if (!key || seenNames.has(key)) continue;
@@ -277,7 +277,8 @@ export async function getCompendiumItemDocuments(
       try {
         const index = await pack.getIndex();
         for (const entry of index ?? []) {
-          if (entry?.type === wantType && !seenNames.has(normalizeNameKey(entry?.name))) {
+          const entryType = String(entry?.type || "").trim();
+          if ((!entryType || entryType === wantType) && !seenNames.has(normalizeNameKey(entry?.name))) {
             hasAny = true;
             break;
           }
@@ -561,6 +562,73 @@ export async function getCompendiumSearchIndex(
       item.category = getCompendiumEntryCategory(item);
       results.push(item);
     }
+  }
+
+  results.sort((a, b) => a.name.localeCompare(b.name));
+  return results;
+}
+
+/**
+ * Add world Items and Actors that are not already represented in a compendium
+ * search index. Compendium entries win when the same type and name already exist.
+ *
+ * @param {Array<object>} entries
+ * @param {Iterable<object>} documents
+ * @param {string} documentName
+ * @returns {Array<object>}
+ */
+export function appendWorldSearchEntries(entries, documents, documentName = "Item") {
+  const results = Array.isArray(entries) ? entries.slice() : [];
+  const seen = new Set(
+    results.map((entry) => `${entry.documentName}:${String(entry.type || "").toLowerCase()}:${entry.nameLower || normalizeNameKey(entry.name)}`)
+  );
+
+  for (const doc of documents || []) {
+    const name = String(doc?.name || "").trim();
+    const nameKey = normalizeNameKey(name);
+    if (!nameKey) continue;
+    const type = String(doc?.type || "").trim();
+    const dedupeKey = `${documentName}:${type.toLowerCase()}:${nameKey}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    const rawSource = documentName === "Actor"
+      ? (doc?.system?.details?.source || doc?.system?.source || "")
+      : (doc?.system?.source || "");
+    const uuid = String(doc?.uuid || "");
+    const source = formatSourceLabel(rawSource, { uuid });
+    const rawSpellLevel = doc?.system?.spellLevel;
+    const spellLevel =
+      type === "spell" && rawSpellLevel !== undefined && rawSpellLevel !== null && rawSpellLevel !== ""
+        ? Number(rawSpellLevel)
+        : null;
+    const featureType = type === "feature" ? String(doc?.system?.featureType || "").trim() : "";
+    const classType = type === "class" ? String(doc?.system?.classType || "").trim() : "";
+    const rawCr = doc?.system?.details?.cr ?? doc?.system?.details?.challengeRating;
+    const item = {
+      uuid,
+      id: String(doc?.id || doc?._id || ""),
+      name,
+      nameLower: nameKey,
+      documentName,
+      type,
+      img: String(doc?.img || ""),
+      source,
+      sourceLower: source.toLowerCase(),
+      packId: "",
+      packLabel: "World",
+      packageType: "world",
+      spellLevel: Number.isFinite(spellLevel) ? spellLevel : null,
+      featType: type === "feat" ? String(doc?.system?.featType || "").trim() : "",
+      featureType,
+      equipmentType: type === "equipment" ? String(doc?.system?.equipmentType || "").trim() : "",
+      classType,
+      isVariant: type === "class" && (doc?.system?.isVariant === true || /\bvariant\b/i.test(classType)),
+      variantOf: type === "class" ? String(doc?.system?.variantOf || "").trim() : "",
+      cr: documentName === "Actor" && rawCr !== undefined && rawCr !== null && rawCr !== "" ? String(rawCr) : "",
+    };
+    item.category = getCompendiumEntryCategory(item);
+    results.push(item);
   }
 
   results.sort((a, b) => a.name.localeCompare(b.name));

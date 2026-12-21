@@ -41,6 +41,8 @@ import {
   isDomainItem,
   resolveDomainData
 } from "../helpers/domains.mjs";
+import { loadDomainChoiceDocuments } from "../helpers/domain-choices.mjs";
+import { registerCompendiumRaces } from "../helpers/compendium-races.mjs";
 import {
   computeStartingGold,
   formatGp,
@@ -95,6 +97,7 @@ import {
   skillRankBonus,
   getSpellcastingProgression,
   isEpicClass,
+  normalizeClassRequirements,
   isEpicFeat,
   isEpicFeatType,
   isEpicLevelUnlocked,
@@ -330,6 +333,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   async getData() {
+    await registerCompendiumRaces();
     await this._hydrateFromActor();
     if (this.state.step === 6 || (this.state.selectedTemplateUuids || []).length) {
       await this._loadTemplateChoices();
@@ -474,6 +478,7 @@ export class CharacterWizard extends BaseApplication {
     }
 
     const intMod = Math.floor(((context.finalAbilities.int || 10) - 10) / 2);
+    await registerCompendiumRaces();
     await this._loadClassChoices();
     if ((this.state.selectedFeatUuids || []).length || this.state.step === 7 || this.state.step === 8) {
       await this._loadFeatChoices();
@@ -1277,7 +1282,7 @@ export class CharacterWizard extends BaseApplication {
           hydrateSpecialClassSystem(doc.name, system);
           return system.spellcasting?.type || "none";
         })(),
-        requirements: doc.system?.requirements || {}
+        requirements: normalizeClassRequirements(doc.system?.requirements)
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -1316,33 +1321,7 @@ export class CharacterWizard extends BaseApplication {
   async _loadDomainChoices() {
     if (this._domainsLoaded) return;
     this._domainsLoaded = true;
-    const docs = [];
-    const seen = new Set();
-    const packs = Array.from(game.packs ?? [])
-      .filter((p) => (p.documentName === "Item" || p.metadata?.type === "Item") && /domain/i.test(String(p.collection || p.metadata?.id || p.metadata?.name || "")))
-      .sort((a, b) => {
-        const aCore = a.collection === "cts-dnd-35.srd-domains" ? 0 : 1;
-        const bCore = b.collection === "cts-dnd-35.srd-domains" ? 0 : 1;
-        return aCore - bCore || String(a.collection).localeCompare(String(b.collection));
-      });
-    for (const pack of packs) {
-      try {
-        const packDocs = await pack.getDocuments();
-        for (const d of packDocs) {
-          if (!isDomainItem(d)) continue;
-          const key = `${String(d.name || "").trim().toLowerCase()}::${String(d.system?.source || "").trim().toLowerCase()}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          docs.push(d);
-        }
-      } catch (err) {
-        console.warn(`CTS 3.5e | Failed loading domain pack ${pack.collection}:`, err);
-      }
-    }
-    for (const d of Array.from(game.items ?? [])) {
-      if (!isDomainItem(d)) continue;
-      docs.push(d);
-    }
+    const docs = await loadDomainChoiceDocuments();
     this.domainChoices = docs
       .map((doc) => {
         const resolved = resolveDomainData(doc, CTSDND35.skills);
