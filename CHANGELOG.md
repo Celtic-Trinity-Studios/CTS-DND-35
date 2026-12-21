@@ -7,6 +7,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.116] — 2026-12-21
+
+- Knowledge (Local) can be split into regional skills such as Knowledge (Local) (Thesk)
+- Prestige entry that requires a region's local knowledge accepts 2 ranks in that regional skill, or that region as the character's home region
+
 ## [0.14.115] — 2026-12-21
 
 - Master Linguist grants a language slot for the level it is taken and for each later level

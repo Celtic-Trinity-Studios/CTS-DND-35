@@ -1,6 +1,11 @@
 import { CTSDND35 } from "./config.mjs";
 import { getSizeIndex } from "./size-rules.mjs";
 import { actorHasPolyglot, actorLanguageList, missingLanguageRequirements } from "./languages.mjs";
+import {
+  formatSpecialtyLabel,
+  knowledgeLocalRegionFromName,
+  regionNamesMatch,
+} from "./skill-specialties.mjs";
 
 export const EPIC_MIN_COMBINED_LEVEL = 21;
 
@@ -310,6 +315,11 @@ export function normalizeClassSkillKeys(rawClassSkills, skillCatalog = {}) {
     const baseMatch = lower.match(/^(craft|profession|perform)\s*\(/);
     if (baseMatch && byLabel.has(baseMatch[1])) {
       out.add(byLabel.get(baseMatch[1]));
+      continue;
+    }
+    // Regional Knowledge (local—Thesk) is still the Knowledge (Local) class skill.
+    if (knowledgeLocalRegionFromName(token) && byKey.has("klo")) {
+      out.add("klo");
     }
   }
 
@@ -564,8 +574,8 @@ function splitTopLevel(str, delimiter) {
   let start = 0;
   for (let i = 0; i < str.length; i++) {
     const ch = str[i];
-    if (ch === "(") depth += 1;
-    else if (ch === ")" && depth > 0) depth -= 1;
+    if (ch === "(" || ch === "[") depth += 1;
+    else if ((ch === ")" || ch === "]") && depth > 0) depth -= 1;
     else if (depth === 0 && ch === delimiter) {
       out.push(str.slice(start, i));
       start = i + 1;
@@ -609,30 +619,125 @@ function getCachedFeatNamesLower(allNames) {
   return out;
 }
 
-function getActorSkillRanks(actorSkills, skillLabelMap, rawSkillName) {
-  const norm = String(rawSkillName || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const SKILL_NAME_RX = "[A-Za-z][A-Za-z0-9 ()'\\[\\]\\u2014\\u2013\\-:]+?";
+
+function skillTokenNorm(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function actorSkillLabel(key, skill) {
+  if (skill?.label) return String(skill.label);
+  const parent = String(skill?.parent || "");
+  const specialty = String(skill?.specialty || "").trim();
+  if (parent && specialty && CTSDND35.skills[parent]?.label) {
+    return formatSpecialtyLabel(CTSDND35.skills[parent].label, specialty);
+  }
+  return String(CTSDND35.skills[key]?.label || key || "");
+}
+
+function localKnowledgeRanksForRegion(actorSkills, region, actorRegion = "") {
+  let best = 0;
+  for (const [key, skill] of Object.entries(actorSkills || {})) {
+    const label = actorSkillLabel(key, skill);
+    const specialtyRegion = knowledgeLocalRegionFromName(label)
+      || ((skill?.parent === "klo" || String(key).startsWith("klo--")) ? String(skill?.specialty || "") : "");
+    if (specialtyRegion && regionNamesMatch(specialtyRegion, region)) {
+      best = Math.max(best, Number(skill?.ranks) || 0);
+    }
+  }
+  const generic = Number(actorSkills?.klo?.ranks) || 0;
+  if (generic > best && regionNamesMatch(actorRegion, region)) best = generic;
+  return best;
+}
+
+function bestLocalKnowledgeRanks(actorSkills) {
+  let best = Number(actorSkills?.klo?.ranks) || 0;
+  for (const [key, skill] of Object.entries(actorSkills || {})) {
+    if (key === "klo" || key.startsWith("klo--") || skill?.parent === "klo") {
+      best = Math.max(best, Number(skill?.ranks) || 0);
+    }
+  }
+  return best;
+}
+
+function getActorSkillRanks(actorSkills, skillLabelMap, rawSkillName, actorRegion = "") {
+  const norm = skillTokenNorm(rawSkillName);
   if (!norm) return 0;
   if (norm === "knowledgeany") {
     let best = 0;
     for (const [key, skill] of Object.entries(actorSkills || {})) {
-      const label = String(skill?.label || "").toLowerCase();
-      const knowledgeKey = /^k[a-z]{2}$/.test(key) && key !== "knw";
+      const label = actorSkillLabel(key, skill).toLowerCase();
+      const knowledgeKey = (/^k[a-z]{2}$/.test(key) && key !== "knw") || String(key).startsWith("klo--") || skill?.parent === "klo";
       if (!knowledgeKey && !label.startsWith("knowledge")) continue;
       best = Math.max(best, Number(skill?.ranks) || 0);
     }
     return best;
   }
+  const localRegion = knowledgeLocalRegionFromName(rawSkillName);
+  if (localRegion) return localKnowledgeRanksForRegion(actorSkills, localRegion, actorRegion);
+  if (norm === "knowledgelocal") return bestLocalKnowledgeRanks(actorSkills);
+
   const mappedKey = skillLabelMap.get(norm);
   if (mappedKey && actorSkills?.[mappedKey] != null) {
     return Number(actorSkills[mappedKey]?.ranks) || 0;
   }
   if (actorSkills?.[norm] != null) return Number(actorSkills[norm]?.ranks) || 0;
   for (const [k, v] of Object.entries(actorSkills || {})) {
-    const kNorm = k.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const lNorm = String(v?.label || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const kNorm = skillTokenNorm(k);
+    const lNorm = skillTokenNorm(actorSkillLabel(k, v));
     if (kNorm === norm || lNorm === norm) return Number(v?.ranks) || 0;
   }
   return 0;
+}
+
+function parseRegionalFeatQualification(clause) {
+  const text = String(clause || "");
+  if (!/regional feats?/i.test(text) && !/knowledge\s*[\[(]\s*local/i.test(text) && !/knowledge\s*\(\s*local\s*\)\s*\(/i.test(text)) {
+    return null;
+  }
+  const skill = text.match(/([0-9]+)\s*ranks?\s+(?:in|of)\s+(Knowledge\s*(?:\([^)]*\)|\[[^\]]*\])(?:\s*\([^)]*\))?)/i)
+    || text.match(/(Knowledge\s*(?:\([^)]*\)|\[[^\]]*\])(?:\s*\([^)]*\))?)\s+([0-9]+)\s*ranks?/i);
+  const skillName = skill ? (skill[2] && /knowledge/i.test(skill[2]) ? skill[2] : skill[1]) : "";
+  const skillRanks = skill ? Number(/knowledge/i.test(skill[1]) ? skill[2] : skill[1]) || 0 : 0;
+  const skillRegion = knowledgeLocalRegionFromName(skillName);
+  const feat = text.match(/regional feats?\s+from\s+(?:the\s+)?(.+?)(?:\s*\(|$)/i)
+    || text.match(/(?:qualify(?:\s+to\s+select)?(?:\s+for)?|select)\s+(?:the\s+)?(.+?)\s+regional feats?/i);
+  if (!skillRegion && !feat) return null;
+  const regionText = String(skillRegion || feat?.[1] || "")
+    .replace(/\bcharacter\b/ig, " ")
+    .replace(/\bregions?\b/ig, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const regions = regionText
+    .split(/\s+or\s+/i)
+    .map((part) => part.replace(/^the\s+/i, "").trim())
+    .filter(Boolean);
+  if (!regions.length) return null;
+  return { regions, ranks: skillRanks || 2 };
+}
+
+function checkRegionalFeatQualification(clause, actor) {
+  const parsed = parseRegionalFeatQualification(clause);
+  if (!parsed) return { matched: false };
+  const actorRegion = String(actor?.system?.details?.region || "");
+  const skills = actor?.system?.skills || {};
+  const homeOk = parsed.regions.some((region) => regionNamesMatch(actorRegion, region));
+  const skillOk = parsed.regions.some((region) => localKnowledgeRanksForRegion(skills, region, actorRegion) >= parsed.ranks);
+  if (homeOk || skillOk) return { matched: true, ok: true };
+  const regionLabel = parsed.regions.join(" or ");
+  return {
+    matched: true,
+    ok: false,
+    reason: `Requires ${regionLabel} as home region or Knowledge (Local) (${regionLabel}) ${parsed.ranks} ranks`,
+  };
+}
+
+function eachSkillRankRequirement(text, visit) {
+  const raw = String(text || "");
+  const named = new RegExp(`(${SKILL_NAME_RX})\\s+([0-9]+)\\s*ranks?\\b(?!\\s+(?:in|of)\\b)`, "gi");
+  const reversed = new RegExp(`\\b([0-9]+)\\s*ranks?\\s+(?:in|of)\\s+(${SKILL_NAME_RX})(?=$|[;,]|\\s+(?:required|needed))`, "gi");
+  for (const match of raw.matchAll(named)) visit(match[1].trim(), Number(match[2]) || 0);
+  for (const match of raw.matchAll(reversed)) visit(match[2].trim(), Number(match[1]) || 0);
 }
 
 function hasFeatMatch(knownFeatNames, rawFeat) {
@@ -936,18 +1041,11 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
   }
 
   // Skill ranks (both "Spot 8 ranks" and "8 ranks in Spot")
-  for (const m of raw.matchAll(/([A-Za-z][A-Za-z ()'-]+?)\s+([0-9]+)\s+ranks?\b(?!\s+in\b)/gi)) {
-    const skillName = m[1].trim();
-    const req = Number(m[2]) || 0;
-    const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName);
+  const featActorRegion = String(actor?.system?.details?.region || "");
+  eachSkillRankRequirement(raw, (skillName, req) => {
+    const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName, featActorRegion);
     if (have < req) reasons.push(`${skillName} ${req} ranks required`);
-  }
-  for (const m of raw.matchAll(/\b([0-9]+)\s+ranks?\s+in\s+([A-Za-z][A-Za-z ()'-]+?)(?=$|[;,]|\s+(?:required|needed))/gi)) {
-    const req = Number(m[1]) || 0;
-    const skillName = m[2].trim();
-    const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName);
-    if (have < req) reasons.push(`${skillName} ${req} ranks required`);
-  }
+  });
 
   const spokenMatch = raw.match(/\bspeak(?:ing)?\s+(two|three|four|five|six|\d+)\s+or more languages\b/i);
   if (spokenMatch) {
@@ -975,6 +1073,11 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
         if (!have.includes(typeMatch[1].toLowerCase())) reasons.push(`Creature type ${typeMatch[1]} required`);
         continue;
       }
+    }
+    const regional = checkRegionalFeatQualification(clause, actor);
+    if (regional.matched) {
+      if (!regional.ok) reasons.push(regional.reason);
+      continue;
     }
     if (isAdvisoryNarrativeClause(clause)) {
       warnings.push(`Verify manually: ${clause}`);
@@ -1260,20 +1363,13 @@ export function evaluateClassAvailability({ requirements = {}, actor = {}, known
     }
   }
 
+  const actorRegion = String(actor?.system?.details?.region || "");
   const reqSkill = stripHlMarkup(requirements.req_skill);
   if (reqSkill && reqSkill.toLowerCase() !== "none") {
-    for (const m of reqSkill.matchAll(/([A-Za-z][A-Za-z ()'-]+?)\s+([0-9]+)\s*ranks?\b(?!\s+in\b)/gi)) {
-      const req = Number(m[2]) || 0;
-      const skillName = m[1].trim();
-      const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName);
+    eachSkillRankRequirement(reqSkill, (skillName, req) => {
+      const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName, actorRegion);
       if (have < req) reasons.push(`Skill requirement: ${skillName} ${req} ranks`);
-    }
-    for (const m of reqSkill.matchAll(/\b([0-9]+)\s*ranks?\s+in\s+([A-Za-z][A-Za-z ()'-]+?)(?=$|[;,]|\s+(?:required|needed))/gi)) {
-      const req = Number(m[1]) || 0;
-      const skillName = m[2].trim();
-      const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName);
-      if (have < req) reasons.push(`Skill requirement: ${skillName} ${req} ranks`);
-    }
+    });
   }
 
   const reqSpells = stripHlMarkup(requirements.req_spells);
@@ -1300,6 +1396,8 @@ export function evaluateClassAvailability({ requirements = {}, actor = {}, known
       if (sp.matched) { if (!sp.ok) reasons.push(sp.reason); continue; }
       const ex = checkExtraVariableClause(clause, { actor, actorFeatures, knownFeatNames, actorClassLevels });
       if (ex.matched) { if (!ex.ok) reasons.push(ex.reason); continue; }
+      const regional = checkRegionalFeatQualification(clause, actor);
+      if (regional.matched) { if (!regional.ok) reasons.push(regional.reason); continue; }
       const babM = clause.match(/(?:base attack bonus|bab)\s*\+?\s*([0-9]+)/i);
       if (babM) {
         const need = Number(babM[1]) || 0;

@@ -266,4 +266,71 @@ assert.equal(featPrereq("Dex 13, Hide 5 ranks.", "Human", {
   skillCatalog: { hid: { label: "Hide" } }
 }).ok, false);
 
+const theskReq = {
+  req_skill: "Hide 10 ranks; Move Silently 10 ranks",
+  req_special: "Qualify for Thesk regional feats (home region Thesk or Knowledge (Local) (Thesk) 2 ranks)",
+};
+function theskActor({ region = "", localRanks = 0, theskRanks = 0 } = {}) {
+  return {
+    system: {
+      details: { alignment: "ne", race: "Human", region },
+      skills: {
+        hid: { ranks: 10, label: "Hide" },
+        mov: { ranks: 10, label: "Move Silently" },
+        klo: { ranks: localRanks, label: "Knowledge (Local)" },
+        ...(theskRanks ? { "klo--thesk": { ranks: theskRanks, parent: "klo", specialty: "Thesk" } } : {}),
+      },
+    },
+    items: [],
+  };
+}
+const theskCatalog = { hid: { label: "Hide" }, mov: { label: "Move Silently" }, klo: { label: "Knowledge (Local)" } };
+assert.equal(evaluateClassAvailability({
+  requirements: theskReq,
+  actor: theskActor(),
+  knownFeatNames: new Set(),
+  skillCatalog: theskCatalog,
+}).ok, false);
+assert.equal(evaluateClassAvailability({
+  requirements: theskReq,
+  actor: theskActor({ theskRanks: 2 }),
+  knownFeatNames: new Set(),
+  skillCatalog: theskCatalog,
+}).ok, true);
+assert.equal(evaluateClassAvailability({
+  requirements: theskReq,
+  actor: theskActor({ region: "Thesk" }),
+  knownFeatNames: new Set(),
+  skillCatalog: theskCatalog,
+}).ok, true);
+assert.equal(evaluateClassAvailability({
+  requirements: theskReq,
+  actor: theskActor({ region: "Thesk", localRanks: 2 }),
+  knownFeatNames: new Set(),
+  skillCatalog: theskCatalog,
+}).ok, true);
+assert.equal(evaluateClassAvailability({
+  requirements: theskReq,
+  actor: theskActor({ localRanks: 2 }),
+  knownFeatNames: new Set(),
+  skillCatalog: theskCatalog,
+}).ok, false);
+assert.equal(evaluateClassAvailability({
+  requirements: { req_skill: "Knowledge [local—Thesk] 2 ranks" },
+  actor: theskActor({ theskRanks: 2 }),
+  knownFeatNames: new Set(),
+  skillCatalog: theskCatalog,
+}).ok, true);
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "2 ranks in Knowledge (local—Thesk)",
+  abilities: {},
+  bab: 0,
+  totalLevel: 5,
+  knownFeatNames: new Set(),
+  allFeatNames: [],
+  featName: "Regional Test",
+  actor: theskActor({ theskRanks: 2 }),
+  skillCatalog: theskCatalog,
+}).ok, true);
+
 console.log("class availability tests passed");

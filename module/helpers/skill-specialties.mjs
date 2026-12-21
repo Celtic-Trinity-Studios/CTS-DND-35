@@ -1,12 +1,12 @@
 /**
- * Craft, Perform, and Profession specialties.
- * In 3.5e each specialty is a separate skill with its own ranks.
- * Keys look like `crf--alchemy` so Foundry form paths stay flat.
+ * Craft, Perform, Profession, and Knowledge (Local) specialties.
+ * Each specialty is a separate skill with its own ranks.
+ * Keys look like `crf--alchemy` or `klo--thesk` so Foundry form paths stay flat.
  */
 
 import { CTSDND35 } from "./config.mjs";
 
-export const SPECIALTY_PARENT_KEYS = Object.freeze(["crf", "prf", "pro"]);
+export const SPECIALTY_PARENT_KEYS = Object.freeze(["crf", "prf", "pro", "klo"]);
 export const SPECIALTY_KEY_SEP = "--";
 
 export const SPECIALTY_SUGGESTIONS = Object.freeze({
@@ -25,7 +25,47 @@ export const SPECIALTY_SUGGESTIONS = Object.freeze({
     "Porter", "Rancher", "Sailor", "Scribe", "Siege Engineer", "Stablehand",
     "Tanner", "Teamster", "Woodcutter",
   ]),
+  klo: Object.freeze([
+    "Aglarond", "Amn", "Calimshan", "Chessenta", "Chondalwood", "Chult", "Cormyr",
+    "Dalelands", "Damara", "Dambrath", "Dragon Coast", "Evermeet", "Great Dale",
+    "Halruaa", "Impiltur", "Lake of Steam", "Lantan", "Luiren", "Moonshaes",
+    "Mulhorand", "Narfell", "North", "Rashemen", "Sembia", "Shaar", "Shou Expatriate",
+    "Silver Marches", "Tashalar", "Tethyr", "Thesk", "Turmish", "Unther", "Vaasa",
+    "Vast", "Waterdeep", "Western Heartlands",
+  ]),
 });
+
+/** Region named by Knowledge (local—Thesk), Knowledge [local—Thesk], or Knowledge (Local) (Thesk). */
+export function knowledgeLocalRegionFromName(raw) {
+  const text = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  const nested = text.match(/^knowledge\s*\(\s*local\s*\)\s*\(\s*([^)]+?)\s*\)$/i);
+  if (nested) return nested[1].trim();
+  const dashed = text.match(/^knowledge\s*[\[(]\s*local\s*[—–\-:]\s*([^\])]+?)\s*[\])]$/i);
+  if (dashed) return dashed[1].trim();
+  return "";
+}
+
+export function normalizeRegionName(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/^the\s+/, "")
+    .replace(/\bcharacter\b/g, " ")
+    .replace(/\bregions?\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function regionNamesMatch(have, need) {
+  const left = normalizeRegionName(have);
+  const right = normalizeRegionName(need);
+  if (!left || !right) return false;
+  if (left === right) return true;
+  const leftParts = left.split(/\s+or\s+/).map((part) => part.trim()).filter(Boolean);
+  const rightParts = right.split(/\s+or\s+/).map((part) => part.trim()).filter(Boolean);
+  return leftParts.some((part) => rightParts.includes(part));
+}
 
 export function isSpecialtyParentKey(key) {
   return SPECIALTY_PARENT_KEYS.includes(String(key || ""));

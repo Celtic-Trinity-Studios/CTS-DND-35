@@ -7,8 +7,10 @@ import {
   formatSpecialtyLabel,
   isSpecialtyParentKey,
   isSpecialtySkillKey,
+  knowledgeLocalRegionFromName,
   listSkillSpecialties,
   parseSpecialtyKey,
+  regionNamesMatch,
   skillDefinitionForKey,
   skillEntriesWithSpecialties,
   slugifySpecialty,
@@ -19,6 +21,7 @@ import {
 assert.equal(isSpecialtyParentKey("crf"), true);
 assert.equal(isSpecialtyParentKey("pro"), true);
 assert.equal(isSpecialtyParentKey("prf"), true);
+assert.equal(isSpecialtyParentKey("klo"), true);
 assert.equal(isSpecialtyParentKey("blf"), false);
 
 assert.equal(slugifySpecialty("Trap Making"), "trap-making");
@@ -60,5 +63,18 @@ const craftIdx = entries.findIndex((row) => row.key === "crf");
 assert.equal(entries[craftIdx].canAddSpecialty, true);
 assert.equal(entries[craftIdx + 1].key, "crf--alchemy");
 assert.equal(entries[craftIdx + 2].key, "crf--weapons");
+
+assert.equal(knowledgeLocalRegionFromName("Knowledge (local—Thesk)"), "Thesk");
+assert.equal(knowledgeLocalRegionFromName("Knowledge [local—Thesk]"), "Thesk");
+assert.equal(knowledgeLocalRegionFromName("Knowledge (Local) (Thesk)"), "Thesk");
+assert.equal(knowledgeLocalRegionFromName("Knowledge (Local)"), "");
+assert.equal(regionNamesMatch("Thesk", "the thesk region"), true);
+assert.equal(regionNamesMatch("Cormyr", "Thesk"), false);
+
+const localCreated = specialtyCreatePatch({}, "klo", "Thesk");
+assert.equal(localCreated.ok, true);
+assert.equal(localCreated.key, "klo--thesk");
+assert.equal(skillDefinitionForKey("klo--thesk", { "klo--thesk": localCreated.data }).label, "Knowledge (Local) (Thesk)");
+assert.equal(skillDefinitionForKey("klo--thesk", { "klo--thesk": localCreated.data }).untrained, false);
 
 console.log("skill-specialties tests passed");

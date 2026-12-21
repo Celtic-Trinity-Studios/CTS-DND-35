@@ -43,6 +43,7 @@ assert.ok(ddKeys.includes("spt"), "Dragon Disciple missing Spot");
 assert.ok(normalizeClassSkillKeys("Knowledge (nobility and royalty)", skills).includes("kno"));
 assert.deepEqual(normalizeClassSkillKeys("Craft (alchemy), Handle Animals", skills).sort(), ["crf", "han"]);
 assert.deepEqual(normalizeClassSkillKeys("Knowledge (arcana) Int", skills), ["kar"]);
+assert.deepEqual(normalizeClassSkillKeys("Knowledge (local—Thesk)", skills), ["klo"]);
 assert.ok(skills.ahp && skills.psc && skills.upd && skills.kps && skills.mlo && skills.tru && skills.iaf);
 assert.deepEqual(normalizeClassSkillKeys("Autohypnosis, Psicraft, Martial Lore, Truespeak", skills).sort(), ["ahp", "mlo", "psc", "tru"]);
 

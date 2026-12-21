@@ -109,11 +109,25 @@ export function normalizeCreatureType(value) {
   return raw;
 }
 
+function bestLocalKnowledgeValue(actor, field) {
+  const skills = actor?.system?.skills || {};
+  let best = Number(skills?.klo?.[field]) || 0;
+  for (const [key, skill] of Object.entries(skills)) {
+    if (key === "klo" || !(key.startsWith("klo--") || skill?.parent === "klo")) continue;
+    best = Math.max(best, Number(skill?.[field]) || 0);
+  }
+  return best;
+}
+
 export function knowledgeRanks(actor, skillKey) {
-  return skillRankBonus(actor?.system?.skills?.[skillKey]?.ranks);
+  const ranks = skillKey === "klo"
+    ? bestLocalKnowledgeValue(actor, "ranks")
+    : actor?.system?.skills?.[skillKey]?.ranks;
+  return skillRankBonus(ranks);
 }
 
 export function knowledgeCheckBonus(actor, skillKey) {
+  if (skillKey === "klo") return Math.floor(bestLocalKnowledgeValue(actor, "total"));
   return Math.floor(Number(actor?.system?.skills?.[skillKey]?.total) || 0);
 }
 

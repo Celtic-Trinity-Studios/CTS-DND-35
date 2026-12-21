@@ -54,6 +54,9 @@ assert.equal(actorHasKnowledgeDevotion(devotionActor), true);
 assert.equal(knowledgeDevotionClassSkillKey(devotionActor), "kre");
 assert.equal(knowledgeRanks(devotionActor, "kar"), 0);
 assert.equal(knowledgeRanks(devotionActor, "kre"), 5);
+assert.equal(knowledgeRanks({
+  system: { skills: { klo: { ranks: 1 }, "klo--thesk": { ranks: 5, parent: "klo", specialty: "Thesk" } } },
+}, "klo"), 5);
 
 const stored = {
   ...devotionActor,
