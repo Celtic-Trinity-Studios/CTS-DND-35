@@ -624,6 +624,49 @@
         <p class="notes">Edit ability scores, speeds, senses, DR, and energy resistances on the template sheet after creation.</p>
         {{/if}}
 
+        {{!-- SKILL --}}
+        {{#if (cts-eq draft.type "skill")}}
+        <div class="cts-iw-grid cts-iw-grid-2">
+          <div class="cts-iw-field">
+            <label>Skill Key</label>
+            <input type="text" data-draft-path="system.skillKey" value="{{system.skillKey}}" placeholder="blf, kar, crf" />
+          </div>
+          <div class="cts-iw-field">
+            <label>Key Ability</label>
+            <select data-draft-path="system.ability">
+              <option value="" {{#unless system.ability}}selected{{/unless}}>None</option>
+              <option value="str" {{#if (cts-eq system.ability "str")}}selected{{/if}}>Strength</option>
+              <option value="dex" {{#if (cts-eq system.ability "dex")}}selected{{/if}}>Dexterity</option>
+              <option value="con" {{#if (cts-eq system.ability "con")}}selected{{/if}}>Constitution</option>
+              <option value="int" {{#if (cts-eq system.ability "int")}}selected{{/if}}>Intelligence</option>
+              <option value="wis" {{#if (cts-eq system.ability "wis")}}selected{{/if}}>Wisdom</option>
+              <option value="cha" {{#if (cts-eq system.ability "cha")}}selected{{/if}}>Charisma</option>
+            </select>
+          </div>
+        </div>
+        <div class="cts-iw-grid cts-iw-grid-3">
+          <div class="cts-iw-field">
+            <label>Trained Only</label>
+            <select data-draft-path="system.trainedOnly" data-dtype="boolean">
+              <option value="false" {{#unless system.trainedOnly}}selected{{/unless}}>No</option>
+              <option value="true" {{#if system.trainedOnly}}selected{{/if}}>Yes</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Armor Check Penalty</label>
+            <select data-draft-path="system.armorCheck" data-dtype="boolean">
+              <option value="false" {{#unless system.armorCheck}}selected{{/unless}}>No</option>
+              <option value="true" {{#if system.armorCheck}}selected{{/if}}>Yes</option>
+            </select>
+          </div>
+          <div class="cts-iw-field">
+            <label>Source</label>
+            <input type="text" data-draft-path="system.source" value="{{system.source}}" placeholder="SRD 3.5" />
+          </div>
+        </div>
+        <p class="notes">Skill items are rules references for Compendium Search. Character ranks stay on the Skills tab.</p>
+        {{/if}}
+
         {{!-- FACTION --}}
         {{#if (cts-eq draft.type "faction")}}
         <div class="cts-iw-grid cts-iw-grid-2">

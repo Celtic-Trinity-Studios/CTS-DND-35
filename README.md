@@ -60,7 +60,7 @@ CTS-DND-35/
 │   ├── actor/               # Character & NPC sheet templates
 │   └── item/                # Item type sheet templates
 ├── assets/                  # Images and icons
-├── packs/                   # 3.5e SRD compendium packs (spells, feats, monsters, classes, equipment, items, domains, powers)
+├── packs/                   # 3.5e SRD compendium packs (spells, feats, skills, monsters, classes, equipment, items, domains, powers)
 └── .github/workflows/
     └── release.yml          # Automated release pipeline
 ```
@@ -80,7 +80,7 @@ Mechanic gaps and audits stay under `docs/` as separate references.
 ## What's Included
 
 - **Actor Types**: Character, NPC
-- **Item Types**: Weapon, Armor, Equipment, Consumable, Feat, Feature, Spell, Class, Race, Buff, Attack
+- **Item Types**: Weapon, Armor, Equipment, Consumable, Feat, Feature, Spell, Class, Race, Buff, Attack, Skill
 - **SRD-Accurate**: Ability modifiers, BAB/save progression tables, size modifiers, spell schools, alignments
 - **Rollable**: Ability checks, saving throws, initiative
 - **Extensible**: Clean module pattern, config-driven constants, template composition
@@ -90,7 +90,7 @@ Mechanic gaps and audits stay under `docs/` as separate references.
 ## AI Usage Disclosure
 
 - **Code & System Architecture (`module/`, `templates/`, `css/`, `tools/`):** AI coding assistants were used to assist with scaffolding, implementing, refactoring, and debugging JavaScript, Handlebars templates, CSS, and unit tests for Foundry VTT v14 compatibility. All architecture decisions, 3.5e SRD rules interpretations, feature requirements, in-Foundry testing, and releases are directed and reviewed by Celtic Trinity Studios.
-- **Rules Content & Compendium Data (`packs/`):** Compendium content (`srd-spells`, `srd-feats`, `srd-monsters`, `srd-classes`, `srd-equipment`, `srd-items`, `srd-domains`, `srd-powers`) is derived from the 3.5e System Reference Document (SRD) under the Open Game License (OGL), not AI-generated. AI may have assisted with data import and packaging scripts.
+- **Rules Content & Compendium Data (`packs/`):** Compendium content (`srd-spells`, `srd-feats`, `srd-skills`, `srd-monsters`, `srd-classes`, `srd-equipment`, `srd-items`, `srd-domains`, `srd-powers`) is derived from the 3.5e System Reference Document (SRD) under the Open Game License (OGL), not AI-generated. AI may have assisted with data import and packaging scripts.
 - **Documentation & Localization (`lang/`, `docs/`, `README.md`):** AI assisted with drafting and organizing UI localization strings, help documentation, and testing checklists, all reviewed and edited by the maintainer.
 - **Monster Icons (`assets/monsters/`):** 100% human-made vector SVG icons from [Game-icons.net](https://game-icons.net) (no AI-generated monster tokens are bundled).
 - **Runtime AI:** None. This system does not connect to or call any external AI APIs or services at runtime.

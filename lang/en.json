@@ -81,6 +81,7 @@
     "ItemTypeTemplate": "Template",
     "ItemTypeBuff": "Buff",
     "ItemTypeAttack": "Attack",
+    "ItemTypeSkill": "Skill",
 
     "Biography": "Biography",
     "Notes": "Notes",
@@ -431,9 +432,9 @@
 
     "CompendiumSearch.Title": "Compendium Search",
     "CompendiumSearch.Button": "Search Compendiums",
-    "CompendiumSearch.ButtonHint": "Search spells, feats, classes, items, and monsters across all compendiums",
-    "CompendiumSearch.Placeholder": "Search spells, feats, classes, items, monsters...",
-    "CompendiumSearch.LauncherPlaceholder": "Search spells, feats, items...",
+    "CompendiumSearch.ButtonHint": "Search spells, feats, skills, classes, items, and monsters across all compendiums",
+    "CompendiumSearch.Placeholder": "Search spells, feats, skills, classes, items, monsters...",
+    "CompendiumSearch.LauncherPlaceholder": "Search spells, feats, skills, items...",
     "CompendiumSearch.LauncherHint": "Companion modules are searched first and override matching SRD entries automatically.",
     "CompendiumSearch.Refresh": "Refresh compendium index",
     "CompendiumSearch.Loading": "Indexing compendiums...",

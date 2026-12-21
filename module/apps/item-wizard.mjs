@@ -423,6 +423,8 @@ export class ItemWizard extends BaseApplication {
         return s.active ? "Active" : "Inactive";
       case "attack":
         return `${s.damageFormula || "—"} (${s.weaponSubtype || "melee"})`;
+      case "skill":
+        return `${s.ability ? String(s.ability).toUpperCase() : "None"}${s.trainedOnly ? " · trained only" : ""}`;
       case "faction": {
         const pct = Number(s.gearPct) || 0;
         return `${pct >= 0 ? "+" : ""}${pct}%`;

@@ -72,7 +72,7 @@ function ensureHeaderButtons(root) {
     const label = localize("CTSDND35.CompendiumSearch.Button", "Search Compendiums");
     btn.title = localize(
       "CTSDND35.CompendiumSearch.ButtonHint",
-      "Search spells, feats, classes, items, and monsters across all compendiums"
+      "Search spells, feats, skills, classes, items, and monsters across all compendiums"
     );
     btn.innerHTML = `<i class="fas fa-search" aria-hidden="true"></i> <span>${label}</span>`;
     btn.addEventListener("click", (ev) => {
@@ -122,7 +122,7 @@ function ensureLauncherPanel(root) {
   const heading = localize("CTSDND35.CompendiumSearch.Title", "Compendium Search");
   const placeholder = localize(
     "CTSDND35.CompendiumSearch.LauncherPlaceholder",
-    "Search spells, feats, items..."
+    "Search spells, feats, skills, items..."
   );
   const hint = localize(
     "CTSDND35.CompendiumSearch.LauncherHint",

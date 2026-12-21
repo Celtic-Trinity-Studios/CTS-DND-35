@@ -24,6 +24,7 @@ const DEBOUNCE_MS = 80;
 const TYPE_LABELS = {
   spell: "Spell",
   feat: "Feat",
+  skill: "Skill",
   class: "Class",
   race: "Race",
   template: "Template",
@@ -90,6 +91,8 @@ function defaultIconFor(item) {
     case "feat":
     case "feature":
       return "icons/svg/aura.svg";
+    case "skill":
+      return "icons/svg/book.svg";
     case "weapon":
       return "icons/svg/sword.svg";
     case "armor":
@@ -221,7 +224,7 @@ export class CompendiumSearchApp extends BaseApplication {
       })),
       placeholder: localize(
         "CTSDND35.CompendiumSearch.Placeholder",
-        "Search spells, feats, classes, items, monsters..."
+        "Search spells, feats, skills, classes, items, monsters..."
       ),
       refreshTitle: localize("CTSDND35.CompendiumSearch.Refresh", "Refresh compendium index"),
       loading: !_cachedIndex,

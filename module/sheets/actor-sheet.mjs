@@ -32,6 +32,7 @@ import { PdfImportDialog } from "../apps/pdf-import-dialog.mjs";
 import { LootApp } from "../apps/loot-app.mjs";
 import { MerchantApp, resolveDefaultMerchantBuyer } from "../apps/merchant-app.mjs";
 import { CompendiumSearchApp } from "../apps/compendium-search-app.mjs";
+import { openSkillReference } from "../helpers/skill-reference.mjs";
 import { buildClassTabEntries, formatClassLevelSummary } from "../helpers/class-tabs.mjs";
 import {
   essentiaCapacity,
@@ -667,6 +668,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     // Rollable skills
     html.on("click", ".skill-roll", this._onSkillRoll.bind(this));
+    html.on("click", ".skill-info", this._onSkillInfo.bind(this));
+    html.on("contextmenu", ".skill-roll", this._onSkillInfo.bind(this));
     html.on("change", ".cts-language-pick", this._onAddLanguage.bind(this));
     html.on("click", ".cts-language-remove", this._onRemoveLanguage.bind(this));
     html.on("click", ".cts-language-apply-racial", this._onApplyRacialLanguages.bind(this));
@@ -1743,6 +1746,11 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     }
     const droppedItem = await this._resolveDroppedItem(data);
     if (!droppedItem) return false;
+    if (droppedItem.type === "skill") {
+      droppedItem.sheet?.render(true);
+      ui.notifications?.info(`${droppedItem.name} is a rules reference. Skill ranks stay on the Skills tab.`);
+      return false;
+    }
     if (droppedItem.parent?.id !== this.actor.id) {
       const allowed = await this._allowDroppedItemRequirements(droppedItem);
       if (!allowed) return false;
@@ -2101,6 +2109,14 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ...automaticLanguagesFor({ raceKey, classNames }),
       ...actorLanguageList(this.actor),
     ]);
+  }
+
+  async _onSkillInfo(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    const skillKey = event.currentTarget?.dataset?.skill;
+    if (!skillKey) return;
+    await openSkillReference(skillKey);
   }
 
   async _onSkillRoll(event) {

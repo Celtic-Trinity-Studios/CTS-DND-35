@@ -525,7 +525,8 @@ async function packData() {
     const equipmentOnly = process.argv.includes('--equipment-only');
     const domainsOnly = process.argv.includes('--domains-only');
     const templatesOnly = process.argv.includes('--templates-only');
-    const hasOnly = monstersOnly || featsOnly || classesOnly || equipmentOnly || domainsOnly || templatesOnly;
+    const skillsOnly = process.argv.includes('--skills-only');
+    const hasOnly = monstersOnly || featsOnly || classesOnly || equipmentOnly || domainsOnly || templatesOnly || skillsOnly;
     const basePath = path.join(__dirname, 'packs');
     let batch;
 
@@ -1008,6 +1009,34 @@ async function packData() {
     }
     await batch.write(); await templatesDb.close();
     console.log(`  ${SRD_CREATURE_TEMPLATES.length} creature templates packed.`);
+    }
+
+    // ===================== SKILLS =====================
+    if (!hasOnly || skillsOnly) {
+    console.log("Packing Skills...");
+    const { SRD_SKILLS } = await import('./module/helpers/srd-skills.mjs');
+    const skillsDb = await openFreshDb(path.join(basePath, 'srd-skills'));
+    batch = skillsDb.batch();
+    for (const skill of SRD_SKILLS) {
+        const item = {
+            _id: generateId(),
+            name: skill.name,
+            type: "skill",
+            img: "icons/svg/book.svg",
+            system: {
+                description: skill.description || "",
+                source: skill.source || "SRD 3.5",
+                skillKey: skill.key,
+                ability: skill.ability || "",
+                trainedOnly: Boolean(skill.trainedOnly),
+                armorCheck: Boolean(skill.armorCheck),
+                noCheck: Boolean(skill.noCheck),
+            },
+        };
+        batch.put(`!items!${item._id}`, JSON.stringify(item));
+    }
+    await batch.write(); await skillsDb.close();
+    console.log(`  ${SRD_SKILLS.length} skills packed.`);
     }
 
     console.log("\n✅ All compendiums packed successfully!");

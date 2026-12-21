@@ -47,6 +47,8 @@ Use this to regression-test **what the system already implements** after updates
 | ☐ | Click **ability** roll from sheet (where wired). | Chat shows roll; uses effective ability modifiers when damage/drain/polymorph apply. |
 | ☐ | Click **saving throw** (Fort/Ref/Will) from Combat tab. | Roll uses prepared **total** (base + ability + misc + effect bonus − negative levels). |
 | ☐ | Click **skill** roll from Skills tab. | Roll uses prepared **total** (includes armor/load penalty on restricted skills; includes **Fx** column). |
+| ☐ | Click the book icon beside a skill, or right-click the skill name. | The skill rules entry opens. Left-click still rolls. |
+| ☐ | Open **Compendium Search**, choose **Skills**, and search for Tumble or Knowledge (Arcana). | The skill entry opens and describes what the skill does. |
 | ☐ | **Initiative** roll from Combat strip. | Uses Dex + init bonus + init effect bonus − NL. |
 
 ---

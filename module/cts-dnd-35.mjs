@@ -309,6 +309,7 @@ Hooks.once("init", function () {
   CONFIG.Item.typeLabels = foundry.utils.mergeObject(CONFIG.Item.typeLabels ?? {}, {
     faction: game.i18n.localize("CTSDND35.ItemTypeFaction"),
     template: game.i18n.localize("CTSDND35.ItemTypeTemplate"),
+    skill: game.i18n.localize("CTSDND35.ItemTypeSkill"),
   });
 
   registerCtsSidebarTabs();
@@ -811,7 +812,7 @@ Hooks.once("init", function () {
   // Register Item sheet application classes
   foundry.documents.collections.Items.unregisterSheet("core", foundry.appv1.sheets.ItemSheet);
   foundry.documents.collections.Items.registerSheet("cts-dnd-35", CTSDND35ItemSheet, {
-    types: ["weapon", "armor", "equipment", "consumable", "feat", "feature", "spell", "class", "race", "template", "buff", "attack", "faction"],
+    types: ["weapon", "armor", "equipment", "consumable", "feat", "feature", "spell", "class", "race", "template", "buff", "attack", "faction", "skill"],
     makeDefault: true,
     label: "CTSDND35.SheetItemDefault",
   });
@@ -895,6 +896,7 @@ Hooks.once("ready", async function () {
   CONFIG.Item.typeLabels = foundry.utils.mergeObject(CONFIG.Item.typeLabels ?? {}, {
     faction: game.i18n.localize("CTSDND35.ItemTypeFaction"),
     template: game.i18n.localize("CTSDND35.ItemTypeTemplate"),
+    skill: game.i18n.localize("CTSDND35.ItemTypeSkill"),
   });
 
   syncTouchBodyClass();

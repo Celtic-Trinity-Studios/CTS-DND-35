@@ -235,6 +235,7 @@ test("filterCompendiumSearchEntries filters gear by item subtype via gearType or
     { name: "Backpack", nameLower: "backpack", category: "gear", type: "equipment" },
     { name: "Potion of Cure Light Wounds", nameLower: "potion of cure light wounds", category: "gear", type: "consumable" },
     { name: "Fireball", nameLower: "fireball", category: "spell", type: "spell" },
+    { name: "Tumble", nameLower: "tumble", category: "skill", type: "skill" },
   ];
 
   assert.deepEqual(
@@ -264,5 +265,9 @@ test("filterCompendiumSearchEntries filters gear by item subtype via gearType or
   assert.deepEqual(
     filterCompendiumSearchEntries(entries, { category: "spell", gearType: "weapon" }).items.map((e) => e.name),
     ["Fireball"]
+  );
+  assert.deepEqual(
+    filterCompendiumSearchEntries(entries, { category: "skill" }).items.map((e) => e.name),
+    ["Tumble"]
   );
 });

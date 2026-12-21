@@ -7,6 +7,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.112] — 2026-12-21
+
+- Add a Skills category to Compendium Search so you can look up what each skill does
+- Open a skill's rules from the character or NPC sheet with the book icon, or by right-clicking the skill name
+- Clicking a skill still rolls the check
+
 ## [0.14.111] — 2026-12-21
 
 - Give characters racial automatic languages and Intelligence bonus languages from the 3.5e lists

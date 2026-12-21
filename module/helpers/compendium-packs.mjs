@@ -324,6 +324,7 @@ export const COMPENDIUM_SEARCH_CATEGORIES = [
   { key: "all", label: "All" },
   { key: "spell", label: "Spells" },
   { key: "feat", label: "Feats" },
+  { key: "skill", label: "Skills" },
   { key: "class", label: "Classes" },
   { key: "domain", label: "Domains" },
   { key: "race", label: "Races" },
@@ -355,6 +356,7 @@ export function getCompendiumEntryCategory(entry) {
   if (docName === "Actor" || type === "npc" || type === "character") return "monster";
   if (type === "spell") return "spell";
   if (type === "feat") return "feat";
+  if (type === "skill") return "skill";
   if (type === "class") return "class";
   if (type === "race") return "race";
   if (type === "template") return "template";

@@ -148,6 +148,17 @@ export const ITEM_WIZARD_TYPES = [
     hasExtras: false,
   },
   {
+    key: "skill",
+    label: "Skill",
+    icon: "fas fa-book",
+    defaultImg: "icons/svg/book.svg",
+    category: "Character & World",
+    summary: "Rules reference for a skill: key ability, trained-only use, armor check penalty, and what the skill does.",
+    packs: ["cts-dnd-35.srd-skills"],
+    physical: false,
+    hasExtras: false,
+  },
+  {
     key: "faction",
     label: "Faction",
     icon: "fas fa-star",
@@ -367,6 +378,16 @@ export function createDefaultSystem(type) {
         creatureType: "",
         naturalArmor: 0,
       };
+    case "skill":
+      return {
+        description: "",
+        source: "",
+        skillKey: "",
+        ability: "",
+        trainedOnly: false,
+        armorCheck: false,
+        noCheck: false,
+      };
     case "faction":
       return {
         description: "",
@@ -556,6 +577,13 @@ export function hydrateDraftFromItem(itemData, { folder = "", isTemplate = false
     system.levelAdjustment = String(rawSys.levelAdjustment ?? "");
     system.creatureType = String(rawSys.creatureType ?? "");
     system.naturalArmor = Math.trunc(toNum(rawSys.naturalArmor, 0));
+  } else if (type === "skill") {
+    system.source = String(rawSys.source ?? "");
+    system.skillKey = String(rawSys.skillKey ?? "");
+    system.ability = String(rawSys.ability ?? "");
+    system.trainedOnly = toBool(rawSys.trainedOnly, false);
+    system.armorCheck = toBool(rawSys.armorCheck, false);
+    system.noCheck = toBool(rawSys.noCheck, false);
   } else if (type === "faction") {
     system.gearPct = toNum(rawSys.gearPct, 0);
   }
@@ -887,6 +915,11 @@ export function buildReviewSections(draft, { folderName = "", actorName = "" } =
     if (s.creatureType) detailRows.push({ label: "Type", value: s.creatureType });
     if (s.crAdjustment) detailRows.push({ label: "CR", value: s.crAdjustment });
     if (s.levelAdjustment) detailRows.push({ label: "LA", value: s.levelAdjustment });
+  } else if (def.key === "skill") {
+    detailRows.push({ label: "Key ability", value: s.ability ? String(s.ability).toUpperCase() : "None" });
+    detailRows.push({ label: "Trained only", value: toBool(s.trainedOnly) ? "Yes" : "No" });
+    detailRows.push({ label: "Armor check penalty", value: toBool(s.armorCheck) ? "Yes" : "No" });
+    if (s.source) detailRows.push({ label: "Source", value: s.source });
   } else if (def.key === "faction") {
     const pct = toNum(s.gearPct, 0);
     detailRows.push({ label: "Gear price %", value: `${pct >= 0 ? "+" : ""}${pct}%` });

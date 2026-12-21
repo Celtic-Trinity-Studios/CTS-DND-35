@@ -15,10 +15,11 @@
   {{#each skillList}}
   <div class="skill-row flex-row {{#if this.classSkill}}class-skill{{/if}}{{#if this.isSpecialty}} skill-specialty-row{{/if}}">
     <span class="skill-name flex-grow">
-      <span class="rollable skill-roll" data-skill="{{this.key}}" title="Roll {{this.label}}">
+      <span class="rollable skill-roll" data-skill="{{this.key}}" title="Roll {{this.label}}. Right-click to look up what it does.">
         {{#if this.classSkill}}<i class="fas fa-star skill-star"></i>{{/if}}
         {{this.label}}
       </span>
+      <a class="skill-info" data-skill="{{this.key}}" title="Look up {{this.label}}"><i class="fas fa-book"></i></a>
       {{#if this.canAddSpecialty}}
         {{#if ../editable}}
         <a class="skill-specialty-add" data-skill="{{this.key}}" title="Add a {{this.label}} specialty"><i class="fas fa-plus"></i></a>
