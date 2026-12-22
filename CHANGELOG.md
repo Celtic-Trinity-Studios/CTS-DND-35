@@ -9,6 +9,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.15.0] — 2026-12-21
+
+- Version increment only. Game rules and sheet behavior are unchanged from 0.14.136.
+
 ## [0.14.136] — 2026-12-21
 
 - Always-on bonuses now include initiative penalties, grapple bonuses, darkvision range changes, hit-point changes per level, and melee attack and damage adjustments
