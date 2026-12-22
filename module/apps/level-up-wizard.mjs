@@ -1,4 +1,5 @@
 import { CTSDND35 } from "../helpers/config.mjs";
+import { characterSkillCatalog } from "../helpers/imported-skills.mjs";
 import {
   actorLanguageList,
   actorStartsIlliterate,
@@ -201,7 +202,7 @@ export class LevelUpWizard extends BaseApplication {
 
   _initSkillRanks() {
     const skills = {};
-    for (const key of Object.keys(CTSDND35.skills)) skills[key] = 0;
+    for (const key of Object.keys(characterSkillCatalog(this.actor?.system?.skills))) skills[key] = 0;
     for (const spec of listSkillSpecialties(this.actor?.system?.skills)) skills[spec.key] = 0;
     return skills;
   }
@@ -289,7 +290,7 @@ export class LevelUpWizard extends BaseApplication {
           description: this._descriptionText(doc.system?.description),
           hitDie: doc.system?.hitDie || "d8",
           skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
-          classSkills: normalizeClassSkillKeys(doc.system?.classSkills, CTSDND35.skills),
+          classSkills: normalizeClassSkillKeys(doc.system?.classSkills, characterSkillCatalog(this.actor?.system?.skills)),
           spellcastingType: this._spellcastingTypeFromChoiceDoc(doc),
           requirements: normalizeClassRequirements(doc.system?.requirements)
         };
@@ -361,7 +362,7 @@ export class LevelUpWizard extends BaseApplication {
     const docs = await loadDomainChoiceDocuments();
     this.domainChoices = docs
       .map((doc) => {
-        const resolved = resolveDomainData(doc, CTSDND35.skills);
+        const resolved = resolveDomainData(doc, characterSkillCatalog(this.actor?.system?.skills));
         return {
           uuid: doc.uuid,
           name: doc.name,
@@ -369,7 +370,7 @@ export class LevelUpWizard extends BaseApplication {
           grantedPower: resolved.grantedPower || "",
           bonusClassSkills: resolved.bonusClassSkills || [],
           bonusSkillsLabel: (resolved.bonusClassSkills || [])
-            .map((k) => CTSDND35.skills[k]?.label || k)
+            .map((k) => characterSkillCatalog(this.actor?.system?.skills)[k]?.label || k)
             .join(", "),
           description: this._descriptionText(doc.system?.description),
           domainSpellRows: Object.entries(resolved.domainSpells || {})
@@ -797,7 +798,7 @@ export class LevelUpWizard extends BaseApplication {
       actor: this.actor,
       knownFeatNames: this._getCurrentFeatNames(),
       ignoreAlignmentRestrictions: getHouseRules().ignoreAlignmentRestrictions,
-      skillCatalog: CTSDND35.skills,
+      skillCatalog: characterSkillCatalog(this.actor?.system?.skills),
       totalLevel: this._nextLevel(),
       source: classChoice?.rawSource ?? classChoice?.source ?? "",
       classType: classChoice?.classType ?? ""
@@ -830,7 +831,7 @@ export class LevelUpWizard extends BaseApplication {
       featName: feat.name,
       featType: feat.type,
       actor: this.actor,
-      skillCatalog: CTSDND35.skills
+      skillCatalog: characterSkillCatalog(this.actor?.system?.skills)
     });
   }
 

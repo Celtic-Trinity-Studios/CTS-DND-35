@@ -75,7 +75,7 @@
         </div>
         <div class="form-group flex-grow">
           <label>Weapon size</label>
-          <select name="system.weaponSize" title="Physical weapon size; damage scales from Base dmg size using Pathfinder/3.5 progression">
+          <select name="system.weaponSize" title="Changing size updates damage and weight to that weapon size.">
             <option value="" {{#unless system.weaponSize}}selected{{/unless}}>Match wielder</option>
             {{#each config.sizes as |label key|}}
             <option value="{{key}}" {{#if (cts-eq ../system.weaponSize key)}}selected{{/if}}>{{label}}</option>

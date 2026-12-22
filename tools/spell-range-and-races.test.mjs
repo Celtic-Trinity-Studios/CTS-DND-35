@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { CTSDND35 } from "../module/helpers/config.mjs";
+import { raceChoiceMatchesSearch } from "../module/helpers/compendium-races.mjs";
 import {
   detectSpellTouchAttack,
   parseSpellRangeFt,
@@ -61,4 +62,13 @@ test("CTSDND35.races includes standard and non-standard races with valid metadat
       assert.ok(Number.isInteger(mod), `${key} non-integer ability mod for ${ab}: ${mod}`);
     }
   }
+});
+
+test("raceChoiceMatchesSearch filters wizard race rows by label, source, and tag", () => {
+  const halfGiant = { key: "halfGiant", label: "Half-Giant", tag: "LA +1", source: "XPH" };
+  assert.equal(raceChoiceMatchesSearch(halfGiant, ""), true);
+  assert.equal(raceChoiceMatchesSearch(halfGiant, "giant"), true);
+  assert.equal(raceChoiceMatchesSearch(halfGiant, "xph"), true);
+  assert.equal(raceChoiceMatchesSearch(halfGiant, "la +1"), true);
+  assert.equal(raceChoiceMatchesSearch(halfGiant, "elf"), false);
 });

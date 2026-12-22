@@ -6,6 +6,7 @@
  */
 
 import { CTSDND35 } from "./config.mjs";
+import { characterSkillCatalog } from "./imported-skills.mjs";
 import { isSpecialtyParentKey, uniqueSpecialtyKey } from "./skill-specialties.mjs";
 
 const ABILITY_PAIRS = [
@@ -319,7 +320,7 @@ export async function extractPdfPagesFromBuffer(buffer, pdfjsLib, { includePortr
  * @param {object} [skillsConfig]
  * @returns {{ key: string|null, subskill: string|null, isBareKnowledge: boolean }}
  */
-export function resolveSkillKey(rawName, skillsConfig = CTSDND35.skills) {
+export function resolveSkillKey(rawName, skillsConfig = characterSkillCatalog()) {
   const cleaned = cleanSpaces(rawName).replace(/^[★☆*•]+\s*/, "").trim();
   const lower = cleaned.toLowerCase();
   if (!lower) return { key: null, subskill: null, isBareKnowledge: false };
@@ -1134,7 +1135,7 @@ export function buildActorImportPlan(
         prev.classSkill = prev.classSkill || sk.classSkill;
       }
     }
-    for (const key of Object.keys(CTSDND35.skills)) {
+    for (const key of Object.keys(characterSkillCatalog())) {
       const entry = skillMap.get(key);
       if (entry) {
         actorPatch[`system.skills.${key}.ranks`] = entry.ranks;

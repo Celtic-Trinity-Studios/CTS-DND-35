@@ -61,15 +61,54 @@ export function flurryPenalty(level) {
   return 2;
 }
 
-export function weaponSizePenalty(wielderSize = "med", weaponSize = "med") {
+const POWERFUL_BUILD_RACE = /\b(?:half[- ]?giants?|goliaths?)\b/i;
+const POWERFUL_BUILD_TRAIT = /\bpowerful build\b|\bgiant['’]?s stature\b/i;
+
+function itemTraitText(item) {
+  const description = item?.system?.description;
+  const body = typeof description === "string" ? description : String(description?.value || "");
+  return `${item?.name || ""} ${body}`;
+}
+
+/**
+ * Powerful Build (and the equivalent Giant's Stature trait) lets a creature
+ * use weapons one size category larger. Half-Giant and Goliath always have it.
+ * @param {{ race?: string, items?: Iterable<object> }} [source]
+ */
+export function hasPowerfulBuild({ race = "", items = [] } = {}) {
+  if (POWERFUL_BUILD_RACE.test(String(race || "").trim())) return true;
+  for (const item of items || []) {
+    const type = String(item?.type || "");
+    if (type && !["race", "feat", "feature", "buff"].includes(type)) continue;
+    if (POWERFUL_BUILD_TRAIT.test(itemTraitText(item))) return true;
+  }
+  return false;
+}
+
+/**
+ * Inappropriately sized weapon penalty. Powerful Build treats the wielder as
+ * one size larger when the weapon is oversized, so the next size up is free.
+ * Smaller weapons still use the creature's actual size.
+ * @param {string} wielderSize
+ * @param {string} weaponSize
+ * @param {{ powerfulBuild?: boolean }} [options]
+ */
+export function weaponSizePenalty(wielderSize = "med", weaponSize = "med", { powerfulBuild = false } = {}) {
   const wielder = getSizeIndex(wielderSize || "med");
   const weapon = getSizeIndex(weaponSize || "med");
   if (wielder < 0 || weapon < 0) return { penalty: 0, note: "" };
-  const steps = Math.abs(weapon - wielder);
-  if (steps === 0) return { penalty: 0, note: "" };
-  const dir = weapon > wielder ? "larger" : "smaller";
+  const comparedWielder = powerfulBuild && weapon > wielder ? wielder + 1 : wielder;
+  const steps = Math.abs(weapon - comparedWielder);
+  if (steps === 0) {
+    if (powerfulBuild && weapon > wielder) {
+      return { penalty: 0, note: "Powerful Build: weapon one size larger is used without penalty." };
+    }
+    return { penalty: 0, note: "" };
+  }
+  const dir = weapon > comparedWielder ? "larger" : "smaller";
   const penalty = steps * 2;
-  return { penalty, note: `Weapon is ${steps} size step${steps === 1 ? "" : "s"} ${dir} (−${penalty}).` };
+  const sized = powerfulBuild && weapon > wielder ? " for Powerful Build" : "";
+  return { penalty, note: `Weapon is ${steps} size step${steps === 1 ? "" : "s"} ${dir}${sized} (−${penalty}).` };
 }
 
 export function wealthByLevel(level) {
@@ -233,7 +272,7 @@ const RUNNERS = {
   "la-buyoff": (ctx, amount) => {
     const la = Math.max(1, amount || 1);
     const ecl = n(ctx.level) + la;
-    return linesOf(`Level adjustment ${la} costs ${Math.max(0, ecl - 1) * 1000} XP to buy off one step (Unearthed Arcana: (current ECL − 1) × 1,000).`);
+    return linesOf(`Level adjustment ${la} costs ${Math.max(0, ecl - 1) * 1000} XP to buy off one step ((current ECL − 1) × 1,000).`);
   },
   "hp-history": (ctx, amount) => linesOf(`Record ${amount || 0} hit points for this level. Max at this level is the hit die. Running max on the sheet is ${n(ctx.hpMax)}.`),
   "racial-hd": (ctx, amount) => linesOf(`Racial Hit Dice ${amount || 0} add their own BAB and saves. Put that class-like row on the sheet, or add the BAB in the racial HD field.`),
@@ -284,7 +323,7 @@ const RUNNERS = {
   "weapon-size": (ctx, amount) => {
     const baseIdx = getSizeIndex(ctx.size || "med");
     const weapon = baseIdx >= 0 ? getSizeKey(Math.max(0, baseIdx + (amount || 0))) : ctx.size;
-    const result = weaponSizePenalty(ctx.size, amount ? weapon : ctx.size);
+    const result = weaponSizePenalty(ctx.size, amount ? weapon : ctx.size, { powerfulBuild: Boolean(ctx.powerfulBuild) });
     return linesOf(result.note || "Weapon size matches the wielder.");
   },
   "reach-dead": (ctx) => linesOf(`Reach ${n(ctx.reach)} ft. A reach weapon usually cannot strike adjacent squares (the 5-foot dead zone) unless it also says it can.`),

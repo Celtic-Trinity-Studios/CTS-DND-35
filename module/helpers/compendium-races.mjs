@@ -6,8 +6,8 @@
 
 import { CTSDND35 } from "./config.mjs";
 import { getCompendiumItemDocuments } from "./compendium-packs.mjs";
-import { mergeChoiceListsWithWorld } from "./spell-list.mjs";
 import { bonusesFromItem, compactBonuses } from "./item-bonuses.mjs";
+import { parseFavoredClass, racialAbilityAdjustments } from "./racial-traits.mjs";
 
 const SIZE_KEYS = new Set(["fine", "dim", "tiny", "sm", "med", "lg", "huge", "grg", "col"]);
 
@@ -29,6 +29,10 @@ function abilityMods(system) {
   return abilities;
 }
 
+function hasAbilityMods(abilities) {
+  return Object.values(abilities || {}).some((value) => Math.trunc(Number(value) || 0) !== 0);
+}
+
 /**
  * @param {object} doc
  * @returns {object | null}
@@ -40,6 +44,10 @@ export function raceDefinitionFromDocument(doc) {
   const size = String(system.size || "med").trim().toLowerCase();
   const la = Math.max(0, Math.floor(Number(system.levelAdjustment) || 0));
   const rhd = Math.max(0, Math.floor(Number(system.racialHitDice) || 0));
+  const description = String(system.description || "");
+  const storedAbilities = abilityMods(system);
+  const parsedAbilities = racialAbilityAdjustments(description);
+  const abilities = hasAbilityMods(storedAbilities) ? storedAbilities : parsedAbilities;
   return {
     label,
     size: SIZE_KEYS.has(size) ? size : "med",
@@ -48,13 +56,55 @@ export function raceDefinitionFromDocument(doc) {
     rhd,
     category: "nonstandard",
     source: String(system.source || "").trim(),
-    abilities: abilityMods(system),
+    abilities,
+    abilitiesFromText: !hasAbilityMods(storedAbilities) && hasAbilityMods(parsedAbilities),
+    favoredClass: String(system.favoredClass || "").trim() || parseFavoredClass(description),
     automaticLanguages: String(system.automaticLanguages || "").trim(),
     bonusLanguages: String(system.bonusLanguages || "").trim(),
-    description: String(system.description || ""),
+    description,
     modifiers: compactBonuses(bonusesFromItem(doc)),
     uuid: doc.uuid || "",
   };
+}
+
+function enrichRaceDefinition(current, incoming) {
+  if (!current || !incoming) return current;
+  if (!hasAbilityMods(current.abilities) && hasAbilityMods(incoming.abilities)) {
+    current.abilities = { ...incoming.abilities };
+    current.abilitiesFromText = true;
+  }
+  if (!String(current.favoredClass || "").trim() && incoming.favoredClass) current.favoredClass = incoming.favoredClass;
+  if (!String(current.description || "").trim() && incoming.description) current.description = incoming.description;
+  if (String(incoming.description || "").length > String(current.description || "").length
+    && /racial traits/i.test(incoming.description || "")
+    && !/racial traits/i.test(current.description || "")) {
+    current.description = incoming.description;
+  }
+  if (!String(current.automaticLanguages || "").trim() && incoming.automaticLanguages) {
+    current.automaticLanguages = incoming.automaticLanguages;
+  }
+  if (!String(current.bonusLanguages || "").trim() && incoming.bonusLanguages) {
+    current.bonusLanguages = incoming.bonusLanguages;
+  }
+  if (!String(current.source || "").trim() && incoming.source) current.source = incoming.source;
+  if (!current.uuid && incoming.uuid) current.uuid = incoming.uuid;
+  if ((!Number(current.la) && Number(incoming.la)) || (!Number(current.speed) && Number(incoming.speed))) {
+    if (!Number(current.la) && Number(incoming.la)) current.la = incoming.la;
+  }
+  return current;
+}
+
+/**
+ * True when a wizard race row matches the Race-step search box.
+ * Empty query matches every race. Selected races stay listed by the caller.
+ * @param {{ label?: string, tag?: string, source?: string, key?: string }} choice
+ * @param {string} query
+ */
+export function raceChoiceMatchesSearch(choice = {}, query = "") {
+  const needle = String(query || "").trim().toLowerCase();
+  if (!needle) return true;
+  return [choice.label, choice.tag, choice.source, choice.key]
+    .some((part) => String(part || "").toLowerCase().includes(needle));
 }
 
 function existingRaceLabels() {
@@ -80,7 +130,15 @@ export function registerRaceDocuments(docs) {
     const def = raceDefinitionFromDocument(doc);
     if (!def) continue;
     const labelKey = def.label.toLowerCase();
-    if (labels.has(labelKey)) continue;
+    if (labels.has(labelKey)) {
+      const existingKey = Object.keys(CTSDND35.races || {}).find((key) => (
+        String(CTSDND35.races[key]?.label || "").trim().toLowerCase() === labelKey
+      ));
+      if (existingKey && String(existingKey).startsWith("pack-")) {
+        enrichRaceDefinition(CTSDND35.races[existingKey], def);
+      }
+      continue;
+    }
     let key = `pack-${raceSlug(def.label) || "race"}`;
     let suffix = 2;
     while (CTSDND35.races[key]) {
@@ -102,5 +160,7 @@ export function registerRaceDocuments(docs) {
 export async function registerCompendiumRaces() {
   const packDocs = await getCompendiumItemDocuments(game.packs, { itemType: "race" });
   const worldDocs = Array.from(game.items ?? []).filter((doc) => doc?.type === "race");
-  return registerRaceDocuments(mergeChoiceListsWithWorld(packDocs, worldDocs));
+  // Register every copy so a later race document can fill gaps, such as ability
+  // adjustments that one import left blank.
+  return registerRaceDocuments([...(packDocs || []), ...worldDocs]);
 }

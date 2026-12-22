@@ -379,7 +379,7 @@ Hooks.once("init", function () {
 
   game.settings.register("cts-dnd-35", "allowNonStandardRaces", {
     name: "Allow Non-Standard Races",
-    hint: "Include common non-standard 3.5e SRD races (such as Aasimar, Tiefling, Drow, Warforged, and others) in the Character Wizard.",
+    hint: "Include common non-standard 3.5e SRD races (such as Aasimar, Tiefling, Drow, and others) in the Character Wizard.",
     scope: "world",
     config: true,
     type: Boolean,
@@ -926,10 +926,12 @@ Hooks.once("init", function () {
 Hooks.once("ready", async function () {
   console.log("CTS 3.5e SRD | System Ready");
   try {
-    const { registerCompendiumRaces } = await import("./helpers/compendium-races.mjs");
-    await registerCompendiumRaces();
+    const { registerImportedContent } = await import("./helpers/imported-content.mjs");
+    await registerImportedContent();
+    for (const actor of game.actors ?? []) actor.prepareData();
+    for (const token of canvas?.tokens?.placeables ?? []) token.actor?.prepareData?.();
   } catch (err) {
-    console.warn("CTS 3.5e SRD | Unable to register compendium races.", err);
+    console.warn("CTS 3.5e SRD | Unable to register imported content.", err);
   }
   try {
     await migrateCharacterSheetOffCastHotkey();

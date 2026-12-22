@@ -161,7 +161,12 @@
           </div>
           <div class="cts-iw-field">
             <label>Weapon Size</label>
-            <input type="text" data-draft-path="system.weaponSize" value="{{system.weaponSize}}" placeholder="med, sm, lg" />
+            <select data-draft-path="system.weaponSize" title="Physical weapon size. Match wielder scales with the creature using it.">
+              <option value="" {{#unless system.weaponSize}}selected{{/unless}}>Match wielder</option>
+              {{#each config.sizes as |label key|}}
+              <option value="{{key}}" {{#if (cts-eq ../system.weaponSize key)}}selected{{/if}}>{{label}}</option>
+              {{/each}}
+            </select>
           </div>
         </div>
         <div class="cts-iw-grid cts-iw-grid-2">

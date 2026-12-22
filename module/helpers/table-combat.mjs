@@ -86,7 +86,7 @@ export function analyzeFeats(items = []) {
     improvedCritical: choices(feats, /^improved critical\b/i),
     manyshot: hasFeat(feats, /^manyshot$/i),
     pointBlankShot: hasFeat(feats, /^point blank shot$/i),
-    // Unearthed Arcana (OGL) character flaws (also match optional "(Flaw)" suffix on custom items)
+    // Imported character flaws (also match optional "(Flaw)" suffix on custom items)
     flawFeeble: hasFeat(feats, /^feeble(?:\s*\(flaw\))?$/i),
     flawFrail: hasFeat(feats, /^frail(?:\s*\(flaw\))?$/i),
     flawInattentive: hasFeat(feats, /^inattentive(?:\s*\(flaw\))?$/i),

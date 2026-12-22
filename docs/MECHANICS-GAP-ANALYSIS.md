@@ -92,7 +92,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 
 | Topic | Status | Notes / gaps |
 |-------|--------|----------------|
-| Full SRD skill list | **Present** | `CTSDND35.skills`, including Autohypnosis, Psicraft, Use Psionic Device, Knowledge (Psionics), Iaijutsu Focus, Martial Lore, and Truespeak |
+| Full SRD skill list | **Present** | `CTSDND35.skills`, including Autohypnosis, Psicraft, Use Psionic Device, and Knowledge (Psionics). Extra skills appear after import. |
 | Trained-only skills | **Present** | `untrained` flag in config; enforcement on roll — **soft** |
 | “Rank 0” trained-only retry behavior | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Ranks, ability mod, misc, **total** | **Present** | `actor.mjs` `_prepareSkills` |
@@ -170,7 +170,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Critical immunity / fortification interaction | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Nonlethal damage | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Splash weapons (alchemy, etc.) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
-| Weapon size / inappropriate size | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
+| Weapon size / inappropriate size | **Present** | −2 per size step away from the wielder. Powerful Build (Half-Giant, Goliath, or the named trait) uses a weapon one size larger with no penalty. |
 | Reach weapon “dead zone” (10 ft. no adjacent) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Two-weapon fighting penalties | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Manyshot / Rapid Shot / Flurry linkage | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
@@ -500,12 +500,12 @@ These are **common 3.5-era extensions**; track only if you officially support th
 | Topic | Default stance |
 |-------|----------------|
 | Epic levels / epic feats | **Out of scope** unless added as packs + progression |
-| Incarnum (Magic of Incarnum) | **Present** — Incarnate, Soulborn, and Totemist class items, meldshaping, essentia, and chakra binds (`module/helpers/special-classes.mjs`, class tab) |
-| Warlock invocations / Artificer infusions | **Present** — at-will invocations, eldritch blast, infusion uses, and craft reserve (`module/helpers/special-classes.mjs`) |
-| Tome of Battle (martial adepts) | **Partial** — Crusader, Swordsage, and Warblade class tabs track known and readied maneuvers from owned Hero Lab features |
-| Tome of Magic (binders/shadow/truename) | **Partial** — Binder, Shadowcaster, and Truenamer class tabs track known and active vestiges, mysteries, and utterances |
-| Setting-specific classes (Eberron, Faerûn) | **Pack content** only |
-| Unearthed Arcana variants (gestalt already flagged) | **Case-by-case** |
+| Imported meldshaping classes | **Present** — class tabs track shaped melds, invested essentia, and binds after those classes are imported (`module/helpers/special-classes.mjs`, class tab) |
+| Imported invocation and infusion classes | **Present** — at-will invocations, blast damage, infusion uses, and craft reserve after those classes are imported (`module/helpers/special-classes.mjs`) |
+| Imported martial adept classes | **Partial** — class tabs track known and readied maneuvers from owned features after those classes are imported |
+| Imported binder, mystery, and utterance classes | **Partial** — class tabs track known and active features after those classes are imported |
+| Setting-specific classes | **Import only** |
+| Optional variant rules already flagged as house rules | **Case-by-case** |
 
 ---
 

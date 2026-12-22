@@ -57,10 +57,77 @@ function normalizeKey(value) {
   return String(value ?? "").trim().toLowerCase();
 }
 
+export function activeDeityCatalog() {
+  const imported = Array.isArray(CTSDND35.importedDeities) ? CTSDND35.importedDeities : [];
+  const seen = new Set(DEITY_CATALOG.map((deity) => deity.name.toLowerCase()));
+  const extra = imported.filter((deity) => {
+    const key = String(deity?.name || "").trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return [...DEITY_CATALOG, ...extra];
+}
+
 export function findDeity(name) {
   const key = normalizeKey(name);
   if (!key) return null;
-  return DEITY_CATALOG.find((deity) => deity.name.toLowerCase() === key) || null;
+  return activeDeityCatalog().find((deity) => deity.name.toLowerCase() === key) || null;
+}
+
+function parseDeityAlignments(text) {
+  const raw = String(text || "").toLowerCase();
+  const found = [];
+  const pairs = [
+    ["lawful good", "lg"], ["neutral good", "ng"], ["chaotic good", "cg"],
+    ["lawful neutral", "ln"], ["true neutral", "tn"], ["chaotic neutral", "cn"],
+    ["lawful evil", "le"], ["neutral evil", "ne"], ["chaotic evil", "ce"],
+  ];
+  for (const [label, key] of pairs) {
+    if (raw.includes(label) && !found.includes(key)) found.push(key);
+  }
+  return found;
+}
+
+export function deityFromDocument(doc) {
+  const featureType = String(doc?.system?.featureType || doc?.featureType || "").toLowerCase();
+  if (featureType && featureType !== "deity") return null;
+  if (!featureType && doc?.type && doc.type !== "feature") return null;
+  const name = String(doc?.name || "").trim();
+  if (!name) return null;
+  const alignments = Array.isArray(doc?.system?.alignments)
+    ? doc.system.alignments
+    : parseDeityAlignments(doc?.system?.alignment || doc?.system?.description || "");
+  const settings = Array.isArray(doc?.system?.settings) && doc.system.settings.length
+    ? doc.system.settings
+    : ["other"];
+  return { name, alignments, settings };
+}
+
+export function registerImportedDeityDocuments(docs) {
+  CTSDND35.importedDeities ??= [];
+  const existing = new Set(activeDeityCatalog().map((deity) => deity.name.toLowerCase()));
+  let added = 0;
+  for (const doc of docs || []) {
+    const deity = deityFromDocument(doc);
+    if (!deity) continue;
+    const key = deity.name.toLowerCase();
+    if (existing.has(key)) continue;
+    CTSDND35.importedDeities.push(deity);
+    existing.add(key);
+    added += 1;
+  }
+  return added;
+}
+
+export async function registerImportedDeities() {
+  const { getCompendiumItemDocuments } = await import("./compendium-packs.mjs");
+  const { mergeChoiceListsWithWorld } = await import("./spell-list.mjs");
+  const packDocs = await getCompendiumItemDocuments(game.packs, { itemType: "feature" });
+  const worldDocs = Array.from(game.items ?? []).filter((doc) => doc?.type === "feature");
+  const deities = mergeChoiceListsWithWorld(packDocs, worldDocs)
+    .filter((doc) => String(doc?.system?.featureType || "").toLowerCase() === "deity");
+  return registerImportedDeityDocuments(deities);
 }
 
 export function deitySettingLabel(key) {
@@ -200,7 +267,8 @@ export function buildDeityPicker(options = {}) {
   const alignment = normalizeAlignmentFilter(options.alignment);
   const sort = normalizeSort(options.sort);
 
-  let list = DEITY_CATALOG.filter((deity) => deityMatchesFilters(deity, setting, alignment));
+  const catalog = activeDeityCatalog();
+  let list = catalog.filter((deity) => deityMatchesFilters(deity, setting, alignment));
   if (matched && !list.some((deity) => deity.name === matched.name)) {
     list = [matched, ...list];
   }
@@ -213,9 +281,10 @@ export function buildDeityPicker(options = {}) {
     }
   }
 
+  const presentSettings = new Set(catalog.flatMap((deity) => deity.settings || []));
   const settingChoices = [
     { key: "all", label: "All settings", selected: setting === "all" },
-    ...DEITY_SETTING_ORDER.map((key) => ({
+    ...DEITY_SETTING_ORDER.filter((key) => presentSettings.has(key)).map((key) => ({
       key,
       label: deitySettingLabel(key),
       selected: setting === key,

@@ -44,8 +44,11 @@ assert.ok(normalizeClassSkillKeys("Knowledge (nobility and royalty)", skills).in
 assert.deepEqual(normalizeClassSkillKeys("Craft (alchemy), Handle Animals", skills).sort(), ["crf", "han"]);
 assert.deepEqual(normalizeClassSkillKeys("Knowledge (arcana) Int", skills), ["kar"]);
 assert.deepEqual(normalizeClassSkillKeys("Knowledge (local—Thesk)", skills), ["klo"]);
-assert.ok(skills.ahp && skills.psc && skills.upd && skills.kps && skills.mlo && skills.tru && skills.iaf);
-assert.deepEqual(normalizeClassSkillKeys("Autohypnosis, Psicraft, Martial Lore, Truespeak", skills).sort(), ["ahp", "mlo", "psc", "tru"]);
+assert.ok(skills.ahp && skills.psc && skills.upd && skills.kps);
+assert.equal(skills.mlo, undefined);
+assert.equal(skills.tru, undefined);
+assert.equal(skills.iaf, undefined);
+assert.deepEqual(normalizeClassSkillKeys("Autohypnosis, Psicraft", skills).sort(), ["ahp", "psc"]);
 
 // Verify every SRD class (except Expert's freeform sentence) produces valid keys and at least one class skill
 let rawText = fs.readFileSync(new URL("../srd-source/raw_classes.json", import.meta.url), "utf16le");

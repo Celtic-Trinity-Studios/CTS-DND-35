@@ -1,23 +1,7 @@
 /**
- * Flaw names the sheet can recognize after a private-table import.
- * Full flaw writeups are not shipped with the system.
+ * Flaw handling for imported character flaws.
+ * Flaw names and writeups stay on the imported items.
  */
-
-export const UA_OGL_FLAWS = Object.freeze([
-  { name: "Feeble", featType: "flaw" },
-  { name: "Frail", featType: "flaw" },
-  { name: "Inattentive", featType: "flaw" },
-  { name: "Meager Fortitude", featType: "flaw" },
-  { name: "Murky-Eyed", featType: "flaw" },
-  { name: "Noncombatant", featType: "flaw" },
-  { name: "Pathetic", featType: "flaw" },
-  { name: "Poor Reflexes", featType: "flaw" },
-  { name: "Shaky", featType: "flaw" },
-  { name: "Slow", featType: "flaw" },
-  { name: "Unreactive", featType: "flaw" },
-  { name: "Vulnerable", featType: "flaw" },
-  { name: "Weak Will", featType: "flaw" },
-]);
 
 const FLAW_TYPE_RX = /(?:^|,\s*)flaw(?:\s*,|$)/i;
 const ABILITY_KEYS = ["str", "dex", "con", "int", "wis", "cha"];
@@ -85,7 +69,7 @@ export function totalAbilityModifier(abilities = {}) {
 }
 
 /**
- * Evaluate special Unearthed Arcana eligibility rules for a flaw.
+ * Evaluate special eligibility rules for an imported flaw.
  * @param {string} flawName
  * @param {{ abilities?: Record<string, number>, baseSpeed?: number, prereqReasons?: string[] }} context
  * @returns {{ ok: boolean, reasons: string[] }}

@@ -491,12 +491,11 @@ test("blank imported copies do not replace described SRD classes, feats, or sear
   ).uuid, "world");
 });
 
-test("described imported variant classes keep the SRD parent link", async () => {
+test("described imported variant classes keep the imported parent link", async () => {
   const srdClasses = makePack({
     collection: "cts-dnd-35.srd-classes",
     docs: [
       { _id: "srd-cleric", name: "Cleric", type: "class", uuid: "srd-cleric", system: { classType: "base", description: "<p>Cleric.</p>" } },
-      { _id: "srd-cloistered", name: "Cloistered Cleric", type: "class", uuid: "srd-cloistered", system: { classType: "base, variant", isVariant: true, variantOf: "Cleric", description: "<p>SRD cloistered cleric.</p>" } },
     ],
   });
   const importedClasses = makePack({
@@ -504,7 +503,7 @@ test("described imported variant classes keep the SRD parent link", async () => 
     packageType: "world",
     packageName: "world",
     docs: [
-      { _id: "imp-cloistered", name: "Cloistered Cleric", type: "class", uuid: "imp-cloistered", system: { classType: "base", description: "<p>Imported cloistered cleric.</p>" } },
+      { _id: "imp-cloistered", name: "Cloistered Cleric", type: "class", uuid: "imp-cloistered", system: { classType: "base, variant", isVariant: true, variantOf: "Cleric", description: "<p>Imported cloistered cleric.</p>" } },
     ],
   });
 

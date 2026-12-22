@@ -1,10 +1,6 @@
 /**
- * Names of extra feats the sheet can recognize after a private-table import.
- * Full feat writeups are not shipped with the system.
+ * Extra feat mechanics stay available after those feats are imported.
+ * Feat names and writeups stay on the imported items.
  */
 
-export const OGL_SUPPLEMENT_FEATS = Object.freeze([
-  { name: "Able Learner", featType: "racial" },
-  { name: "Master Linguist", featType: "general" },
-  { name: "Knowledge Devotion", featType: "domain" },
-]);
+export const OGL_SUPPLEMENT_FEATS = Object.freeze([]);

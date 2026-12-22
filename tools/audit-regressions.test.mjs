@@ -124,6 +124,7 @@ test("3.5e SRD rules: aging, multiclassXpPenalty, weaponSizePenalty, turningDest
 
   assert.equal(weaponSizePenalty("med", "sm").penalty, 2);
   assert.equal(weaponSizePenalty("med", "lg").penalty, 2);
+  assert.equal(weaponSizePenalty("med", "lg", { powerfulBuild: true }).penalty, 0);
 
   assert.equal(turningDestructionMaxHd(5, 10), 5);
   assert.equal(turningDestructionMaxHd(5, 13), 6);

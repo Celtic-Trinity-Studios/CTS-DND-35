@@ -10,6 +10,8 @@
  */
 
 import { getSizeIndex, getSizeKey } from "../helpers/size-rules.mjs";
+import { sameWeaponSize, weaponDamageFormula, weaponSizeChangePatch } from "../helpers/item-wizard-data.mjs";
+import { assignWeaponSizePatch, weaponSizeUpdateData } from "../helpers/weapon-size-sync.mjs";
 import { actorHasMasterLinguist, isMasterLinguistName, masterLinguistTakenLevel } from "../helpers/languages.mjs";
 import { syncToughnessHp, toughnessHpBatchActive } from "../helpers/toughness-hp.mjs";
 import { toughnessFeatHp } from "../helpers/table-combat.mjs";
@@ -121,24 +123,36 @@ export function registerActorCharacterMechanicsHooks() {
     }
   });
 
-  // 3. Weapon/attack weaponSize edited directly → lock in prior damageSize so damage scales
+  // 3. Weapon/attack weaponSize edited directly → rewrite damage and weight for that size
   Hooks.on("preUpdateItem", (item, update) => {
     if (item.type !== "weapon" && item.type !== "attack") return;
     if (!foundry.utils.hasProperty(update, "system.weaponSize")) return;
-    if (foundry.utils.hasProperty(update, "system.damageFormula")) return;
-    if (foundry.utils.hasProperty(update, "system.damageSize")) return;
-    if (String(item.system?.damageSize || "").trim()) return;
 
     const nextSize = String(foundry.utils.getProperty(update, "system.weaponSize") || "").trim();
-    const prevSize = String(item.system?.weaponSize || "").trim();
-    if (nextSize === prevSize) return;
+    if (sameWeaponSize(nextSize, item.system?.weaponSize)) return;
 
-    const baseSize =
-      prevSize ||
-      String(item.system?.size || "").trim() ||
-      String(item.actor?.system?.traits?.size || "").trim() ||
-      "med";
-    foundry.utils.setProperty(update, "system.damageSize", baseSize);
+    const currentFormula = weaponDamageFormula(item.system);
+    const submittedFormula = foundry.utils.hasProperty(update, "system.damageFormula")
+      ? String(foundry.utils.getProperty(update, "system.damageFormula") || "").trim()
+      : null;
+    const submittedWeight = foundry.utils.hasProperty(update, "system.weight")
+      ? Number(foundry.utils.getProperty(update, "system.weight"))
+      : null;
+    const patch = weaponSizeChangePatch(item.system, nextSize, {
+      submittedFormula,
+      submittedWeight: Number.isFinite(submittedWeight) ? submittedWeight : null,
+    });
+    // The sheet may already have scaled the formula and filled missing catalog damage.
+    // Keep that written result instead of scaling the old formula a second time.
+    if (submittedFormula && submittedFormula !== currentFormula && submittedFormula === patch.damageFormula) {
+      assignWeaponSizePatch(update, patch);
+      return;
+    }
+    if (submittedFormula && submittedFormula !== currentFormula && currentFormula) {
+      foundry.utils.setProperty(update, "system.damageSize", patch.damageSize || nextSize);
+      return;
+    }
+    assignWeaponSizePatch(update, patch);
   });
 
   Hooks.on("createItem", async (item, _options, userId) => {
@@ -153,7 +167,23 @@ export function registerActorCharacterMechanicsHooks() {
     }
   });
 
-  Hooks.on("updateItem", async (item, changed, _options, userId) => {
+  Hooks.on("updateItem", async (item, changed, options, userId) => {
+    if (options?.ctsWeaponSizeFill) return;
+    if (userId && userId !== game.user?.id) return;
+    if ((item?.type === "weapon" || item?.type === "attack") && foundry.utils.hasProperty(changed, "system.weaponSize")) {
+      if (!weaponDamageFormula(item.system)) {
+        try {
+          const patch = await weaponSizeUpdateData(item, item.system?.weaponSize);
+          if (patch?.damageFormula) {
+            const fill = {};
+            assignWeaponSizePatch(fill, patch);
+            await item.update(fill, { ctsWeaponSizeFill: true });
+          }
+        } catch (err) {
+          console.warn("CTS 3.5e SRD | Could not fill weapon stats for the new size:", err);
+        }
+      }
+    }
     if (!item?.actor) return;
     if (item.type === "class" && foundry.utils.hasProperty(changed, "system.level")) {
       await syncActorToughnessHp(item.actor, userId);

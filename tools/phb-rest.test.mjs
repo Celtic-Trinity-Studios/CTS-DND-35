@@ -13,6 +13,7 @@ import {
   runProcedure,
   sameCrEncounter,
   skillTypedBonus,
+  hasPowerfulBuild,
   weaponSizePenalty,
   wealthByLevel,
 } from "../module/helpers/phb-rest.mjs";
@@ -23,6 +24,15 @@ assert.equal(monkUnarmedDamage(20, "sm"), "2d8");
 assert.equal(flurryPenalty(1), 2);
 assert.equal(flurryPenalty(9), 0);
 assert.equal(weaponSizePenalty("med", "lg").penalty, 2);
+assert.equal(weaponSizePenalty("med", "lg", { powerfulBuild: true }).penalty, 0);
+assert.equal(weaponSizePenalty("med", "sm", { powerfulBuild: true }).penalty, 2);
+assert.equal(weaponSizePenalty("med", "huge", { powerfulBuild: true }).penalty, 2);
+assert.equal(hasPowerfulBuild({ race: "Half-Giant" }), true);
+assert.equal(hasPowerfulBuild({ race: "Human" }), false);
+assert.equal(hasPowerfulBuild({
+  race: "Human",
+  items: [{ type: "feature", name: "Powerful Build", system: { description: "" } }],
+}), true);
 assert.equal(skillTypedBonus({ circumstance: 2, competence: 3, insight: 1 }).total, 6);
 assert.equal(skillTypedBonus({ circumstance: 1, masterwork: true }).total, 2);
 assert.equal(wealthByLevel(5), 9000);

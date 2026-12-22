@@ -38,7 +38,7 @@ Complete reference for all **41 configurable house rules**, **3 presets**, table
 - [Failed Fumble Check Draws on Fumble Table / Deck](#failed-fumble-check-draws-on-fumble-table--deck): **Enabled**
 - [Fumble Ends Turn & Loses Remaining Iterative Attacks](#fumble-ends-turn--loses-remaining-iterative-attacks): **Enabled**
 - [Auto-Apply Built-In Crit & Fumble Table Effects](#auto-apply-built-in-crit--fumble-table-effects): **Enabled**
-- [Unearthed Arcana Flaws per Character](#unearthed-arcana-flaws-per-character): **2 Flaws (UA Default)**
+- [Flaws per Character](#flaws-per-character): **2 Flaws (Default)**
 
 ### Popular 3.5e / PF-Style — Differences from RAW
 
@@ -53,9 +53,9 @@ Complete reference for all **41 configurable house rules**, **3 presets**, table
 - [Free Weapon Finesse](#free-weapon-finesse): **Enabled**
 - [Diagonal Movement Cost](#diagonal-movement-cost): **5-5-5 ft (Simplified)**
 - [Remove Multiclass XP Penalties](#remove-multiclass-xp-penalties): **Enabled**
-- [Fractional BAB & Saves (Unearthed Arcana)](#fractional-bab--saves-unearthed-arcana): **Enabled**
+- [Fractional BAB & Saves](#fractional-bab--saves): **Enabled**
 - [General Feat Progression](#general-feat-progression): **Every odd level — 1, 3, 5, 7… (PF-style)**
-- [Unearthed Arcana Flaws per Character](#unearthed-arcana-flaws-per-character): **2 Flaws (UA Default)**
+- [Flaws per Character](#flaws-per-character): **2 Flaws (Default)**
 - [No XP Cost for Crafting Magic Items](#no-xp-cost-for-crafting-magic-items): **Enabled**
 - [Cross-Class Skills Cost 1 Point per Rank](#cross-class-skills-cost-1-point-per-rank): **Enabled**
 - [Cross-Class Skills Use Full Max Rank (Level + 3)](#cross-class-skills-use-full-max-rank-level--3): **Enabled**
@@ -247,7 +247,7 @@ When using the built-in Pathfinder-style tables, the system automatically rolls 
 | [Massive Damage Threshold](#massive-damage-threshold) | `massiveDamageRule` | 50+ damage (RAW 3.5e) | 50+ damage (RAW 3.5e) |
 | [Drink Potion as a Swift Action](#drink-potion-as-a-swift-action) | `potionsAsSwiftAction` | Disabled | Disabled |
 | [Auto-Apply Spell Buffs, Changes & Damage](#auto-apply-spell-buffs-changes--damage) | `autoApplySpellEffects` | Enabled | Enabled |
-| [Divine Healing Warlocks](#divine-healing-warlocks) | `divineHealingWarlock` | Disabled | Disabled |
+| [Divine Healing Blasts](#divine-healing-blasts) | `divineHealingWarlock` | Disabled | Disabled |
 
 ### Combat Rules
 
@@ -347,15 +347,15 @@ When enabled, casting a spell with targets applies its parsed Active Effects/buf
 
 **RAW 3.5e:** Foundry VTT automation preference (not a tabletop rule).
 
-#### Divine Healing Warlocks
+#### Divine Healing Blasts
 
-> Warlocks may choose to be divine. Divine warlocks ignore arcane spell failure, and Eldritch Blast becomes Eldritch Heal.
+> An imported blast class may choose a divine blast. A divine blast ignores arcane spell failure and heals instead of dealing damage.
 
 - **Key:** `divineHealingWarlock` | **RAW:** Disabled | **CTS Default:** Disabled
 
-When enabled, a warlock chooses standard or divine when the class is taken, during character creation or the first warlock level. The choice is locked afterward; only the GM can change it. A divine warlock's invocations count as divine magic, so armor does not impose arcane spell failure. Eldritch Blast is renamed Eldritch Heal. It automatically affects a creature in range, using the same dice. It heals a living creature for that amount, deals that damage to undead, and has no effect on constructs or objects. A standard warlock keeps a damaging Eldritch Blast.
+When enabled, an imported blast class chooses standard or divine when the class is taken, during character creation or the first level in that class. The choice is locked afterward; only the GM can change it. Divine invocations count as divine magic, so armor does not impose arcane spell failure. The blast automatically affects a creature in range, using the same dice. It heals a living creature for that amount, deals that damage to undead, and has no effect on constructs or objects. A standard blast keeps dealing damage.
 
-**RAW 3.5e:** Warlock invocations are arcane spell-like abilities, and eldritch blast deals damage. Healing blast is a divine gift used by the Eldritch Disciple prestige class.
+**RAW 3.5e:** Imported blast invocations are normally arcane, and the blast deals damage. A divine healing blast is an optional table rule.
 
 ## Character & Skills
 
@@ -367,10 +367,10 @@ When enabled, a warlock chooses standard or divine when the class is taken, duri
 | [Additional Class Unlock XP (Per Extra Class)](#additional-class-unlock-xp-per-extra-class) | `classUnlockXpBase` | 0 (Disabled) | 0 (Disabled) |
 | [Require a Trainer to Start an Additional Class](#require-a-trainer-to-start-an-additional-class) | `requireTrainerForNewClass` | Disabled | Disabled |
 | [Remove Multiclass XP Penalties](#remove-multiclass-xp-penalties) | `noMulticlassXpPenalty` | Disabled | Disabled |
-| [Fractional BAB & Saves (Unearthed Arcana)](#fractional-bab--saves-unearthed-arcana) | `fractionalBabSaves` | Disabled | Disabled |
-| [Gestalt Characters (Unearthed Arcana)](#gestalt-characters-unearthed-arcana) | `gestaltCampaign` | Disabled | Disabled |
+| [Fractional BAB & Saves](#fractional-bab--saves) | `fractionalBabSaves` | Disabled | Disabled |
+| [Gestalt Characters](#gestalt-characters) | `gestaltCampaign` | Disabled | Disabled |
 | [General Feat Progression](#general-feat-progression) | `featProgression` | Every 3 levels — 1, 3, 6, 9… (RAW) | Every 3 levels — 1, 3, 6, 9… (RAW) |
-| [Unearthed Arcana Flaws per Character](#unearthed-arcana-flaws-per-character) | `maxFlaws` | 0 (Disabled) | 2 Flaws (UA Default) |
+| [Flaws per Character](#flaws-per-character) | `maxFlaws` | 0 (Disabled) | 2 Flaws (Default) |
 | [Ignore Class Alignment Restrictions](#ignore-class-alignment-restrictions) | `ignoreAlignmentRestrictions` | Disabled | Disabled |
 | [No XP Cost for Crafting Magic Items](#no-xp-cost-for-crafting-magic-items) | `ignoreItemCreationXp` | Disabled | Disabled |
 | [Cross-Class Skills Cost 1 Point per Rank](#cross-class-skills-cost-1-point-per-rank) | `crossClassCost1` | Disabled | Disabled |
@@ -469,15 +469,15 @@ Sets the multiclass XP penalty calculation to 0% regardless of level gaps betwee
 
 **RAW 3.5e:** Each non-favored base class more than 1 level below your highest non-favored base class imposes a cumulative −20% XP penalty (3.5e SRD).
 
-**Related:** [Separate XP & Leveling Per Class](#separate-xp--leveling-per-class), [Fractional BAB & Saves (Unearthed Arcana)](#fractional-bab--saves-unearthed-arcana)
+**Related:** [Separate XP & Leveling Per Class](#separate-xp--leveling-per-class), [Fractional BAB & Saves](#fractional-bab--saves)
 
-#### Fractional BAB & Saves (Unearthed Arcana)
+#### Fractional BAB & Saves
 
 > Enables fractional Base Attack Bonus and saving throw progression globally for all multiclassed characters.
 
 - **Key:** `fractionalBabSaves` | **RAW:** Disabled | **CTS Default:** Disabled
 
-Implements the Unearthed Arcana (p. 73) fractional bonus rules. Instead of rounding down each class's BAB and saves before summing (which penalizes dips in 3/4 BAB classes and lets 1-level dips repeatedly stack the +2 good-save bonus), each class contributes its exact fraction (BAB: +1, +0.75, or +0.5; Saves: +0.5 good, +1/3 poor, plus a single +2 bonus if at least one class has a good save) and the total is floored once.
+Uses fractional bonus rules. Instead of rounding down each class's BAB and saves before summing (which penalizes dips in 3/4 BAB classes and lets 1-level dips repeatedly stack the +2 good-save bonus), each class contributes its exact fraction (BAB: +1, +0.75, or +0.5; Saves: +0.5 good, +1/3 poor, plus a single +2 bonus if at least one class has a good save) and the total is floored once.
 
 **RAW 3.5e:** Each class's BAB and base save bonuses are read individually from its table (already rounded down) and summed.
 
@@ -485,19 +485,19 @@ Implements the Unearthed Arcana (p. 73) fractional bonus rules. Instead of round
 - Rogue 1 / Cleric 1: RAW BAB is 0 + 0 = +0; Fractional BAB is 0.75 + 0.75 = 1.5 → +1.
 - Fighter 1 / Paladin 1 Fortitude: RAW is 2 + 2 = +4; Fractional is 2 + 0.5 + 0.5 = +3.
 
-**Related:** [Gestalt Characters (Unearthed Arcana)](#gestalt-characters-unearthed-arcana), [Remove Multiclass XP Penalties](#remove-multiclass-xp-penalties)
+**Related:** [Gestalt Characters](#gestalt-characters), [Remove Multiclass XP Penalties](#remove-multiclass-xp-penalties)
 
-#### Gestalt Characters (Unearthed Arcana)
+#### Gestalt Characters
 
 > Enables gestalt BAB and save calculation globally, taking the best progression at each level.
 
 - **Key:** `gestaltCampaign` | **RAW:** Disabled | **CTS Default:** Disabled
 
-Implements the Unearthed Arcana (p. 72) gestalt character rules for BAB and base saves (using the better class progression across paired classes at each level). Ideal for small parties or high-powered campaigns.
+Uses gestalt character rules for BAB and base saves (using the better class progression across paired classes at each level). Ideal for small parties or high-powered campaigns.
 
 **RAW 3.5e:** Characters take one class per character level and sum progressions.
 
-**Related:** [Fractional BAB & Saves (Unearthed Arcana)](#fractional-bab--saves-unearthed-arcana)
+**Related:** [Fractional BAB & Saves](#fractional-bab--saves)
 
 #### General Feat Progression
 
@@ -515,23 +515,23 @@ Affects automatic general feat slots during character advancement. Bonus feats f
 | **Every odd level — 1, 3, 5, 7… (PF-style)** | 10 general feats by level 20 (1, 3, 5, 7, 9, 11, 13, 15, 17, 19). |
 | **Every 2 levels — 1, 2, 4, 6…** | 11 general feats by level 20 (1, plus every even level 2–20). |
 
-**Related:** [Unearthed Arcana Flaws per Character](#unearthed-arcana-flaws-per-character), [Free Weapon Finesse](#free-weapon-finesse)
+**Related:** [Flaws per Character](#flaws-per-character), [Free Weapon Finesse](#free-weapon-finesse)
 
-#### Unearthed Arcana Flaws per Character
+#### Flaws per Character
 
 > Maximum number of flaws a character may take at creation in exchange for bonus feats (0–4).
 
-- **Key:** `maxFlaws` | **RAW:** 0 (Disabled) | **CTS Default:** 2 Flaws (UA Default)
+- **Key:** `maxFlaws` | **RAW:** 0 (Disabled) | **CTS Default:** 2 Flaws (Default)
 
-Follows Unearthed Arcana (p. 91): each flaw taken at 1st level grants one bonus feat. Set to `0` to disable flaws completely, `2` for the standard UA cap (also the CTS Table Default), or up to `4`.
+Each imported flaw taken at 1st level grants one bonus feat. Set to `0` to disable flaws completely, `2` for the table default, or up to `4`.
 
-**RAW 3.5e:** 0 flaws (optional variant in Unearthed Arcana).
+**RAW 3.5e:** 0 flaws (optional variant).
 
 | Option | Details |
 |--------|---------|
 | **0 (Disabled)** *(RAW)* | No flaws allowed (strict 3.5e SRD). |
 | **1 Flaw** | Up to 1 flaw for 1 bonus feat. |
-| **2 Flaws (UA Default)** | Up to 2 flaws for 2 bonus feats. |
+| **2 Flaws (Default)** | Up to 2 flaws for 2 bonus feats. |
 | **3 Flaws** | Up to 3 flaws for 3 bonus feats. |
 | **4 Flaws** | Up to 4 flaws for 4 bonus feats. |
 

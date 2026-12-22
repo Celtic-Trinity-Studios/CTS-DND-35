@@ -56,29 +56,13 @@ export const RACIAL_LANGUAGES = {
   goblin: { automatic: ["Common", "Goblin"], bonus: ["Draconic", "Elven", "Giant", "Gnoll", "Orc"] },
   hobgoblin: { automatic: ["Common", "Goblin"], bonus: ["Draconic", "Dwarven", "Giant", "Infernal", "Orc"] },
   kobold: { automatic: ["Common", "Draconic"], bonus: ["Undercommon"] },
-  spellscale: { automatic: ["Common", "Draconic"], bonus: ["Dwarven", "Elven", "Gnome", "Halfling"] },
-  draconianBaaz: { automatic: ["Common"], bonus: ["Goblin", "Nerakese", "Ogre"] },
-  draconianKapak: { automatic: ["Common"], bonus: ["Goblin", "Nerakese", "Ogre"] },
-  draconianBozak: { automatic: ["Common"], bonus: ["Draconic", "Goblin", "Nerakese", "Nordmaarian", "Ogre"] },
   orc: { automatic: ["Common", "Orc"], bonus: ["Dwarven", "Giant", "Gnoll", "Goblin", "Undercommon"] },
   lizardfolk: { automatic: ["Common", "Draconic"], bonus: ["Aquan", "Goblin", "Orc"] },
   gnoll: { automatic: ["Common", "Gnoll"], bonus: ["Draconic", "Elven", "Goblin", "Orc"] },
   minotaur: { automatic: ["Common"], bonus: ["Giant", "Goblin", "Orc"] },
   centaur: { automatic: ["Common", "Elven", "Sylvan"], bonus: ["Gnome", "Halfling"] },
-  githyanki: { automatic: ["Common"], bonus: ["Draconic", "Infernal"] },
-  githzerai: { automatic: ["Common"], bonus: ["Draconic"] },
   elan: { automatic: ["Common"], bonus: [ANY_BONUS_LANGUAGE] },
   halfGiant: { automatic: ["Common", "Giant"], bonus: ["Draconic", "Dwarven", "Goblin", "Ignan", "Terran"] },
-  warforged: { automatic: ["Common"], bonus: [ANY_BONUS_LANGUAGE] },
-  changeling: { automatic: ["Common"], bonus: [ANY_BONUS_LANGUAGE] },
-  shifter: { automatic: ["Common"], bonus: ["Elven", "Gnome", "Halfling", "Sylvan"] },
-  kalashtar: { automatic: ["Common", "Quori"], bonus: ["Draconic", "Dwarven", "Elven", "Gnome", "Halfling"] },
-  goliath: { automatic: ["Common", "Gol-Kaa"], bonus: ["Draconic", "Giant", "Orc"] },
-  catfolk: { automatic: ["Common"], bonus: ["Elven", "Gnoll", "Gnome", "Goblin", "Halfling", "Sylvan"] },
-  genasiAir: { automatic: ["Common", "Auran"], bonus: ["Aquan", "Ignan", "Terran"] },
-  genasiEarth: { automatic: ["Common", "Terran"], bonus: ["Aquan", "Auran", "Ignan"] },
-  genasiFire: { automatic: ["Common", "Ignan"], bonus: ["Aquan", "Auran", "Terran"] },
-  genasiWater: { automatic: ["Common", "Aquan"], bonus: ["Auran", "Ignan", "Terran"] },
 };
 
 const CLASS_LANGUAGE_RULES = [
@@ -163,14 +147,7 @@ function languageProfileFromRaceDefinition(def) {
 }
 
 const RACIAL_LANGUAGE_LABELS = Object.freeze({
-  "draconian baaz": "draconianBaaz",
-  "draconian kapak": "draconianKapak",
-  "draconian bozak": "draconianBozak",
   "half giant": "halfGiant",
-  "air genasi": "genasiAir",
-  "earth genasi": "genasiEarth",
-  "fire genasi": "genasiFire",
-  "water genasi": "genasiWater",
 });
 
 function racialLanguageKey(raceKeyOrLabel) {
@@ -245,12 +222,13 @@ export function bonusLanguageSlots(intScore) {
 }
 
 export function languageCatalog() {
-  const extra = [
-    "Drow Sign Language",
-    "Gol-Kaa",
-    "Quori",
-  ];
-  return uniqueLanguages([...(CTSDND35.languages || []), ...extra]).sort((a, b) => a.localeCompare(b));
+  const imported = [];
+  for (const def of Object.values(CTSDND35.races || {})) {
+    imported.push(...parseLanguageList(def?.automaticLanguages));
+    const bonusText = String(def?.bonusLanguages || "").trim();
+    if (bonusText && !/\bany\b/i.test(bonusText)) imported.push(...parseLanguageList(bonusText));
+  }
+  return uniqueLanguages([...(CTSDND35.languages || []), ...imported]).sort((a, b) => a.localeCompare(b));
 }
 
 export function bonusLanguageOptions({ raceKey, classNames, known = [] } = {}) {

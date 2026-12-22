@@ -76,8 +76,15 @@
           {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
         </div>
       </div>
+      <div class="form-group wizard-race-search">
+        <label>Search</label>
+        <input type="text" name="raceSearch" data-prop="raceSearch" value="{{state.raceSearch}}" placeholder="Type here to search races" autocomplete="off" />
+      </div>
       <div class="wizard-split">
         <div class="wizard-scroll-list wizard-choice-list">
+          {{#unless raceChoices.length}}
+          <p class="notes">No races match this search.</p>
+          {{/unless}}
           {{#each raceChoices as |race|}}
           <button type="button" class="wizard-choice-button race-choice {{#if race.selected}}active{{/if}}{{#unless race.available}} is-unavailable{{/unless}}{{#if race.isCustom}} is-custom-race{{/if}}" data-race="{{race.key}}">
             <span>{{race.label}}</span>
@@ -597,7 +604,7 @@
         {{#if ableLearnerActive}}
         Able Learner: each skill point buys 1 rank, including cross-class skills. Cross-class maximum ranks stay halved, and a leftover half rank is allowed when the cap ends in ½.
         {{else}}
-        Class skills: 1 skill point buys 1 rank. Cross-class skills: 1 skill point buys ½ rank. A half rank does not add to the skill check until it becomes a full rank. If you take Able Learner on the Feats step, return here so the cheaper ranks apply.
+        Class skills: 1 skill point buys 1 rank. Cross-class skills: 1 skill point buys ½ rank. A half rank does not add to the skill check until it becomes a full rank.
         {{/if}}
       </p>
       <div class="wizard-skill-table-wrap">
@@ -1000,6 +1007,14 @@
               <option value="type" {{#if (cts-eq equipmentSort "type")}}selected{{/if}}>Type</option>
             </select>
           </div>
+          <div class="form-group">
+            <label>Size</label>
+            <select data-prop="equipmentSize" title="Weapons and armor are sold in this size. Damage, weight, and armor price update to match.">
+              {{#each startingEquipment.sizeChoices as |choice|}}
+              <option value="{{choice.key}}" {{#if choice.selected}}selected{{/if}}>{{choice.label}}</option>
+              {{/each}}
+            </select>
+          </div>
           <div class="wizard-availability-toggle" role="group" aria-label="Filter starting gear">
             {{#each startingEquipment.typeFilters as |filter|}}
             <button type="button" class="set-equipment-type-filter{{#if (cts-eq filter.key ../equipmentTypeFilter)}} active{{/if}}" data-equipment-type="{{filter.key}}">{{filter.label}}</button>
@@ -1024,7 +1039,7 @@
                   </thead>
                   <tbody>
                     {{#each startingEquipment.list as |item|}}
-                    <tr class="equipment-choice {{#if (cts-eq item.uuid ../startingEquipment.active.uuid)}}active{{/if}}" data-uuid="{{item.uuid}}">
+                    <tr class="equipment-choice {{#if (cts-eq item.uuid ../startingEquipment.active.uuid)}}{{#if (cts-eq item.gearSize ../startingEquipment.active.gearSize)}}active{{/if}}{{/if}}" data-uuid="{{item.uuid}}" data-size="{{item.gearSize}}">
                       <td class="cts-merchant-img"><img src="{{item.img}}" alt="" /></td>
                       <td>
                         <span class="wizard-merchant-item-name">{{item.name}}</span>
@@ -1067,13 +1082,13 @@
                 </thead>
                 <tbody>
                   {{#each startingEquipment.cart as |line|}}
-                  <tr class="equipment-cart-choice {{#if (cts-eq line.uuid ../startingEquipment.active.uuid)}}active{{/if}}" data-uuid="{{line.uuid}}">
+                  <tr class="equipment-cart-choice {{#if (cts-eq line.uuid ../startingEquipment.active.uuid)}}{{#if (cts-eq line.size ../startingEquipment.active.gearSize)}}active{{/if}}{{/if}}" data-uuid="{{line.uuid}}" data-size="{{line.size}}">
                     <td class="cts-merchant-img"><img src="{{line.img}}" alt="" /></td>
                     <td>{{line.name}}</td>
                     <td>{{line.qty}}</td>
                     <td>{{line.priceLabel}}</td>
                     <td><input type="number" class="cts-merchant-qty" min="1" max="{{line.qty}}" value="1" data-sell-qty="{{line.uuid}}" /></td>
-                    <td><button type="button" class="cts-merchant-btn wizard-merchant-sell" data-uuid="{{line.uuid}}">Sell</button></td>
+                    <td><button type="button" class="cts-merchant-btn wizard-merchant-sell" data-uuid="{{line.uuid}}" data-size="{{line.size}}">Sell</button></td>
                   </tr>
                   {{/each}}
                 </tbody>
@@ -1089,10 +1104,22 @@
             {{#if startingEquipment.active}}
             <div class="wizard-detail-source">
               {{startingEquipment.active.typeLabel}}
+              {{#if startingEquipment.active.sizeLabel}} · {{startingEquipment.active.sizeLabel}}{{/if}}
               · {{startingEquipment.active.priceLabel}}
+              {{#if startingEquipment.active.damageFormula}} · {{startingEquipment.active.damageFormula}}{{/if}}
               {{#if startingEquipment.active.weight}} · {{startingEquipment.active.weight}} lb{{/if}}
               {{#if startingEquipment.active.source}} · {{startingEquipment.active.source}}{{/if}}
             </div>
+            {{#if startingEquipment.active.gearSize}}
+            <label class="wizard-merchant-size">
+              Buy size
+              <select data-prop="equipmentSize" title="Change the size of weapons and armor on this starting merchant.">
+                {{#each startingEquipment.sizeChoices as |choice|}}
+                <option value="{{choice.key}}" {{#if choice.selected}}selected{{/if}}>{{choice.label}}</option>
+                {{/each}}
+              </select>
+            </label>
+            {{/if}}
             <div class="wizard-detail-body wizard-merchant-inspect-body">
               {{{startingEquipment.active.description}}}
             </div>

@@ -1791,6 +1791,18 @@
   margin-bottom: 6px;
   font-size: 11px;
 }
+.cts-dnd-35.wizard-classic .wizard-merchant-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+.cts-dnd-35.wizard-classic .wizard-merchant-size select {
+  height: 26px;
+  min-height: 0;
+  padding: 2px 6px;
+}
 .cts-dnd-35.wizard-classic .wizard-merchant-inspect-body {
   flex: 1 1 auto;
   max-height: none;
@@ -4202,6 +4214,11 @@ select.cts-actor-group-filter {
   grid-template-columns: 1fr 1fr;
   gap: 14px;
   align-items: start;
+}
+
+.cts-racial-traits,
+.cts-sheet-features {
+  grid-column: 1 / -1;
 }
 
 @media (max-width: 700px) {
@@ -7710,6 +7727,10 @@ button.cts-open-system-help {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.cts-dnd-35.wizard-classic .wizard-race-search {
+  margin: 0 0 6px 0;
 }
 
 .cts-dnd-35.wizard-classic .wizard-choice-button.race-choice.is-custom-race {

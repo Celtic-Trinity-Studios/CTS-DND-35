@@ -4,6 +4,8 @@
  * Pure functions so sheets, wizards, and tests share one path.
  */
 
+import { CTSDND35 } from "./config.mjs";
+
 export const INVOCATION_GRADES = Object.freeze(["least", "lesser", "greater", "dark"]);
 
 const WARLOCK_INVOCATIONS_KNOWN = Object.freeze([
@@ -136,134 +138,49 @@ function meld(name, chakras, alignment = "") {
   return Object.freeze({ name, chakras: Object.freeze(chakras), alignment });
 }
 
-export const SOULMELD_CATALOG = Object.freeze({
-  incarnate: Object.freeze([
-    meld("Crystal Helm", ["crown"]),
-    meld("Diadem of Purelight", ["crown"]),
-    meld("Enigma Helm", ["crown"]),
-    meld("Necrocarnum Circlet", ["crown"], "evil"),
-    meld("Soulspark Familiar", ["crown", "brow", "throat"]),
-    meld("Acrobat Boots", ["feet"]),
-    meld("Airstep Sandals", ["feet"]),
-    meld("Cerulean Sandals", ["feet"]),
-    meld("Impulse Boots", ["feet"]),
-    meld("Bloodwar Gauntlets", ["hands", "arms"], "evil"),
-    meld("Lightning Gauntlets", ["hands"]),
-    meld("Lucky Dice", ["hands"]),
-    meld("Necrocarnum Weapon", ["hands"], "evil"),
-    meld("Sighting Gloves", ["hands"]),
-    meld("Theft Gloves", ["hands"]),
-    meld("Armguards of Disruption", ["arms"], "good"),
-    meld("Bluesteel Bracers", ["arms"]),
-    meld("Incarnate Weapon", ["arms"]),
-    meld("Lammasu Mantle", ["arms", "shoulders"], "good"),
-    meld("Lifebond Vestments", ["arms", "heart"]),
-    meld("Necrocarnum Touch", ["arms"], "evil"),
-    meld("Riding Bracers", ["arms"]),
-    meld("Sailor's Bracers", ["arms"]),
-    meld("Illusion Veil", ["brow"]),
-    meld("Keeneye Lenses", ["brow", "soul"]),
-    meld("Mage's Spectacles", ["brow"]),
-    meld("Planar Chasuble", ["brow", "soul"]),
-    meld("Silvertongue Mask", ["brow", "throat"]),
-    meld("Truthseeker Goggles", ["brow"]),
-    meld("Adamant Pauldrons", ["shoulders"]),
-    meld("Mantle of Flame", ["shoulders"]),
-    meld("Pauldrons of Health", ["shoulders"]),
-    meld("Therapeutic Mantle", ["shoulders"]),
-    meld("Wind Cloak", ["shoulders"]),
-    meld("Apparition Ribbon", ["throat"]),
-    meld("Arcane Focus", ["throat"]),
-    meld("Dissolving Spittle", ["throat"]),
-    meld("Necrocarnum Mantle", ["throat"], "evil"),
-    meld("Planar Ward", ["throat"]),
-    meld("Flame Cincture", ["waist"]),
-    meld("Necrocarnum Shroud", ["waist", "soul"], "evil"),
-    meld("Necrocarnum Vestments", ["waist", "heart"], "evil"),
-    meld("Strongheart Vest", ["waist", "heart"]),
-    meld("Vitality Belt", ["waist"]),
-    meld("Spellward Shirt", ["heart"]),
-    meld("Fellmist Robe", ["soul"]),
-    meld("Incarnate Avatar", ["soul"]),
-  ]),
-  soulborn: Object.freeze([
-    meld("Crystal Helm", ["crown"]),
-    meld("Diadem of Purelight", ["crown"]),
-    meld("Enigma Helm", ["crown"]),
-    meld("Hunter's Circlet", ["crown"]),
-    meld("Necrocarnum Circlet", ["crown"], "evil"),
-    meld("Soulspark Familiar", ["crown", "brow", "throat"]),
-    meld("Soulspeaker Circlet", ["crown", "throat"]),
-    meld("Cerulean Sandals", ["feet"]),
-    meld("Impulse Boots", ["feet"]),
-    meld("Thunderstep Boots", ["feet"]),
-    meld("Gloves of the Poisoned Soul", ["hands"]),
-    meld("Lucky Dice", ["hands"]),
-    meld("Mauling Gauntlets", ["hands", "arms"]),
-    meld("Necrocarnum Weapon", ["hands"], "evil"),
-    meld("Sighting Gloves", ["hands"]),
-    meld("Armguards of Disruption", ["arms"], "good"),
-    meld("Bluesteel Bracers", ["arms"]),
-    meld("Necrocarnum Touch", ["arms"], "evil"),
-    meld("Riding Bracers", ["arms"]),
-    meld("Sailor's Bracers", ["arms"]),
-    meld("Fearsome Mask", ["brow"]),
-    meld("Illusion Veil", ["brow"]),
-    meld("Silvertongue Mask", ["brow", "throat"]),
-    meld("Truthseeker Goggles", ["brow"]),
-    meld("Pauldrons of Health", ["shoulders"]),
-    meld("Therapeutic Mantle", ["shoulders"]),
-    meld("Wind Cloak", ["shoulders"]),
-    meld("Arcane Focus", ["throat"]),
-    meld("Necrocarnum Mantle", ["throat"], "evil"),
-    meld("Flame Cincture", ["waist"]),
-    meld("Necrocarnum Shroud", ["waist", "soul"], "evil"),
-    meld("Necrocarnum Vestments", ["waist", "heart"], "evil"),
-    meld("Strongheart Vest", ["waist", "heart"]),
-    meld("Spellward Shirt", ["heart"]),
-  ]),
-  totemist: Object.freeze([
-    meld("Beast Tamer Circlet", ["crown"]),
-    meld("Frost Helm", ["crown"]),
-    meld("Hunter's Circlet", ["crown"]),
-    meld("Shedu Crown", ["crown", "heart"]),
-    meld("Threefold Mask of the Chimera", ["crown", "soul"]),
-    meld("Dread Carapace", ["feet", "arms", "heart"]),
-    meld("Landshark Boots", ["feet"]),
-    meld("Totem Avatar", ["feet", "arms", "shoulders", "heart"]),
-    meld("Urskan Greaves", ["feet"]),
-    meld("Worg Pelt", ["feet", "hands"]),
-    meld("Bloodtalons", ["hands"]),
-    meld("Kruthik Claws", ["hands", "shoulders"]),
-    meld("Rageclaws", ["hands"]),
-    meld("Sphinx Claws", ["hands"]),
-    meld("Girallon Arms", ["arms"]),
-    meld("Kraken Mantle", ["arms"]),
-    meld("Lammasu Mantle", ["arms", "shoulders"], "good"),
-    meld("Riding Bracers", ["arms"]),
-    meld("Basilisk Mask", ["brow"]),
-    meld("Disenchanter Mask", ["brow"]),
-    meld("Great Raptor Mask", ["brow"]),
-    meld("Krenshar Mask", ["brow"]),
-    meld("Unicorn Horn", ["brow"]),
-    meld("Yrthak Mask", ["brow"]),
-    meld("Displacer Mantle", ["shoulders"]),
-    meld("Pegasus Cloak", ["shoulders"]),
-    meld("Phase Cloak", ["shoulders"]),
-    meld("Shadow Mantle", ["shoulders"]),
-    meld("Ankheg Breastplate", ["throat"]),
-    meld("Behir Gorget", ["throat"]),
-    meld("Brass Mane", ["throat"]),
-    meld("Gorgon Mask", ["throat"]),
-    meld("Winter Mask", ["throat"]),
-    meld("Heart of Fire", ["waist"]),
-    meld("Lamia Belt", ["waist"]),
-    meld("Manticore Belt", ["waist"]),
-    meld("Phoenix Belt", ["waist"]),
-    meld("Wormtail Belt", ["waist"]),
-    meld("Blink Shirt", ["heart"]),
-  ]),
-});
+const MELDSHAPER_KINDS = Object.freeze(["incarnate", "soulborn", "totemist"]);
+const CHAKRA_KEYS = Object.freeze(["crown", "feet", "hands", "arms", "brow", "shoulders", "throat", "waist", "heart", "soul", "totem"]);
+
+function emptySoulmeldCatalog() {
+  return { incarnate: [], soulborn: [], totemist: [] };
+}
+
+function importedSoulmeldCatalog() {
+  CTSDND35.importedSoulmelds ??= emptySoulmeldCatalog();
+  return CTSDND35.importedSoulmelds;
+}
+
+function parseChakraList(value) {
+  const raw = Array.isArray(value) ? value.join(" ") : String(value || "");
+  const found = [];
+  for (const key of CHAKRA_KEYS) {
+    if (new RegExp(`\\b${key}\\b`, "i").test(raw) && !found.includes(key)) found.push(key);
+  }
+  return found;
+}
+
+function soulmeldKindsFromDocument(doc) {
+  const text = `${doc?.system?.meldClasses || ""} ${doc?.system?.classLevels || ""} ${doc?.system?.classes || ""}`.toLowerCase();
+  const kinds = MELDSHAPER_KINDS.filter((kind) => text.includes(kind));
+  return kinds.length ? kinds : [...MELDSHAPER_KINDS];
+}
+
+export function soulmeldFromDocument(doc) {
+  if (!doc) return null;
+  const featureType = String(doc.system?.featureType || doc.featureType || "").toLowerCase();
+  const chakras = parseChakraList(doc.system?.chakras || doc.chakras || doc.system?.chakra || "");
+  const looksLikeSoulmeld = featureType === "soulmeld" || chakras.length > 0 || /\bsoulmeld\b/i.test(String(doc.system?.description || doc.name || ""));
+  if (!looksLikeSoulmeld) return null;
+  const name = String(doc.name || "").trim();
+  if (!name) return null;
+  const alignment = String(doc.system?.alignment || doc.alignment || "").trim().toLowerCase();
+  return {
+    name,
+    chakras,
+    alignment: /good|evil/.test(alignment) ? alignment.match(/good|evil/)[0] : "",
+    kinds: soulmeldKindsFromDocument(doc),
+  };
+}
 
 export const SPECIAL_CASE_CLASS_NAMES = Object.freeze(
   new Set(["incarnate", "soulborn", "totemist"]),
@@ -503,13 +420,38 @@ export function alignmentAllowsSoulmeld(entryAlignment, actorAlignment = "") {
 }
 
 export function soulmeldsForClass(kind, alignment = "") {
-  const list = SOULMELD_CATALOG[kind] || [];
+  const list = importedSoulmeldCatalog()[kind] || [];
   return list.filter((entry) => alignmentAllowsSoulmeld(entry.alignment, alignment));
 }
 
 export function findSoulmeld(kind, name) {
   const key = String(name || "").trim().toLowerCase();
-  return (SOULMELD_CATALOG[kind] || []).find((entry) => entry.name.toLowerCase() === key) || null;
+  return (importedSoulmeldCatalog()[kind] || []).find((entry) => entry.name.toLowerCase() === key) || null;
+}
+
+export function registerImportedSoulmeldDocuments(docs) {
+  const catalog = emptySoulmeldCatalog();
+  let added = 0;
+  for (const doc of docs || []) {
+    const entry = soulmeldFromDocument(doc);
+    if (!entry) continue;
+    for (const kind of entry.kinds) {
+      if (!catalog[kind]) continue;
+      if (catalog[kind].some((row) => row.name.toLowerCase() === entry.name.toLowerCase())) continue;
+      catalog[kind].push(meld(entry.name, entry.chakras, entry.alignment));
+      added += 1;
+    }
+  }
+  CTSDND35.importedSoulmelds = catalog;
+  return added;
+}
+
+export async function registerImportedSoulmelds() {
+  const { getCompendiumItemDocuments } = await import("./compendium-packs.mjs");
+  const { mergeChoiceListsWithWorld } = await import("./spell-list.mjs");
+  const packDocs = await getCompendiumItemDocuments(game.packs, { itemType: "feature" });
+  const worldDocs = Array.from(game.items ?? []).filter((doc) => doc?.type === "feature" || doc?.system?.featureType === "soulmeld");
+  return registerImportedSoulmeldDocuments(mergeChoiceListsWithWorld(packDocs, worldDocs));
 }
 
 export function warlockInvocationPickGain(fromLevel, toLevel) {

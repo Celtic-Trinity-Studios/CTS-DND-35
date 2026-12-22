@@ -5,6 +5,7 @@
 
 import { ItemWizard } from "../apps/item-wizard.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
+import { characterSkillCatalog } from "../helpers/imported-skills.mjs";
 import {
   ITEM_STATUS_PRESETS,
   itemCanHaveStatuses,
@@ -19,6 +20,8 @@ import { isDomainItem, resolveDomainData } from "../helpers/domains.mjs";
 import { BONUS_TYPE_LABELS } from "../helpers/house-rules.mjs";
 import { SERVICE_EFFECT_TYPES, isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
 import { sheetLightSourceData } from "../helpers/light-sources.mjs";
+import { canonicalWeaponSize, sameWeaponSize, weaponDamageFormula } from "../helpers/item-wizard-data.mjs";
+import { assignWeaponSizePatch, weaponSizeUpdateData } from "../helpers/weapon-size-sync.mjs";
 import {
   DEFAULT_SPELL_CLASS_SUGGESTIONS,
   formatSpellClassLevelEntries,
@@ -93,6 +96,7 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
 
     const itemData = this.document.toObject();
     context.system = this.item.system;
+    if (this.item.type === "weapon") context.system = await this._weaponSheetSystem();
     context.flags = itemData.flags;
     context.appliedProgression = this.item.system.appliedProgression || null;
     context.derived = this.item.system.derived || null;
@@ -144,14 +148,14 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     } else if (this.item.type === "feature") {
       context.isDomainFeature = isDomainItem(this.item);
       if (context.isDomainFeature) {
-        const domainData = resolveDomainData(this.item, CTSDND35.skills);
+        const domainData = resolveDomainData(this.item, characterSkillCatalog());
         context.domainData = domainData;
         context.domainSpellRows = Array.from({ length: 9 }, (_, i) => ({
           level: i + 1,
           name: domainData.domainSpells[String(i + 1)] || "",
         }));
         context.domainBonusSkillsLabel = domainData.bonusClassSkills
-          .map((k) => CTSDND35.skills[k]?.label || k)
+          .map((k) => characterSkillCatalog()[k]?.label || k)
           .join(", ");
       }
     } else if (this.item.type === "template") {
@@ -222,6 +226,36 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     return context;
   }
 
+  /**
+   * Show the size dropdown and damage that belong to this weapon.
+   * A weapon missing its own damage is filled from the matching weapon in the game.
+   */
+  async _weaponSheetSystem() {
+    const system = foundry.utils.deepClone(this.item.system ?? {});
+    system.weaponSize = canonicalWeaponSize(system.weaponSize);
+    if (system.damageSize) system.damageSize = canonicalWeaponSize(system.damageSize) || system.damageSize;
+    const written = weaponDamageFormula(system);
+    if (written) {
+      system.damageFormula = written;
+      if (!String(system.damageType || "").trim()) {
+        system.damageType = String(system.damage?.parts?.[0]?.[1] || "");
+      }
+    } else {
+      const patch = await weaponSizeUpdateData(this.item, system.weaponSize);
+      if (patch.damageFormula) {
+        system.damageFormula = patch.damageFormula;
+        system.damageSize = patch.damageSize || system.damageSize;
+        system.damageType = patch.damageType || system.damageType;
+        system.weight = patch.weight;
+        system.critRange = patch.critRange;
+        system.critMultiplier = patch.critMultiplier;
+      }
+    }
+    this._weaponDamageBaseline = String(system.damageFormula || "");
+    this._weaponWeightBaseline = Number(system.weight) || 0;
+    return system;
+  }
+
   /** @override */
   async _updateObject(event, formData) {
     if (this.item.type === "equipment" || this.item.type === "weapon") {
@@ -230,6 +264,23 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       const flag = enabled === true || enabled === "true" || enabled === "on";
       formData["system.lightSource.enabled"] = flag;
       foundry.utils.setProperty(formData, "system.lightSource.enabled", flag);
+    }
+    if (this.item.type === "weapon" && foundry.utils.hasProperty(formData, "system.weaponSize")) {
+      const nextSize = String(foundry.utils.getProperty(formData, "system.weaponSize") ?? "");
+      const submittedFormula = String(foundry.utils.getProperty(formData, "system.damageFormula") ?? "").trim();
+      const submittedWeight = Number(foundry.utils.getProperty(formData, "system.weight"));
+      const sizeChanged = !sameWeaponSize(nextSize, this.item.system?.weaponSize);
+      const missingDamage = !weaponDamageFormula(this.item.system);
+      const damageUntouched = submittedFormula === String(this._weaponDamageBaseline ?? submittedFormula);
+      if (sizeChanged || (missingDamage && submittedFormula && damageUntouched)) {
+        const patch = await weaponSizeUpdateData(this.item, nextSize, {
+          submittedFormula: damageUntouched ? null : submittedFormula,
+          submittedWeight: Number.isFinite(submittedWeight) && submittedWeight !== this._weaponWeightBaseline
+            ? submittedWeight
+            : null,
+        });
+        assignWeaponSizePatch(formData, patch);
+      }
     }
     return super._updateObject(event, formData);
   }

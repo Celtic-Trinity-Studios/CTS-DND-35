@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import {
-  UA_OGL_FLAWS,
   computeFeatSlotBudget,
   evaluateFlawEligibility,
   isFlawItem,
@@ -12,14 +11,6 @@ import {
 import { analyzeFeats } from "../module/helpers/table-combat.mjs";
 import { buildWeaponDerived } from "../module/helpers/combat-rules.mjs";
 import { mergeChoiceListsWithWorld } from "../module/helpers/spell-list.mjs";
-
-// Recognized flaw names for imported private-table flaws
-assert.equal(UA_OGL_FLAWS.length, 13);
-const names = new Set(UA_OGL_FLAWS.map((f) => f.name));
-assert.equal(names.size, 13);
-for (const flaw of UA_OGL_FLAWS) {
-  assert.equal(flaw.featType, "flaw");
-}
 
 // isFlawType / isFlawItem
 assert.equal(isFlawType("flaw"), true);
@@ -98,10 +89,14 @@ assert.equal(slowFlawSpeed(15), 5);
 assert.equal(slowFlawSpeed(5), 5);
 assert.equal(slowFlawSpeed(0), 0);
 
-// analyzeFeats detects all 13 UA flaws (including "(Flaw)" suffix)
-const allFlawItems = UA_OGL_FLAWS.map((f) => ({
+// analyzeFeats detects imported flaws (including "(Flaw)" suffix)
+const importedFlawNames = [
+  "Feeble", "Frail", "Inattentive", "Meager Fortitude", "Murky-Eyed", "Noncombatant",
+  "Pathetic", "Poor Reflexes", "Shaky", "Slow", "Unreactive", "Vulnerable", "Weak Will",
+];
+const allFlawItems = importedFlawNames.map((name) => ({
   type: "feat",
-  name: f.name === "Inattentive" || f.name === "Slow" ? `${f.name} (Flaw)` : f.name,
+  name: name === "Inattentive" || name === "Slow" ? `${name} (Flaw)` : name,
   system: { featType: "flaw" },
 }));
 const profile = analyzeFeats(allFlawItems);

@@ -11,8 +11,11 @@ import {
   getWizardSteps,
   hydrateDraftFromItem,
   isValidItemType,
+  resizeWeaponStats,
+  sameWeaponSize,
   stripHtmlToSnippet,
   validateDraft,
+  weaponSizeChangePatch,
 } from "../module/helpers/item-wizard-data.mjs";
 
 // Every Item type declared in system.json is covered by ITEM_WIZARD_TYPES
@@ -77,6 +80,32 @@ assert.equal(hydrated.descriptionIsObject, true);
 assert.equal(hydrated.system.description, "<p>A trusty blade.</p>");
 assert.equal(hydrated.system.keen, true);
 assert.equal(hydrated.system.proficient, false);
+assert.equal(hydrateDraftFromItem({ type: "weapon", name: "Large Greatsword", system: { weaponSize: "Large", damageSize: "med" } }).system.weaponSize, "lg");
+assert.equal(hydrateDraftFromItem({ type: "weapon", name: "Greatsword", system: { damage: { parts: [["2d6", "slashing"]] } } }).system.damageFormula, "2d6");
+assert.deepEqual(
+  resizeWeaponStats({ damageFormula: "2d6", damageSize: "med", weaponSize: "med", weight: 8 }, "lg"),
+  { weaponSize: "lg", damageSize: "lg", damageFormula: "3d6", weight: 16 },
+);
+assert.deepEqual(
+  resizeWeaponStats({ damageFormula: "3d6", damageSize: "lg", weaponSize: "lg", weight: 16 }, "sm"),
+  { weaponSize: "sm", damageSize: "sm", damageFormula: "1d10", weight: 4 },
+);
+assert.equal(sameWeaponSize("Large", "lg"), true);
+assert.deepEqual(
+  weaponSizeChangePatch(
+    { weaponSize: "lg", damageSize: "med", damageFormula: "", weight: 8, critRange: 20, critMultiplier: 2 },
+    "huge",
+    { catalog: { damageFormula: "2d6", damageSize: "med", weaponSize: "med", weight: 8, critRange: 19, critMultiplier: 2, damageType: "slashing" } },
+  ),
+  { weaponSize: "huge", damageSize: "huge", damageFormula: "4d6", damageType: "slashing", weight: 32, critRange: 19, critMultiplier: 2 },
+);
+assert.equal(
+  weaponSizeChangePatch({ damageFormula: "2d6", damageSize: "med", weaponSize: "med", weight: 8 }, "lg").damageFormula,
+  "3d6",
+);
+const weaponSheet = readFileSync(new URL("../templates/item/item-weapon-sheet.hbs", import.meta.url), "utf8");
+assert.match(weaponSheet, /<select name="system\.weaponSize"/);
+assert.match(weaponSheet, /Changing size updates damage and weight/);
 assert.deepEqual(hydrated.extraSystem.damage, { parts: [["1d8", "slashing"]] });
 assert.equal("derived" in hydrated.extraSystem, false);
 
@@ -123,6 +152,10 @@ const sections = buildReviewSections(hydrated, { folderName: "Magic Weapons" });
 assert.equal(sections.length, 2);
 assert.ok(sections[0].rows.some((r) => r.label === "Folder" && r.value === "Magic Weapons"));
 assert.ok(sections[1].rows.some((r) => r.label === "Flags" && r.value.includes("Keen")));
+
+const wizardTemplate = readFileSync(new URL("../templates/apps/item-wizard.hbs", import.meta.url), "utf8");
+assert.match(wizardTemplate, /<select data-draft-path="system\.weaponSize"/);
+assert.equal(wizardTemplate.includes('data-draft-path="system.weaponSize" value='), false);
 
 assert.equal(extractDescriptionHtml({ value: "<p>Hi</p>" }), "<p>Hi</p>");
 assert.equal(stripHtmlToSnippet("<p>Hello   <b>world</b></p>", 50), "Hello world");

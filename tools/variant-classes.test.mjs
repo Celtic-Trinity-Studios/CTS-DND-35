@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import {
-  SRD_VARIANT_CLASSES,
-  SRD_VARIANT_CLASS_NAMES,
   deriveVariantSpellProgression,
   groupClassesWithVariants,
   inferClassVariantParent,
@@ -10,11 +8,6 @@ import {
   resolveClassVariant,
 } from "../module/helpers/srd-variant-classes.mjs";
 import { preparationForClass } from "../module/helpers/table-combat.mjs";
-
-assert.equal(SRD_VARIANT_CLASSES.length, 16);
-assert.ok(SRD_VARIANT_CLASS_NAMES.has("cloistered cleric"));
-assert.ok(SRD_VARIANT_CLASS_NAMES.has("battle sorcerer"));
-assert.ok(SRD_VARIANT_CLASS_NAMES.has("paladin of freedom"));
 
 assert.equal(isVariantClass({ system: { isVariant: true } }), true);
 assert.equal(isVariantClass({ system: { classType: "variant" } }), true);
@@ -74,7 +67,8 @@ const activeGrouped = groupClassesWithVariants(sampleClasses, { activeUuid: "u-s
 assert.equal(activeGrouped.find((g) => g.name === "Bard").expanded, true);
 assert.equal(activeGrouped.find((g) => g.name === "Cleric").expanded, false);
 
-assert.equal(inferClassVariantParent("Cloistered Cleric"), "Cleric");
+assert.equal(inferClassVariantParent("Cloistered Cleric"), "");
+assert.equal(inferClassVariantParent("Cloistered Cleric", "Variant of Cleric. Studies in a cloister."), "Cleric");
 assert.equal(inferClassVariantParent("Paladin Variant"), "");
 assert.equal(
   inferClassVariantParent(
@@ -85,8 +79,8 @@ assert.equal(
 );
 assert.equal(inferClassVariantParent("Monk Variant: Fighting Styles"), "Monk");
 assert.equal(inferClassVariantParent("Erudite (variant Psion)"), "Psion");
-assert.equal(resolveClassVariant({ name: "Cloistered Cleric", system: { classType: "base" } }).variantOf, "Cleric");
-assert.equal(resolveClassVariant({ name: "Cloistered Cleric", system: { classType: "base" } }).isVariant, true);
+assert.equal(resolveClassVariant({ name: "Cloistered Cleric", system: { classType: "base", variantOf: "Cleric", isVariant: true } }).variantOf, "Cleric");
+assert.equal(resolveClassVariant({ name: "Cloistered Cleric", system: { classType: "base, variant", isVariant: true, variantOf: "Cleric" } }).isVariant, true);
 
 const filledDruidVariant = {
   uuid: "u-druid-variant",
@@ -103,7 +97,7 @@ assert.deepEqual(resolveClassVariant(filledDruidVariant), { isVariant: false, va
 
 const importedGrouped = groupClassesWithVariants([
   { uuid: "u-cleric", name: "Cleric", isVariant: false, variantOf: "" },
-  { uuid: "u-cloistered-import", name: "Cloistered Cleric", classType: "base", variantOf: "" },
+  { uuid: "u-cloistered-import", name: "Cloistered Cleric", classType: "base, variant", isVariant: true, variantOf: "Cleric" },
 ]);
 assert.deepEqual(importedGrouped.map((group) => group.name), ["Cleric"]);
 assert.deepEqual(importedGrouped[0].variants.map((entry) => entry.name), ["Cloistered Cleric"]);

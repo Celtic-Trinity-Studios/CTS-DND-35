@@ -19,9 +19,12 @@ import {
   getWizardSteps,
   hydrateDraftFromItem,
   isValidItemType,
+  resizeWeaponStats,
+  weaponDamageFormula,
   stripHtmlToSnippet,
   validateDraft,
 } from "../helpers/item-wizard-data.mjs";
+import { findBaseWeapon } from "../helpers/weapon-size-sync.mjs";
 
 const BaseApplication = foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -256,6 +259,7 @@ export class ItemWizard extends BaseApplication {
 
   /** @override */
   async getData() {
+    await this._prepareWeaponStats();
     const context = (await super.getData?.()) ?? {};
     const draft = this.state.draft;
     const typeDef = getItemTypeDef(draft.type);
@@ -562,6 +566,11 @@ export class ItemWizard extends BaseApplication {
       }
 
       setByPath(this.state.draft, path, val);
+      if (path === "system.weaponSize" && this.state.draft.type === "weapon") {
+        this._applyWeaponSize(val);
+        this.render(false);
+        return;
+      }
       this._syncLiveChips(html);
 
       if (path === "img") {
@@ -649,6 +658,71 @@ export class ItemWizard extends BaseApplication {
       const mode = ev.currentTarget.dataset.submitMode || "close"; // close | open | another
       this._onSubmit(mode);
     });
+  }
+
+  /**
+   * Fill blank weapon damage from the item or the matching weapon already in the game,
+   * then scale that damage and weight to the weapon's current size.
+   */
+  async _prepareWeaponStats() {
+    const draft = this.state.draft;
+    if (draft?.type !== "weapon" || this._weaponStatsReady) return;
+    this._weaponStatsReady = true;
+    const system = draft.system ?? {};
+    if (!String(system.damageFormula || "").trim()) {
+      system.damageFormula = weaponDamageFormula({
+        damageFormula: system.damageFormula,
+        damage: draft.extraSystem?.damage,
+      });
+    }
+    if (!String(system.damageFormula || "").trim()) {
+      const catalog = await findBaseWeapon(draft.name);
+      if (catalog) this._applyCatalogWeapon(catalog);
+    }
+    const weightBefore = Number(system.weight) || 0;
+    const sizeBefore = String(system.damageSize || "med");
+    if (system.weaponSize) this._applyWeaponSize(system.weaponSize, { fromCurrent: true });
+    // A weapon already marked Large can still carry its Medium weight. Scale that
+    // Medium weight, and leave a weight that was already customized.
+    if (system.weaponSize && sizeBefore !== system.weaponSize && weightBefore && weightBefore !== this._catalogWeight) {
+      system.weight = weightBefore;
+    }
+  }
+
+  _applyCatalogWeapon(catalog) {
+    const system = this.state.draft.system;
+    const source = catalog.system ?? {};
+    if (!String(system.damageFormula || "").trim()) {
+      system.damageFormula = weaponDamageFormula(source);
+      system.damageSize = String(source.damageSize || source.weaponSize || source.size || "med").trim() || "med";
+    }
+    if (!String(system.damageType || "").trim()) {
+      system.damageType = String(source.damageType || source.damage?.parts?.[0]?.[1] || "");
+    }
+    this._catalogWeight = Number(source.weight) || 0;
+    if (!Number(system.weight) && this._catalogWeight) system.weight = this._catalogWeight;
+    if (!Number(system.price) && Number(source.price)) system.price = Number(source.price);
+    const critRange = Number(source.critRange ?? source.critical?.range);
+    const critMultiplier = Number(source.critMultiplier ?? source.critical?.multiplier);
+    if (Number(system.critRange) === 20 && critRange && critRange !== 20) system.critRange = critRange;
+    if (Number(system.critMultiplier) === 2 && critMultiplier && critMultiplier !== 2) system.critMultiplier = critMultiplier;
+  }
+
+  _applyWeaponSize(nextSize, { fromCurrent = false } = {}) {
+    const system = this.state.draft.system;
+    const resized = resizeWeaponStats(system, nextSize);
+    system.weaponSize = resized.weaponSize;
+    system.damageSize = resized.damageSize;
+    if (resized.damageFormula) system.damageFormula = resized.damageFormula;
+    if (fromCurrent || resized.weight !== Number(system.weight)) system.weight = resized.weight;
+    const damageType = String(system.damageType || "");
+    if (resized.damageFormula) {
+      this.state.draft.extraSystem ??= {};
+      this.state.draft.extraSystem.damage = {
+        ...(this.state.draft.extraSystem.damage || {}),
+        parts: [[resized.damageFormula, damageType]],
+      };
+    }
   }
 
   _syncLiveChips(html) {

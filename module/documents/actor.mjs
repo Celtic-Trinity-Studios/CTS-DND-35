@@ -4,7 +4,9 @@
  */
 
 import { CTSDND35 } from "../helpers/config.mjs";
+import { characterSkillCatalog } from "../helpers/imported-skills.mjs";
 import { racialCreatureIdentity } from "../helpers/progression-rules.mjs";
+import { raceHasNaturallyPsionic, racialProfile } from "../helpers/racial-traits.mjs";
 import {
   actorSkillKeys,
   classSkillKeyFor,
@@ -46,7 +48,7 @@ import {
   synergyForSkill,
   xpToReachNextLevel,
 } from "../helpers/open-rules.mjs";
-import { critImmuneType, flurryPenalty, monkUnarmedDamage, skillTypedBonus, weaponSizePenalty } from "../helpers/phb-rest.mjs";
+import { critImmuneType, flurryPenalty, hasPowerfulBuild, monkUnarmedDamage, skillTypedBonus, weaponSizePenalty } from "../helpers/phb-rest.mjs";
 import { knowledgeDevotionClassSkillKey } from "../helpers/knowledge-devotion.mjs";
 import { getClassFeatureGrants, normalizeClassSkillKeys, skillRankBonus } from "../helpers/progression-rules.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel, getSizeMods, getSizeReachFt } from "../helpers/size-rules.mjs";
@@ -182,6 +184,7 @@ export class CTSDND35Actor extends Actor {
     systemData.details.literate ??= true;
     systemData.details.favoredClass ??= "";
     systemData.details.racialFavoredClass ??= "";
+    systemData.details.appliedRaceAbilities ??= null;
     systemData.details.laBuyoffXp ??= 0;
     systemData.details.laBuyoffPercent ??= 0;
     systemData.details.levelAdjustment ??= 0;
@@ -334,7 +337,8 @@ export class CTSDND35Actor extends Actor {
     this._prepareAbilities(systemData);
 
     if (actorData.type === "character") {
-      const identity = racialCreatureIdentity(systemData.details?.race);
+      const identity = racialProfile(systemData.details?.race).identity
+        || racialCreatureIdentity(systemData.details?.race);
       if (identity) {
         if (!String(systemData.details.creatureType || "").trim()) {
           systemData.details.creatureType = identity.creatureType;
@@ -437,7 +441,7 @@ export class CTSDND35Actor extends Actor {
       notes.push(`Toughness +${systemData.attributes.hp.toughnessBonus} HP`);
     }
 
-    // Unearthed Arcana (OGL) character flaws
+    // Imported character flaws
     if (feats.flawMeagerFortitude) {
       systemData.attributes.savingThrows.fort.effectBonus -= 3;
       notes.push("Meager Fortitude −3 Fortitude");
@@ -549,7 +553,7 @@ export class CTSDND35Actor extends Actor {
     }
 
     systemData.skills ??= {};
-    for (const key of Object.keys(CTSDND35.skills)) {
+    for (const key of Object.keys(characterSkillCatalog(systemData.skills))) {
       systemData.skills[key] ??= { ranks: 0, misc: 0, effectBonus: 0, classSkill: false };
       systemData.skills[key].effectBonus ??= 0;
     }
@@ -951,6 +955,9 @@ export class CTSDND35Actor extends Actor {
       if (!kind) continue;
       powerPoints += psionPowerPoints(row.level, systemData.abilities?.[key]?.mod || 0, kind);
     }
+    if (powerPoints && raceHasNaturallyPsionic({ race: systemData.details?.race || "", items: actorData.items })) {
+      powerPoints += 2;
+    }
     if (powerPoints) {
       systemData.spellcasting.powerPoints = powerPoints;
       const current = systemData.spellcasting.powerPointsCurrent;
@@ -1301,10 +1308,18 @@ export class CTSDND35Actor extends Actor {
       nl -
       abilityCheckPenalty;
 
+    const powerfulBuild = hasPowerfulBuild({
+      race: systemData.details?.race || "",
+      items: this.items,
+    });
+    const grappleSizeKey = powerfulBuild
+      ? getSizeKey(getSizeIndex(sizeKey) + 1)
+      : sizeKey;
+    const grappleSizeMods = getSizeMods(grappleSizeKey);
     systemData.attributes.grapple.total =
       totalBAB +
       (systemData.abilities.str?.mod || 0) +
-      (sizeMods.grapple || 0) +
+      (grappleSizeMods.grapple || 0) +
       Math.floor(Number(systemData.attributes.grapple.effectBonus) || 0) -
       nl -
       conditionAttack;
@@ -1323,19 +1338,19 @@ export class CTSDND35Actor extends Actor {
     const classSkillSet = new Set();
     for (const item of this.items) {
       if (item.type !== "class") continue;
-      for (const k of normalizeClassSkillKeys(item.system?.classSkills, CTSDND35.skills)) {
+      for (const k of normalizeClassSkillKeys(item.system?.classSkills, characterSkillCatalog(systemData.skills))) {
         classSkillSet.add(k);
       }
     }
     for (const dom of getActorDomains(this.items)) {
-      const { bonusClassSkills } = resolveDomainData(dom, CTSDND35.skills);
+      const { bonusClassSkills } = resolveDomainData(dom, characterSkillCatalog(systemData.skills));
       for (const k of bonusClassSkills) classSkillSet.add(k);
     }
     const devotionSkill = knowledgeDevotionClassSkillKey(this);
     if (devotionSkill) classSkillSet.add(devotionSkill);
 
     const skillEntries = [];
-    for (const [key, skillDef] of Object.entries(CTSDND35.skills)) {
+    for (const [key, skillDef] of Object.entries(characterSkillCatalog(systemData.skills))) {
       skillEntries.push({ key, skillDef, classKey: key });
       for (const spec of listSkillSpecialties(systemData.skills, key)) {
         if (!systemData.skills[spec.key]) continue;
@@ -1635,6 +1650,10 @@ export class CTSDND35Actor extends Actor {
       underwater: !!systemData.attributes.combat?.underwater,
       sizeKey: baseSizeKey,
       sizeSteps,
+      powerfulBuild: hasPowerfulBuild({
+        race: systemData.details?.race || "",
+        items: this.items,
+      }),
       critImmune:
         (critImmuneType(systemData.details?.creatureType || systemData.traits?.type) &&
           !(

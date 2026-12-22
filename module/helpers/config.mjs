@@ -330,41 +330,20 @@ CTSDND35.skills = {
   ahp: { label: "Autohypnosis",          ability: "wis", untrained: false },
   psc: { label: "Psicraft",              ability: "int", untrained: false },
   upd: { label: "Use Psionic Device",    ability: "cha", untrained: false },
-  iaf: { label: "Iaijutsu Focus",        ability: "cha", untrained: false },
-  mlo: { label: "Martial Lore",          ability: "int", untrained: false },
-  tru: { label: "Truespeak",             ability: "int", untrained: false },
   spl: { label: "Speak Language",        ability: "int", untrained: false, noCheck: true },
 };
 
-/** Common 3.5e languages for the identity picker. Extra names can still be typed. */
+/** Extra skills registered from imported skill items. */
+CTSDND35.importedSkills = {};
+
+/** SRD languages for the identity picker. Extra names can still be typed, and imported races add theirs. */
 CTSDND35.languages = [
   "Abyssal", "Aquan", "Auran", "Celestial", "Common", "Draconic", "Druidic", "Dwarven",
   "Elven", "Giant", "Gnoll", "Gnome", "Goblin", "Halfling", "Ignan", "Infernal",
-  "Orc", "Sylvan", "Terran", "Undercommon",
-  "Aboleth", "Aglarondan", "Alzhedo", "Ancient Suloise", "Aragrahk", "Argon", "Armandish",
-  "Asherati", "Bakemono", "Balok", "Beholder", "Bhuka", "Blink Dog", "Buso", "Chessentan",
-  "Chondathan", "Chultan", "Daan", "Daelkyr", "Damaran", "Dambrathan", "Dargonesti",
-  "Darkonese", "Derro", "Dimernesti", "Durpari", "Entomic", "Ergot", "Ettin's Pidgin",
-  "Feline", "Formian", "Gith", "Githyanki", "Githzerai", "Gol-Kaa", "Halruaan", "Hammertalk",
-  "Hengeyokai", "Hulgorkyn", "Ice Weird", "Icefolk", "Illumian", "Illuskan", "Irial",
-  "Kappa", "Kenderspeak", "Khen-Zai", "Khurish", "Kolshet (High Ogre)", "Kreen", "Kuo-toun",
-  "Kythric", "Lantanese", "Loross", "Mabran", "Midani", "Mordentish", "Mulhorandi",
-  "Nerakese", "Netherese", "Nexalan (Maztica)", "Nezumi", "Nordmaarian", "Ogre", "Quor", "Quori", "Rashemi",
-  "Rhul-thaun", "Riedran", "Risian", "Roushoum", "Sahuagin", "Saurian", "Seldruin",
-  "Serusan", "Shaaran", "Shadowlands", "Shou", "Slaad", "Snow Weird", "Spirit Tongue",
-  "Synad", "Syranian", "Tashalan", "Tasloi", "Tengu", "Thanoi", "Thorass", "Treant",
-  "Tuigan", "Tuilvilanuue", "Turmic", "Uluik", "Untheric", "Vaasi", "Vanara", "Worg", "Yuan-Ti",
-  "Drow Sign Language", "Gol-Kaa", "Quori",
+  "Orc", "Sylvan", "Terran", "Undercommon", "Drow Sign Language",
 ];
 
-/** Special weapon and armor materials that can be chosen on item sheets. */
+/** SRD weapon and armor materials. Extra names can still be typed on the item sheet. */
 CTSDND35.materials = [
   "Adamantine", "Alchemical silver", "Cold iron", "Darkwood", "Dragonhide", "Ironwood", "Mithral",
-  "Arandur", "Astral driftmetal", "Aurorum", "Baatorian green steel", "Blended quartz", "Blue ice",
-  "Bronzewood", "Byeshk", "Chitin", "Copper", "Darkleaf", "Darksteel", "Densewood",
-  "Dragoncraft", "Dragonshard", "Dwarvencraft", "Elukian clay", "Entropium", "Fever iron",
-  "Flametouched iron", "Frystalline", "Gehennan morghuth-iron", "Glassteel", "Hizagkuur", "Jade",
-  "Leafweave", "Livewood", "Living metal", "Obsidian", "Pandemonic silver", "Riedran crysteel",
-  "Rimefire", "Serren", "Shadow silk", "Silvered", "Solanian truesteel", "Starmetal",
-  "Susalian chainweave", "Targath", "Thinuan", "Umbral blade", "Wildwood", "Ysgardian heartwire",
 ];

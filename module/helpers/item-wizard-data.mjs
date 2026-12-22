@@ -10,6 +10,7 @@ import {
   upsertSpellLevelInDescription,
 } from "./spell-list.mjs";
 import { resolveItemLightSource } from "./light-sources.mjs";
+import { getSizeIndex, getSizeKey, scaleDamageFormula } from "./size-rules.mjs";
 
 export const ITEM_WIZARD_TYPES = [
   {
@@ -398,6 +399,163 @@ export function createDefaultSystem(type) {
   }
 }
 
+/** Turn a stored weapon size such as "Large" into the dropdown key "lg". */
+export function canonicalWeaponSize(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  const index = getSizeIndex(raw);
+  return index >= 0 ? getSizeKey(index) : raw;
+}
+
+/** True when two stored sizes name the same category, including "Large" and "lg". */
+export function sameWeaponSize(a, b) {
+  return canonicalWeaponSize(a) === canonicalWeaponSize(b);
+}
+
+/** Damage written on a weapon, including SRD items that only store `damage.parts`. */
+export function weaponDamageFormula(system = {}) {
+  const formula = String(system?.damageFormula ?? "").trim();
+  if (formula) return formula;
+  const parts = Array.isArray(system?.damage?.parts) ? system.damage.parts : [];
+  return parts.map((part) => String(part?.[0] ?? "").trim()).filter(Boolean).join(" + ");
+}
+
+/** Strip size and enhancement prefixes so "Large Greatsword" matches "Greatsword". */
+export function baseWeaponName(name) {
+  return String(name || "")
+    .replace(/^\+\d+\s+/, "")
+    .replace(/^(?:fine|diminutive|tiny|small|medium|large|huge|gargantuan|colossal(?:\s*\+\s*\d+)?)\s+/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Rewrite a weapon's damage, damage size, and weight for a new weapon size.
+ * Damage scales from the size the written formula belongs to. Weight doubles
+ * or halves for each size category.
+ * @param {object} system
+ * @param {string} nextSize
+ * @returns {{ weaponSize: string, damageSize: string, damageFormula: string, weight: number }}
+ */
+export function resizeWeaponStats(system = {}, nextSize = "") {
+  const weaponSize = canonicalWeaponSize(nextSize);
+  const formula = weaponDamageFormula(system);
+  const fromSize = canonicalWeaponSize(system.damageSize || system.weaponSize || "med") || "med";
+  const weightFrom = canonicalWeaponSize(system.damageSize || system.weaponSize || "med") || "med";
+  const weight = Math.max(0, Number(system.weight) || 0);
+  if (!weaponSize) {
+    return {
+      weaponSize: "",
+      damageSize: fromSize,
+      damageFormula: formula,
+      weight,
+    };
+  }
+  const fromIdx = getSizeIndex(weightFrom);
+  const toIdx = getSizeIndex(weaponSize);
+  const scaledWeight = fromIdx >= 0 && toIdx >= 0 && weight
+    ? Math.round(weight * (2 ** (toIdx - fromIdx)) * 100) / 100
+    : weight;
+  return {
+    weaponSize,
+    damageSize: weaponSize,
+    damageFormula: formula ? scaleDamageFormula(formula, fromSize, weaponSize) : "",
+    weight: scaledWeight,
+  };
+}
+
+function catalogCrit(catalog, key, fallback) {
+  const nested = key === "critRange" ? catalog?.critical?.range : catalog?.critical?.multiplier;
+  const value = Number(catalog?.[key] ?? nested);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/**
+ * Stats to write when the weapon size dropdown changes.
+ * A blank damage formula is filled from `catalog` first, then scaled.
+ * A damage formula the user just typed is kept, and only the size fields change.
+ *
+ * @param {object} system current weapon system data
+ * @param {string} nextSize dropdown value, or "" for Match wielder
+ * @param {{ submittedFormula?: string|null, submittedWeight?: number|null, catalog?: object|null }} [options]
+ */
+export function weaponSizeChangePatch(system = {}, nextSize = "", options = {}) {
+  const catalog = options.catalog && typeof options.catalog === "object" ? options.catalog : null;
+  const working = { ...system };
+  const currentFormula = weaponDamageFormula(working);
+  let filledFromCatalog = false;
+
+  if (!currentFormula && catalog) {
+    working.damageFormula = weaponDamageFormula(catalog);
+    working.damageSize = canonicalWeaponSize(catalog.damageSize || catalog.weaponSize || catalog.size || "med") || "med";
+    if (!Number(working.weight) && Number(catalog.weight)) working.weight = Number(catalog.weight);
+    if (!String(working.damageType || "").trim()) {
+      working.damageType = String(catalog.damageType || catalog.damage?.parts?.[0]?.[1] || "");
+    }
+    filledFromCatalog = Boolean(working.damageFormula);
+  } else if (!String(working.damageFormula || "").trim() && currentFormula) {
+    working.damageFormula = currentFormula;
+  }
+
+  const submittedFormula = options.submittedFormula == null ? null : String(options.submittedFormula).trim();
+  const storedFormula = String(system.damageFormula ?? "").trim();
+  const targetPreview = canonicalWeaponSize(nextSize);
+  const scaledPreview = targetPreview ? resizeWeaponStats(working, targetPreview).damageFormula : weaponDamageFormula(working);
+  const userEditedFormula = submittedFormula != null
+    && submittedFormula !== storedFormula
+    && submittedFormula !== currentFormula
+    && submittedFormula !== String(working.damageFormula || "").trim()
+    && submittedFormula !== String(scaledPreview || "").trim();
+
+  const submittedWeight = options.submittedWeight == null ? null : Number(options.submittedWeight);
+  const userEditedWeight = submittedWeight != null
+    && Number.isFinite(submittedWeight)
+    && submittedWeight !== (Number(system.weight) || 0);
+
+  const targetSize = canonicalWeaponSize(nextSize);
+  const critRange = filledFromCatalog && Number(system.critRange || 20) === 20
+    ? catalogCrit(catalog, "critRange", Number(system.critRange) || 20)
+    : Number(system.critRange) || 20;
+  const critMultiplier = filledFromCatalog && Number(system.critMultiplier || 2) === 2
+    ? catalogCrit(catalog, "critMultiplier", Number(system.critMultiplier) || 2)
+    : Number(system.critMultiplier) || 2;
+
+  if (!targetSize) {
+    return {
+      weaponSize: "",
+      damageSize: canonicalWeaponSize(working.damageSize || system.weaponSize || "med") || "med",
+      damageFormula: userEditedFormula ? submittedFormula : (weaponDamageFormula(working) || currentFormula),
+      damageType: String(working.damageType || system.damageType || ""),
+      weight: userEditedWeight ? submittedWeight : (Number(working.weight) || 0),
+      critRange,
+      critMultiplier,
+    };
+  }
+
+  if (userEditedFormula) {
+    return {
+      weaponSize: targetSize,
+      damageSize: targetSize,
+      damageFormula: submittedFormula,
+      damageType: String(working.damageType || system.damageType || ""),
+      weight: userEditedWeight ? submittedWeight : (Number(working.weight) || 0),
+      critRange,
+      critMultiplier,
+    };
+  }
+
+  const resized = resizeWeaponStats(working, targetSize);
+  return {
+    weaponSize: resized.weaponSize,
+    damageSize: resized.damageSize,
+    damageFormula: resized.damageFormula,
+    damageType: String(working.damageType || system.damageType || ""),
+    weight: userEditedWeight ? submittedWeight : resized.weight,
+    critRange,
+    critMultiplier,
+  };
+}
+
 export function createBlankDraft(type = "weapon", { folder = "" } = {}) {
   const def = getItemTypeDef(type);
   return {
@@ -439,14 +597,14 @@ export function hydrateDraftFromItem(itemData, { folder = "", isTemplate = false
   if (type === "weapon") {
     system.weaponSubtype = String(rawSys.weaponSubtype || (rawSys.actionType === "rwak" ? "ranged" : "melee"));
     system.weaponType = String(rawSys.weaponType || "simple");
-    system.damageFormula = String(rawSys.damageFormula ?? "");
-    system.damageType = String(rawSys.damageType ?? "");
+    system.damageFormula = weaponDamageFormula(rawSys);
+    system.damageType = String(rawSys.damageType || rawSys.damage?.parts?.[0]?.[1] || "");
     system.enhancement = Math.floor(toNum(rawSys.enhancement, 0));
     system.attackMisc = Math.floor(toNum(rawSys.attackMisc, 0));
     system.ability = String(rawSys.ability ?? "");
     system.rangeIncrements = Math.max(1, Math.floor(toNum(rawSys.rangeIncrements, 1)));
-    system.weaponSize = String(rawSys.weaponSize ?? "med");
-    system.damageSize = String(rawSys.damageSize ?? (system.weaponSize || "med"));
+    system.weaponSize = canonicalWeaponSize(rawSys.weaponSize ?? "med");
+    system.damageSize = canonicalWeaponSize(rawSys.damageSize ?? (system.weaponSize || "med"));
     system.sizeSteps = Math.trunc(toNum(rawSys.sizeSteps, 0));
     system.material = String(rawSys.material ?? "");
     system.alignment = String(rawSys.alignment ?? "");
@@ -736,6 +894,13 @@ export function buildItemPayload(draft, { isEdit = false, includeFolder = true }
         : merged.light === "false" || merged.light === false
           ? "false"
           : "";
+    if (String(merged.damageFormula || "").trim()) {
+      const damageType = String(merged.damageType || merged.damage?.parts?.[0]?.[1] || "");
+      merged.damage = {
+        ...(merged.damage && typeof merged.damage === "object" ? merged.damage : {}),
+        parts: [[String(merged.damageFormula).trim(), damageType]],
+      };
+    }
   } else if (def.key === "equipment") {
     merged.equipped = toBool(merged.equipped, false);
     merged.lightSource = {

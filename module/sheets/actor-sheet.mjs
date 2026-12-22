@@ -6,6 +6,7 @@
 import { applySensesToTokens } from "../hooks/token-combat.mjs";
 import { applySpellAsBuff } from "../hooks/spell-automation.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
+import { characterSkillCatalog } from "../helpers/imported-skills.mjs";
 import { DEITY_CUSTOM_VALUE, buildDeityPicker, findDeity } from "../helpers/deities.mjs";
 import {
   applyLanguageSlotChoice,
@@ -59,7 +60,9 @@ import { isMerchantTradableItem } from "../utils/merchant-trade.mjs";
 import { findWorldMasterFaction, getFactionSourceUuids, resolveEffectiveFaction } from "../utils/faction-groups.mjs";
 import { addActorToFaction } from "../utils/faction-propagation.mjs";
 import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placement.mjs";
-import { PROCEDURES, runProcedure } from "../helpers/phb-rest.mjs";
+import { PROCEDURES, hasPowerfulBuild, runProcedure } from "../helpers/phb-rest.mjs";
+import { syncActorRacialTraits } from "../helpers/racial-traits.mjs";
+import { registerCompendiumRaces } from "../helpers/compendium-races.mjs";
 import { canConvertActorType, promptConvertActorType } from "../helpers/actor-type.mjs";
 import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
 import {
@@ -153,6 +156,15 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         await repairActorTemplateLevelAdjustment(this.actor);
       } catch (err) {
         console.warn("CTS 3.5e SRD | Unable to repair template level adjustment.", err);
+      }
+      if (this.actor.type === "character") {
+        try {
+          await registerCompendiumRaces();
+          await syncActorRacialTraits(this.actor);
+          this.actor.prepareData();
+        } catch (err) {
+          console.warn("CTS 3.5e SRD | Unable to grant racial traits.", err);
+        }
       }
     }
     const context = await super.getData();
@@ -307,7 +319,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         canAddSpecialty: Boolean(extras.canAddSpecialty),
       });
     };
-    for (const [key, skillDef] of Object.entries(CTSDND35.skills)) {
+    for (const [key, skillDef] of Object.entries(characterSkillCatalog(context.system.skills))) {
       pushSkillRow(key, skillDef, { canAddSpecialty: isSpecialtyParentKey(key) });
       for (const spec of listSkillSpecialties(context.system.skills, key)) {
         const specDef = skillDefinitionForKey(spec.key, context.system.skills);
@@ -448,6 +460,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       templates: [],
       domains: [],
       features: [],
+      racialFeatures: [],
+      sheetFeatures: [],
       spells: {},
       classes: [],
       attacks: [],
@@ -482,7 +496,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         case "template": items.templates.push(i); break;
         case "feature":
           if (isDomainItem(i)) {
-            i.domainData = resolveDomainData(i, CTSDND35.skills);
+            i.domainData = resolveDomainData(i, characterSkillCatalog(this.actor.system?.skills));
             items.domains.push(i);
           } else {
             items.features.push(i);
@@ -503,6 +517,22 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
           break;
         }
       }
+    }
+
+    const raceLabel = String(this.actor.system?.details?.race || "").trim().toLowerCase();
+    const classNames = new Set(items.classes.map((cls) => String(cls.name || "").trim().toLowerCase()).filter(Boolean));
+    for (const feat of items.features) {
+      const featureType = String(feat.system?.featureType || "").trim().toLowerCase();
+      const source = String(feat.system?.classSource || feat.system?.source || "").trim().toLowerCase();
+      const racial = feat.flags?.["cts-dnd-35"]?.racialTrait === true
+        || featureType === "racial"
+        || Boolean(raceLabel && source === raceLabel);
+      if (racial) {
+        items.racialFeatures.push(feat);
+        continue;
+      }
+      const classFeature = featureType === "class" || Boolean(source && classNames.has(source));
+      if (!classFeature) items.sheetFeatures.push(feat);
     }
 
     return items;
@@ -1618,7 +1648,15 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       fly: system.attributes?.speed?.fly?.total || 0,
       reach: system.traits?.reachFt || 0,
       size: system.traits?.effectiveSize || system.traits?.size || "med",
-      sizeMod: (CTSDND35.sizeMods[system.traits?.effectiveSize || system.traits?.size || "med"] || CTSDND35.sizeMods.med).grapple || 0,
+      powerfulBuild: hasPowerfulBuild({ race: system.details?.race || "", items: this.actor.items }),
+      sizeMod: (() => {
+        const sizeKey = system.traits?.effectiveSize || system.traits?.size || "med";
+        const powerful = hasPowerfulBuild({ race: system.details?.race || "", items: this.actor.items });
+        const order = ["fine", "dim", "tiny", "sm", "med", "lg", "huge", "grg", "col"];
+        const index = order.indexOf(sizeKey);
+        const grappleKey = powerful && index >= 0 ? (order[index + 1] || sizeKey) : sizeKey;
+        return (CTSDND35.sizeMods[grappleKey] || CTSDND35.sizeMods.med).grapple || 0;
+      })(),
       hp: system.attributes?.hp?.value || 0,
       hpMax: system.attributes?.hp?.max || 0,
       ac: system.attributes?.ac?.normal || 0,
@@ -2052,7 +2090,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
           featName: doc.name,
           featType: doc.system?.featType || "General",
           actor: this.actor,
-          skillCatalog: CTSDND35.skills
+          skillCatalog: characterSkillCatalog(this.actor.system?.skills)
         });
         return { uuid: doc.uuid, name: doc.name, ok: check.ok, reason: (check.reasons || []).join("; ") };
       })

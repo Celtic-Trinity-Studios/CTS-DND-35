@@ -6,10 +6,12 @@ import {
   findDeity,
   primaryDeityAlignment,
   primaryDeitySetting,
+  registerImportedDeityDocuments,
 } from "../module/helpers/deities.mjs";
 
 assert.equal(DEITY_CUSTOM_VALUE, "__custom__");
-assert.ok(DEITY_CATALOG.length >= 600, "expected a broad 3.5e deity catalog");
+assert.equal(DEITY_CATALOG.length, 23);
+assert.equal(DEITY_CATALOG.every((deity) => deity.settings.includes("core")), true);
 
 const pelor = findDeity("pelor");
 assert.ok(pelor, "Pelor should be in the catalog");
@@ -18,18 +20,20 @@ assert.ok(pelor.settings.includes("core"));
 assert.equal(primaryDeitySetting(pelor), "core");
 assert.equal(primaryDeityAlignment(pelor), "ng");
 
-const mystra = findDeity("Mystra");
-assert.ok(mystra.settings.includes("forgotten-realms"));
+assert.equal(findDeity("Mystra"), null);
+assert.equal(findDeity("Arawai"), null);
+assert.equal(findDeity("Habbakuk"), null);
 
-const arawai = findDeity("Arawai");
-assert.ok(arawai.settings.includes("eberron"));
-
-const habbakuk = findDeity("Habbakuk");
-assert.ok(habbakuk.settings.includes("dragonlance"));
+registerImportedDeityDocuments([
+  { name: "Mystra", type: "feature", system: { featureType: "deity", alignment: "Neutral Good", settings: ["forgotten-realms"] } },
+  { name: "Arawai", type: "feature", system: { featureType: "deity", alignment: "Neutral Good", settings: ["eberron"] } },
+]);
+assert.ok(findDeity("Mystra").settings.includes("forgotten-realms"));
+assert.ok(findDeity("Arawai").settings.includes("eberron"));
 
 const bySetting = buildDeityPicker({ setting: "eberron", sort: "setting" });
 assert.ok(bySetting.groups.every((group) => group.options.every((option) => findDeity(option.value).settings.includes("eberron"))));
-assert.ok(bySetting.matchCount < DEITY_CATALOG.length);
+assert.ok(bySetting.matchCount < DEITY_CATALOG.length + 2);
 assert.ok(bySetting.groups.some((group) => group.label === "Eberron"));
 
 const byAlignment = buildDeityPicker({ alignment: "lg", sort: "alignment" });

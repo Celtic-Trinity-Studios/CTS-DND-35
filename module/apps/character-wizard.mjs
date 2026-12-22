@@ -1,4 +1,5 @@
 import { CTSDND35 } from "../helpers/config.mjs";
+import { characterSkillCatalog } from "../helpers/imported-skills.mjs";
 import { DEITY_CUSTOM_VALUE, buildDeityPicker, findDeity } from "../helpers/deities.mjs";
 import {
   actorStartsIlliterate,
@@ -44,7 +45,8 @@ import {
   resolveDomainData
 } from "../helpers/domains.mjs";
 import { loadDomainChoiceDocuments } from "../helpers/domain-choices.mjs";
-import { registerCompendiumRaces } from "../helpers/compendium-races.mjs";
+import { raceChoiceMatchesSearch, registerCompendiumRaces } from "../helpers/compendium-races.mjs";
+import { racialProfile, syncActorRacialTraits } from "../helpers/racial-traits.mjs";
 import {
   computeStartingGold,
   formatGp,
@@ -52,17 +54,24 @@ import {
 } from "../helpers/starting-gold.mjs";
 import {
   addPurchase,
+  applyStartingGearSize,
   canAffordGear,
   clampPurchaseQty,
+  isSizedStartingGear,
   isStartingGearItem,
   maxAffordableQty,
   organizeStartingGear,
+  purchaseSize,
   remainingBudgetCp,
   removePurchase,
   setPurchaseQty,
+  sizeStartingGear,
+  unsizedGearName,
   STARTING_GEAR_TYPE_LABELS,
   STARTING_GEAR_TYPES
 } from "../helpers/starting-equipment.mjs";
+import { baseWeaponName, canonicalWeaponSize, weaponDamageFormula } from "../helpers/item-wizard-data.mjs";
+import { findBaseWeapon, findBaseWeapons } from "../helpers/weapon-size-sync.mjs";
 import { gpToCp, walletFromCp, walletToCp } from "../utils/currency.mjs";
 import {
   groupClassesWithVariants,
@@ -190,7 +199,7 @@ const RACE_DESCRIPTIONS = {
 };
 
 function racialIdentityUpdates(raceLabel, details = {}) {
-  const next = racialCreatureIdentity(raceLabel);
+  const next = racialProfile(raceLabel).identity || racialCreatureIdentity(raceLabel);
   if (next) {
     return {
       "system.details.creatureType": next.creatureType,
@@ -199,7 +208,12 @@ function racialIdentityUpdates(raceLabel, details = {}) {
   }
   const currentType = String(details?.creatureType || "").trim();
   const currentSubtype = String(details?.creatureSubtype || "").trim();
-  const stale = ["Kobold", "Spellscale", "Dragonborn", "Draconian"].some((label) => {
+  const previous = racialProfile(details?.race).identity || racialCreatureIdentity(details?.race);
+  const stale = Boolean(
+    previous
+    && previous.creatureType === currentType
+    && String(previous.creatureSubtype || "") === currentSubtype
+  ) || ["Kobold", "Spellscale", "Dragonborn", "Draconian"].some((label) => {
     const identity = racialCreatureIdentity(label);
     return identity
       && identity.creatureType === currentType
@@ -263,6 +277,7 @@ export class CharacterWizard extends BaseApplication {
         img: actor.img || "icons/svg/mystery-man.svg"
       },
       raceFilter: "all",
+      raceSearch: "",
       deitySettingFilter: "all",
       deityAlignmentFilter: "all",
       deitySort: "setting",
@@ -314,6 +329,8 @@ export class CharacterWizard extends BaseApplication {
       equipmentTypeFilter: "all",
       equipmentSort: "name",
       activeEquipmentUuid: "",
+      activeEquipmentSize: "",
+      equipmentSize: "",
       equipmentBuyQty: 1,
       showUnavailable: false,
       gmOverrideRequirements: false,
@@ -1179,6 +1196,18 @@ export class CharacterWizard extends BaseApplication {
     return new Map((this.equipmentChoices || []).map((item) => [item.uuid, item]));
   }
 
+  _characterGearSize() {
+    const raceDef = this._getActiveRaceDef();
+    const size = this.state.basics.race === "custom"
+      ? (this.state.basics.size || this.state.customRace?.size || raceDef.size || "med")
+      : (raceDef.size || this.state.basics.size || "med");
+    return canonicalWeaponSize(size) || "med";
+  }
+
+  _shopGearSize() {
+    return purchaseSize(this.state.equipmentSize) || this._characterGearSize();
+  }
+
   _populateEquipmentContext(context, startingGold) {
     const catalog = this._equipmentCatalogMap();
     const purchases = Array.isArray(this.state.startingPurchases) ? this.state.startingPurchases : [];
@@ -1186,29 +1215,63 @@ export class CharacterWizard extends BaseApplication {
     const budget = remainingBudgetCp(budgetCp, purchases, catalog);
     const remainingGp = Math.max(0, budget.remainingCp) / 100;
     const spentGp = budget.spentCp / 100;
-    const list = organizeStartingGear(this.equipmentChoices, {
+    const shopSize = this._shopGearSize();
+    const sizedCatalog = [];
+    const seenGear = new Map();
+    const catalogSizeOf = (item) => canonicalWeaponSize(item?.weaponSize || item?.itemSize || item?.damageSize || "med") || "med";
+    for (const item of this.equipmentChoices || []) {
+      if (!isSizedStartingGear(item)) {
+        sizedCatalog.push(item);
+        continue;
+      }
+      const key = `${item.type}:${unsizedGearName(item.name).toLowerCase()}`;
+      const sized = sizeStartingGear(item, shopSize);
+      const previousIndex = seenGear.get(key);
+      if (previousIndex === undefined) {
+        seenGear.set(key, sizedCatalog.length);
+        sizedCatalog.push(sized);
+        continue;
+      }
+      const previousItem = catalog.get(sizedCatalog[previousIndex].uuid);
+      const previousSize = catalogSizeOf(previousItem);
+      const nextSize = catalogSizeOf(item);
+      const previousScore = previousSize === shopSize ? 2 : previousSize === "med" ? 1 : 0;
+      const nextScore = nextSize === shopSize ? 2 : nextSize === "med" ? 1 : 0;
+      if (nextScore > previousScore) sizedCatalog[previousIndex] = sized;
+    }
+    const list = organizeStartingGear(sizedCatalog, {
       remainingCp: Math.max(0, budget.remainingCp),
       search: this.state.equipmentSearch,
       typeFilter: this.state.equipmentTypeFilter,
       sort: this.state.equipmentSort
     }).map((item) => ({
       ...item,
+      gearSize: item.gearSize || "",
       priceLabel: `${formatGp(item.price)} gp`,
       maxQty: maxAffordableQty(item, Math.max(0, budget.remainingCp))
     }));
-    let active = list.find((item) => item.uuid === this.state.activeEquipmentUuid) || null;
-    if (!active && this.state.activeEquipmentUuid) {
-      const catalogItem = catalog.get(this.state.activeEquipmentUuid);
-      if (catalogItem) {
-        active = {
-          ...catalogItem,
-          priceLabel: `${formatGp(catalogItem.price)} gp`,
-          maxQty: maxAffordableQty(catalogItem, Math.max(0, budget.remainingCp))
-        };
+    const activeSize = purchaseSize(this.state.activeEquipmentSize) || shopSize;
+    let active = null;
+    if (this.state.activeEquipmentUuid) {
+      const listed = list.find((item) => item.uuid === this.state.activeEquipmentUuid);
+      if (listed && (!purchaseSize(this.state.activeEquipmentSize) || activeSize === shopSize || !isSizedStartingGear(listed))) {
+        active = listed;
+      } else {
+        const catalogItem = catalog.get(this.state.activeEquipmentUuid);
+        if (catalogItem) {
+          const sized = isSizedStartingGear(catalogItem) ? sizeStartingGear(catalogItem, activeSize) : catalogItem;
+          active = {
+            ...sized,
+            gearSize: sized.gearSize || "",
+            priceLabel: `${formatGp(sized.price)} gp`,
+            maxQty: maxAffordableQty(sized, Math.max(0, budget.remainingCp))
+          };
+        }
       }
     }
     if (!active) {
       this.state.activeEquipmentUuid = list[0]?.uuid || "";
+      this.state.activeEquipmentSize = list[0]?.gearSize || "";
       active = list[0] || null;
     }
     const buyQty = clampPurchaseQty(this.state.equipmentBuyQty) || 1;
@@ -1228,16 +1291,25 @@ export class CharacterWizard extends BaseApplication {
       canShop: !budget.overspent && budget.remainingCp > 0 && !(startingGold?.mode === "roll" && !startingGold.hasRoll),
       list,
       active,
+      shopSize,
+      shopSizeLabel: CTSDND35.sizes[shopSize] || shopSize,
+      sizeChoices: Object.entries(CTSDND35.sizes).map(([key, label]) => ({
+        key,
+        label,
+        selected: key === shopSize
+      })),
       buyQty: safeBuyQty,
       maxQty,
       canBuy: Boolean(active && canAffordGear(active, Math.max(0, budget.remainingCp), safeBuyQty)),
       cart: purchases.map((line) => {
         const item = catalog.get(line.uuid);
+        const sized = item && line.size ? sizeStartingGear(item, line.size) : item;
         const qty = clampPurchaseQty(line.qty) || 1;
-        const unit = item ? Number(item.price) || 0 : 0;
+        const unit = sized ? Number(sized.price) || 0 : 0;
         return {
           uuid: line.uuid,
-          name: item?.name || "Unknown item",
+          size: purchaseSize(line.size),
+          name: sized?.name || item?.name || "Unknown item",
           img: item?.img || "icons/svg/item-bag.svg",
           qty,
           priceLabel: `${formatGp(unit)} gp`,
@@ -1259,7 +1331,7 @@ export class CharacterWizard extends BaseApplication {
 
   _initSkillRanks() {
     const skills = {};
-    for (const key of Object.keys(CTSDND35.skills)) {
+    for (const key of Object.keys(characterSkillCatalog())) {
       skills[key] = 0;
     }
     return skills;
@@ -1320,7 +1392,7 @@ export class CharacterWizard extends BaseApplication {
       domainSlots: Number(system.spellcasting?.domainSlots) || 0,
       description: this._descriptionText(system.description),
       skillRanksPerLevel: Number(system.skillRanksPerLevel) || 2,
-      classSkills: normalizeClassSkillKeys(system.classSkills, CTSDND35.skills),
+      classSkills: normalizeClassSkillKeys(system.classSkills, characterSkillCatalog()),
       system,
       _fullSystem: false,
       spellcastingType: this._spellcastingTypeFromChoiceDoc(doc),
@@ -1368,7 +1440,7 @@ export class CharacterWizard extends BaseApplication {
       choice._fullSystem = true;
       choice.domainSlots = Number(system.spellcasting?.domainSlots) || choice.domainSlots || 0;
       choice.skillRanksPerLevel = Number(system.skillRanksPerLevel) || choice.skillRanksPerLevel || 2;
-      choice.classSkills = normalizeClassSkillKeys(system.classSkills, CTSDND35.skills);
+      choice.classSkills = normalizeClassSkillKeys(system.classSkills, characterSkillCatalog());
       choice.spellcastingType = system.spellcasting?.type || choice.spellcastingType || "none";
       choice.startingGold = system.startingGold || choice.startingGold || "";
       choice.requirements = normalizeClassRequirements(system.requirements);
@@ -1453,7 +1525,7 @@ export class CharacterWizard extends BaseApplication {
     const docs = await loadDomainChoiceDocuments();
     this.domainChoices = docs
       .map((doc) => {
-        const resolved = resolveDomainData(doc, CTSDND35.skills);
+        const resolved = resolveDomainData(doc, characterSkillCatalog());
         return {
           uuid: doc.uuid,
           name: doc.name,
@@ -1461,7 +1533,7 @@ export class CharacterWizard extends BaseApplication {
           grantedPower: resolved.grantedPower || "",
           bonusClassSkills: resolved.bonusClassSkills || [],
           bonusSkillsLabel: (resolved.bonusClassSkills || [])
-            .map((k) => CTSDND35.skills[k]?.label || k)
+            .map((k) => characterSkillCatalog()[k]?.label || k)
             .join(", "),
           description: this._descriptionText(doc.system?.description),
           domainSpellRows: Object.entries(resolved.domainSpells || {})
@@ -1696,8 +1768,30 @@ export class CharacterWizard extends BaseApplication {
       if (!line?.uuid || !qty) continue;
       const doc = await fromUuid(line.uuid);
       if (!doc || !STARTING_GEAR_TYPES.includes(doc.type)) continue;
+      const data = doc.toObject();
+      data.system = data.system || {};
+      if (data.type === "weapon" && !weaponDamageFormula(data.system)) {
+        const catalogRow = this.equipmentChoices.find((entry) => entry.uuid === line.uuid);
+        if (catalogRow?.damageFormula) {
+          data.system.damageFormula = catalogRow.damageFormula;
+          data.system.damageSize = catalogRow.damageSize || catalogRow.weaponSize || "med";
+          data.system.weaponSize = data.system.weaponSize || catalogRow.weaponSize || "med";
+          if (!Number(data.system.weight) && catalogRow.weight) data.system.weight = catalogRow.weight;
+          if (catalogRow.damageType) data.system.damageType = catalogRow.damageType;
+        } else {
+          const match = await findBaseWeapon(data.name, { excludeUuid: doc.uuid });
+          if (match) {
+            data.system.damageFormula = weaponDamageFormula(match.system);
+            data.system.damageSize = match.system?.damageSize || match.system?.weaponSize || "med";
+            data.system.weaponSize = data.system.weaponSize || match.system?.weaponSize || "med";
+            if (!Number(data.system.weight) && match.system?.weight) data.system.weight = match.system.weight;
+            if (match.system?.damageType) data.system.damageType = match.system.damageType;
+          }
+        }
+      }
+      if (line.size) applyStartingGearSize(data, line.size);
       const existing = this.actor.items.find((item) =>
-        item.type === doc.type && String(item.name || "").trim().toLowerCase() === String(doc.name || "").trim().toLowerCase()
+        item.type === data.type && String(item.name || "").trim().toLowerCase() === String(data.name || "").trim().toLowerCase()
       );
       if (existing) {
         const currentQty = Math.max(0, Math.floor(Number(existing.system?.quantity) || 1));
@@ -1712,8 +1806,6 @@ export class CharacterWizard extends BaseApplication {
         });
         continue;
       }
-      const data = doc.toObject();
-      data.system = data.system || {};
       data.system.quantity = qty;
       if ("equipped" in data.system) data.system.equipped = false;
       creates.push(data);
@@ -1745,13 +1837,50 @@ export class CharacterWizard extends BaseApplication {
     );
     const mapped = [];
     const seen = new Set();
+    const weaponDonors = new Map();
     for (let i = 0; i < STARTING_GEAR_TYPES.length; i++) {
       const itemType = STARTING_GEAR_TYPES[i];
       const packDocs = packGroups[i] || [];
       const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === itemType);
       const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
+      if (itemType === "weapon") {
+        for (const doc of docs) {
+          const formula = weaponDamageFormula(doc.system);
+          if (!formula) continue;
+          const key = baseWeaponName(doc.name).toLowerCase();
+          if (!key) continue;
+          const plainName = String(doc.name || "").trim().toLowerCase() === key;
+          const medium = (canonicalWeaponSize(doc.system?.weaponSize || doc.system?.damageSize || "med") || "med") === "med";
+          const score = (plainName ? 2 : 0) + (medium ? 1 : 0);
+          const previous = weaponDonors.get(key);
+          if (previous && previous.score >= score) continue;
+          weaponDonors.set(key, {
+            score,
+            damageFormula: formula,
+            damageSize: doc.system?.damageSize || doc.system?.weaponSize || "med",
+            weaponSize: doc.system?.weaponSize || "med",
+            damageType: doc.system?.damageType || doc.system?.damage?.parts?.[0]?.[1] || "",
+            weight: Number(doc.system?.weight) || 0
+          });
+        }
+      }
       for (const doc of docs) {
         const description = this._descriptionText(doc.system?.description);
+        let damageFormula = doc.type === "weapon" ? weaponDamageFormula(doc.system) : "";
+        let damageSize = doc.system?.damageSize || "";
+        let weaponSize = doc.system?.weaponSize || "";
+        let damageType = doc.system?.damageType || "";
+        let weight = Number(doc.system?.weight) || 0;
+        if (doc.type === "weapon" && !damageFormula) {
+          const donor = weaponDonors.get(baseWeaponName(doc.name).toLowerCase());
+          if (donor) {
+            damageFormula = donor.damageFormula;
+            damageSize = damageSize || donor.damageSize;
+            weaponSize = weaponSize || donor.weaponSize;
+            damageType = damageType || donor.damageType;
+            if (!weight && donor.weight) weight = donor.weight;
+          }
+        }
         const row = {
           uuid: doc.uuid,
           name: doc.name,
@@ -1760,8 +1889,13 @@ export class CharacterWizard extends BaseApplication {
           img: doc.img || "",
           source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
           price: Number(doc.system?.price) || 0,
-          weight: Number(doc.system?.weight) || 0,
+          weight,
           equipmentType: doc.system?.equipmentType || "",
+          weaponSize,
+          damageSize,
+          damageFormula,
+          damageType,
+          itemSize: doc.system?.size || "",
           description
         };
         row.img = row.img || "icons/svg/item-bag.svg";
@@ -1771,6 +1905,18 @@ export class CharacterWizard extends BaseApplication {
         seen.add(key);
         mapped.push(row);
       }
+    }
+    const missingDamage = mapped.filter((row) => row.type === "weapon" && !row.damageFormula).map((row) => row.name);
+    const damageCache = await findBaseWeapons(missingDamage);
+    for (const row of mapped) {
+      if (row.type !== "weapon" || row.damageFormula) continue;
+      const match = damageCache.get(baseWeaponName(row.name).toLowerCase());
+      if (!match) continue;
+      row.damageFormula = weaponDamageFormula(match.system);
+      row.damageSize = row.damageSize || match.system?.damageSize || match.system?.weaponSize || "med";
+      row.weaponSize = row.weaponSize || match.system?.weaponSize || "med";
+      row.damageType = row.damageType || match.system?.damageType || match.system?.damage?.parts?.[0]?.[1] || "";
+      if (!row.weight && Number(match.system?.weight)) row.weight = Number(match.system.weight);
     }
     this.equipmentChoices = mapped.sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -1950,7 +2096,12 @@ export class CharacterWizard extends BaseApplication {
     }
     if (Array.isArray(wizardFlag?.purchases)) {
       this.state.startingPurchases = wizardFlag.purchases
-        .map((line) => ({ uuid: line.uuid, qty: Math.max(0, Math.floor(Number(line.qty) || 0)) }))
+        .map((line) => {
+          const next = { uuid: line.uuid, qty: Math.max(0, Math.floor(Number(line.qty) || 0)) };
+          const size = purchaseSize(line.size);
+          if (size) next.size = size;
+          return next;
+        })
         .filter((line) => line.uuid && line.qty > 0);
     }
     this.state.divineWarlock = this.actor.system?.spellcasting?.warlock?.divine === true;
@@ -1992,13 +2143,19 @@ export class CharacterWizard extends BaseApplication {
     this.state.deityCustomMode = Boolean(this.state.basics.deity) && !findDeity(this.state.basics.deity);
 
     const raceMods = hydratedDef?.abilities || {};
+    const appliedMods = actorSystem.details?.appliedRaceAbilities;
     const hasSavedRace = Boolean(actorSystem.details?.race);
+    // Older imported races sometimes stored no ability adjustments, so a saved
+    // score does not yet include them. Subtract only adjustments that were applied.
+    const subtractMods = appliedMods && typeof appliedMods === "object"
+      ? appliedMods
+      : (hydratedDef?.abilitiesFromText ? {} : raceMods);
     for (const key of ["str", "dex", "con", "int", "wis", "cha"]) {
       const rawVal = actorSystem.abilities?.[key]?.value;
       if (rawVal === undefined || rawVal === null || rawVal === "") continue;
       const num = Number(rawVal);
       if (!Number.isFinite(num)) continue;
-      this.state.abilities[key] = hasSavedRace ? num - (Number(raceMods[key]) || 0) : num;
+      this.state.abilities[key] = hasSavedRace ? num - (Number(subtractMods[key]) || 0) : num;
     }
 
     const classItems = savedLevel0
@@ -2029,7 +2186,7 @@ export class CharacterWizard extends BaseApplication {
       this.state.classLevels.secondary = classItems[1].level;
     }
 
-    for (const key of Object.keys(CTSDND35.skills)) {
+    for (const key of Object.keys(characterSkillCatalog(actorSystem.skills))) {
       this.state.skillRanks.primary[key] = normalizeSkillRanks(actorSystem.skills?.[key]?.ranks);
       this.state.skillRanks.secondary[key] = 0;
     }
@@ -2400,7 +2557,7 @@ export class CharacterWizard extends BaseApplication {
       actor: projected.actor,
       knownFeatNames: this._projectedKnownFeatNames(),
       ignoreAlignmentRestrictions: getHouseRules().ignoreAlignmentRestrictions,
-      skillCatalog: CTSDND35.skills,
+      skillCatalog: characterSkillCatalog(),
       totalLevel: this._getTotalCharacterLevel(),
       source: classChoice?.rawSource ?? classChoice?.source ?? "",
       classType: classChoice?.classType ?? ""
@@ -2466,6 +2623,7 @@ export class CharacterWizard extends BaseApplication {
           key,
           label: race.label,
           tag,
+          source: race.source || "",
           isNonStandard: race.category === "nonstandard",
           isCustom: false,
           selected: key === this.state.basics.race,
@@ -2479,6 +2637,7 @@ export class CharacterWizard extends BaseApplication {
         key: "custom",
         label: customLabel ? `Custom: ${customLabel}` : "Custom…",
         tag: "Custom",
+        source: "Custom",
         isNonStandard: false,
         isCustom: true,
         selected: this.state.basics.race === "custom",
@@ -2486,8 +2645,10 @@ export class CharacterWizard extends BaseApplication {
         unavailableReason: ""
       });
     }
-    if (showUnavailable) return list;
-    return list.filter((race) => race.available || race.selected);
+    const visible = showUnavailable ? list : list.filter((race) => race.available || race.selected);
+    const query = String(this.state.raceSearch || "").trim();
+    if (!query) return visible;
+    return visible.filter((race) => race.selected || raceChoiceMatchesSearch(race, query));
   }
 
   _filteredAlignmentChoices(showUnavailable) {
@@ -2594,7 +2755,7 @@ export class CharacterWizard extends BaseApplication {
       const secondary = allowGestalt ? (Number(this.state.skillRanks?.secondary?.[key]) || 0) : 0;
       skills[key] = { ...(skills[key] || {}), ranks: primary + secondary, label: label || skills[key]?.label || key };
     };
-    for (const [key, def] of Object.entries(CTSDND35.skills || {})) writeRanks(key, def.label);
+    for (const [key, def] of Object.entries(characterSkillCatalog())) writeRanks(key, def.label);
     for (const spec of this.state.skillSpecialties || []) writeRanks(spec.key, spec.label || spec.specialty);
 
     const items = Array.from(this.actor.items || []);
@@ -2721,7 +2882,7 @@ export class CharacterWizard extends BaseApplication {
       featName: feat?.name,
       featType: feat?.type,
       actor: projected.actor,
-      skillCatalog: CTSDND35.skills
+      skillCatalog: characterSkillCatalog()
     });
   }
 
@@ -2912,8 +3073,10 @@ export class CharacterWizard extends BaseApplication {
 
   _buyStartingGear(uuid, qty) {
     if (!uuid) return;
-    const item = this.equipmentChoices.find((entry) => entry.uuid === uuid);
-    if (!item) return;
+    const catalogItem = this.equipmentChoices.find((entry) => entry.uuid === uuid);
+    if (!catalogItem) return;
+    const size = isSizedStartingGear(catalogItem) ? this._shopGearSize() : "";
+    const item = size ? sizeStartingGear(catalogItem, size) : catalogItem;
     const allowGestalt = this.state.level0Mode !== true && game.settings.get("cts-dnd-35", "enableGestalt");
     const chosenClasses = this._getChosenClasses(allowGestalt);
     const startingGold = this._startingGoldContext({
@@ -2933,7 +3096,9 @@ export class CharacterWizard extends BaseApplication {
       ui.notifications.warn(`You cannot afford ${want > 1 ? `${want} × ` : ""}${item.name}.`);
       return;
     }
-    this.state.startingPurchases = addPurchase(this.state.startingPurchases, uuid, want);
+    this.state.startingPurchases = addPurchase(this.state.startingPurchases, uuid, want, size);
+    this.state.activeEquipmentUuid = uuid;
+    this.state.activeEquipmentSize = size;
     this.state.equipmentBuyQty = 1;
     this.render();
   }
@@ -3023,6 +3188,21 @@ export class CharacterWizard extends BaseApplication {
       if (!filter || !["all", "standard", "nonstandard"].includes(filter)) return;
       this.state.raceFilter = filter;
       this.render();
+    });
+
+    html.find("input[data-prop='raceSearch']").on("input", (ev) => {
+      const el = ev.currentTarget;
+      this.state.raceSearch = el.value;
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      Promise.resolve(this.render()).then(() => {
+        const next = this.element?.find?.("input[data-prop='raceSearch']")?.[0];
+        if (!next) return;
+        next.focus();
+        if (typeof next.setSelectionRange === "function" && start != null && end != null) {
+          next.setSelectionRange(start, end);
+        }
+      });
     });
 
     html.find(".race-choice").click((ev) => {
@@ -3302,8 +3482,10 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid || "";
       if (!uuid) return;
-      const wasActive = this.state.activeEquipmentUuid === uuid;
+      const size = purchaseSize(ev.currentTarget.dataset.size);
+      const wasActive = this.state.activeEquipmentUuid === uuid && purchaseSize(this.state.activeEquipmentSize) === size;
       this.state.activeEquipmentUuid = uuid;
+      this.state.activeEquipmentSize = size;
       if (!wasActive) this.render();
     });
 
@@ -3326,13 +3508,15 @@ export class CharacterWizard extends BaseApplication {
     html.find(".wizard-merchant-sell").click((ev) => {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid || "";
-      const line = (this.state.startingPurchases || []).find((entry) => entry.uuid === uuid);
+      const size = purchaseSize(ev.currentTarget.dataset.size);
+      const line = (this.state.startingPurchases || []).find((entry) => entry.uuid === uuid && purchaseSize(entry.size) === size);
       if (!line) return;
-      const qty = clampPurchaseQty(html.find(`input[data-sell-qty="${uuid}"]`).val()) || 1;
+      const qtyInput = ev.currentTarget.closest("tr")?.querySelector("input[data-sell-qty]");
+      const qty = clampPurchaseQty(qtyInput?.value) || 1;
       const nextQty = Math.max(0, (Number(line.qty) || 0) - qty);
       this.state.startingPurchases = nextQty > 0
-        ? setPurchaseQty(this.state.startingPurchases, uuid, nextQty)
-        : removePurchase(this.state.startingPurchases, uuid);
+        ? setPurchaseQty(this.state.startingPurchases, uuid, nextQty, size)
+        : removePurchase(this.state.startingPurchases, uuid, size);
       this.render();
     });
 
@@ -3416,6 +3600,7 @@ export class CharacterWizard extends BaseApplication {
           // Auto apply race size
           if (key === "race" && CTSDND35.races[el.value]) {
             this.state.basics.size = CTSDND35.races[el.value].size;
+            this.state.equipmentSize = "";
           }
         }
         else if (prop.startsWith("customRace.abilities.")) {
@@ -3430,7 +3615,10 @@ export class CharacterWizard extends BaseApplication {
             this.state.customRace.label = String(el.value ?? "");
           } else if (key === "size" && CTSDND35.sizes[el.value]) {
             this.state.customRace.size = el.value;
-            if (this.state.basics.race === "custom") this.state.basics.size = el.value;
+            if (this.state.basics.race === "custom") {
+              this.state.basics.size = el.value;
+              this.state.equipmentSize = "";
+            }
           } else if (key === "speed") {
             this.state.customRace.speed = Math.max(5, Math.floor(Number(el.value) || 30));
           } else if (key === "la") {
@@ -3471,6 +3659,8 @@ export class CharacterWizard extends BaseApplication {
           this.state.classLevels.primary = Math.max(1, parseInt(el.value) || 1);
         } else if (prop === "classLevels.secondary") {
           this.state.classLevels.secondary = Math.max(0, parseInt(el.value) || 0);
+        } else if (prop === "raceSearch") {
+          this.state.raceSearch = el.value;
         } else if (prop === "classSearch") {
           this.state.classSearch = el.value;
         } else if (prop === "classBookFilter") {
@@ -3488,6 +3678,9 @@ export class CharacterWizard extends BaseApplication {
           this.state.equipmentSearch = el.value;
         } else if (prop === "equipmentSort") {
           this.state.equipmentSort = el.value;
+        } else if (prop === "equipmentSize") {
+          this.state.equipmentSize = purchaseSize(el.value) || this._characterGearSize();
+          this.state.activeEquipmentSize = this.state.equipmentSize;
         } else if (prop === "equipmentBuyQty") {
           this.state.equipmentBuyQty = clampPurchaseQty(el.value) || 1;
         } else if (prop === "featSearch") {
@@ -3897,6 +4090,14 @@ export class CharacterWizard extends BaseApplication {
           .filter((item) => item.type === "template" && (item.system?.applied === true || item.system?.applied === "true"))
           .reduce((sum, item) => sum + templateLevelAdjustmentDelta(item), 0),
       "system.details.racialHd": Math.max(0, Math.floor(Number(raceDef?.rhd) || 0)),
+      "system.details.appliedRaceAbilities": {
+        str: Math.trunc(Number(raceDef?.abilities?.str) || 0),
+        dex: Math.trunc(Number(raceDef?.abilities?.dex) || 0),
+        con: Math.trunc(Number(raceDef?.abilities?.con) || 0),
+        int: Math.trunc(Number(raceDef?.abilities?.int) || 0),
+        wis: Math.trunc(Number(raceDef?.abilities?.wis) || 0),
+        cha: Math.trunc(Number(raceDef?.abilities?.cha) || 0),
+      },
       ...racialIdentityUpdates(raceDef ? raceDef.label : basics.race, this.actor.system?.details),
       "system.details.gender": basics.gender || "male",
       "system.details.alignment": basics.alignment,
@@ -3928,7 +4129,7 @@ export class CharacterWizard extends BaseApplication {
       }
     }
 
-    for (const key of Object.keys(CTSDND35.skills)) {
+    for (const key of Object.keys(characterSkillCatalog())) {
       const secondaryRanks = allowGestalt ? (this.state.skillRanks.secondary[key] || 0) : 0;
       const ranks = normalizeSkillRanks((this.state.skillRanks.primary[key] || 0) + secondaryRanks);
       updates[`system.skills.${key}.ranks`] = ranks;
@@ -3952,6 +4153,7 @@ export class CharacterWizard extends BaseApplication {
     }
 
     await this.actor.update(updates);
+    await syncActorRacialTraits(this.actor);
 
     // Ensure selected class choices become actual class items with chosen levels.
     const grantedFeatures = [];
@@ -4184,10 +4386,15 @@ export class CharacterWizard extends BaseApplication {
         rolledGp: this.state.startingGold?.rolledGp ?? null,
         customGp: Number(this.state.startingGold?.customGp) || 0
       },
-      purchases: (this.state.startingPurchases || []).map((line) => ({
-        uuid: line.uuid,
-        qty: Math.max(0, Math.floor(Number(line.qty) || 0))
-      })).filter((line) => line.uuid && line.qty > 0),
+      purchases: (this.state.startingPurchases || []).map((line) => {
+        const next = {
+          uuid: line.uuid,
+          qty: Math.max(0, Math.floor(Number(line.qty) || 0))
+        };
+        const size = purchaseSize(line.size);
+        if (size) next.size = size;
+        return next;
+      }).filter((line) => line.uuid && line.qty > 0),
       gear: appliedGear
     }, { isLevel0, startingLevel: isLevel0 ? 0 : this._getTotalCharacterLevel(allowGestalt) }));
 

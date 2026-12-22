@@ -1,30 +1,7 @@
 /**
  * Mechanics for variant classes after they are imported.
- * Full variant-class writeups are private table content and are not shipped.
+ * Variant class names and writeups stay on the imported items.
  */
-
-export const SRD_VARIANT_CLASSES = Object.freeze([
-  { name: "Cloistered Cleric", variantOf: "Cleric" },
-  { name: "Paladin of Freedom", variantOf: "Paladin" },
-  { name: "Paladin of Slaughter", variantOf: "Paladin" },
-  { name: "Paladin of Tyranny", variantOf: "Paladin" },
-  { name: "Urban Ranger", variantOf: "Ranger" },
-  { name: "Battle Sorcerer", variantOf: "Sorcerer" },
-  { name: "Bardic Sage", variantOf: "Bard" },
-  { name: "Divine Bard", variantOf: "Bard" },
-  { name: "Savage Bard", variantOf: "Bard" },
-  { name: "Thug", variantOf: "Fighter" },
-  { name: "Martial Rogue", variantOf: "Rogue" },
-  { name: "Wilderness Rogue", variantOf: "Rogue" },
-  { name: "Martial Wizard", variantOf: "Wizard" },
-  { name: "Domain Wizard", variantOf: "Wizard" },
-  { name: "Totem Barbarian", variantOf: "Barbarian" },
-  { name: "Druidic Avenger", variantOf: "Druid" },
-]);
-
-export const SRD_VARIANT_CLASS_NAMES = Object.freeze(
-  new Set(SRD_VARIANT_CLASSES.map((c) => c.name.toLowerCase()))
-);
 
 /**
  * Return true if a class choice or Item document is a variant class.
@@ -37,10 +14,6 @@ export function isVariantClass(cls) {
   const ct = String(cls.system?.classType ?? cls.classType ?? "").toLowerCase();
   return /\bvariant\b/.test(ct);
 }
-
-const SRD_VARIANT_PARENT_BY_NAME = new Map(
-  SRD_VARIANT_CLASSES.map((entry) => [entry.name.toLowerCase(), entry.variantOf])
-);
 
 /**
  * Strip HTML from a class description for labeling checks.
@@ -68,29 +41,24 @@ export function isBareNamedClassVariant(name) {
 
 /**
  * Generic dndtools labels like "Druid Variant" / "Fighter Variant".
- * These are not named variant classes (Druidic Avenger, Cloistered Cleric, …)
- * and should never appear as subclasses in the wizards.
+ * These are incomplete shells and should never appear as subclasses in the wizards.
  * @param {object} cls
  * @returns {boolean}
  */
 export function isIncompleteClassVariantShell(cls) {
   if (!cls || !isBareNamedClassVariant(cls.name)) return false;
-  const key = String(cls.name || "").trim().toLowerCase();
-  if (SRD_VARIANT_CLASS_NAMES.has(key) || SRD_VARIANT_PARENT_BY_NAME.has(key)) return false;
   return true;
 }
 
 /**
  * Find the base class a variant belongs under.
- * Uses the stored parent, the known variant list, then the class name or rules text.
+ * Uses the stored parent, then the class name or rules text.
  * Generic bare "X Variant" labels are never treated as subclasses.
  * @param {string} name
  * @param {string} [description]
  * @returns {string}
  */
 export function inferClassVariantParent(name, description = "") {
-  const known = SRD_VARIANT_PARENT_BY_NAME.get(String(name || "").trim().toLowerCase());
-  if (known) return known;
   // dndtools "Druid Variant" / "Fighter Variant" pages — never auto-nest.
   if (isBareNamedClassVariant(name)) return "";
 

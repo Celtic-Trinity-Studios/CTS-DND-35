@@ -65,7 +65,7 @@ export function getDomainAllowanceForClass(classDocOrName, level = 1) {
 }
 
 /**
- * Return any fixed bonus domain name automatically granted by a class (e.g. Cloistered Cleric -> Knowledge).
+ * Return any fixed bonus domain name automatically granted by an imported variant class.
  * @param {object|string} classDocOrName
  * @returns {string[]}
  */

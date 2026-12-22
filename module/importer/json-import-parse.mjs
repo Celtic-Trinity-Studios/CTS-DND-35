@@ -12,6 +12,7 @@ import {
   mergePlain,
 } from "./document-defaults.mjs";
 import { inferClassVariantParent } from "../helpers/srd-variant-classes.mjs";
+import { importedSkillKey } from "../helpers/imported-skills.mjs";
 import { stampItemBonuses } from "../helpers/item-bonuses.mjs";
 import { flattenDatabaseJsonRecord } from "./database-json-records.mjs";
 
@@ -266,6 +267,9 @@ function buildItemSystem(record, type, featureType) {
   else if (featureType && !incoming.featureType) system.featureType = featureType;
   if (record.source && !system.source) system.source = String(record.source);
   if (type === "class") stampClassVariant(record, system);
+  if (type === "skill" && !String(system.skillKey || "").trim()) {
+    system.skillKey = importedSkillKey({ name: record.name, system });
+  }
   if (record.evals && !system.evals) system.evals = record.evals;
   if (record.modifiers && typeof record.modifiers === "object" && !incoming.modifiers) {
     system.modifiers = record.modifiers;

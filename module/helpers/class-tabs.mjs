@@ -9,6 +9,7 @@ import {
   slugifyClassKey,
 } from "./combat-rules.mjs";
 import { CTSDND35 } from "./config.mjs";
+import { characterSkillCatalog } from "./imported-skills.mjs";
 import { actorHasDomainSpellSlots, collectDomainSpellRows, getDomainAllowanceForClass, isDomainItem, normalizeSacrificedDomains, resolveDomainData } from "./domains.mjs";
 import { getClassFeatureGrants, normalizeClassSkillKeys } from "./progression-rules.mjs";
 import { resolveClassVariant } from "./srd-variant-classes.mjs";
@@ -116,7 +117,7 @@ export function buildClassTabEntries({
   const safeClasses = Array.isArray(classes) ? classes : [];
   const safeFeatures = Array.isArray(features) ? features : [];
   const safeSpells = Array.isArray(spells) ? spells : [];
-  const skillsCatalog = config?.skills || CTSDND35.skills;
+  const skillsCatalog = characterSkillCatalog();
   const schoolsCatalog = config?.spellSchools || CTSDND35.spellSchools || {};
   const babTables = config?.babProgression || CTSDND35.babProgression;
   const saveTables = config?.saveProgression || CTSDND35.saveProgression;

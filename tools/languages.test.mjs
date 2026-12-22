@@ -20,8 +20,6 @@ import { evaluateClassAvailability } from "../module/helpers/progression-rules.m
 import { CTSDND35 } from "../module/helpers/config.mjs";
 
 assert.deepEqual(automaticLanguagesFor({ raceKey: "elf" }), ["Common", "Elven"]);
-assert.deepEqual(automaticLanguagesFor({ raceKey: "spellscale" }), ["Common", "Draconic"]);
-assert.deepEqual(automaticLanguagesFor({ raceKey: "Spellscale" }), ["Common", "Draconic"]);
 assert.deepEqual(automaticLanguagesFor({ raceKey: "kobold" }), ["Common", "Draconic"]);
 CTSDND35.races["pack-imported-draconic"] = {
   label: "Imported Draconic Folk",
@@ -29,6 +27,7 @@ CTSDND35.races["pack-imported-draconic"] = {
   bonusLanguages: "Elven, Gnome",
 };
 assert.deepEqual(automaticLanguagesFor({ raceKey: "pack-imported-draconic" }), ["Common", "Draconic"]);
+assert.deepEqual(automaticLanguagesFor({ raceKey: "Imported Draconic Folk" }), ["Common", "Draconic"]);
 delete CTSDND35.races["pack-imported-draconic"];
 assert.deepEqual(automaticLanguagesFor({ raceKey: "human", classNames: ["Druid"] }), ["Common", "Druidic"]);
 assert.equal(bonusLanguageSlots(10), 0);

@@ -22,10 +22,10 @@ const fighter = getStartingGoldSpec("Fighter");
 assert.equal(fighter.formula, "6d4*10");
 assert.equal(fighter.average, 150);
 
-// Variant fallback & override
-const cc = getStartingGoldSpec({ name: "Cloistered Cleric", system: { variantOf: "Cleric" } });
+// Imported gold wins; otherwise a variant uses the imported parent class gold.
+const cc = getStartingGoldSpec({ name: "Cloistered Cleric", system: { variantOf: "Cleric", startingGold: "4d4*10" } });
 assert.equal(cc.formula, "4d4*10");
-assert.equal(getStartingGoldSpec({ name: "Cloistered Cleric", system: { classType: "base" } }).formula, "4d4*10");
+assert.equal(getStartingGoldSpec({ name: "Cloistered Cleric", system: { variantOf: "Cleric" } }).formula, "5d4*10");
 const pf = getStartingGoldSpec({ name: "Paladin of Freedom", system: { variantOf: "Paladin" } });
 assert.equal(pf.formula, "6d4*10");
 

@@ -12,6 +12,7 @@ import {
 } from "./progression-rules.mjs";
 import { resolveSpellLevelForClass } from "./spell-list.mjs";
 import { CTSDND35 } from "./config.mjs";
+import { characterSkillCatalog } from "./imported-skills.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 
 export function canGmOverrideRequirements(user = globalThis.game?.user) {
@@ -58,7 +59,7 @@ export function evaluateActorItemRequirements(item, actor, { allFeatNames } = {}
       actor,
       knownFeatNames: getKnownFeatNames(actor),
       ignoreAlignmentRestrictions: Boolean(getHouseRules()?.ignoreAlignmentRestrictions),
-      skillCatalog: CTSDND35.skills,
+      skillCatalog: characterSkillCatalog(actor.system?.skills),
       totalLevel: actor.system?.details?.level?.value || 1,
       source: item.system?.source || "",
       classType: item.system?.classType || "",
@@ -77,7 +78,7 @@ export function evaluateActorItemRequirements(item, actor, { allFeatNames } = {}
       featName: item.name,
       featType: item.system?.featType || "General",
       actor,
-      skillCatalog: CTSDND35.skills,
+      skillCatalog: characterSkillCatalog(actor.system?.skills),
     });
     return { ok: Boolean(check.ok), reasons: check.reasons || [] };
   }

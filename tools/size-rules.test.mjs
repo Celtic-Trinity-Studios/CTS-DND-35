@@ -174,6 +174,7 @@ test("monkUnarmedDamage and weaponSizePenalty scale across all sizes including b
 
   assert.equal(weaponSizePenalty("col", "col+").penalty, 2);
   assert.equal(weaponSizePenalty("med", "col+").penalty, 10);
+  assert.equal(weaponSizePenalty("med", "lg", { powerfulBuild: true }).penalty, 0);
 });
 
 test("buildWeaponDerived scales weapons accurately without double-scaling monster gear", () => {
@@ -184,6 +185,13 @@ test("buildWeaponDerived scales weapons accurately without double-scaling monste
   assert.equal(lsLg.baseDamageFormula, "2d6");
   const lsSm = buildWeaponDerived({ size: "med", damage: { parts: [["1d8", "slashing"]] } }, { sizeKey: "sm" });
   assert.equal(lsSm.baseDamageFormula, "1d6");
+
+  const largeSword = { weaponSize: "lg", damageSize: "lg", damageFormula: "2d6", proficient: true };
+  const mediumWielder = buildWeaponDerived(largeSword, { sizeKey: "med", bab: 0, strMod: 0 });
+  assert.equal(mediumWielder.attackBonuses[0], -2);
+  const powerfulBuild = buildWeaponDerived(largeSword, { sizeKey: "med", bab: 0, strMod: 0, powerfulBuild: true });
+  assert.equal(powerfulBuild.attackBonuses[0], 0);
+  assert.equal(powerfulBuild.notes.some((note) => /Powerful Build/.test(note)), true);
 
   // Pre-sized monster weapon (Frost Giant Huge greataxe) does NOT double-scale
   const fgAxe = buildWeaponDerived(

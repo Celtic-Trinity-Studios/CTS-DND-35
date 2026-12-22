@@ -254,8 +254,8 @@
       <label class="cts-hr-row {{#if diff.divineHealingWarlock}}is-modified{{/if}}">
         <input type="checkbox" name="divineHealingWarlock" {{checked rules.divineHealingWarlock}} {{#if readOnly}}disabled{{/if}} />
         <div class="cts-hr-row-text">
-          <strong>Divine healing warlocks</strong>
-          <span>Warlocks choose at creation whether they are divine. Divine warlocks ignore arcane spell failure, and Eldritch Blast becomes Eldritch Heal. Only the GM can change the choice later.</span>
+          <strong>Divine healing blasts</strong>
+          <span>An imported blast class can choose a divine blast at creation. A divine blast ignores arcane spell failure and heals instead of dealing damage. Only the GM can change the choice later.</span>
         </div>
       </label>
     </div>
@@ -330,7 +330,7 @@
       <label class="cts-hr-row {{#if diff.fractionalBabSaves}}is-modified{{/if}}">
         <input type="checkbox" name="fractionalBabSaves" {{checked rules.fractionalBabSaves}} {{#if readOnly}}disabled{{/if}} />
         <div class="cts-hr-row-text">
-          <strong>Fractional BAB &amp; saves (Unearthed Arcana)</strong>
+          <strong>Fractional BAB &amp; saves</strong>
           <span>Enable fractional Base Attack Bonus and saving throw progression globally for all multiclassed characters.</span>
         </div>
       </label>
@@ -338,7 +338,7 @@
       <label class="cts-hr-row {{#if diff.gestaltCampaign}}is-modified{{/if}}">
         <input type="checkbox" name="gestaltCampaign" {{checked rules.gestaltCampaign}} {{#if readOnly}}disabled{{/if}} />
         <div class="cts-hr-row-text">
-          <strong>Gestalt characters (Unearthed Arcana)</strong>
+          <strong>Gestalt characters</strong>
           <span>Enable gestalt BAB/save calculation globally (uses best class progression at each level).</span>
         </div>
       </label>
@@ -357,13 +357,13 @@
 
       <div class="cts-hr-row cts-hr-row--select {{#if diff.maxFlaws}}is-modified{{/if}}">
         <div class="cts-hr-row-text">
-          <strong>Unearthed Arcana Flaws per character</strong>
+          <strong>Flaws per character</strong>
           <span>Maximum flaws a character may take at creation in exchange for bonus feats (RAW: 0).</span>
         </div>
         <select name="maxFlaws" {{#if readOnly}}disabled{{/if}}>
           <option value="0" {{#if (cts-eq rules.maxFlaws 0)}}selected{{/if}}>0 (Disabled)</option>
           <option value="1" {{#if (cts-eq rules.maxFlaws 1)}}selected{{/if}}>1 Flaw</option>
-          <option value="2" {{#if (cts-eq rules.maxFlaws 2)}}selected{{/if}}>2 Flaws (UA Default)</option>
+          <option value="2" {{#if (cts-eq rules.maxFlaws 2)}}selected{{/if}}>2 Flaws (Default)</option>
           <option value="3" {{#if (cts-eq rules.maxFlaws 3)}}selected{{/if}}>3 Flaws</option>
           <option value="4" {{#if (cts-eq rules.maxFlaws 4)}}selected{{/if}}>4 Flaws</option>
         </select>

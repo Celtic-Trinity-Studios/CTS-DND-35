@@ -1,4 +1,5 @@
 import { CTSDND35 } from "./config.mjs";
+import { characterSkillCatalog } from "./imported-skills.mjs";
 import { getSizeIndex } from "./size-rules.mjs";
 import { actorHasPolyglot, actorLanguageList, missingLanguageRequirements } from "./languages.mjs";
 import {
@@ -326,7 +327,7 @@ export function normalizeClassSkillKeys(rawClassSkills, skillCatalog = {}) {
       out.add(byLabel.get(baseMatch[1]));
       continue;
     }
-    // Regional Knowledge (local—Thesk) is still the Knowledge (Local) class skill.
+    // Regional Knowledge (local—Region) is still the Knowledge (Local) class skill.
     if (knowledgeLocalRegionFromName(token) && byKey.has("klo")) {
       out.add("klo");
     }
@@ -644,7 +645,7 @@ function actorSkillLabel(key, skill) {
   if (parent && specialty && CTSDND35.skills[parent]?.label) {
     return formatSpecialtyLabel(CTSDND35.skills[parent].label, specialty);
   }
-  return String(CTSDND35.skills[key]?.label || key || "");
+  return String(characterSkillCatalog()[key]?.label || CTSDND35.skills[key]?.label || key || "");
 }
 
 function localKnowledgeRanksForRegion(actorSkills, region, actorRegion = "") {

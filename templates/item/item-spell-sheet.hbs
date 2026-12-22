@@ -53,7 +53,7 @@
         {{/if}}
         {{#if editable}}
         <div class="cts-spell-list-add">
-          <input type="text" class="cts-spell-class-name flex-grow" list="cts-spell-class-options-{{item._id}}" placeholder="Add class (e.g. Warlock)" />
+          <input type="text" class="cts-spell-class-name flex-grow" list="cts-spell-class-options-{{item._id}}" placeholder="Add class (e.g. Cleric)" />
           <datalist id="cts-spell-class-options-{{item._id}}">
             {{#each availableClassNames}}
             <option value="{{this}}"></option>

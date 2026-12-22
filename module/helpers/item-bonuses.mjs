@@ -5,6 +5,7 @@
  */
 
 import { CTSDND35 } from "./config.mjs";
+import { characterSkillCatalog } from "./imported-skills.mjs";
 import { SPECIALTY_KEY_SEP } from "./skill-specialties.mjs";
 
 const ABILITY_WORDS = {
@@ -188,7 +189,7 @@ function skillKeyFromLabel(label) {
     .replace(/\s+/g, " ")
     .trim();
   if (!raw) return "";
-  for (const [key, def] of Object.entries(CTSDND35.skills || {})) {
+  for (const [key, def] of Object.entries(characterSkillCatalog())) {
     if (String(def.label || "").toLowerCase() === raw) return key;
   }
   const specialty = raw.match(/^(craft|perform|profession|knowledge)\s+(.+)$/);
@@ -198,7 +199,7 @@ function skillKeyFromLabel(label) {
   if (specialty) {
     const parent = { craft: "crf", perform: "prf", profession: "pro", knowledge: "klo" }[specialty[1]];
     if (specialty[1] === "knowledge") {
-      for (const [key, def] of Object.entries(CTSDND35.skills || {})) {
+      for (const [key, def] of Object.entries(characterSkillCatalog())) {
         if (String(def.label || "").toLowerCase() === `knowledge (${specialty[2]})`) return key;
       }
       if (!/^(arcana|dungeoneering|engineering|psionics|geography|history|local|nature|nobility|the planes|religion)\b/.test(specialty[2])) {
@@ -236,6 +237,16 @@ function situational(sentence) {
   return SITUATIONAL_RX.test(text);
 }
 
+/** Keep an always-on bonus that is followed by flavor text containing "when". */
+function alwaysOnLead(sentence) {
+  const text = String(sentence || "");
+  const colon = text.indexOf(":");
+  if (colon <= 0) return "";
+  const lead = text.slice(0, colon).trim();
+  if (!lead || situational(lead) || !/[+-]\d+/.test(lead)) return "";
+  return lead;
+}
+
 function signed(match, index = 1) {
   return Math.trunc(Number(match?.[index]) || 0);
 }
@@ -246,6 +257,7 @@ function weaponSpecific(sentence) {
 
 function skillLabelsFromClause(clause) {
   const body = String(clause || "")
+    .split(":")[0]
     .replace(/[.]+$/g, "")
     .replace(/\s+checks?\b/gi, "")
     .trim();
@@ -285,11 +297,15 @@ export function parseBonusText(raw, options = {}) {
   if (hdHpLoss) bonuses.hpPerHd -= Number(hdHpLoss[1]);
 
   let requiredLevel = 0;
-  for (const sentence of sentences(text)) {
+  for (let sentence of sentences(text)) {
     if (/\((?:Ex|Su|Sp)\)\s*:/.test(sentence) || /^[A-Z][^:]{0,48}:/.test(sentence)) requiredLevel = 0;
     const gated = sentence.match(/\bat (\d+)(?:st|nd|rd|th) level\b/i);
     if (gated) requiredLevel = Number(gated[1]);
-    if (situational(sentence)) continue;
+    if (situational(sentence)) {
+      const lead = alwaysOnLead(sentence);
+      if (!lead) continue;
+      sentence = lead;
+    }
     if (level && requiredLevel && level < requiredLevel) continue;
 
     const flatHp = sentence.match(/\b(?:gain|gains)\s+\+?(\d+)\s+hit points\b/i)
@@ -391,7 +407,7 @@ export function parseBonusText(raw, options = {}) {
     const those = sentence.match(/([+-]\d+)\s+(?:(?:racial|competence|insight|morale|luck)\s+)?bonus on those checks\b/i);
     if (those) {
       const before = sentence.slice(0, those.index).toLowerCase();
-      for (const [key, def] of Object.entries(CTSDND35.skills || {})) {
+      for (const [key, def] of Object.entries(characterSkillCatalog())) {
         const label = String(def.label || "").toLowerCase();
         if (label && before.includes(label)) addSkill(bonuses, key, signed(those));
       }
@@ -411,15 +427,15 @@ export function parseBonusText(raw, options = {}) {
           if (/initiative|attack|saving throw|caster level|grapple|damage|armor class|\bAC\b/i.test(label)) continue;
           if (/^(?:knowledge|craft|profession|perform)\b/i.test(label) && !skillKeyFromLabel(label) && !/\(/.test(label)) {
             if (/^knowledge\b/i.test(label)) {
-              for (const skillKey of Object.keys(CTSDND35.skills || {})) {
-                if (String(CTSDND35.skills[skillKey]?.label || "").toLowerCase().startsWith("knowledge (")) addSkill(bonuses, skillKey, amount);
+              for (const [skillKey, def] of Object.entries(characterSkillCatalog())) {
+                if (String(def?.label || "").toLowerCase().startsWith("knowledge (")) addSkill(bonuses, skillKey, amount);
               }
             }
             continue;
           }
           if (/^knowledge\b/i.test(label) && !skillKeyFromLabel(label)) {
-            for (const key of Object.keys(CTSDND35.skills || {})) {
-              if (String(CTSDND35.skills[key]?.label || "").toLowerCase().startsWith("knowledge (")) addSkill(bonuses, key, amount);
+            for (const [key, def] of Object.entries(characterSkillCatalog())) {
+              if (String(def?.label || "").toLowerCase().startsWith("knowledge (")) addSkill(bonuses, key, amount);
             }
             continue;
           }
@@ -742,6 +758,7 @@ const SRD_RACE_BONUSES = {
   gnome: { skills: { lis: 2, "crf--alchemy": 2 }, lowLight: true },
   "half-elf": { skills: { lis: 1, src: 1, spt: 1, dip: 2, gai: 2 }, lowLight: true },
   halfling: { skills: { clm: 2, jmp: 2, mov: 2, lis: 2 }, fort: 1, ref: 1, will: 1 },
+  "half-giant": { lowLight: true },
   dwarf: { darkvision: 60, steadySpeed: true },
   "half-orc": { darkvision: 60 },
   drow: { skills: { lis: 2, src: 2, spt: 2 }, darkvision: 120 },
@@ -762,7 +779,8 @@ const SRD_RACE_BONUSES = {
 export function bonusesForRaceLabel(label, raceDef = null) {
   const bonuses = emptyBonuses();
   if (raceDef?.modifiers) mergeBonuses(bonuses, storedBonuses({ modifiers: raceDef.modifiers }) || raceDef.modifiers);
-  if (raceDef?.description) mergeBonuses(bonuses, parseBonusText(raceDef.description));
+  // The stored modifiers were already read from this same writeup. Fill only gaps.
+  if (raceDef?.description) mergeSupplement(bonuses, parseBonusText(raceDef.description));
   const key = String(label || raceDef?.label || "")
     .trim()
     .toLowerCase();
@@ -1100,6 +1118,9 @@ export function collectActorItemBonuses(items = [], systemData = {}) {
 
   for (const item of list) {
     if (!["feat", "feature", "race", "class"].includes(item?.type)) continue;
+    // Granted racial traits are listed on the sheet. Their always-on numbers
+    // already come from the race itself, so counting both would double them.
+    if (item?.flags?.["cts-dnd-35"]?.racialTrait === true) continue;
     if (item.type === "class") {
       const classBonuses = bonusesForClassItem(item, { items: list, systemData });
       mergeBonuses(total, classBonuses);

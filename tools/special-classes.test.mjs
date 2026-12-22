@@ -9,6 +9,7 @@ import {
   parseInvocationLabel,
   preparationForSpecialClass,
   soulmeldSaveDc,
+  registerImportedSoulmeldDocuments,
   soulmeldsForClass,
   specialClassKind,
   healingBlastEffect,
@@ -98,6 +99,13 @@ assert.equal(artificerSystem.spellcasting.type, "infusion");
 assert.equal(maxSpellLevelForClass(artificerSystem, 1), 1);
 assert.equal(preparationForClass("Artificer", "infusion"), "infusion");
 
+assert.equal(soulmeldsForClass("incarnate", "ng").length, 0);
+registerImportedSoulmeldDocuments([
+  { name: "Crystal Helm", type: "feature", system: { featureType: "soulmeld", chakras: ["crown"], meldClasses: "incarnate, soulborn" } },
+  { name: "Armguards of Disruption", type: "feature", system: { featureType: "soulmeld", chakras: ["arms"], alignment: "good", meldClasses: "incarnate" } },
+  { name: "Necrocarnum Circlet", type: "feature", system: { featureType: "soulmeld", chakras: ["crown"], alignment: "evil", meldClasses: "incarnate" } },
+  { name: "Sphinx Claws", type: "feature", system: { featureType: "soulmeld", chakras: ["hands"], meldClasses: "totemist" } },
+]);
 assert.ok(soulmeldsForClass("incarnate", "ng").some((row) => row.name === "Crystal Helm"));
 assert.ok(soulmeldsForClass("incarnate", "ng").some((row) => row.name === "Armguards of Disruption"));
 assert.equal(soulmeldsForClass("incarnate", "ng").some((row) => row.name === "Necrocarnum Circlet"), false);

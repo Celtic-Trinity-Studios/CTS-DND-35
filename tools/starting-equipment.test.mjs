@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   addPurchase,
+  applyStartingGearSize,
   canAffordGear,
   cartTotalCp,
   filterAffordableGear,
@@ -11,6 +15,7 @@ import {
   remainingBudgetCp,
   removePurchase,
   setPurchaseQty,
+  sizeStartingGear,
 } from "../module/helpers/starting-equipment.mjs";
 
 const longsword = {
@@ -110,5 +115,70 @@ assert.equal(cart.find((line) => line.uuid === arrows.uuid).qty, 1);
 cart = removePurchase(cart, longsword.uuid);
 assert.equal(cart.some((line) => line.uuid === longsword.uuid), false);
 assert.equal(cartTotalCp(cart, byUuid), 100);
+
+const greatsword = {
+  uuid: "Item.greatsword",
+  name: "Greatsword",
+  type: "weapon",
+  price: 50,
+  weight: 8,
+  weaponSize: "med",
+  damageSize: "med",
+  damageFormula: "2d6",
+};
+const largeSword = sizeStartingGear(greatsword, "lg");
+assert.equal(largeSword.name, "Large Greatsword");
+assert.equal(largeSword.damageFormula, "3d6");
+assert.equal(largeSword.weight, 16);
+assert.equal(largeSword.price, 50);
+assert.equal(largeSword.weaponSize, "lg");
+
+const smallSword = sizeStartingGear(greatsword, "sm");
+assert.equal(smallSword.name, "Small Greatsword");
+assert.equal(smallSword.damageFormula, "1d10");
+assert.equal(smallSword.weight, 4);
+
+const largeMail = sizeStartingGear({ ...chainmail, weight: 40, itemSize: "med" }, "lg");
+assert.equal(largeMail.name, "Large Chainmail");
+assert.equal(largeMail.price, 300);
+assert.equal(largeMail.weight, 80);
+
+const smallMail = sizeStartingGear({ ...chainmail, weight: 40, itemSize: "med" }, "sm");
+assert.equal(smallMail.price, 150);
+assert.equal(smallMail.weight, 20);
+
+assert.equal(sizeStartingGear(backpack, "lg").name, "Backpack");
+assert.equal(sizeStartingGear(backpack, "lg").price, 2);
+
+let sizedCart = addPurchase([], greatsword.uuid, 1, "med");
+sizedCart = addPurchase(sizedCart, greatsword.uuid, 1, "lg");
+sizedCart = addPurchase(sizedCart, greatsword.uuid, 2, "lg");
+assert.equal(sizedCart.length, 2);
+assert.equal(sizedCart.find((line) => line.size === "lg").qty, 3);
+const sizedCatalog = new Map([[greatsword.uuid, greatsword], [chainmail.uuid, { ...chainmail, weight: 40, itemSize: "med" }]]);
+assert.equal(cartTotalCp(sizedCart, sizedCatalog), 20000);
+sizedCart = addPurchase(sizedCart, chainmail.uuid, 1, "lg");
+assert.equal(cartTotalCp(sizedCart, sizedCatalog), 50000);
+sizedCart = removePurchase(sizedCart, greatsword.uuid, "lg");
+assert.equal(sizedCart.some((line) => line.uuid === greatsword.uuid && line.size === "lg"), false);
+assert.equal(sizedCart.some((line) => line.uuid === greatsword.uuid && line.size === "med"), true);
+
+const created = applyStartingGearSize({
+  name: "Greatsword",
+  type: "weapon",
+  system: { price: 50, weight: 8, weaponSize: "med", damageSize: "med", damageFormula: "2d6", damageType: "slashing" },
+}, "lg");
+assert.equal(created.name, "Large Greatsword");
+assert.equal(created.system.damageFormula, "3d6");
+assert.equal(created.system.weight, 16);
+assert.equal(created.system.weaponSize, "lg");
+assert.equal(created.system.damageSize, "lg");
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const wizardHbs = fs.readFileSync(path.join(rootDir, "templates/apps/character-wizard.hbs"), "utf8");
+const merchantHbs = fs.readFileSync(path.join(rootDir, "templates/merchant-app.hbs"), "utf8");
+assert.match(wizardHbs, /data-prop="equipmentSize"/);
+assert.match(wizardHbs, /Buy size/);
+assert.doesNotMatch(merchantHbs, /equipmentSize/);
 
 console.log("starting-equipment.test.mjs passed!");

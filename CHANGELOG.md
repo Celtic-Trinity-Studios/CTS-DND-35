@@ -9,6 +9,16 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.17.0] — 2026-12-22
+
+- Racial traits are granted with the race and listed on the Features tab.
+- Powerful Build, including Half-Giant and Goliath, lets the character use a weapon one size larger without the size penalty and grapple as one size larger.
+- Naturally psionic races add their bonus power points.
+- Changing a weapon's size on the weapon sheet or in the item wizard updates its damage and weight.
+- The starting-character merchant can sell weapons and armor in a chosen size. Weapon damage and weight change with size, and armor cost and weight follow the size table. The regular merchant is unchanged.
+- Imported skills, races, deities, and class starting gold are used after that content is imported.
+- Built-in starting gold and deity lists cover the SRD classes and deities.
+
 ## [0.16.0] — 2026-12-22
 
 - The shipped compendiums now include SRD classes, feats, and skills only. Unearthed Arcana variant classes, character flaws, incarnum classes, and supplement feats are no longer in the release.

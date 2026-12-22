@@ -192,6 +192,40 @@
     <div class="tab" data-group="primary" data-tab="features">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-gm-add-bar.hbs"}}
       <div class="cts-features-tab">
+        <div class="cts-column cts-racial-traits">
+          <h3>Racial Traits</h3>
+          {{#if items.racialFeatures.length}}
+          {{#each items.racialFeatures}}
+          <div class="cts-line item" data-item-id="{{this._id}}">
+            <span class="item-name item-roll">{{this.name}}</span>
+            <span class="cts-line-controls">
+              {{#if @root.editable}}
+              <a class="item-edit" title="Edit racial trait"><i class="fas fa-edit"></i></a>
+              <a class="item-delete" title="Remove racial trait"><i class="fas fa-trash"></i></a>
+              {{/if}}
+            </span>
+          </div>
+          {{/each}}
+          {{else}}
+          <p class="cts-faction-hint">Racial traits appear here once a race is applied.</p>
+          {{/if}}
+        </div>
+        {{#if items.sheetFeatures.length}}
+        <div class="cts-column cts-sheet-features">
+          <h3>Features</h3>
+          {{#each items.sheetFeatures}}
+          <div class="cts-line item" data-item-id="{{this._id}}">
+            <span class="item-name item-roll">{{this.name}}</span>
+            <span class="cts-line-controls">
+              {{#if @root.editable}}
+              <a class="item-edit" title="Edit feature"><i class="fas fa-edit"></i></a>
+              <a class="item-delete" title="Remove feature"><i class="fas fa-trash"></i></a>
+              {{/if}}
+            </span>
+          </div>
+          {{/each}}
+        </div>
+        {{/if}}
         <div class="cts-column">
           <h3>Feats</h3>
           {{#each items.feats}}

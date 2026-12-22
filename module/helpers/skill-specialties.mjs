@@ -5,6 +5,7 @@
  */
 
 import { CTSDND35 } from "./config.mjs";
+import { characterSkillCatalog } from "./imported-skills.mjs";
 
 export const SPECIALTY_PARENT_KEYS = Object.freeze(["crf", "prf", "pro", "klo"]);
 export const SPECIALTY_KEY_SEP = "--";
@@ -25,17 +26,10 @@ export const SPECIALTY_SUGGESTIONS = Object.freeze({
     "Porter", "Rancher", "Sailor", "Scribe", "Siege Engineer", "Stablehand",
     "Tanner", "Teamster", "Woodcutter",
   ]),
-  klo: Object.freeze([
-    "Aglarond", "Amn", "Calimshan", "Chessenta", "Chondalwood", "Chult", "Cormyr",
-    "Dalelands", "Damara", "Dambrath", "Dragon Coast", "Evermeet", "Great Dale",
-    "Halruaa", "Impiltur", "Lake of Steam", "Lantan", "Luiren", "Moonshaes",
-    "Mulhorand", "Narfell", "North", "Rashemen", "Sembia", "Shaar", "Shou Expatriate",
-    "Silver Marches", "Tashalar", "Tethyr", "Thesk", "Turmish", "Unther", "Vaasa",
-    "Vast", "Waterdeep", "Western Heartlands",
-  ]),
+  klo: Object.freeze([]),
 });
 
-/** Region named by Knowledge (local—Thesk), Knowledge [local—Thesk], or Knowledge (Local) (Thesk). */
+/** Region named by Knowledge (local—Region), Knowledge [local—Region], or Knowledge (Local) (Region). */
 export function knowledgeLocalRegionFromName(raw) {
   const text = String(raw || "").replace(/\s+/g, " ").trim();
   if (!text) return "";
@@ -141,7 +135,7 @@ export function readSpecialty(key, data = {}) {
 export function listSkillSpecialties(skills = {}, parentKey = "") {
   const out = [];
   for (const [key, data] of Object.entries(skills || {})) {
-    if (CTSDND35.skills[key]) continue;
+    if (characterSkillCatalog()[key]) continue;
     const spec = readSpecialty(key, data);
     if (!spec) continue;
     if (parentKey && spec.parent !== parentKey) continue;
@@ -152,13 +146,14 @@ export function listSkillSpecialties(skills = {}, parentKey = "") {
 }
 
 export function actorSkillKeys(skills = {}) {
-  const keys = Object.keys(CTSDND35.skills);
+  const keys = Object.keys(characterSkillCatalog(skills));
   for (const spec of listSkillSpecialties(skills)) keys.push(spec.key);
   return keys;
 }
 
 export function skillDefinitionForKey(key, skills = {}) {
-  if (CTSDND35.skills[key]) return { key, ...CTSDND35.skills[key], specialty: null, parent: null };
+  const catalog = characterSkillCatalog(skills);
+  if (catalog[key]) return { key, ...catalog[key], specialty: null, parent: null };
   const spec = readSpecialty(key, skills?.[key]);
   if (!spec) return null;
   const parentDef = CTSDND35.skills[spec.parent];
@@ -182,9 +177,10 @@ export function findExistingSpecialty(skills, parentKey, specialtyName) {
 export function uniqueSpecialtyKey(skills, parentKey, specialtyName) {
   const slug = slugifySpecialty(specialtyName) || "specialty";
   let key = `${parentKey}${SPECIALTY_KEY_SEP}${slug}`;
-  if (!skills?.[key] && !CTSDND35.skills[key]) return key;
+  const catalog = characterSkillCatalog(skills);
+  if (!skills?.[key] && !catalog[key]) return key;
   let n = 2;
-  while (skills?.[`${key}-${n}`] || CTSDND35.skills[`${key}-${n}`]) n += 1;
+  while (skills?.[`${key}-${n}`] || catalog[`${key}-${n}`]) n += 1;
   return `${key}-${n}`;
 }
 
@@ -228,7 +224,7 @@ export function skillEntriesWithSpecialties(specialties = []) {
     byParent.get(spec.parent).push(spec);
   }
   const out = [];
-  for (const [key, def] of Object.entries(CTSDND35.skills)) {
+  for (const [key, def] of Object.entries(characterSkillCatalog())) {
     out.push({
       key,
       label: def.label,

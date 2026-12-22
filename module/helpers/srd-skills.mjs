@@ -5,6 +5,7 @@
 
 import { CTSDND35 } from "./config.mjs";
 import { SRD_SKILL_TEXTS } from "./srd-skill-texts.mjs";
+import { skillLabelForKey } from "./imported-skills.mjs";
 
 const ABILITY_FROM_SRD = {
   Str: "str",
@@ -150,9 +151,7 @@ export function buildSrdSkillEntries() {
   }
 
   const keys = new Set(entries.map((entry) => entry.key));
-  const privateTableSkills = new Set(["iaf", "mlo", "tru"]);
   for (const key of Object.keys(CTSDND35.skills)) {
-    if (privateTableSkills.has(key)) continue;
     if (!keys.has(key)) throw new Error(`No skill reference for ${key}`);
   }
 
@@ -165,5 +164,5 @@ export const SRD_SKILLS = buildSrdSkillEntries();
 export function skillReferenceNameForKey(skillKey) {
   const key = String(skillKey || "");
   const parent = key.includes("--") ? key.split("--")[0] : key;
-  return CTSDND35.skills[parent]?.label || "";
+  return skillLabelForKey(parent) || CTSDND35.skills[parent]?.label || "";
 }
