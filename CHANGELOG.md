@@ -5,7 +5,13 @@ Player-facing notes for each CTS 3.5e SRD release. Newest versions are first.
 GitHub Releases, Foundry's changelog link, and the in-game Update Log all use this file.
 When shipping a new version, add a section at the top before tagging.
 
+**Disclaimer:** This system ships 3.5e SRD content. When the update log names a non-SRD race, feat, class, spell, or other option, that note is about functionality being fixed so the option works after you add the information yourself through the importer.
+
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
+
+## [0.14.134] — 2026-12-21
+
+- The Update Log now includes a disclaimer: non-SRD options named in these notes are functionality fixes, and those options work after you add the information yourself through the importer
 
 ## [0.14.133] — 2026-12-21
 

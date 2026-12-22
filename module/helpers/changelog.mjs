@@ -12,6 +12,8 @@ export const CHANGELOG_GITHUB_URL =
   "https://github.com/Celtic-Trinity-Studios/CTS-DND-35/blob/main/CHANGELOG.md";
 export const RELEASES_GITHUB_URL =
   "https://github.com/Celtic-Trinity-Studios/CTS-DND-35/releases";
+export const CHANGELOG_NON_SRD_DISCLAIMER =
+  "Disclaimer: This system ships 3.5e SRD content. When the update log names a non-SRD race, feat, class, spell, or other option, that note is about functionality being fixed so the option works after you add the information yourself through the importer.";
 
 /**
  * Turn a git commit subject into a short player-facing note.
@@ -99,7 +101,7 @@ export function extractChangelogNotes(markdown, version) {
   } else {
     lines.push(`- CTS 3.5e SRD ${release.version}`);
   }
-  lines.push("", `Full update log: ${CHANGELOG_GITHUB_URL}`);
+  lines.push("", CHANGELOG_NON_SRD_DISCLAIMER, "", `Full update log: ${CHANGELOG_GITHUB_URL}`);
   return `${lines.join("\n")}\n`;
 }
 

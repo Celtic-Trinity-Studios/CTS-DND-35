@@ -338,6 +338,7 @@
     "Changelog.Heading": "Update Log",
     "Changelog.Installed": "Installed",
     "Changelog.Intro": "Notes for each CTS 3.5e SRD release. Search by version or feature, or open the same log on GitHub.",
+    "Changelog.Disclaimer": "Disclaimer: This system ships 3.5e SRD content. When the update log names a non-SRD race, feat, class, spell, or other option, that note is about functionality being fixed so the option works after you add the information yourself through the importer.",
     "Changelog.SearchPlaceholder": "Search versions and release notes…",
     "Changelog.ClearSearch": "Clear search",
     "Changelog.OpenGithub": "Full changelog on GitHub",

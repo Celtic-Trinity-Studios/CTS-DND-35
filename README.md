@@ -86,7 +86,7 @@ Mechanic gaps and audits stay under `docs/` as separate references.
 - **Extensible**: Clean module pattern, config-driven constants, template composition
 - **Foundry v14 Compatible**: ES modules, modern API patterns
 - **Auto-Update**: Install via manifest URL, updates delivered through GitHub Releases
-- **Data Importer**: Built-in GM tool (Settings sidebar → **Import Data**, next to House Rules) that builds documents from a JSON file, SQL dump, or SQLite database into `3.5e` world compendiums — no separate importer module required
+- **Data Importer**: Built-in GM tool (Settings sidebar → **Import Data**, next to House Rules) that builds documents from a JSON file, SQL dump, or SQLite database into `3.5e` world compendiums — no separate importer module required. The system ships 3.5e SRD content; non-SRD options work after a GM adds that information through this importer.
 
 ## AI Usage Disclosure
 
@@ -105,3 +105,5 @@ See `LICENSE.txt` for full license terms and author links.
 ## License
 
 Content derived from the 3.5e SRD is released under the Open Game License (OGL).
+
+**Disclaimer:** This system ships 3.5e SRD content. When the update log names a non-SRD race, feat, class, spell, or other option, that note is about functionality being fixed so the option works after you add the information yourself through the importer.

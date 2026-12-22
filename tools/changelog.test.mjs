@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  CHANGELOG_NON_SRD_DISCLAIMER,
   cleanReleaseNote,
   compareVersions,
   extractChangelogNotes,
@@ -53,6 +54,8 @@ assert.equal(compareVersions("0.14.92", "0.14.91") > 0, true);
 const notes = extractChangelogNotes(sample, "0.14.92");
 assert.match(notes, /Add a searchable update log for each release/);
 assert.match(notes, /CHANGELOG\.md/);
+assert.match(notes, /non-SRD/);
+assert.ok(notes.includes(CHANGELOG_NON_SRD_DISCLAIMER));
 assert.equal(extractChangelogNotes(sample, "9.9.9"), "");
 
 const changelogPath = path.join(rootDir, "CHANGELOG.md");
@@ -60,6 +63,10 @@ const systemPath = path.join(rootDir, "system.json");
 assert.ok(fs.existsSync(changelogPath), "CHANGELOG.md must exist");
 
 const disk = fs.readFileSync(changelogPath, "utf8");
+assert.ok(
+  disk.includes(CHANGELOG_NON_SRD_DISCLAIMER.replace(/^Disclaimer:\s*/, "")),
+  "CHANGELOG.md must include the non-SRD importer disclaimer",
+);
 const releases = parseChangelog(disk);
 assert.ok(releases.length >= 250, "CHANGELOG.md should include the historical releases");
 
