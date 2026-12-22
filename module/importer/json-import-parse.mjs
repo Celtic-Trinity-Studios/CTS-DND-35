@@ -12,6 +12,8 @@ import {
   mergePlain,
 } from "./document-defaults.mjs";
 import { inferClassVariantParent } from "../helpers/srd-variant-classes.mjs";
+import { stampItemBonuses } from "../helpers/item-bonuses.mjs";
+import { flattenDatabaseJsonRecord } from "./database-json-records.mjs";
 
 const KIND_MAP = {
   spell: { documentName: "Item", type: "spell" },
@@ -158,7 +160,11 @@ function looksLikeFoundryDocument(record) {
 }
 
 function descriptionOf(record) {
-  return record.description ?? record.system?.description ?? record.text ?? record.notes ?? record.benefit ?? "";
+  const primary = record.description ?? record.system?.description ?? record.text ?? record.notes ?? record.benefit ?? "";
+  const extras = [record.benefit, record.racialTraits, record.traits, record.special]
+    .map((part) => String(part || "").trim())
+    .filter((part) => part && !String(primary).includes(part));
+  return [primary, ...extras].filter(Boolean).join("\n");
 }
 
 const SIZE_ATTACK = { fine: 8, dim: 4, tiny: 2, sm: 1, med: 0, lg: -1, huge: -2, grg: -4, col: -8 };
@@ -260,6 +266,10 @@ function buildItemSystem(record, type, featureType) {
   else if (featureType && !incoming.featureType) system.featureType = featureType;
   if (record.source && !system.source) system.source = String(record.source);
   if (type === "class") stampClassVariant(record, system);
+  if (record.evals && !system.evals) system.evals = record.evals;
+  if (record.modifiers && typeof record.modifiers === "object" && !incoming.modifiers) {
+    system.modifiers = record.modifiers;
+  }
   return system;
 }
 
@@ -400,6 +410,7 @@ function normalizeEmbeddedItems(items) {
 
 function normalizeRecord(record, forcedKind = "") {
   if (!record || typeof record !== "object") return { error: "Record is not an object." };
+  record = flattenDatabaseJsonRecord(record);
   const name = String(record.name || record.title || "").trim();
   if (!name) return { error: "Record is missing a name." };
 
@@ -421,16 +432,15 @@ function normalizeRecord(record, forcedKind = "") {
   }
 
   if (useFoundryShape && ITEM_TYPES.has(foundryType)) {
-    return {
-      documentName: "Item",
-      data: {
-        name,
-        type: foundryType,
-        img: record.img || DEFAULT_ITEM_IMG[foundryType],
-        system: buildItemSystem(record, foundryType),
-        flags: record.flags && typeof record.flags === "object" ? record.flags : undefined,
-      },
+    const data = {
+      name,
+      type: foundryType,
+      img: record.img || DEFAULT_ITEM_IMG[foundryType],
+      system: buildItemSystem(record, foundryType),
+      flags: record.flags && typeof record.flags === "object" ? record.flags : undefined,
     };
+    stampItemBonuses(data);
+    return { documentName: "Item", data };
   }
 
   const info = kindInfo(forcedKind || record.kind || record.type);
@@ -449,15 +459,15 @@ function normalizeRecord(record, forcedKind = "") {
     };
   }
 
-  return {
-    documentName: "Item",
-    data: {
-      name,
-      type: info.type,
-      img: record.img || DEFAULT_ITEM_IMG[info.type],
-      system: buildItemSystem(record, info.type, info.featureType),
-    },
+  const data = {
+    name,
+    type: info.type,
+    img: record.img || DEFAULT_ITEM_IMG[info.type],
+    system: buildItemSystem(record, info.type, info.featureType),
+    flags: record.flags && typeof record.flags === "object" ? record.flags : undefined,
   };
+  stampItemBonuses(data);
+  return { documentName: "Item", data };
 }
 
 function collectRecords(payload) {

@@ -1,0 +1,1085 @@
+/**
+ * Always-on numeric bonuses from feats, class features, races, and classes.
+ * Names stay on the imported item. This file only reads mechanics: rules text,
+ * stored modifiers, and Hero Lab evals.
+ */
+
+import { CTSDND35 } from "./config.mjs";
+import { SPECIALTY_KEY_SEP } from "./skill-specialties.mjs";
+
+const ABILITY_WORDS = {
+  strength: "str",
+  dexterity: "dex",
+  constitution: "con",
+  intelligence: "int",
+  wisdom: "wis",
+  charisma: "cha",
+  str: "str",
+  dex: "dex",
+  con: "con",
+  int: "int",
+  wis: "wis",
+  cha: "cha",
+};
+
+const HL_SKILLS = {
+  kappraise: "apr",
+  kbalance: "bal",
+  kbluff: "blf",
+  kclimb: "clm",
+  kconcent: "con",
+  kcraft: "crf",
+  kdecipher: "dcp",
+  kdecscript: "dcp",
+  kdiplomacy: "dip",
+  kdisable: "dsb",
+  kdisguise: "dis",
+  kescartist: "esc",
+  kforgery: "for",
+  kgatherinf: "gai",
+  khandleanim: "han",
+  kheal: "hea",
+  khide: "hid",
+  kintimidate: "int",
+  kjump: "jmp",
+  kknowarc: "kar",
+  kknowarcan: "kar",
+  kknowarcen: "ken",
+  kknowdun: "kdu",
+  kknoweng: "ken",
+  kknowgeo: "kge",
+  kkknowhist: "khi",
+  kknowhist: "khi",
+  kknowloc: "klo",
+  kkknownat: "kna",
+  kknownat: "kna",
+  kknownob: "kno",
+  kknowpln: "kpl",
+  kknowrel: "kre",
+  kknowpsi: "kps",
+  klisten: "lis",
+  kmovesil: "mov",
+  kopenlock: "opn",
+  kperform: "prf",
+  kprofession: "pro",
+  kride: "rid",
+  ksearch: "src",
+  ksensemot: "sen",
+  ksleight: "soh",
+  kspellcraft: "spc",
+  kspellcr: "spc",
+  kspot: "spt",
+  ksurvival: "sur",
+  kswim: "swm",
+  ktumble: "tmb",
+  kusemagic: "umd",
+  kuseropes: "uro",
+  kuserope: "uro",
+  kautohyp: "ahp",
+  kpsicraft: "psc",
+  kusepsion: "upd",
+  kappraise: "apr",
+  kbalance: "bal",
+  kbluff: "blf",
+  kclimb: "clm",
+  kconcent: "con",
+  kdiplomacy: "dip",
+  kdisable: "dsb",
+  kgatherinf: "gai",
+  khandleanm: "han",
+  kheal: "hea",
+  khide: "hid",
+  kintim: "int",
+  kjump: "jmp",
+  kcrafalch: "crf--alchemy",
+  kcrafblack: "crf--blacksmithing",
+  kcraftrap: "crf--trapmaking",
+  kcrafarm: "crf--armorsmithing",
+  kcrafweap: "crf--weaponsmithing",
+  kcraftinke: "crf--tinkering",
+  kprofminer: "pro--miner",
+  kprofsail: "pro--sailor",
+};
+
+const SITUATIONAL_RX =
+  /\b(when|while|against|versus|vs\.?|during|unless|if|to resist|to notice|to avoid|made to|confirm(?:ing)? a|cover|flanking|charge|mounted|underwater|poison|enchantment|fear effects?|illusion|disbelief|disbelieve|stone or metal|unusual stonework|within \d+|per day|spell slot|caster level checks?|rage|raging|defensive stance|fight(?:ing)? defensively|total defense|favored enem(?:y|ies)|favored terrain|traps?|psionically focused|you make to|mount's|animal companion|familiar|inspire|smite|wild shape|selected weapon|chosen weapon|weapon you selected|weapon (?:he|she|the character) has selected|nonlethal|hot environment|melee attacks?|the same skill|other checks)\b/i;
+
+const SAVE_WORDS = {
+  fortitude: "fort",
+  fort: "fort",
+  reflex: "ref",
+  reflexes: "ref",
+  will: "will",
+};
+
+function emptyBonuses() {
+  return {
+    hp: 0,
+    hpPerHd: 0,
+    init: 0,
+    fort: 0,
+    ref: 0,
+    will: 0,
+    dodge: 0,
+    naturalArmor: 0,
+    naturalArmorSet: 0,
+    shield: 0,
+    ac: 0,
+    dr: 0,
+    drBypass: "",
+    attack: 0,
+    damage: 0,
+    landSpeed: 0,
+    grapple: 0,
+    sr: 0,
+    blindsense: 0,
+    darkvision: 0,
+    lowLight: false,
+    chaToSaves: false,
+    steadySpeed: false,
+    abilities: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
+    skills: {},
+    strSkills: 0,
+    dexSkills: 0,
+    chosenSkill: 0,
+    speedHalf: false,
+    notes: [],
+  };
+}
+
+function plainText(value) {
+  return String(value ?? "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/[’`]/g, "'")
+    .replace(/[−–—]/g, "-")
+    .replace(/\brefl\s+ex\b/gi, "reflex")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function benefitText(raw) {
+  const text = plainText(raw);
+  const benefit = text.match(/\bBenefit:\s*([\s\S]*?)(?:\b(?:Normal|Special|Prerequisites?):|$)/i);
+  return (benefit ? benefit[1] : text).trim();
+}
+
+function addSkill(bonuses, key, value) {
+  const amount = Math.trunc(Number(value) || 0);
+  if (!key || !amount) return;
+  bonuses.skills[key] = (bonuses.skills[key] || 0) + amount;
+}
+
+function skillKeyFromLabel(label) {
+  const raw = String(label || "")
+    .toLowerCase()
+    .replace(/checks?/g, "")
+    .replace(/\bskills?\b/g, "")
+    .replace(/[()[\]]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!raw) return "";
+  for (const [key, def] of Object.entries(CTSDND35.skills || {})) {
+    if (String(def.label || "").toLowerCase() === raw) return key;
+  }
+  const specialty = raw.match(/^(craft|perform|profession|knowledge)\s+(.+)$/);
+  if (specialty && (/\b(?:that|which|when|related|other|using)\b/.test(specialty[2]) || specialty[2].split(" ").length > 3)) {
+    return "";
+  }
+  if (specialty) {
+    const parent = { craft: "crf", perform: "prf", profession: "pro", knowledge: "klo" }[specialty[1]];
+    if (specialty[1] === "knowledge") {
+      for (const [key, def] of Object.entries(CTSDND35.skills || {})) {
+        if (String(def.label || "").toLowerCase() === `knowledge (${specialty[2]})`) return key;
+      }
+      if (!/^(arcana|dungeoneering|engineering|psionics|geography|history|local|nature|nobility|the planes|religion)\b/.test(specialty[2])) {
+        return "";
+      }
+    }
+    const slug = specialty[2].replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return slug ? `${parent}${SPECIALTY_KEY_SEP}${slug}` : parent;
+  }
+  if (raw === "move silently") return "mov";
+  if (raw === "use magic device") return "umd";
+  if (raw === "sleight of hand") return "soh";
+  if (raw === "escape artist") return "esc";
+  if (raw === "gather information") return "gai";
+  if (raw === "sense motive") return "sen";
+  if (raw === "decipher script") return "dcp";
+  if (raw === "open lock") return "opn";
+  if (raw === "handle animal") return "han";
+  if (raw === "use rope") return "uro";
+  if (raw === "concentration") return "con";
+  return "";
+}
+
+function splitSkillList(text) {
+  return String(text || "")
+    .replace(/\band\b/gi, ",")
+    .split(/,/)
+    .map((part) => part.replace(/^\s*all\s+/i, "").replace(/\s+checks?$/i, "").trim())
+    .filter(Boolean);
+}
+
+function situational(sentence) {
+  if (/\b(?:small|medium|large) size\b/i.test(sentence) && /\barmor class\b/i.test(sentence)) return true;
+  const text = String(sentence || "").replace(/\([^)]*\)/g, " ");
+  return SITUATIONAL_RX.test(text);
+}
+
+function signed(match, index = 1) {
+  return Math.trunc(Number(match?.[index]) || 0);
+}
+
+function weaponSpecific(sentence) {
+  return /\b(?:selected|chosen) weapon\b|\bweapon (?:you|he|she|the character) (?:selected|has selected)\b|\busing the selected\b/i.test(sentence);
+}
+
+function skillLabelsFromClause(clause) {
+  const body = String(clause || "")
+    .replace(/[.]+$/g, "")
+    .replace(/\s+checks?\b/gi, "")
+    .trim();
+  return splitSkillList(body);
+}
+
+function sentences(text) {
+  return String(text || "")
+    .split(/(?<=[.!?])\s+|\n+|;\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Parse always-on bonuses from English rules text.
+ * @param {string} raw
+ * @param {{ selection?: string }} [options]
+ */
+export function parseBonusText(raw, options = {}) {
+  const bonuses = emptyBonuses();
+  const seenSentences = new Set();
+  const text = sentences(benefitText(raw)).filter((sentence) => {
+    const key = sentence.toLowerCase();
+    if (seenSentences.has(key)) return false;
+    seenSentences.add(key);
+    return true;
+  }).join(" ");
+  if (!text) return bonuses;
+  const level = Math.max(0, Math.floor(Number(options.level) || 0));
+
+  const hdHp = text.match(/\b(?:gain|gains)\s+(?:a number of\s+)?hit points equal to (?:your |his or her |the character's )?current Hit Dice\b/i)
+    || text.match(/\bhit points equal to (?:your |his or her )?Hit Dice\b/i)
+    || text.match(/\b(?:add \+?|gain(?:s)? \+?)(\d+) to your hit points gained at each level\b/i);
+  if (hdHp) bonuses.hpPerHd += Number(hdHp[1] || 1);
+
+  let requiredLevel = 0;
+  for (const sentence of sentences(text)) {
+    if (/\((?:Ex|Su|Sp)\)\s*:/.test(sentence) || /^[A-Z][^:]{0,48}:/.test(sentence)) requiredLevel = 0;
+    const gated = sentence.match(/\bat (\d+)(?:st|nd|rd|th) level\b/i);
+    if (gated) requiredLevel = Number(gated[1]);
+    if (situational(sentence)) continue;
+    if (level && requiredLevel && level < requiredLevel) continue;
+
+    const flatHp = sentence.match(/\b(?:gain|gains)\s+\+?(\d+)\s+hit points\b/i)
+      || sentence.match(/\+(\d+)\s+hit points\b/i)
+      || sentence.match(/\+(\d+)\s+to your hit point total\b/i);
+    if (flatHp && !/\bHit Dice\b/i.test(sentence) && !/\bper\b/i.test(sentence) && !/\beach level\b/i.test(sentence)) {
+      bonuses.hp += Number(flatHp[1]);
+    }
+
+    const init = sentence.match(/([+-]\d+)\s+bonus on initiative checks\b/i)
+      || sentence.match(/([+-]\d+)\s+(?:bonus )?(?:on|to) initiative\b/i);
+    if (init) bonuses.init += signed(init);
+
+    const allSaves = sentence.match(/([+-]\d+)\s+(?:(?:resistance|morale|luck|sacred|profane|insight|racial)\s+)?bonus (?:on|to) all saving throws\b/i)
+      || sentence.match(/([+-]\d+)\s+to all saving throws\b/i);
+    if (allSaves) {
+      const amount = signed(allSaves);
+      bonuses.fort += amount;
+      bonuses.ref += amount;
+      bonuses.will += amount;
+    } else {
+      const oneSave = sentence.match(/([+-]\d+)\s+(?:(?:competence|resistance|morale|luck|insight|racial)\s+)?bonus on (?:all )?(Fortitude|Reflex|Will) sav(?:ing throws|es)\b/i);
+      if (oneSave) bonuses[SAVE_WORDS[oneSave[2].toLowerCase()]] += signed(oneSave);
+      const savePenalty = sentence.match(/([+-]\d+)\s+penalty on (?:all )?(Fortitude|Reflex|Will) sav(?:ing throws|es)\b/i);
+      if (savePenalty) bonuses[SAVE_WORDS[savePenalty[2].toLowerCase()]] += signed(savePenalty);
+    }
+
+    const dodge = sentence.match(/([+-]\d+)\s+dodge bonus to (?:Armor Class|AC)\b/i);
+    if (dodge) bonuses.dodge += signed(dodge);
+    const naturalSet = sentence.match(/\bnatural armor(?: bonus)? increases to \+?(\d+)\b/i);
+    if (naturalSet) bonuses.naturalArmorSet = Math.max(bonuses.naturalArmorSet, Number(naturalSet[1]));
+    const natural = sentence.match(/([+-]\d+)\s+natural armor(?: bonus)?\b/i)
+      || sentence.match(/\bnatural armor bonus of \+?(\d+)\b/i)
+      || sentence.match(/\bnatural armor(?: bonus)? (?:improves|increases) by \+?(\d+)\b/i);
+    if (natural && !naturalSet) bonuses.naturalArmor += signed(natural);
+    const shield = sentence.match(/([+-]\d+)\s+shield bonus to (?:your )?(?:Armor Class|AC)\b/i);
+    if (shield) bonuses.shield += signed(shield);
+
+    if (!weaponSpecific(sentence)) {
+      const attack = sentence.match(/([+-]\d+)\s+bonus on all attacks?(?: rolls)?\b/i)
+        || sentence.match(/([+-]\d+)\s+bonus on all attack rolls\b/i);
+      if (attack) bonuses.attack += signed(attack);
+      const damage = sentence.match(/([+-]\d+)\s+bonus on all damage rolls\b/i);
+      if (damage) bonuses.damage += signed(damage);
+    }
+
+    const speed = !/\b(?:swim|fly|climb|burrow) speed\b/i.test(sentence) && (
+      sentence.match(/\b(?:base )?(?:land )?speed (?:increases by|is increased by)\s+\+?(\d+)\s*(?:feet|ft)\b/i)
+      || sentence.match(/\+(\d+)\s*(?:foot|feet|ft)\.? bonus to (?:your )?(?:base )?(?:land )?speed\b/i)
+      || sentence.match(/\bfaster than the norm for (?:his|her|your|its|their) race by \+?(\d+)\s*(?:feet|ft)\b/i)
+    );
+    if (speed) bonuses.landSpeed += signed(speed);
+    if (/\bbase land speed is halved\b/i.test(sentence)) bonuses.speedHalf = true;
+    const sr = sentence.match(/\bspell resistance increases by \+?(\d+)\b/i);
+    if (sr) bonuses.sr += signed(sr);
+    if (/\bmove at this speed even when wearing medium or heavy armor\b/i.test(sentence)) bonuses.steadySpeed = true;
+
+    const grapple = sentence.match(/([+-]\d+)\s+bonus on all grapple checks\b/i);
+    if (grapple) bonuses.grapple += signed(grapple);
+
+    const chosen = sentence.match(/([+-]\d+)\s+bonus on all (?:skill )?checks (?:involving|with) that skill\b/i)
+      || sentence.match(/([+-]\d+)\s+bonus on checks using (?:the specifi\s*ed skill|that skill)\b/i)
+      || sentence.match(/([+-]\d+)\s+bonus on all checks involving the skill\b/i);
+    if (chosen) bonuses.chosenSkill += signed(chosen);
+    const strSkills = sentence.match(/([+-]\d+)\s+bonus on Strength-based skill checks\b/i);
+    if (strSkills) bonuses.strSkills += signed(strSkills);
+    const dexSkills = sentence.match(/([+-]\d+)\s+penalty on Dexterity-based skill checks\b/i)
+      || sentence.match(/([+-]\d+)\s+bonus on Dexterity-based skill checks\b/i);
+    if (dexSkills) bonuses.dexSkills += signed(dexSkills);
+
+    if (!/\bchoose\b/i.test(sentence)) {
+      for (const ability of sentence.matchAll(/([+-]\d+)\s+(?:(?:inherent|racial)\s+)?(?:bonus )?to (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\b/gi)) {
+        bonuses.abilities[ABILITY_WORDS[ability[2].toLowerCase()]] += signed(ability);
+      }
+    }
+
+    if (
+      /\bCharisma (?:bonus|modifier)\b/i.test(sentence)
+      && /\bsaving throws\b/i.test(sentence)
+      && /\b(?:bonus|applies)\b/i.test(sentence)
+    ) {
+      bonuses.chaToSaves = true;
+    }
+
+    const skillPatterns = [
+      /([+-]\d+)\s+(?:(?:racial|competence|insight|morale|luck|perfection)\s+)?(?:bonus|penalty)\s+(?:on|to)\s+(?:all |any )?([^.;]+?)(?=\s+and\s+a\s+[+-]\d+|\s*,\s*a\s+[+-]\d+|[.;]|$)/gi,
+      /([+-]\d+)\s+to\s+([^.;]+?)\s+checks\b/gi,
+    ];
+    for (const pattern of skillPatterns) {
+      for (const skillBonus of sentence.matchAll(pattern)) {
+        const clause = skillBonus[2] || "";
+        if (!/\bchecks?\b/i.test(clause) && pattern === skillPatterns[0]) continue;
+        if (situational(clause)) continue;
+        const amount = signed(skillBonus);
+        for (const label of skillLabelsFromClause(clause)) {
+          if (/initiative|attack|saving throw|caster level|grapple|damage|armor class|\bAC\b/i.test(label)) continue;
+          if (/^(?:knowledge|craft|profession|perform)\b/i.test(label) && !skillKeyFromLabel(label) && !/\(/.test(label)) {
+            if (/^knowledge\b/i.test(label)) {
+              for (const skillKey of Object.keys(CTSDND35.skills || {})) {
+                if (String(CTSDND35.skills[skillKey]?.label || "").toLowerCase().startsWith("knowledge (")) addSkill(bonuses, skillKey, amount);
+              }
+            }
+            continue;
+          }
+          if (/^knowledge\b/i.test(label) && !skillKeyFromLabel(label)) {
+            for (const key of Object.keys(CTSDND35.skills || {})) {
+              if (String(CTSDND35.skills[key]?.label || "").toLowerCase().startsWith("knowledge (")) addSkill(bonuses, key, amount);
+            }
+            continue;
+          }
+          addSkill(bonuses, skillKeyFromLabel(label), amount);
+        }
+      }
+    }
+
+    const dark = sentence.match(/\bdarkvision\b[^.]{0,48}?(\d+)\s*(?:feet|ft)\b/i)
+      || sentence.match(/\b(\d+)\s*-?\s*(?:foot|feet|ft\.?)\s+darkvision\b/i);
+    if (dark) bonuses.darkvision = Math.max(bonuses.darkvision, Number(dark[1]));
+    if (
+      /\b(?:gains?|has|have|acquires?)\s+low-light vision\b/i.test(sentence)
+      || /^low-light vision\b/i.test(sentence)
+      || /\band low-light vision\b/i.test(sentence)
+      || /,\s*low-light vision\b/i.test(sentence)
+    ) {
+      bonuses.lowLight = true;
+    }
+  }
+
+  const selection = String(options.selection || "").trim();
+  if (bonuses.chosenSkill && selection) {
+    addSkill(bonuses, skillKeyFromLabel(selection) || selection.toLowerCase(), bonuses.chosenSkill);
+  }
+  return bonuses;
+}
+
+function hlSkillKey(id) {
+  const key = String(id || "").trim().toLowerCase();
+  if (HL_SKILLS[key]) return HL_SKILLS[key];
+  const craft = key.match(/^kcraf(?:t)?(.+)$/);
+  if (craft) return skillKeyFromLabel(`Craft ${craft[1]}`);
+  const prof = key.match(/^kprof(.+)$/);
+  if (prof) return skillKeyFromLabel(`Profession ${prof[1]}`);
+  return "";
+}
+
+/**
+ * Parse always-on bonuses from Hero Lab eval scripts stored on import flags.
+ * @param {Iterable<string>} evals
+ */
+export function parseHlEvals(evals = []) {
+  const bonuses = emptyBonuses();
+  for (const raw of evals || []) {
+    const text = String(raw || "");
+    if (/field\[hIsOn/i.test(text)) continue;
+    const conditional = /doneif\s*\(|\bif\s*\(/i.test(text);
+    for (const match of text.matchAll(/#skillbonus\[(\w+)\]\s*([+-])=\s*(\d+)/gi)) {
+      if (conditional) continue;
+      addSkill(bonuses, hlSkillKey(match[1]), match[2] === "-" ? -Number(match[3]) : Number(match[3]));
+    }
+    for (const match of text.matchAll(/(?:hero\.|container\.)?child(?:found)?\[(\w+)\]\.field\[(?:Racial|Bonus|Misc)\]\.value\s*(?:\+=\s*(-?\d+)|=[^\n]*?\+\s*(\d+))/gi)) {
+      if (conditional) continue;
+      const amount = match[2] != null ? Number(match[2]) : Number(match[3]);
+      addSkill(bonuses, hlSkillKey(match[1]), amount);
+    }
+    if (conditional) continue;
+    const natural = text.match(/tACNatural\]\.value\s*\+=\s*(-?\d+)/i);
+    if (natural) bonuses.naturalArmor += Number(natural[1]);
+    const hpFlat = text.match(/Totals\]\.field\[tHP\]\.value\s*=\s*[\s\S]*?\+\s*(\d+)\s*$/i);
+    if (hpFlat && !/tHitDice/i.test(text)) bonuses.hp += Number(hpFlat[1]);
+    if (/tHP[\s\S]*tHitDice|tHitDice[\s\S]*tHP/i.test(text) && /\+/.test(text)) bonuses.hpPerHd += 1;
+    const dark = text.match(/rDarkVis2?\]\.field\[Value\]\.value\s*=\s*maximum\((\d+)/i);
+    if (dark) bonuses.darkvision = Math.max(bonuses.darkvision, Number(dark[1]));
+    const speed = text.match(/tSpeed\]\.value\s*\+=\s*(\d+)/i);
+    if (speed) bonuses.landSpeed += Number(speed[1]);
+    const init = text.match(/Initiative\]\.field\[(?:Bonus|Misc|Total)\]\.value\s*\+=\s*(-?\d+)/i);
+    if (init) bonuses.init += Number(init[1]);
+  }
+  return bonuses;
+}
+
+const HL_BOOTSTRAP_BONUSES = {
+  rdarkvis: { darkvision: 60 },
+  rdarkvis2: { darkvision: 60 },
+  rlowlight: { lowLight: true },
+  rlowlight2: { lowLight: true },
+  rsturdy: { steadySpeed: true },
+};
+
+export function parseHlBootstraps(bootstraps = []) {
+  const bonuses = emptyBonuses();
+  for (const raw of bootstraps || []) {
+    const id = String(raw?.thing || raw || "").trim().toLowerCase();
+    const extra = HL_BOOTSTRAP_BONUSES[id];
+    if (!extra) continue;
+    if (extra.darkvision) bonuses.darkvision = Math.max(bonuses.darkvision, extra.darkvision);
+    if (extra.lowLight) bonuses.lowLight = true;
+    if (extra.steadySpeed) bonuses.steadySpeed = true;
+  }
+  return bonuses;
+}
+
+function hlFlags(item) {
+  const flags = item?.flags && typeof item.flags === "object" ? item.flags : {};
+  for (const value of Object.values(flags)) {
+    if (value && typeof value === "object" && (Array.isArray(value.evals) || Array.isArray(value.bootstraps) || value.fields)) return value;
+  }
+  if (Array.isArray(item?.system?.evals) || Array.isArray(item?.evals) || Array.isArray(item?.system?.bootstraps) || Array.isArray(item?.bootstraps)) {
+    return {
+      evals: item.system?.evals || item.evals || [],
+      bootstraps: item.system?.bootstraps || item.bootstraps || [],
+      fields: item.system?.fields || item.fields || {},
+    };
+  }
+  return null;
+}
+
+function storedBonuses(system) {
+  const source = system?.modifiers;
+  if (!source || typeof source !== "object") return null;
+  const bonuses = emptyBonuses();
+  let any = false;
+  for (const key of ["hp", "hpPerHd", "init", "fort", "ref", "will", "dodge", "naturalArmor", "naturalArmorSet", "shield", "ac", "attack", "damage", "landSpeed", "grapple", "sr", "blindsense", "darkvision", "chosenSkill", "dr"]) {
+    const value = Math.trunc(Number(source[key]) || 0);
+    if (value) {
+      bonuses[key] = value;
+      any = true;
+    }
+  }
+  if (source.drBypass) bonuses.drBypass = String(source.drBypass);
+  if (source.lowLight === true) {
+    bonuses.lowLight = true;
+    any = true;
+  }
+  if (source.chaToSaves === true) {
+    bonuses.chaToSaves = true;
+    any = true;
+  }
+  if (source.steadySpeed === true) {
+    bonuses.steadySpeed = true;
+    any = true;
+  }
+  if (source.speedHalf === true) {
+    bonuses.speedHalf = true;
+    any = true;
+  }
+  for (const key of ["strSkills", "dexSkills"]) {
+    const value = Math.trunc(Number(source[key]) || 0);
+    if (value) {
+      bonuses[key] = value;
+      any = true;
+    }
+  }
+  for (const key of Object.keys(bonuses.abilities)) {
+    const value = Math.trunc(Number(source.abilities?.[key] ?? source[key]) || 0);
+    if (value && source.abilities) {
+      bonuses.abilities[key] = value;
+      any = true;
+    }
+  }
+  if (source.skills && typeof source.skills === "object") {
+    for (const [key, value] of Object.entries(source.skills)) {
+      const amount = Math.trunc(Number(value) || 0);
+      if (!amount) continue;
+      addSkill(bonuses, skillKeyFromLabel(key) || key, amount);
+      any = true;
+    }
+  }
+  return any ? bonuses : null;
+}
+
+/** Fill gaps from a second reading of the same item, without counting a bonus twice. */
+function mergeSupplement(into, extra) {
+  if (!extra) return into;
+  for (const key of ["hp", "hpPerHd", "init", "fort", "ref", "will", "dodge", "naturalArmor", "naturalArmorSet", "shield", "ac", "attack", "damage", "landSpeed", "grapple", "sr", "chosenSkill", "dr"]) {
+    if (!into[key] && extra[key]) into[key] = Math.trunc(Number(extra[key]) || 0);
+  }
+  if (!into.drBypass && extra.drBypass) into.drBypass = String(extra.drBypass);
+  if (!into.strSkills && extra.strSkills) into.strSkills = Math.trunc(Number(extra.strSkills) || 0);
+  if (!into.dexSkills && extra.dexSkills) into.dexSkills = Math.trunc(Number(extra.dexSkills) || 0);
+  into.darkvision = Math.max(into.darkvision, Math.trunc(Number(extra.darkvision) || 0));
+  into.blindsense = Math.max(into.blindsense, Math.trunc(Number(extra.blindsense) || 0));
+  into.naturalArmorSet = Math.max(into.naturalArmorSet, Math.trunc(Number(extra.naturalArmorSet) || 0));
+  into.lowLight = into.lowLight || extra.lowLight === true;
+  into.chaToSaves = into.chaToSaves || extra.chaToSaves === true;
+  into.steadySpeed = into.steadySpeed || extra.steadySpeed === true;
+  into.speedHalf = into.speedHalf || extra.speedHalf === true;
+  for (const key of Object.keys(into.abilities)) {
+    if (!into.abilities[key] && extra.abilities?.[key]) into.abilities[key] = Math.trunc(Number(extra.abilities[key]) || 0);
+  }
+  for (const [key, value] of Object.entries(extra.skills || {})) {
+    if (!into.skills[key]) addSkill(into, key, value);
+  }
+  return into;
+}
+
+function mergeBonuses(into, extra) {
+  if (!extra) return into;
+  for (const key of ["hp", "hpPerHd", "init", "fort", "ref", "will", "dodge", "naturalArmor", "shield", "ac", "attack", "damage", "landSpeed", "grapple", "sr", "chosenSkill"]) {
+    into[key] += Math.trunc(Number(extra[key]) || 0);
+  }
+  if (extra.dr && Math.trunc(Number(extra.dr) || 0) >= Math.trunc(Number(into.dr) || 0)) {
+    into.dr = Math.trunc(Number(extra.dr) || 0);
+    into.drBypass = String(extra.drBypass || into.drBypass || "");
+  }
+  into.naturalArmorSet = Math.max(into.naturalArmorSet, Math.trunc(Number(extra.naturalArmorSet) || 0));
+  into.darkvision = Math.max(into.darkvision, Math.trunc(Number(extra.darkvision) || 0));
+  into.blindsense = Math.max(into.blindsense, Math.trunc(Number(extra.blindsense) || 0));
+  into.lowLight = into.lowLight || extra.lowLight === true;
+  into.chaToSaves = into.chaToSaves || extra.chaToSaves === true;
+  into.steadySpeed = into.steadySpeed || extra.steadySpeed === true;
+  into.speedHalf = into.speedHalf || extra.speedHalf === true;
+  into.strSkills += Math.trunc(Number(extra.strSkills) || 0);
+  into.dexSkills += Math.trunc(Number(extra.dexSkills) || 0);
+  for (const key of Object.keys(into.abilities)) {
+    into.abilities[key] += Math.trunc(Number(extra.abilities?.[key]) || 0);
+  }
+  for (const [key, value] of Object.entries(extra.skills || {})) addSkill(into, key, value);
+  return into;
+}
+
+function hasAnyBonus(bonuses) {
+  if (!bonuses) return false;
+  if (bonuses.lowLight || bonuses.darkvision || bonuses.chaToSaves || bonuses.steadySpeed || bonuses.speedHalf) return true;
+  if (bonuses.strSkills || bonuses.dexSkills) return true;
+  for (const key of ["hp", "hpPerHd", "init", "fort", "ref", "will", "dodge", "naturalArmor", "naturalArmorSet", "shield", "ac", "attack", "damage", "landSpeed", "grapple", "sr", "blindsense", "chosenSkill", "dr"]) {
+    if (bonuses[key]) return true;
+  }
+  if (Object.values(bonuses.abilities || {}).some(Boolean)) return true;
+  return Object.values(bonuses.skills || {}).some(Boolean);
+}
+
+function parenChoice(name) {
+  const match = String(name || "").match(/\(([^)]+)\)\s*$/);
+  return match ? match[1].trim() : "";
+}
+
+/**
+ * Bonuses granted by one item.
+ * @param {object} item
+ */
+export function bonusesFromItem(item) {
+  const system = item?.system || {};
+  const selection = String(system.selection || "").trim() || parenChoice(item?.name);
+  const parsed = parseBonusText(system.description || item?.description || "", { selection });
+  const hl = hlFlags(item);
+  if (hl?.evals) mergeSupplement(parsed, parseHlEvals(hl.evals));
+  if (hl?.bootstraps) mergeSupplement(parsed, parseHlBootstraps(hl.bootstraps));
+  if (parsed.chosenSkill && selection && !Object.keys(parsed.skills).length) {
+    addSkill(parsed, skillKeyFromLabel(selection) || selection.toLowerCase(), parsed.chosenSkill);
+  }
+  if (hasAnyBonus(parsed)) return parsed;
+  const stored = storedBonuses(system);
+  if (!stored) return parsed;
+  if (stored.chosenSkill && selection) {
+    addSkill(stored, skillKeyFromLabel(selection) || selection.toLowerCase(), stored.chosenSkill);
+  }
+  return stored;
+}
+
+/** Compact modifier object suitable for storing on an imported item. */
+export function compactBonuses(bonuses) {
+  const out = {};
+  for (const key of ["hp", "hpPerHd", "init", "fort", "ref", "will", "dodge", "naturalArmor", "naturalArmorSet", "shield", "ac", "attack", "damage", "landSpeed", "grapple", "sr", "blindsense", "darkvision", "chosenSkill", "dr"]) {
+    if (bonuses?.[key]) out[key] = bonuses[key];
+  }
+  if (bonuses?.drBypass) out.drBypass = bonuses.drBypass;
+  if (bonuses?.lowLight) out.lowLight = true;
+  if (bonuses?.chaToSaves) out.chaToSaves = true;
+  if (bonuses?.steadySpeed) out.steadySpeed = true;
+  if (bonuses?.speedHalf) out.speedHalf = true;
+  if (bonuses?.strSkills) out.strSkills = bonuses.strSkills;
+  if (bonuses?.dexSkills) out.dexSkills = bonuses.dexSkills;
+  const abilities = {};
+  for (const [key, value] of Object.entries(bonuses?.abilities || {})) {
+    if (value) abilities[key] = value;
+  }
+  if (Object.keys(abilities).length) out.abilities = abilities;
+  if (bonuses?.skills && Object.keys(bonuses.skills).length) out.skills = { ...bonuses.skills };
+  return out;
+}
+
+export function stampItemBonuses(item) {
+  if (!item?.system || typeof item.system !== "object") return item;
+  const type = String(item.type || "");
+  if (!["feat", "feature", "race", "class"].includes(type)) return item;
+  const itemSystem = item.system;
+  const bonuses = type === "class"
+    ? bonusesForClassItem({ ...item, system: { ...itemSystem, level: Math.max(1, Math.floor(Number(itemSystem.level) || 1)) } })
+    : bonusesFromItem(item);
+  const compact = compactBonuses(bonuses);
+  if (Object.keys(compact).length) item.system.modifiers = compact;
+  return item;
+}
+
+/**
+ * SRD racial traits that always apply to the listed skills or senses.
+ * Situational racial bonuses stay off the sheet totals.
+ */
+const SRD_RACE_BONUSES = {
+  elf: { skills: { lis: 2, src: 2, spt: 2 }, lowLight: true },
+  gnome: { skills: { lis: 2, "crf--alchemy": 2 }, lowLight: true },
+  "half-elf": { skills: { lis: 1, src: 1, spt: 1, dip: 2, gai: 2 }, lowLight: true },
+  halfling: { skills: { clm: 2, jmp: 2, mov: 2, lis: 2 }, fort: 1, ref: 1, will: 1 },
+  dwarf: { darkvision: 60, steadySpeed: true },
+  "half-orc": { darkvision: 60 },
+  drow: { skills: { lis: 2, src: 2, spt: 2 }, darkvision: 120 },
+  duergar: { skills: { mov: 4, lis: 1, spt: 1 }, darkvision: 120, steadySpeed: true },
+  svirfneblin: { skills: { lis: 2, hid: 2, "crf--alchemy": 2 }, darkvision: 120, lowLight: true, dodge: 4, fort: 2, ref: 2, will: 2 },
+  goblin: { skills: { mov: 4, rid: 4 }, darkvision: 60 },
+  hobgoblin: { skills: { mov: 4 }, darkvision: 60 },
+  kobold: { skills: { src: 2, "crf--trapmaking": 2, "pro--miner": 2 }, darkvision: 60, naturalArmor: 1 },
+  orc: { darkvision: 60 },
+  lizardfolk: { skills: { bal: 4, jmp: 4, swm: 4 }, naturalArmor: 5 },
+  gnoll: { darkvision: 60, naturalArmor: 1 },
+  minotaur: { skills: { src: 4, spt: 4, lis: 4 }, darkvision: 60, naturalArmor: 5 },
+  centaur: { darkvision: 60, naturalArmor: 3 },
+  aasimar: { skills: { spt: 2, lis: 2 }, darkvision: 60 },
+  tiefling: { skills: { blf: 2, hid: 2 }, darkvision: 60 },
+};
+
+export function bonusesForRaceLabel(label, raceDef = null) {
+  const bonuses = emptyBonuses();
+  if (raceDef?.modifiers) mergeBonuses(bonuses, storedBonuses({ modifiers: raceDef.modifiers }) || raceDef.modifiers);
+  if (raceDef?.description) mergeBonuses(bonuses, parseBonusText(raceDef.description));
+  const key = String(label || raceDef?.label || "")
+    .trim()
+    .toLowerCase();
+  const srd = SRD_RACE_BONUSES[key];
+  if (srd) {
+    mergeSupplement(bonuses, { ...emptyBonuses(), ...srd, skills: { ...(srd.skills || {}) }, abilities: emptyBonuses().abilities });
+  }
+  return bonuses;
+}
+
+function featureKey(name) {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\+\d+.*/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function classFeatureBlocks(description) {
+  const html = String(description || "");
+  const text = plainText(html);
+  const chunks = [];
+  const headed = [...text.matchAll(/([A-Z][A-Za-z0-9'’/ -]{1,48}?)\s*\((?:Ex|Su|Sp)\):\s*/g)];
+  if (headed.length) {
+    for (let i = 0; i < headed.length; i++) {
+      const end = i + 1 < headed.length ? headed[i + 1].index : text.length;
+      const slice = text.slice(headed[i].index, end).split(/\b(?:[A-Z][A-Za-z]+ Secrets|Table:)\b/)[0];
+      chunks.push({ title: headed[i][1].trim(), text: slice });
+    }
+  } else {
+    const strong = [...html.matchAll(/<(?:strong|b)>([\s\S]*?)<\/(?:strong|b)>\s*:?\s*([\s\S]*?)(?=<(?:strong|b)>|$)/gi)];
+    for (const match of strong) {
+      const title = plainText(match[1]).replace(/:$/, "").trim();
+      let body = plainText(match[2]);
+      const repeat = body.search(/\b[\w' -]{0,40}base traits\s*:/i);
+      if (repeat > 40) body = body.slice(0, repeat);
+      if (title) chunks.push({ title, text: `${title}: ${body}` });
+    }
+  }
+  const seen = new Set();
+  return chunks.filter((chunk) => {
+    const key = featureKey(chunk.title);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function activatedFeature(block) {
+  return /\b(?:rage|stance|inspire|bardic music|smite|wild shape|favored enemy)\b/i.test(block.title);
+}
+
+function grantedFeatureKeys(item) {
+  const keys = new Set();
+  for (const name of featureNamesForClass(item)) {
+    for (const part of String(name).split(/,|\/|;/)) {
+      const key = featureKey(part);
+      if (key) keys.add(key);
+    }
+  }
+  return keys;
+}
+
+function blockGranted(block, granted) {
+  const key = featureKey(block.title);
+  if (!key || !granted.size) return false;
+  for (const name of granted) {
+    if (name === key || name.startsWith(key) || key.startsWith(name)) return true;
+    if (key.length >= 5 && name.includes(key)) return true;
+  }
+  return false;
+}
+
+function classLevel(item) {
+  return Math.max(0, Math.floor(Number(item?.system?.level) || 0));
+}
+
+function racialFeatureTable(description) {
+  const text = plainText(description);
+  if (!/racial level/i.test(text)) return {};
+  const table = {};
+  const rows = [...text.matchAll(/\b(\d+)(?:st|nd|rd|th)\s+(?:\d+(?:st|nd|rd|th)|[0-9]+|[—-])\s+(.+?)(?=\b\d+(?:st|nd|rd|th)\s+(?:\d+(?:st|nd|rd|th)|[0-9]+|[—-])\s+|Class Level\s*:|$)/gi)];
+  for (const row of rows) {
+    const special = String(row[2] || "").replace(/[—-]+$/g, "").trim();
+    if (special && special !== "—") table[Number(row[1])] = special.split(/,| and /).map((part) => part.trim()).filter(Boolean);
+  }
+  return table;
+}
+
+function featureNamesForClass(item) {
+  const level = classLevel(item);
+  const racial = racialFeatureTable(item?.system?.description || "");
+  let table = Object.keys(racial).length ? racial : (item?.system?.featuresByLevel || item?.system?.classFeaturesByLevel || {});
+  const names = [];
+  for (let i = 1; i <= level; i++) {
+    const row = table[i] || table[String(i)] || [];
+    for (const name of row) names.push(String(name || ""));
+  }
+  return names;
+}
+
+function monkSpeedBonus(level) {
+  if (level >= 18) return 60;
+  if (level >= 15) return 50;
+  if (level >= 12) return 40;
+  if (level >= 9) return 30;
+  if (level >= 6) return 20;
+  if (level >= 3) return 10;
+  return 0;
+}
+
+function monkAcBonus(level) {
+  if (level >= 20) return 4;
+  if (level >= 15) return 3;
+  if (level >= 10) return 2;
+  if (level >= 5) return 1;
+  return 0;
+}
+
+function wearsArmorOrShield(items = []) {
+  return [...items].some((item) => {
+    if (item?.type !== "armor") return false;
+    return item.system?.equipped === true || item.system?.equipped === "true";
+  });
+}
+
+function loadBand(systemData) {
+  return String(systemData?.attributes?.encumbrance?.speedTier || systemData?.attributes?.encumbrance?.tier || "light");
+}
+
+/**
+ * Always-on class bonuses that depend on class level and current gear.
+ */
+export function bonusesForClassItem(item, { items = [], systemData = {} } = {}) {
+  const bonuses = emptyBonuses();
+  const level = classLevel(item);
+  if (!level) return bonuses;
+  const features = featureNamesForClass(item).map((name) => name.toLowerCase());
+  const featureText = features.join(" | ");
+  const armored = wearsArmorOrShield(items);
+  const load = loadBand(systemData);
+  const heavyLoad = load === "medium" || load === "heavy" || load === "overload";
+  const heavyArmor = [...items].some((piece) => piece?.type === "armor" && piece.system?.equipped && /heavy/i.test(String(piece.system?.armorType || "")));
+
+  const description = String(item?.system?.description || "");
+  const monkLike = /\bmonk\b/i.test(item.name || "")
+    || (/\bac bonus\b/i.test(description) && /\b(?:unarmored speed|fast movement)\b/i.test(description));
+  const lightLoad = load === "light" || load === "none" || !load;
+  if (monkLike && !armored && lightLoad) {
+    bonuses.landSpeed += monkSpeedBonus(level);
+    bonuses.ac += monkAcBonus(level);
+    const wis = Math.floor(Number(systemData?.abilities?.wis?.mod) || 0);
+    if (wis > 0) bonuses.ac += wis;
+    bonuses.notes.push("Unarmored AC and speed");
+  }
+
+  const granted = grantedFeatureKeys(item);
+  if ([...granted].some((name) => /base traits|racial traits/.test(name)) || (!granted.size && /\bbase traits\b/i.test(description))) {
+    const plain = plainText(description);
+    const heading = [...plain.matchAll(/\b[\w' -]{0,40}base traits\s*:/gi)].pop();
+    const start = heading ? heading.index : plain.search(/\bbase traits\b/i);
+    if (start >= 0) {
+      const rest = plain.slice(start);
+      const later = new Set();
+      const table = racialFeatureTable(description);
+      for (const [rowLevel, names] of Object.entries(table)) {
+        if (Number(rowLevel) <= 1) continue;
+        for (const name of names) {
+          const key = featureKey(name);
+          if (key) later.add(key);
+        }
+      }
+      let end = Math.min(rest.length, 3500);
+      for (const match of rest.slice(24).matchAll(/\b([A-Z][A-Za-z' /-]{1,48})\s*\((?:Ex|Su|Sp)\)\s*:/g)) {
+        const key = featureKey(match[1]);
+        if (key && [...later].some((name) => name === key || name.startsWith(key) || key.startsWith(name))) {
+          end = 24 + match.index;
+          break;
+        }
+      }
+      mergeBonuses(bonuses, parseBonusText(rest.slice(0, end), { level }));
+    }
+  }
+  const acColumn = monkLike ? 0 : classTableBonus(description, level, /^ac bonus$/i);
+  if (acColumn) {
+    if (/\bdodge bonus to (?:Armor Class|AC)\b/i.test(plainText(description))) bonuses.dodge += acColumn;
+    else bonuses.ac += acColumn;
+  }
+  const heavyOrOverload = load === "heavy" || load === "overload";
+  let featureSpeed = 0;
+  for (const block of classFeatureBlocks(description)) {
+    if (!blockGranted(block, granted) || activatedFeature(block)) continue;
+    if (/^(?:feat|ability score increase)$/i.test(block.title.trim())) continue;
+    if (/\b(?:choose|choice|select one|modify self)\b/i.test(block.title)) continue;
+    if (/\b(?:choose one|select one|choice of)\b/i.test(block.text.slice(0, 180))) continue;
+    const parsed = parseBonusText(block.text, { level });
+    const raised = block.text.match(/at (\d+)(?:st|nd|rd|th) level, the bonus increases to \+(\d+)/i);
+    if (raised && level >= Number(raised[1]) && parsed.init) parsed.init = Number(raised[2]);
+    if (/\bonly when\b[\s\S]{0,80}\b(?:no armor|wearing no armor)\b/i.test(block.text) && armored) {
+      parsed.ref = 0;
+      parsed.ac = 0;
+      parsed.dodge = 0;
+    }
+    if (monkLike) {
+      parsed.landSpeed = 0;
+      parsed.ac = 0;
+    }
+    if (parsed.landSpeed && (heavyArmor || heavyOrOverload)) parsed.landSpeed = 0;
+    if (parsed.landSpeed && /\bonly when\b[\s\S]{0,120}\blight armor\b/i.test(block.text)) {
+      const mediumOrShield = [...items].some((piece) => piece?.type === "armor" && piece.system?.equipped && !/light/i.test(String(piece.system?.armorType || "")));
+      if (armored || mediumOrShield || load === "medium" || heavyOrOverload) parsed.landSpeed = 0;
+    }
+    featureSpeed = Math.max(featureSpeed, Math.trunc(Number(parsed.landSpeed) || 0));
+    parsed.landSpeed = 0;
+    mergeBonuses(bonuses, parsed);
+  }
+  bonuses.landSpeed += featureSpeed;
+
+  const fastMovement = [...granted].some((name) => name === "fast movement" || name.startsWith("fast movement"));
+  if (fastMovement && !monkLike && !bonuses.landSpeed && !heavyArmor && !heavyOrOverload) {
+    bonuses.landSpeed += 10;
+    bonuses.notes.push("Fast Movement");
+  }
+
+  let naturalIncrease = 0;
+  let grantedDarkvision = 0;
+  let sawDarkvision = false;
+  for (const name of featureNamesForClass(item)) {
+    const armor = String(name).match(/natural armor(?: increase)?\s*\(?\+(\d+)\)?/i);
+    if (armor) naturalIncrease = Math.max(naturalIncrease, Number(armor[1]));
+    const boost = String(name).match(/ability boost\s*\((Str|Dex|Con|Int|Wis|Cha)\s*\+(\d+)\)/i);
+    if (boost) bonuses.abilities[ABILITY_WORDS[boost[1].toLowerCase()]] += Number(boost[2]);
+    const racialAbility = String(name).match(/^\+(\d+)\s+(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)$/i);
+    if (racialAbility) bonuses.abilities[ABILITY_WORDS[racialAbility[2].toLowerCase()]] += Number(racialAbility[1]);
+    const sense = String(name).match(/blindsense\s*(\d+)\s*ft/i);
+    if (sense) bonuses.blindsense = Math.max(bonuses.blindsense, Number(sense[1]));
+    const dark = String(name).match(/darkvision\s*(\d+)/i);
+    if (dark) {
+      sawDarkvision = true;
+      grantedDarkvision = Math.max(grantedDarkvision, Number(dark[1]));
+    }
+    const dr = String(name).match(/damage reduction\s+(\d+)\s*\/\s*([^\s,]+)/i);
+    if (dr && Number(dr[1]) >= bonuses.dr) {
+      bonuses.dr = Number(dr[1]);
+      bonuses.drBypass = /^[—–-]+$/.test(dr[2]) ? "" : dr[2];
+    }
+    if (/apotheosis/i.test(name)) {
+      const plain = plainText(description);
+      const start = plain.search(/\bapotheosis\b/i);
+      if (start >= 0) mergeBonuses(bonuses, parseBonusText(plain.slice(start, start + 700)));
+    }
+  }
+  if (naturalIncrease) bonuses.naturalArmor = Math.max(bonuses.naturalArmor, naturalIncrease);
+  if (bonuses.naturalArmorSet) bonuses.naturalArmor = Math.max(bonuses.naturalArmor, bonuses.naturalArmorSet);
+  bonuses.naturalArmorSet = 0;
+  if (sawDarkvision) bonuses.darkvision = grantedDarkvision;
+  return bonuses;
+}
+
+function classTableBonus(description, level, headerRx) {
+  const html = String(description || "");
+  const tables = [...html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/gi)].map((match) => match[1]);
+  for (const table of tables) {
+    const rows = [...table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map((match) =>
+      [...match[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((cell) => plainText(cell[1])),
+    );
+    const header = rows.find((row) => row.some((cell) => /^level$/i.test(cell)) && row.some((cell) => headerRx.test(cell)));
+    if (!header) continue;
+    const column = header.findIndex((cell) => headerRx.test(cell));
+    for (const row of rows) {
+      const rowLevel = Number(String(row[0] || "").replace(/(?:st|nd|rd|th)$/i, ""));
+      if (rowLevel !== level || column < 0) continue;
+      const value = Number(String(row[column] || "").replace(/[^\d+-]/g, ""));
+      if (value) return value;
+    }
+  }
+  return 0;
+}
+
+/** SRD feat names whose always-on numbers still apply when the item text is missing. */
+function applySrdFeatFallback(item, bonuses) {
+  const name = String(item?.name || "").trim();
+  if (/^improved initiative$/i.test(name) && !bonuses.init) bonuses.init = 4;
+  if (/^superior initiative$/i.test(name) && !bonuses.init) bonuses.init = 8;
+  if (/^great fortitude$/i.test(name) && !bonuses.fort) bonuses.fort = 2;
+  if (/^lightning reflexes$/i.test(name) && !bonuses.ref) bonuses.ref = 2;
+  if (/^iron will$/i.test(name) && !bonuses.will) bonuses.will = 2;
+  if (/^epic fortitude$/i.test(name) && !bonuses.fort) bonuses.fort = 4;
+  if (/^epic reflexes$/i.test(name) && !bonuses.ref) bonuses.ref = 4;
+  if (/^epic will$/i.test(name) && !bonuses.will) bonuses.will = 4;
+  if (/^toughness$/i.test(name) && !bonuses.hp) bonuses.hp = 3;
+  if (/^epic toughness$/i.test(name) && !bonuses.hp) bonuses.hp = 30;
+  if (/^armor skin$/i.test(name) && !bonuses.naturalArmor) bonuses.naturalArmor = 1;
+  if (/^epic prowess$/i.test(name) && !bonuses.attack) bonuses.attack = 1;
+}
+
+export function collectActorItemBonuses(items = [], systemData = {}) {
+  const total = emptyBonuses();
+  const notes = [];
+  let initiativeBest = 0;
+  const list = [...items];
+
+  for (const item of list) {
+    if (!["feat", "feature", "race", "class"].includes(item?.type)) continue;
+    if (item.type === "class") {
+      const classBonuses = bonusesForClassItem(item, { items: list, systemData });
+      mergeBonuses(total, classBonuses);
+      notes.push(...(classBonuses.notes || []));
+      continue;
+    }
+    const bonuses = bonusesFromItem(item);
+    if (item.type === "feat") applySrdFeatFallback(item, bonuses);
+    if (item.type === "feat" && bonuses.init) {
+      initiativeBest = Math.max(initiativeBest, bonuses.init);
+      bonuses.init = 0;
+    }
+    if (!hasAnyBonus(bonuses)) continue;
+    mergeBonuses(total, bonuses);
+    notes.push(item.name);
+  }
+
+  total.init += initiativeBest;
+
+  const raceLabel = String(systemData?.details?.race || "").trim();
+  const raceItem = list.find((item) => item?.type === "race" && String(item.name || "").trim().toLowerCase() === raceLabel.toLowerCase());
+  const registered = Object.values(CTSDND35.races || {}).find((race) => String(race?.label || "").trim().toLowerCase() === raceLabel.toLowerCase());
+  if (raceLabel && !raceItem) {
+    mergeBonuses(total, bonusesForRaceLabel(raceLabel, registered));
+  } else if (raceLabel && raceItem) {
+    const parsed = bonusesFromItem(raceItem);
+    const filled = emptyBonuses();
+    mergeBonuses(filled, parsed);
+    mergeSupplement(filled, bonusesForRaceLabel(raceLabel, registered));
+    if (!hasAnyBonus(parsed)) mergeBonuses(total, filled);
+    else {
+      const extra = emptyBonuses();
+      mergeBonuses(extra, filled);
+      for (const key of ["hp", "hpPerHd", "init", "fort", "ref", "will", "dodge", "naturalArmor", "shield", "ac", "attack", "damage", "landSpeed", "grapple", "sr", "chosenSkill"]) {
+        extra[key] = Math.max(0, Math.trunc(Number(filled[key]) || 0) - Math.trunc(Number(parsed[key]) || 0));
+      }
+      extra.darkvision = filled.darkvision > parsed.darkvision ? filled.darkvision : 0;
+      extra.lowLight = filled.lowLight && !parsed.lowLight;
+      extra.steadySpeed = filled.steadySpeed && !parsed.steadySpeed;
+      extra.chaToSaves = filled.chaToSaves && !parsed.chaToSaves;
+      for (const key of Object.keys(extra.abilities)) {
+        extra.abilities[key] = parsed.abilities[key] ? 0 : filled.abilities[key];
+      }
+      for (const key of Object.keys(extra.skills)) {
+        if (parsed.skills[key]) delete extra.skills[key];
+      }
+      mergeBonuses(total, extra);
+    }
+  }
+
+  total.notes = notes;
+  return total;
+}
+
+export function toughnessHpFromBonuses(items = [], hitDice = 0) {
+  let total = 0;
+  let classic = 0;
+  const hd = Math.max(0, Math.floor(Number(hitDice) || 0));
+  for (const item of items || []) {
+    if (item?.type !== "feat") continue;
+    const bonuses = bonusesFromItem(item);
+    let hp = Math.max(0, Math.trunc(Number(bonuses.hp) || 0));
+    if (bonuses.hpPerHd) hp += bonuses.hpPerHd * hd;
+    if (!hp && /^toughness$/i.test(String(item.name || "").trim())) hp = 3;
+    if (!hp) continue;
+    total += hp;
+    if (/^toughness$/i.test(String(item.name || "").trim())) classic += hp;
+  }
+  return { total, classic, extra: total - classic };
+}
+
+export { emptyBonuses, hasAnyBonus, skillKeyFromLabel };

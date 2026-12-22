@@ -7,6 +7,7 @@
 import { CTSDND35 } from "./config.mjs";
 import { getCompendiumItemDocuments } from "./compendium-packs.mjs";
 import { mergeChoiceListsWithWorld } from "./spell-list.mjs";
+import { bonusesFromItem, compactBonuses } from "./item-bonuses.mjs";
 
 const SIZE_KEYS = new Set(["fine", "dim", "tiny", "sm", "med", "lg", "huge", "grg", "col"]);
 
@@ -50,6 +51,8 @@ export function raceDefinitionFromDocument(doc) {
     abilities: abilityMods(system),
     automaticLanguages: String(system.automaticLanguages || "").trim(),
     bonusLanguages: String(system.bonusLanguages || "").trim(),
+    description: String(system.description || ""),
+    modifiers: compactBonuses(bonusesFromItem(doc)),
     uuid: doc.uuid || "",
   };
 }

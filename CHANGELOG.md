@@ -9,6 +9,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.135] — 2026-12-21
+
+- Always-on bonuses from feats, classes, and races are read from the rules text, so extra hit points, skill bonuses, saves, speed, and similar benefits apply without typing them in by hand
+- Imported feats, classes, and races keep their rules text and any stored Hero Lab scripts, and the sheet applies the always-on numbers those scripts grant
+- Class features that raise Armor Class, damage reduction, natural armor, or saves apply at the level that grants them
+- Situational bonuses, such as a bonus that works only against one foe or only while fighting defensively, stay off the always-on totals
+
 ## [0.14.134] — 2026-12-21
 
 - The Update Log now includes a disclaimer: non-SRD options named in these notes are functionality fixes, and those options work after you add the information yourself through the importer

@@ -115,9 +115,9 @@ export function createDefaultItemSystem(type) {
         },
       };
     case "feat":
-      return { description: "", featType: "General", prerequisites: "", selection: "" };
+      return { description: "", featType: "General", prerequisites: "", selection: "", modifiers: {} };
     case "feature":
-      return { description: "", featureType: "class", classSource: "", source: "" };
+      return { description: "", featureType: "class", classSource: "", source: "", modifiers: {} };
     case "buff":
       return {
         description: "",
@@ -149,6 +149,7 @@ export function createDefaultItemSystem(type) {
         isVariant: false,
         variantOf: "",
         requirements: {},
+        modifiers: {},
       };
     case "race":
       return {
@@ -158,6 +159,7 @@ export function createDefaultItemSystem(type) {
         levelAdjustment: 0,
         racialHitDice: 0,
         abilities: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
+        modifiers: {},
       };
     case "template":
       return {

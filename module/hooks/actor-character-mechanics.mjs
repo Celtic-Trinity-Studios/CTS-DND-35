@@ -142,20 +142,25 @@ export function registerActorCharacterMechanicsHooks() {
   });
 
   Hooks.on("createItem", async (item, _options, userId) => {
-    if (item?.actor && item.type === "feat" && toughnessFeatHp(item.name)) {
+    if (item?.actor && (item.type === "feat" || item.type === "class") && (item.type === "class" || toughnessFeatHp(item))) {
       await syncActorToughnessHp(item.actor, userId);
     }
   });
 
   Hooks.on("deleteItem", async (item, _options, userId) => {
-    if (item?.actor && item.type === "feat" && toughnessFeatHp(item.name)) {
+    if (item?.actor && (item.type === "feat" || item.type === "class") && (item.type === "class" || toughnessFeatHp(item))) {
       await syncActorToughnessHp(item.actor, userId);
     }
   });
 
   Hooks.on("updateItem", async (item, changed, _options, userId) => {
-    if (!item?.actor || item.type !== "feat") return;
-    if (!foundry.utils.hasProperty(changed, "name") && !toughnessFeatHp(item.name)) return;
+    if (!item?.actor) return;
+    if (item.type === "class" && foundry.utils.hasProperty(changed, "system.level")) {
+      await syncActorToughnessHp(item.actor, userId);
+      return;
+    }
+    if (item.type !== "feat") return;
+    if (!foundry.utils.hasProperty(changed, "name") && !foundry.utils.hasProperty(changed, "system") && !toughnessFeatHp(item)) return;
     await syncActorToughnessHp(item.actor, userId);
   });
 

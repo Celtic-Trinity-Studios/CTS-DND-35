@@ -4,6 +4,8 @@
  * Choice field, or the text in parentheses on the feat name.
  */
 
+import { toughnessHpFromBonuses } from "./item-bonuses.mjs";
+
 const FINESSE_WEAPONS = [
   "rapier", "dagger", "short sword", "kukri", "sai", "siangham", "spiked chain", "whip",
   "light mace", "punching dagger", "elven thinblade",
@@ -28,41 +30,24 @@ function hasFeat(feats, pattern) {
   return feats.some((feat) => pattern.test(String(feat.name || "").trim()));
 }
 
-function toughnessFeatLabel(name) {
-  return String(name || "").trim().toLowerCase().replace(/[’`]/g, "'");
-}
-
 /**
- * Flat HP granted by Toughness-family feats. Stacking copies each count.
- * Giant's Toughness is +9, Dwarf's Toughness +6, Dragon's Toughness +12.
- * @param {string} name
+ * Hit points granted by one feat. The amount comes from the feat's rules text
+ * or stored modifiers. A bare Toughness item with no text still grants +3.
+ * @param {string|object} feat
  * @returns {number}
  */
-export function toughnessFeatHp(name) {
-  const label = toughnessFeatLabel(name);
-  if (/^toughness$/.test(label)) return 3;
-  if (/^dwarf(?:'s|s)? toughness\b/.test(label)) return 6;
-  if (/^giant(?:'s|s)? toughness\b/.test(label)) return 9;
-  if (/^dragon(?:'s|s)? toughness\b/.test(label)) return 12;
-  if (/^epic toughness\b/.test(label)) return 30;
-  return 0;
+export function toughnessFeatHp(feat) {
+  const item = feat && typeof feat === "object" ? feat : { type: "feat", name: feat, system: {} };
+  return toughnessHpFromItems([{ ...item, type: item.type || "feat" }]).total;
 }
 
 /**
  * @param {Iterable<object>} items
+ * @param {number} [hitDice]
  * @returns {{ total: number, classic: number, extra: number }}
  */
-export function toughnessHpFromItems(items = []) {
-  let total = 0;
-  let classic = 0;
-  for (const item of items || []) {
-    if (item?.type !== "feat") continue;
-    const hp = toughnessFeatHp(item.name);
-    if (!hp) continue;
-    total += hp;
-    if (/^toughness$/.test(toughnessFeatLabel(item.name))) classic += hp;
-  }
-  return { total, classic, extra: total - classic };
+export function toughnessHpFromItems(items = [], hitDice = 0) {
+  return toughnessHpFromBonuses(items, hitDice);
 }
 
 function choices(feats, pattern) {
@@ -92,8 +77,10 @@ export function analyzeFeats(items = []) {
     extraTurning: feats.filter((feat) => /^extra turning$/i.test(String(feat.name || "").trim())).length,
     weaponFocus: choices(feats, /^weapon focus\b/i),
     greaterWeaponFocus: choices(feats, /^greater weapon focus\b/i),
+    epicWeaponFocus: choices(feats, /^epic weapon focus\b/i),
     weaponSpec: choices(feats, /^weapon specialization\b/i),
     greaterWeaponSpec: choices(feats, /^greater weapon specialization\b/i),
+    epicWeaponSpec: choices(feats, /^epic weapon specialization\b/i),
     spellFocus: choices(feats, /^spell focus\b/i),
     greaterSpellFocus: choices(feats, /^greater spell focus\b/i),
     improvedCritical: choices(feats, /^improved critical\b/i),

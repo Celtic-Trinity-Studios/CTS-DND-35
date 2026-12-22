@@ -357,6 +357,10 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
     situational += 1;
     notes.push("Greater Weapon Focus +1");
   }
+  if (weaponChosen(ctx.itemName, ctx.epicWeaponFocus)) {
+    situational += 2;
+    notes.push("Epic Weapon Focus +2");
+  }
   if (weaponChosen(ctx.itemName, ctx.weaponSpec)) {
     damageAbility += 2;
     notes.push("Weapon Specialization +2");
@@ -364,6 +368,10 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   if (weaponChosen(ctx.itemName, ctx.greaterWeaponSpec)) {
     damageAbility += 2;
     notes.push("Greater Weapon Specialization +2");
+  }
+  if (weaponChosen(ctx.itemName, ctx.epicWeaponSpec)) {
+    damageAbility += 4;
+    notes.push(ranged ? "Epic Weapon Specialization +4 within 30 ft." : "Epic Weapon Specialization +4");
   }
   const power = !ranged ? Math.max(0, Math.floor(Number(ctx.powerAttack) || 0)) : 0;
   if (power) {

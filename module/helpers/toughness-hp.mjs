@@ -6,6 +6,15 @@
 
 import { toughnessHpFromItems } from "./table-combat.mjs";
 
+function actorHitDice(actor) {
+  let hd = Math.max(0, Math.floor(Number(actor?.system?.details?.racialHd) || 0));
+  for (const item of actor?.items || []) {
+    if (item?.type !== "class") continue;
+    hd += Math.max(0, Math.floor(Number(item.system?.level) || 0));
+  }
+  return hd;
+}
+
 export const TOUGHNESS_HP_FLAG = "toughnessHpApplied";
 
 let batchDepth = 0;
@@ -37,7 +46,7 @@ export async function syncToughnessHp(actor, { migrate = false, appliedOverride 
   if (!actor || (actor.type !== "character" && actor.type !== "npc")) return false;
   if (toughnessHpBatchActive() && appliedOverride === null && !migrate) return false;
 
-  const parts = toughnessHpFromItems(actor.items);
+  const parts = toughnessHpFromItems(actor.items, actorHitDice(actor));
   const flagged = appliedToughnessHp(actor);
   let applied;
   if (appliedOverride !== null && appliedOverride !== undefined) {

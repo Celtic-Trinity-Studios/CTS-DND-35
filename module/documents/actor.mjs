@@ -70,6 +70,7 @@ import {
   resolveTwf,
   turningProfile,
 } from "../helpers/table-combat.mjs";
+import { collectActorItemBonuses } from "../helpers/item-bonuses.mjs";
 
 export class CTSDND35Actor extends Actor {
 
@@ -329,6 +330,7 @@ export class CTSDND35Actor extends Actor {
     this._ensureSystemData(systemData);
 
     this._applyBuffPrePass(systemData);
+    this._applyItemAbilityBonuses(systemData);
     this._prepareAbilities(systemData);
 
     if (actorData.type === "character") {
@@ -350,6 +352,7 @@ export class CTSDND35Actor extends Actor {
 
     this._applyBuffItemModifiers(systemData);
     this._applyFeatBonuses(systemData);
+    this._applyItemBonuses(systemData);
     this._applyConditionModifiers(systemData, nl);
     this._applyCritFumbleModifiers(systemData);
     this._prepareEncumbrance(systemData);
@@ -423,29 +426,11 @@ export class CTSDND35Actor extends Actor {
     const feats = analyzeFeats(this.items);
     systemData.attributes.featProfile = feats;
     const notes = [];
-    if (feats.improvedInitiative) {
-      systemData.attributes.init.effectBonus += 4;
-      notes.push("Improved Initiative +4");
-    }
-    if (feats.greatFortitude) {
-      systemData.attributes.savingThrows.fort.effectBonus += 2;
-      notes.push("Great Fortitude +2");
-    }
-    if (feats.lightningReflexes) {
-      systemData.attributes.savingThrows.ref.effectBonus += 2;
-      notes.push("Lightning Reflexes +2");
-    }
-    if (feats.ironWill) {
-      systemData.attributes.savingThrows.will.effectBonus += 2;
-      notes.push("Iron Will +2");
+    if (feats.combatCasting) {
+      notes.push("Combat Casting +4 Concentration when casting defensively or grappling");
     }
     if (feats.dodge) {
-      systemData.attributes.ac.bonuses.dodge += 1;
-      notes.push("Dodge +1");
-    }
-    if (feats.combatCasting && systemData.skills?.con) {
-      systemData.skills.con.effectBonus += 4;
-      notes.push("Combat Casting +4 Concentration");
+      notes.push("Dodge +1 AC against the designated opponent");
     }
     systemData.attributes.hp.toughnessBonus = Math.max(0, Math.floor(Number(feats.toughnessHp) || 0));
     if (systemData.attributes.hp.toughnessBonus) {
@@ -500,6 +485,101 @@ export class CTSDND35Actor extends Actor {
     const pool = feats.combatReflexes ? 1 + Math.max(0, dex) : 1;
     const spent = Math.max(0, Math.floor(Number(systemData.attributes.combat?.aooSpent) || 0));
     systemData.attributes.aoo = { pool, spent, remaining: Math.max(0, pool - spent) };
+  }
+
+  _applyItemAbilityBonuses(systemData) {
+    for (const ability of Object.values(systemData.abilities ?? {})) {
+      if (ability && typeof ability === "object") ability.featBonus = 0;
+    }
+    const bonuses = collectActorItemBonuses(this.items, systemData);
+    for (const [key, ability] of Object.entries(systemData.abilities ?? {})) {
+      if (!ability || typeof ability !== "object") continue;
+      ability.featBonus = Math.trunc(Number(bonuses.abilities?.[key]) || 0);
+    }
+  }
+
+  _applyItemBonuses(systemData) {
+    const bonuses = collectActorItemBonuses(this.items, systemData);
+    systemData.attributes.itemBonuses = bonuses;
+    systemData.attributes.itemAttackBonus = Math.trunc(Number(bonuses.attack) || 0);
+    systemData.attributes.itemDamageBonus = Math.trunc(Number(bonuses.damage) || 0);
+    systemData.attributes.init.effectBonus += Math.trunc(Number(bonuses.init) || 0);
+    systemData.attributes.savingThrows.fort.effectBonus += Math.trunc(Number(bonuses.fort) || 0);
+    systemData.attributes.savingThrows.ref.effectBonus += Math.trunc(Number(bonuses.ref) || 0);
+    systemData.attributes.savingThrows.will.effectBonus += Math.trunc(Number(bonuses.will) || 0);
+    systemData.attributes.ac.bonuses.dodge += Math.trunc(Number(bonuses.dodge) || 0);
+    systemData.attributes.ac.bonuses.naturalArmor += Math.trunc(Number(bonuses.naturalArmor) || 0);
+    if (bonuses.dr) {
+      systemData.attributes.dr ??= [];
+      const bypass = String(bonuses.drBypass || "");
+      const amount = Math.trunc(Number(bonuses.dr) || 0);
+      const already = systemData.attributes.dr.some((row) => String(row?.source || "") === "Class feature" && String(row?.bypass || "") === bypass && Number(row?.amount) >= amount);
+      if (!already) systemData.attributes.dr.push({ amount, bypass, source: "Class feature" });
+    }
+    systemData.attributes.ac.bonuses.shield += Math.trunc(Number(bonuses.shield) || 0);
+    systemData.attributes.ac.bonuses.misc += Math.trunc(Number(bonuses.ac) || 0);
+    systemData.attributes.grapple.effectBonus += Math.trunc(Number(bonuses.grapple) || 0);
+    systemData.attributes.speed.land.effectBonus += Math.trunc(Number(bonuses.landSpeed) || 0);
+    if (bonuses.steadySpeed) systemData.attributes.speed.land.steadySpeed = true;
+    if (bonuses.chaToSaves) {
+      const cha = Math.max(0, Math.floor(Number(systemData.abilities?.cha?.mod) || 0));
+      if (cha) {
+        systemData.attributes.savingThrows.fort.effectBonus += cha;
+        systemData.attributes.savingThrows.ref.effectBonus += cha;
+        systemData.attributes.savingThrows.will.effectBonus += cha;
+      }
+    }
+
+    const senses = systemData.traits?.senses;
+    if (senses) {
+      const dark = Math.max(0, Math.floor(Number(bonuses.darkvision) || 0));
+      if (dark > Math.floor(Number(senses.darkvision) || 0)) senses.darkvision = dark;
+      if (bonuses.lowLight) senses.lowLightVision = true;
+      const blind = Math.max(0, Math.floor(Number(bonuses.blindsense) || 0));
+      if (blind > Math.floor(Number(senses.blindsense) || 0)) senses.blindsense = blind;
+    }
+    if (bonuses.sr && Math.floor(Number(systemData.attributes.sr.value) || 0) > 0) {
+      systemData.attributes.sr.value = Math.floor(Number(systemData.attributes.sr.value) || 0) + Math.trunc(Number(bonuses.sr) || 0);
+    }
+
+    systemData.skills ??= {};
+    for (const key of Object.keys(CTSDND35.skills)) {
+      systemData.skills[key] ??= { ranks: 0, misc: 0, effectBonus: 0, classSkill: false };
+      systemData.skills[key].effectBonus ??= 0;
+    }
+
+    const applySkill = (key, amount) => {
+      if (!amount) return;
+      if (systemData.skills?.[key]) {
+        systemData.skills[key].effectBonus = Math.floor(Number(systemData.skills[key].effectBonus) || 0) + amount;
+        return;
+      }
+      const parent = String(key).split("--")[0];
+      if (parent !== key) {
+        systemData.skills[key] = { ranks: 0, misc: 0, effectBonus: amount, classSkill: false, parent };
+        return;
+      }
+    };
+    for (const [key, amount] of Object.entries(bonuses.skills || {})) {
+      applySkill(key, Math.trunc(Number(amount) || 0));
+      if (!String(key).includes("--")) {
+        for (const spec of listSkillSpecialties(systemData.skills, key)) applySkill(spec.key, Math.trunc(Number(amount) || 0));
+      }
+    }
+    const applyAbilitySkills = (ability, amount) => {
+      if (!amount) return;
+      for (const key of actorSkillKeys(systemData.skills)) {
+        const def = skillDefinitionForKey(key, systemData.skills);
+        if (def?.ability === ability) applySkill(key, amount);
+      }
+    };
+    applyAbilitySkills("str", Math.trunc(Number(bonuses.strSkills) || 0));
+    applyAbilitySkills("dex", Math.trunc(Number(bonuses.dexSkills) || 0));
+
+    const notes = systemData.attributes.featNotes || [];
+    if (bonuses.init) notes.push(`Initiative ${bonuses.init > 0 ? "+" : ""}${bonuses.init}`);
+    if (bonuses.landSpeed) notes.push(`Speed ${bonuses.landSpeed > 0 ? "+" : ""}${bonuses.landSpeed} ft`);
+    systemData.attributes.featNotes = notes;
   }
 
   _applyRoundModifiers(systemData) {
@@ -898,7 +978,7 @@ export class CTSDND35Actor extends Actor {
     const parsedVal = rawVal == null || rawVal === "" ? 10 : Number(rawVal);
     const baseVal = Number.isFinite(parsedVal) ? parsedVal : 10;
     const buff = Math.trunc(Number(ability.buffBonus) || 0);
-    const beforeBuff = baseVal + (Number(ability.bonus) || 0) + racial - penal;
+    const beforeBuff = baseVal + (Number(ability.bonus) || 0) + (Number(ability.featBonus) || 0) + racial - penal;
     const result = Math.floor(beforeBuff + buff);
     return buff < 0 && beforeBuff >= 1 ? Math.max(1, result) : Math.max(0, result);
   }
@@ -995,14 +1075,16 @@ export class CTSDND35Actor extends Actor {
       systemData.attributes.speed.land.total = effectOnly;
       systemData.attributes.speed.land.armorPenaltyFt = 0;
     } else {
-      const landBase = systemData.attributes.featProfile?.flawSlow ? slowFlawSpeed(rawLandBase) : rawLandBase;
-      const speedArmor = Math.max(5, landBase - armorPen);
+      const slowed = systemData.attributes.featProfile?.flawSlow || systemData.attributes.itemBonuses?.speedHalf;
+      const landBase = slowed ? slowFlawSpeed(rawLandBase) : rawLandBase;
+      const steady = systemData.attributes.speed.land.steadySpeed === true;
+      const speedArmor = steady ? landBase : Math.max(5, landBase - armorPen);
 
       const enc = systemData.attributes.encumbrance || {};
       const tier = enc.speedTier || "light";
       let speedLoad = landBase;
       if (tier === "overload") speedLoad = 5;
-      else if (tier === "medium" || tier === "heavy") speedLoad = CTSDND35.speedFromLoadEncumbrance(landBase);
+      else if (!steady && (tier === "medium" || tier === "heavy")) speedLoad = CTSDND35.speedFromLoadEncumbrance(landBase);
 
       let land = Math.max(5, Math.min(speedArmor, speedLoad));
 
@@ -1519,10 +1601,10 @@ export class CTSDND35Actor extends Actor {
       dexMod: mods.dex || 0,
       mods,
       sizeAttack: sizeMods.attack || 0,
-      attackPenalty: (systemData.attributes.attackRollPenalty || 0) - buffAttack,
+      attackPenalty: (systemData.attributes.attackRollPenalty || 0) - buffAttack - Math.trunc(Number(systemData.attributes.itemAttackBonus) || 0),
       meleeAttackPenalty: (feats.flawNoncombatant ? 2 : 0) - buffMeleeAttack,
       rangedAttackPenalty: (feats.flawShaky ? 2 : 0) - buffRangedAttack,
-      damagePenalty: (systemData.attributes.damageRollPenalty || 0) - buffDamage,
+      damagePenalty: (systemData.attributes.damageRollPenalty || 0) - buffDamage - Math.trunc(Number(systemData.attributes.itemDamageBonus) || 0),
       cannotAttack: !!systemData.attributes.conditionFlags?.cannotAttack,
       weaponFinesse: !!feats.weaponFinesse || Boolean(getHouseRules().freeWeaponFinesse),
       flanking: !!round.flanking,
@@ -1532,8 +1614,10 @@ export class CTSDND35Actor extends Actor {
       powerAttack: round.powerAttack || 0,
       weaponFocus: feats.weaponFocus || [],
       greaterWeaponFocus: feats.greaterWeaponFocus || [],
+      epicWeaponFocus: feats.epicWeaponFocus || [],
       weaponSpec: feats.weaponSpec || [],
       greaterWeaponSpec: feats.greaterWeaponSpec || [],
+      epicWeaponSpec: feats.epicWeaponSpec || [],
       improvedCritical: feats.improvedCritical || [],
       manyshot: !!feats.manyshot && !!systemData.attributes.combat?.manyshot,
       sneakDice: sneakDiceForClasses(this.items),
