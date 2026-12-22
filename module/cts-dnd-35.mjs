@@ -979,6 +979,12 @@ Hooks.once("ready", async function () {
   } catch (err) {
     console.warn("CTS 3.5e SRD | Unable to repair template level adjustments.", err);
   }
+  try {
+    const { migrateAllToughnessHp } = await import("./helpers/toughness-hp.mjs");
+    await migrateAllToughnessHp();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Unable to apply Toughness hit points.", err);
+  }
 
   if (!game.settings.get("cts-dnd-35", "tokenSizesMigrated")) {
     try {

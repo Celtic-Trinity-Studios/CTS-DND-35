@@ -28,6 +28,43 @@ function hasFeat(feats, pattern) {
   return feats.some((feat) => pattern.test(String(feat.name || "").trim()));
 }
 
+function toughnessFeatLabel(name) {
+  return String(name || "").trim().toLowerCase().replace(/[’`]/g, "'");
+}
+
+/**
+ * Flat HP granted by Toughness-family feats. Stacking copies each count.
+ * Giant's Toughness is +9, Dwarf's Toughness +6, Dragon's Toughness +12.
+ * @param {string} name
+ * @returns {number}
+ */
+export function toughnessFeatHp(name) {
+  const label = toughnessFeatLabel(name);
+  if (/^toughness$/.test(label)) return 3;
+  if (/^dwarf(?:'s|s)? toughness\b/.test(label)) return 6;
+  if (/^giant(?:'s|s)? toughness\b/.test(label)) return 9;
+  if (/^dragon(?:'s|s)? toughness\b/.test(label)) return 12;
+  if (/^epic toughness\b/.test(label)) return 30;
+  return 0;
+}
+
+/**
+ * @param {Iterable<object>} items
+ * @returns {{ total: number, classic: number, extra: number }}
+ */
+export function toughnessHpFromItems(items = []) {
+  let total = 0;
+  let classic = 0;
+  for (const item of items || []) {
+    if (item?.type !== "feat") continue;
+    const hp = toughnessFeatHp(item.name);
+    if (!hp) continue;
+    total += hp;
+    if (/^toughness$/.test(toughnessFeatLabel(item.name))) classic += hp;
+  }
+  return { total, classic, extra: total - classic };
+}
+
 function choices(feats, pattern) {
   return feats.filter((feat) => pattern.test(String(feat.name || "").trim())).map(featChoice).filter(Boolean);
 }
@@ -41,6 +78,7 @@ export function analyzeFeats(items = []) {
     ironWill: hasFeat(feats, /^iron will$/i),
     dodge: hasFeat(feats, /^dodge$/i),
     toughness: feats.filter((feat) => /^toughness$/i.test(String(feat.name || "").trim())).length,
+    toughnessHp: toughnessHpFromItems(feats).total,
     combatCasting: hasFeat(feats, /^combat casting$/i),
     weaponFinesse: hasFeat(feats, /^weapon finesse$/i),
     powerAttack: hasFeat(feats, /^power attack$/i),

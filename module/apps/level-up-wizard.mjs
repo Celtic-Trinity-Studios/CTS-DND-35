@@ -41,6 +41,7 @@ import {
   WIZARD_SPELL_INDEX_FIELDS,
 } from "../helpers/compendium-packs.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
+import { syncToughnessHp } from "../helpers/toughness-hp.mjs";
 import {
   evaluateFeatPrerequisites,
   getClassFeatureGrants,
@@ -2449,6 +2450,7 @@ export class LevelUpWizard extends BaseApplication {
     }
     await this._loadSpellChoices();
     await this._grantArtificerInfusions(classDoc);
+    await syncToughnessHp(this.actor);
 
     savedActor.sheet?.render(true);
     } finally {

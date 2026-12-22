@@ -435,8 +435,10 @@ export class CTSDND35Actor extends Actor {
       systemData.skills.con.effectBonus += 4;
       notes.push("Combat Casting +4 Concentration");
     }
-    systemData.attributes.hp.toughnessBonus = feats.toughness * 3;
-    if (feats.toughness) notes.push(`Toughness +${feats.toughness * 3} HP (add once to max HP)`);
+    systemData.attributes.hp.toughnessBonus = Math.max(0, Math.floor(Number(feats.toughnessHp) || 0));
+    if (systemData.attributes.hp.toughnessBonus) {
+      notes.push(`Toughness +${systemData.attributes.hp.toughnessBonus} HP`);
+    }
 
     // Unearthed Arcana (OGL) character flaws
     if (feats.flawMeagerFortitude) {

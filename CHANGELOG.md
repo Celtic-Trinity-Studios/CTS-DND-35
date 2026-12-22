@@ -7,6 +7,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.132] — 2026-12-21
+
+- Giant's Toughness adds +9 hit points, and Dwarf's Toughness, Dragon's Toughness, and Epic Toughness add their hit points as well
+- Toughness, including those variants, now updates max HP when the feat is added or removed
+- If a character already had those extra hit points entered by hand, subtract them once so they are not counted twice
+
 ## [0.14.131] — 2026-12-21
 
 - Skills tab columns (Abi, Mod, Ranks, and the bonus fields) line up with their headers again

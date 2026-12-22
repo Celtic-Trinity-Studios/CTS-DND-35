@@ -32,6 +32,7 @@ import {
   nextCharacterWizardFlagAfterApply,
   preservedHitPoints,
 } from "../helpers/character-wizard-access.mjs";
+import { beginToughnessHpBatch, endToughnessHpBatch, rebaseToughnessHp } from "../helpers/toughness-hp.mjs";
 import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import {
   domainTradeFeatSlots,
@@ -3853,6 +3854,7 @@ export class CharacterWizard extends BaseApplication {
     const previousWizardFlag = getCharacterWizardFlag(this.actor);
 
     try {
+    beginToughnessHpBatch();
     if (rebuild) {
       await this._revertWizardGear(previousWizardFlag);
       await this._removeDeselectedWizardItems({ isLevel0, chosenClasses });
@@ -4153,6 +4155,8 @@ export class CharacterWizard extends BaseApplication {
       await raiseCharacterXpToEclFloor(this.actor);
     }
 
+    await rebaseToughnessHp(this.actor);
+
     await this.actor.setFlag("cts-dnd-35", CHARACTER_WIZARD_FLAG, nextCharacterWizardFlagAfterApply(this.actor, {
       startingGold: {
         mode: this.state.startingGold?.mode || "average",
@@ -4168,6 +4172,7 @@ export class CharacterWizard extends BaseApplication {
 
     savedActor.sheet?.render(true);
     } finally {
+      endToughnessHpBatch();
       this.actor = sheetActor;
     }
     if (savedActor !== sheetActor) {

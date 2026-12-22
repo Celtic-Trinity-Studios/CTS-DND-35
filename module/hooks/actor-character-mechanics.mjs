@@ -6,10 +6,23 @@
  *    (without double-scaling pre-sized monster weapons).
  * 3. Weapon/attack `weaponSize` edit → preserve prior size as `damageSize` when
  *    `damageFormula` was not overwritten in the same update.
+ * 4. Toughness-family feats add or remove their hit points.
  */
 
 import { getSizeIndex, getSizeKey } from "../helpers/size-rules.mjs";
 import { actorHasMasterLinguist, isMasterLinguistName, masterLinguistTakenLevel } from "../helpers/languages.mjs";
+import { syncToughnessHp, toughnessHpBatchActive } from "../helpers/toughness-hp.mjs";
+import { toughnessFeatHp } from "../helpers/table-combat.mjs";
+
+async function syncActorToughnessHp(actor, userId) {
+  if (userId && userId !== game.user.id) return;
+  if (!actor || toughnessHpBatchActive()) return;
+  try {
+    await syncToughnessHp(actor);
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Could not apply Toughness hit points:", err);
+  }
+}
 
 const _pendingConValue = new Map();
 const _pendingActorSize = new Map();
@@ -128,7 +141,25 @@ export function registerActorCharacterMechanicsHooks() {
     foundry.utils.setProperty(update, "system.damageSize", baseSize);
   });
 
-  // 4. Master Linguist → remember the level the feat was taken so later levels grant a language slot.
+  Hooks.on("createItem", async (item, _options, userId) => {
+    if (item?.actor && item.type === "feat" && toughnessFeatHp(item.name)) {
+      await syncActorToughnessHp(item.actor, userId);
+    }
+  });
+
+  Hooks.on("deleteItem", async (item, _options, userId) => {
+    if (item?.actor && item.type === "feat" && toughnessFeatHp(item.name)) {
+      await syncActorToughnessHp(item.actor, userId);
+    }
+  });
+
+  Hooks.on("updateItem", async (item, changed, _options, userId) => {
+    if (!item?.actor || item.type !== "feat") return;
+    if (!foundry.utils.hasProperty(changed, "name") && !toughnessFeatHp(item.name)) return;
+    await syncActorToughnessHp(item.actor, userId);
+  });
+
+  // 5. Master Linguist → remember the level the feat was taken so later levels grant a language slot.
   Hooks.on("createItem", async (item, _options, userId) => {
     if (userId && userId !== game.user.id) return;
     if (!item?.actor || item.type !== "feat" || !isMasterLinguistName(item.name)) return;
