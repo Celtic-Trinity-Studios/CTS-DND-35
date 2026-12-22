@@ -288,6 +288,7 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   const twoHanded = truthy(system.twoHanded);
   const offHand = truthy(system.offHand);
   const natural = system.weaponType === "natural" || truthy(system.natural);
+  const spellLike = truthy(system.spellLike);
   const secondary = truthy(system.secondary);
   const proficient = system.proficient !== false && system.proficient !== "false";
 
@@ -315,20 +316,22 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   if (broken) full -= 2;
 
   let attackBonuses;
-  if (natural) attackBonuses = [secondary ? full - 5 : full];
+  if (natural || spellLike) attackBonuses = [secondary ? full - 5 : full];
   else if (offHand) attackBonuses = [full];
   else attackBonuses = iterativeAttackBonuses(bab).map((iter) => full - bab + iter);
 
   const str = Number(ctx.strMod) || 0;
   let damageAbility = 0;
-  if (!ranged || thrown) {
+  if (spellLike) {
+    damageAbility = 0;
+  } else if (!ranged || thrown) {
     if (offHand || secondary) damageAbility = str > 0 ? Math.floor(str / 2) : str;
     else if (twoHanded) damageAbility = str > 0 ? Math.floor(str * 1.5) : str;
     else damageAbility = str;
   }
   damageAbility += enhancement;
   damageAbility -= Math.floor(Number(ctx.damagePenalty) || 0);
-  if (!ranged) damageAbility += Math.trunc(Number(ctx.meleeDamageBonus) || 0);
+  if (!ranged && !spellLike) damageAbility += Math.trunc(Number(ctx.meleeDamageBonus) || 0);
   if (broken) damageAbility -= 2;
 
   const notes = [];

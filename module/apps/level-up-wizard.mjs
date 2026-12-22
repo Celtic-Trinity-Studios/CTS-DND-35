@@ -46,6 +46,7 @@ import { syncToughnessHp } from "../helpers/toughness-hp.mjs";
 import {
   evaluateFeatPrerequisites,
   getClassFeatureGrants,
+  hydrateClassSystem,
   getKnownFeatNames,
   actorHasAbleLearner,
   getSkillPointCost,
@@ -84,8 +85,8 @@ import {
   artificerInfusionUseSummary,
   grantArtificerInfusions,
 } from "../helpers/artificer-infusions.mjs";
+import { syncActorClassGrants } from "../helpers/class-grants.mjs";
 import {
-  hydrateSpecialClassSystem,
   invocationChoiceData,
   invocationSpellItemData,
   specialClassKind,
@@ -856,11 +857,14 @@ export class LevelUpWizard extends BaseApplication {
 
   _spellcastingModeForClass(classDoc) {
     const name = classDoc?.name || this._selectedClass()?.name || "";
-    hydrateSpecialClassSystem(name, classDoc?.system);
+    hydrateClassSystem(name, classDoc?.system);
     const kind = specialClassKind(name);
     if (kind === "warlock" || kind === "dragonfire") return "invocation";
     if (kind === "artificer") return "infusion";
     if (kind === "incarnate" || kind === "soulborn" || kind === "totemist") return "none";
+    if (classDoc?.system?.spellcasting?.knowsAllSpells === true) return "prepared";
+    const preparation = String(classDoc?.system?.spellcasting?.preparation || "").toLowerCase();
+    if (preparation === "spontaneous" || preparation === "prepared") return preparation;
     const className = String(name).toLowerCase();
     if (["sorcerer", "bard", "assassin"].includes(className)) return "spontaneous";
     const type = String(classDoc?.system?.spellcasting?.type || this._spellcastingType() || "").toLowerCase();
@@ -871,7 +875,7 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _maxSpellLevelAfterGain(classDoc) {
-    hydrateSpecialClassSystem(classDoc?.name, classDoc?.system);
+    hydrateClassSystem(classDoc?.name, classDoc?.system);
     return maxSpellLevelForClass(classDoc?.system, this._classLevelAfterGain());
   }
 
@@ -1347,6 +1351,7 @@ export class LevelUpWizard extends BaseApplication {
     context.spellcastingMode = spellcastingMode;
     context.isPreparedCaster = spellcastingMode === "prepared";
     context.isSpontaneousCaster = spellcastingMode === "spontaneous" || spellcastingMode === "invocation";
+    context.knowsAllClassSpells = classDoc?.system?.spellcasting?.knowsAllSpells === true;
     context.isInfusionCaster = spellcastingMode === "infusion";
     context.infusionUses = context.isInfusionCaster
       ? artificerInfusionUseSummary(this._classLevelAfterGain(), this.actor.system?.abilities?.int?.effective ?? this.actor.system?.abilities?.int?.value ?? 10)
@@ -1453,7 +1458,7 @@ export class LevelUpWizard extends BaseApplication {
     } else if (!showUnavailable && classSkillsKnown) {
       context.skillRows = context.skillRows.filter((row) => row.isClassSkill || row.currentRanks > 0 || row.addRanks > 0 || row.key === "spl");
     }
-    hydrateSpecialClassSystem(classDoc?.name, classDoc?.system);
+    hydrateClassSystem(classDoc?.name, classDoc?.system);
     context.spellcastingPreview = getSpellcastingProgression(
       classDoc?.system,
       classDoc?.name || this._selectedClass()?.name || "",
@@ -1493,7 +1498,7 @@ export class LevelUpWizard extends BaseApplication {
       const name = String(doc.name || "").trim();
       const key = name.toLowerCase();
       if (!name || seenCasting.has(key)) return;
-      hydrateSpecialClassSystem(doc.name, doc.system);
+      hydrateClassSystem(doc.name, doc.system);
       const type = String(doc.system?.spellcasting?.type || "").trim().toLowerCase();
       if (!type || type === "none" || type === "incarnum") return;
       seenCasting.add(key);
@@ -2303,7 +2308,7 @@ export class LevelUpWizard extends BaseApplication {
     } else {
       const data = classDoc.toObject();
       data.system = data.system || {};
-      hydrateSpecialClassSystem(data.name, data.system);
+      hydrateClassSystem(data.name, data.system);
       data.system.level = 1;
       await this.actor.createEmbeddedDocuments("Item", [data]);
     }
@@ -2348,7 +2353,7 @@ export class LevelUpWizard extends BaseApplication {
       updates[`system.skills.${spec.key}.specialty`] = spec.specialty;
       updates[`system.skills.${spec.key}.classSkill`] = this._isClassSkill(spec.key);
     }
-    hydrateSpecialClassSystem(classDoc.name, classDoc.system);
+    hydrateClassSystem(classDoc.name, classDoc.system);
     const spellcastingGain = getSpellcastingProgression(classDoc.system, classDoc.name, newClassLevel, this.actor.system?.spellcasting);
     if (spellcastingGain) {
       updates["system.spellcasting.classes"][spellcastingGain.key] = spellcastingGain.data;
@@ -2451,6 +2456,7 @@ export class LevelUpWizard extends BaseApplication {
     }
     await this._loadSpellChoices();
     await this._grantArtificerInfusions(classDoc);
+    await syncActorClassGrants(this.actor);
     await syncToughnessHp(this.actor);
 
     savedActor.sheet?.render(true);

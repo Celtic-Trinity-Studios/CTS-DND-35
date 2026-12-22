@@ -9,6 +9,14 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.18.0] — 2026-12-22
+
+- Imported spellcasting classes show their spells in the character wizard and on the class tab.
+- A class that automatically knows every spell on its list receives those spells when the character is created or leveled, and when the sheet is opened.
+- Class features from an imported advancement table are granted with the class. A class touch attack, such as Charnel Touch, appears on the Attacks list.
+- A spell level listed as 0 still counts as a spell level the class can cast, including bonus spells.
+- When two copies of the same spell are present, the spell keeps every class listed on either copy.
+
 ## [0.17.0] — 2026-12-22
 
 - Racial traits are granted with the race and listed on the Features tab.

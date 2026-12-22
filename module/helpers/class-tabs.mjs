@@ -11,12 +11,11 @@ import {
 import { CTSDND35 } from "./config.mjs";
 import { characterSkillCatalog } from "./imported-skills.mjs";
 import { actorHasDomainSpellSlots, collectDomainSpellRows, getDomainAllowanceForClass, isDomainItem, normalizeSacrificedDomains, resolveDomainData } from "./domains.mjs";
-import { getClassFeatureGrants, normalizeClassSkillKeys } from "./progression-rules.mjs";
+import { getClassFeatureGrants, hydrateClassSystem, normalizeClassSkillKeys } from "./progression-rules.mjs";
 import { resolveClassVariant } from "./srd-variant-classes.mjs";
 import { preparationForClass } from "./table-combat.mjs";
 import {
   findSoulmeld,
-  hydrateSpecialClassSystem,
   specialClassKind,
   soulmeldSaveDc,
 } from "./special-classes.mjs";
@@ -133,7 +132,7 @@ export function buildClassTabEntries({
 
   const entries = safeClasses.map((cls) => {
     const sys = cls?.system || {};
-    hydrateSpecialClassSystem(cls?.name, sys);
+    hydrateClassSystem(cls?.name, sys);
     const id = String(cls?._id ?? cls?.id ?? "").trim();
     const name = String(cls?.name || "Class").trim() || "Class";
     const lowerName = name.toLowerCase();
@@ -215,7 +214,7 @@ export function buildClassTabEntries({
       const resolvedKey = summaryRow?.key || classKey;
       const ability = summaryRow?.ability || normalizeAbilityKey(sys.spellcasting?.ability) || progression.ability || "";
       const type = summaryRow?.type || (hasSpellType ? rawSpellType : "") || "spellcaster";
-      const preparation = summaryRow?.preparation || preparationForClass(name, type) || "";
+      const preparation = summaryRow?.preparation || preparationForClass(name, type, sys.spellcasting?.preparation) || "";
       const isPrepared = preparation === "prepared";
       const isSpontaneous = preparation === "spontaneous" || preparation === "infusion";
       const isInvocation = preparation === "invocation";

@@ -218,12 +218,14 @@ export function resolveTwf(items = [], feats = {}) {
   return { primary, off, extra, light };
 }
 
-export function preparationForClass(className, type = "") {
+export function preparationForClass(className, type = "", preparation = "") {
   const name = String(className || "").trim().toLowerCase();
   const kind = String(type || "").toLowerCase();
+  const stored = String(preparation || "").trim().toLowerCase();
   if (kind === "invocation" || /\b(warlock|dragonfire adept)\b/.test(name)) return "invocation";
   if (kind === "infusion" || /\bartificer\b/.test(name)) return "infusion";
   if (kind === "incarnum" || /\b(incarnate|soulborn|totemist)\b/.test(name)) return "incarnum";
+  if (stored === "spontaneous" || stored === "prepared") return stored;
   if (/\b(wizard|cleric|druid|druidic|paladin|ranger)\b/.test(name)) return "prepared";
   if (/\b(sorcerer|bard|bardic)\b/.test(name)) return "spontaneous";
   if (kind.includes("spontaneous")) return "spontaneous";

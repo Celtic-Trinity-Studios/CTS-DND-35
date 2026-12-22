@@ -490,7 +490,7 @@
       <p class="notes">
         Caster progression allows spells up to level <strong>{{maxSpellLevel}}</strong>.
         {{#if isSpontaneousCaster}}Known picks: <strong>{{spellPickCount}}</strong> / {{spellPickCap}}.{{/if}}
-        {{#if isPreparedCaster}}Prepared caster mode: spell picks are optional references (no strict known-spell cap).{{/if}}
+        {{#if knowsAllClassSpells}}This class automatically knows every spell on its list for each spell level it can cast. Newly available spells are added when the level is finished.{{else if isPreparedCaster}}Prepared caster mode: spell picks are optional references (no strict known-spell cap).{{/if}}
         {{#if isInfusionCaster}}Artificers know every infusion of a level they can use. Newly available infusions are added automatically, and daily uses work like a sorcerer's slots.{{/if}}
       </p>
       {{#if isSpontaneousCaster}}

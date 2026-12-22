@@ -32,10 +32,10 @@ import { resolveItemLightSource } from "../helpers/light-sources.mjs";
 import { normalizeTemplateSystem, parseDrString } from "../helpers/creature-templates.mjs";
 import { normalizeCustomClassSpells } from "../helpers/spell-list.mjs";
 import {
-  hydrateSpecialClassSystem,
   invocationSpellItemData,
   isInvocationFeature,
 } from "../helpers/special-classes.mjs";
+import { hydrateClassSystem } from "../helpers/progression-rules.mjs";
 import {
   formatRemainingDuration,
   resolveSpellPersistence,
@@ -219,7 +219,7 @@ export class CTSDND35Item extends Item {
     systemData.spellcasting ??= {};
     systemData.spellcasting.spellLists ??= "";
     systemData.spellcasting.customSpells = normalizeCustomClassSpells(systemData.spellcasting.customSpells);
-    hydrateSpecialClassSystem(this.name, systemData);
+    hydrateClassSystem(this.name, systemData);
     systemData.appliedProgression = resolveClassCombatProgression(this.name, systemData);
   }
 

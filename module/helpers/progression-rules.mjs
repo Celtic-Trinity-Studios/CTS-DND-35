@@ -1,4 +1,5 @@
 import { CTSDND35 } from "./config.mjs";
+import { hydrateSpecialClassSystem } from "./special-classes.mjs";
 import { characterSkillCatalog } from "./imported-skills.mjs";
 import { getSizeIndex } from "./size-rules.mjs";
 import { actorHasPolyglot, actorLanguageList, missingLanguageRequirements } from "./languages.mjs";
@@ -1249,6 +1250,20 @@ function parseSpellLevelColumns(headerCells) {
     .map(({ t, idx }) => ({ spellLevel: parseExactOrdinalLevel(t), idx }));
 }
 
+function isLevelHeaderCell(text) {
+  return /^(?:class\s+)?level$/i.test(String(text || "").trim());
+}
+
+function rowIsSpellLevelHeader(row) {
+  const cols = parseSpellLevelColumns(row);
+  if (cols.length < 2) return false;
+  return row.every((cell) => {
+    const text = String(cell || "").trim();
+    if (!text) return true;
+    return text === "0" || /^[0-9](?:st|nd|rd|th)?$/i.test(text);
+  });
+}
+
 function normalizeProgressionFeatureList(text) {
   const cleaned = stripProgressionCellHtml(text);
   if (!cleaned) return [];
@@ -1281,14 +1296,23 @@ export function parseClassProgressionTables(fullText) {
     if (!rows.length) continue;
 
     const mainHeaderIdx = rows.findIndex(
-      (r) => r.some((t) => /^level$/i.test(t)) && r.some((t) => /^special$/i.test(t))
+      (r) => r.some((t) => isLevelHeaderCell(t)) && r.some((t) => /^special$/i.test(t))
     );
     if (!foundMainTable && mainHeaderIdx >= 0) {
       foundMainTable = true;
       const header = rows[mainHeaderIdx];
       const specialCol = header.findIndex((t) => /^special$/i.test(t));
-      const spellCols = parseSpellLevelColumns(header);
-      for (const row of rows.slice(mainHeaderIdx + 1)) {
+      let spellCols = parseSpellLevelColumns(header);
+      let dataStart = mainHeaderIdx + 1;
+      const nextRow = rows[mainHeaderIdx + 1];
+      if (!spellCols.length && nextRow && rowIsSpellLevelHeader(nextRow) && specialCol >= 0) {
+        spellCols = parseSpellLevelColumns(nextRow).map((col, index) => ({
+          spellLevel: col.spellLevel,
+          idx: specialCol + 1 + index,
+        }));
+        dataStart = mainHeaderIdx + 2;
+      }
+      for (const row of rows.slice(dataStart)) {
         const level = parseExactOrdinalLevel(row[0]);
         if (!level) continue;
         if (specialCol >= 0 && row[specialCol]) {
@@ -1313,7 +1337,7 @@ export function parseClassProgressionTables(fullText) {
 
     const banner = rows.slice(0, 3).map((r) => r.join(" ")).join(" ");
     const knownHeaderIdx = /spells\s+known/i.test(banner)
-      ? rows.findIndex((r) => r.some((t) => /^level$/i.test(t)) && parseSpellLevelColumns(r).length > 0)
+      ? rows.findIndex((r) => r.some((t) => isLevelHeaderCell(t)) && parseSpellLevelColumns(r).length > 0)
       : -1;
     if (!foundKnownTable && knownHeaderIdx >= 0) {
       foundKnownTable = true;
@@ -1338,15 +1362,167 @@ export function parseClassProgressionTables(fullText) {
   return { featuresByLevel, spellsPerDayByLevel };
 }
 
+export function classDescriptionHtml(classSystem) {
+  const raw = classSystem?.description;
+  if (typeof raw === "string") return raw;
+  if (!raw || typeof raw !== "object") return "";
+  return String(raw.value ?? raw.content ?? raw.html ?? raw.text ?? "");
+}
+
+function progressionHasSpellSlots(spellsPerDayByLevel) {
+  return Object.values(spellsPerDayByLevel || {}).some((row) => {
+    const perDay = row?.spellsPerDay || row?.perDay || {};
+    const known = row?.spellsKnown || row?.known || {};
+    return [...Object.values(perDay), ...Object.values(known)].some((n) => Number(n) > 0);
+  });
+}
+
+function plainClassText(html) {
+  return String(html || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function inferSpellcastingAbility(text) {
+  const must = text.match(/must have an? (Intelligence|Wisdom|Charisma) score/i);
+  if (must) return must[1].slice(0, 3).toLowerCase();
+  const based = text.match(/\b(Intelligence|Wisdom|Charisma)-based\b/i);
+  if (based) return based[1].slice(0, 3).toLowerCase();
+  return "";
+}
+
+function inferSpellcastingType(text) {
+  if (/\bdivine spells\b|\bcasts divine\b/i.test(text)) return "Divine";
+  if (/\barcane spells\b|\bcasts arcane\b/i.test(text)) return "Arcane";
+  if (/\bdivine\b/i.test(text) && !/\barcane\b/i.test(text)) return "Divine";
+  return "Arcane";
+}
+
+function inferSpellPreparation(text) {
+  if (/without preparing|like a sorcerer|spontaneous/i.test(text)) return "spontaneous";
+  if (/\bprepares?\b[\s\S]{0,40}\bspells?\b|\bmust prepare\b/i.test(text)) return "prepared";
+  return "";
+}
+
+/**
+ * Fill blank class spellcasting, progression, and feature tables from the class rules text.
+ * Leaves an already configured caster, including warlock and artificer, unchanged.
+ * @param {string} name
+ * @param {object} system
+ * @returns {object}
+ */
+export function hydrateClassRulesFromDescription(name, system = {}) {
+  if (!system || typeof system !== "object") return system;
+  const html = classDescriptionHtml(system);
+  if (!html.trim()) return system;
+  const parsed = parseClassProgressionTables(html);
+  const storedFeatures = normalizeFeatureTable(
+    system.featuresByLevel || system.classFeaturesByLevel || system.classFeatures || system.features
+  );
+  if (!Object.keys(storedFeatures).length && Object.keys(parsed.featuresByLevel).length) {
+    system.featuresByLevel = parsed.featuresByLevel;
+  }
+
+  system.spellcasting ??= {};
+  const sc = system.spellcasting;
+  const type = String(sc.type || "").trim().toLowerCase();
+  const text = plainClassText(html);
+  if ((!type || type === "none") && progressionHasSpellSlots(parsed.spellsPerDayByLevel)) {
+    sc.type = inferSpellcastingType(text);
+    if (!String(sc.ability || "").trim()) sc.ability = inferSpellcastingAbility(text);
+    if (!String(sc.spellLists || "").trim()) sc.spellLists = String(name || "").trim();
+    const existing = sc.progression || sc.spellsPerDayByLevel;
+    const empty = !existing || (typeof existing === "object" && !Object.keys(existing).length);
+    if (empty) sc.progression = parsed.spellsPerDayByLevel;
+    if (!String(sc.preparation || "").trim()) sc.preparation = inferSpellPreparation(text);
+    if (/automatically knows? all the spells/i.test(text)) sc.knowsAllSpells = true;
+  }
+  return system;
+}
+
+/**
+ * Apply special-class rules, then fill any class data still missing from the rules text.
+ * @param {string} name
+ * @param {object} system
+ * @returns {object}
+ */
+export function hydrateClassSystem(name, system = {}) {
+  hydrateSpecialClassSystem(name, system);
+  return hydrateClassRulesFromDescription(name, system);
+}
+
+const CLASS_LEVEL_WORDS = {
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+};
+
+/**
+ * Build an attack item for a class feature whose rules text is a touch attack.
+ * @param {string} className
+ * @param {number} classLevel
+ * @param {string} featureName
+ * @param {object|string} classSystemOrDescription
+ * @returns {object|null}
+ */
+export function classFeatureAttackItem(className, classLevel, featureName, classSystemOrDescription) {
+  const html = typeof classSystemOrDescription === "string"
+    ? classSystemOrDescription
+    : classDescriptionHtml(classSystemOrDescription);
+  const name = String(featureName || "").trim();
+  if (!html || !name) return null;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const sectionMatch = html.match(new RegExp(`${escaped}\\s*(?:\\([^)]*\\))?\\s*:([\\s\\S]{0,900})`, "i"));
+  const section = plainClassText(sectionMatch?.[1] || "");
+  if (!section) return null;
+  const touch = section.match(/\b(melee|ranged) touch attack\b/i);
+  if (!touch) return null;
+  const dice = section.match(/(\d+d\d+)/i);
+  if (!dice) return null;
+  const level = Math.max(1, Math.floor(Number(classLevel) || 1));
+  const scale = section.match(/\+(\d+)\s+per\s+(\d+|two|three|four|five|six)\s+class levels/i);
+  let bonus = 0;
+  if (scale) {
+    const step = CLASS_LEVEL_WORDS[String(scale[2]).toLowerCase()] || Number(scale[2]) || 0;
+    if (step > 0) bonus = Math.floor(level / step) * (Number(scale[1]) || 0);
+  }
+  const damageFormula = bonus > 0 ? `${dice[1]}+${bonus}` : dice[1];
+  const ranged = /^ranged$/i.test(touch[1]);
+  const damageType = /negative energy/i.test(section) ? "negative energy" : "";
+  return {
+    name,
+    type: "attack",
+    img: "icons/svg/aura.svg",
+    system: {
+      description: `<p>${section}</p><p>Granted by ${className}.</p>`,
+      weaponSubtype: ranged ? "rangedTouch" : "touch",
+      damageFormula,
+      damageType,
+      attackMisc: 0,
+      enhancement: 0,
+      spellLike: true,
+      proficient: true,
+    },
+  };
+}
+
 export function getClassFeatureGrants(classSystem, fromLevel, toLevel) {
   const start = Math.max(0, Number(fromLevel) || 0);
   const end = Math.max(start, Number(toLevel) || 0);
-  const featureTable = normalizeFeatureTable(
+  let featureTable = normalizeFeatureTable(
     classSystem?.featuresByLevel
     || classSystem?.classFeaturesByLevel
     || classSystem?.classFeatures
     || classSystem?.features
   );
+  if (!Object.keys(featureTable).length) {
+    featureTable = parseClassProgressionTables(classDescriptionHtml(classSystem)).featuresByLevel;
+  }
   const grants = [];
   for (let level = start + 1; level <= end; level++) {
     const entries = featureTable[level] || [];

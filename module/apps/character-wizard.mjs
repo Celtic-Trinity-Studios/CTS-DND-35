@@ -109,6 +109,7 @@ import {
   evaluateFeatPrerequisites,
   racialCreatureIdentity,
   getClassFeatureGrants,
+  hydrateClassSystem,
   getKnownFeatNames,
   getSkillPointCost,
   getSkillRankCap,
@@ -147,8 +148,8 @@ import {
   artificerInfusionUseSummary,
   grantArtificerInfusions,
 } from "../helpers/artificer-infusions.mjs";
+import { syncActorClassGrants } from "../helpers/class-grants.mjs";
 import {
-  hydrateSpecialClassSystem,
   invocationChoiceData,
   invocationSpellItemData,
   specialClassKind,
@@ -933,7 +934,7 @@ export class CharacterWizard extends BaseApplication {
       .map((entry) => this.classChoices.find((c) => c.uuid === entry.uuid))
       .filter(Boolean)
       .map((cls) => {
-        hydrateSpecialClassSystem(cls.name, cls.system);
+        hydrateClassSystem(cls.name, cls.system);
         return { name: cls.name, uuid: cls.uuid, system: cls.system, type: "class" };
       });
     const activeCastingDocs = castingDocs.filter((doc) => {
@@ -1031,6 +1032,7 @@ export class CharacterWizard extends BaseApplication {
     const infusionDocs = castingDocs.filter((d) => this._spellcastingModeForClass(d) === "infusion");
     context.isSpontaneousCaster = spontaneousDocs.length > 0;
     context.isPreparedCaster = preparedDocs.length > 0;
+    context.knowsAllClassSpells = activeCastingDocs.some((doc) => doc?.system?.spellcasting?.knowsAllSpells === true);
     context.isInfusionCaster = infusionDocs.length > 0;
     context.infusionOnly = infusionDocs.length > 0 && preparedDocs.length === 0 && spontaneousDocs.length === 0;
     context.infusionUses = [];
@@ -1435,7 +1437,7 @@ export class CharacterWizard extends BaseApplication {
         choice._fullSystem = true;
         return;
       }
-      hydrateSpecialClassSystem(choice.name, system);
+      hydrateClassSystem(choice.name, system);
       choice.system = system;
       choice._fullSystem = true;
       choice.domainSlots = Number(system.spellcasting?.domainSlots) || choice.domainSlots || 0;
@@ -1971,7 +1973,7 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _maxSpellLevelForClass(classDoc, classLevel) {
-    hydrateSpecialClassSystem(classDoc?.name, classDoc?.system);
+    hydrateClassSystem(classDoc?.name, classDoc?.system);
     return maxSpellLevelForClass(classDoc?.system, classLevel);
   }
 
@@ -1997,11 +1999,14 @@ export class CharacterWizard extends BaseApplication {
   }
 
   _spellcastingModeForClass(classDoc) {
-    hydrateSpecialClassSystem(classDoc?.name, classDoc?.system);
+    hydrateClassSystem(classDoc?.name, classDoc?.system);
     const kind = specialClassKind(classDoc?.name);
     if (kind === "warlock" || kind === "dragonfire") return "invocation";
     if (kind === "artificer") return "infusion";
     if (kind === "incarnate" || kind === "soulborn" || kind === "totemist") return "none";
+    if (classDoc?.system?.spellcasting?.knowsAllSpells === true) return "prepared";
+    const preparation = String(classDoc?.system?.spellcasting?.preparation || "").toLowerCase();
+    if (preparation === "spontaneous" || preparation === "prepared") return preparation;
     const className = String(classDoc?.name || "").toLowerCase();
     if (["sorcerer", "bard", "assassin"].includes(className)) return "spontaneous";
     const type = String(classDoc?.system?.spellcasting?.type || "").toLowerCase();
@@ -4203,11 +4208,11 @@ export class CharacterWizard extends BaseApplication {
         } else {
           const classData = classDoc.toObject();
           classData.system = classData.system || {};
-          hydrateSpecialClassSystem(classData.name, classData.system);
+          hydrateClassSystem(classData.name, classData.system);
           classData.system.level = cls.level;
           await this.actor.createEmbeddedDocuments("Item", [classData]);
         }
-        hydrateSpecialClassSystem(classDoc.name, classDoc.system);
+        hydrateClassSystem(classDoc.name, classDoc.system);
         const spellcastingGain = getSpellcastingProgression(classDoc.system, classDoc.name, cls.level, this.actor.system?.spellcasting);
         if (spellcastingGain) {
           updates["system.spellcasting.classes"][spellcastingGain.key] = spellcastingGain.data;
@@ -4327,6 +4332,7 @@ export class CharacterWizard extends BaseApplication {
       if (spellItems.length) await this.actor.createEmbeddedDocuments("Item", spellItems);
     }
     await this._grantArtificerInfusions();
+    await syncActorClassGrants(this.actor);
     let appliedGear = [];
     if ((this.state.startingPurchases || []).length) {
       appliedGear = await this._applyStartingPurchases();

@@ -74,6 +74,32 @@ function carryClassVariantLink(winner, rows) {
   return winner;
 }
 
+function unionSpellClassLevels(...values) {
+  const seen = new Set();
+  const out = [];
+  for (const value of values) {
+    for (const part of String(value || "").split(",")) {
+      const cleaned = part.replace(/\s+/g, " ").trim();
+      const key = cleaned.toLowerCase();
+      if (!cleaned || seen.has(key)) continue;
+      seen.add(key);
+      out.push(cleaned);
+    }
+  }
+  return out.join(", ");
+}
+
+function carrySpellClassLevels(winner, rows) {
+  if (!winner) return winner;
+  const entry = winner.entry || winner;
+  if (String(entry?.type || winner.type || "") !== "spell") return winner;
+  const merged = unionSpellClassLevels(...(rows || []).map((row) => (row?.entry || row)?.system?.classLevels));
+  if (!merged) return winner;
+  entry.system ??= {};
+  entry.system.classLevels = merged;
+  return winner;
+}
+
 /**
  * Clean up a compendium item's `system.source` string into a short, readable book label.
  *
@@ -441,6 +467,7 @@ export async function getCompendiumItemIndex(
     "name",
     "type",
     ...(wantType === "class" ? CLASS_VARIANT_INDEX_FIELDS : []),
+    ...(wantType === "spell" ? ["system.classLevels"] : []),
   ])];
 
   const loaded = await Promise.all(ordered.map(async (pack) => {
@@ -475,7 +502,7 @@ export async function getCompendiumItemIndex(
   for (const rows of candidates.values()) {
     let winner = null;
     for (const row of rows) winner = preferDescribedDuplicate(winner, row);
-    if (winner) results.push(carryClassVariantLink(winner, rows));
+    if (winner) results.push(carrySpellClassLevels(carryClassVariantLink(winner, rows), rows));
   }
 
   return results;

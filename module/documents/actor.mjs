@@ -18,7 +18,6 @@ import { actorHasDomainSpellSlots, getActorDomains, getSacrificedDomains, resolv
 import {
   applySpecialClassDefenses,
   buildSpecialClassState,
-  hydrateSpecialClassSystem,
   specialClassKind,
 } from "../helpers/special-classes.mjs";
 import { slowFlawSpeed } from "../helpers/flaws.mjs";
@@ -50,7 +49,7 @@ import {
 } from "../helpers/open-rules.mjs";
 import { critImmuneType, flurryPenalty, hasPowerfulBuild, monkUnarmedDamage, skillTypedBonus, weaponSizePenalty } from "../helpers/phb-rest.mjs";
 import { knowledgeDevotionClassSkillKey } from "../helpers/knowledge-devotion.mjs";
-import { getClassFeatureGrants, normalizeClassSkillKeys, skillRankBonus } from "../helpers/progression-rules.mjs";
+import { getClassFeatureGrants, hydrateClassSystem, normalizeClassSkillKeys, skillRankBonus } from "../helpers/progression-rules.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel, getSizeMods, getSizeReachFt } from "../helpers/size-rules.mjs";
 import { armorCheckPenaltyMagnitude, armorPieceAcBonus } from "../helpers/item-status.mjs";
 import {
@@ -1425,7 +1424,7 @@ export class CTSDND35Actor extends Actor {
     }
     for (const item of this.items) {
       if (item.type !== "class") continue;
-      hydrateSpecialClassSystem(item.name, item.system);
+      hydrateClassSystem(item.name, item.system);
       const type = String(item.system.spellcasting?.type || "none").toLowerCase();
       if (!type || type === "none" || type === "incarnum") continue;
       const progression = resolveClassCombatProgression(item.name, item.system);
@@ -1451,6 +1450,7 @@ export class CTSDND35Actor extends Actor {
         ...existing,
         className: existing.className || item.name,
         type: existing.type || type,
+        preparation: existing.preparation || item.system.spellcasting?.preparation || "",
         ability: existing.ability || item.system.spellcasting?.ability || progression.ability || "",
         classLevel: level || existing.classLevel || 0,
         casterLevel: existing.casterLevel || level || 0,
@@ -1472,11 +1472,16 @@ export class CTSDND35Actor extends Actor {
       const abilityMod = systemData.abilities[ability]?.mod || 0;
       const perDay = [];
       const baseMap = row.spellsPerDay || {};
-      const hasTable = Object.values(baseMap).some((n) => Number(n) > 0);
+      const listedSlot = (level) => {
+        if (!Object.prototype.hasOwnProperty.call(baseMap, level) && !Object.prototype.hasOwnProperty.call(baseMap, String(level))) return null;
+        return Math.max(0, Math.floor(Number(baseMap[level] ?? baseMap[String(level)]) || 0));
+      };
+      const hasTable = Object.keys(baseMap).length > 0;
       for (let level = 0; level <= 9; level++) {
-        const base = Math.max(0, Math.floor(Number(baseMap[level] ?? baseMap[String(level)]) || 0));
-        const bonus = hasTable && base > 0 && level > 0 && ability ? bonusSpellsForScore(score, level) : 0;
-        if (hasTable && level > 0 && base <= 0) continue;
+        const listedBase = listedSlot(level);
+        const base = listedBase ?? 0;
+        const bonus = hasTable && listedBase !== null && level > 0 && ability ? bonusSpellsForScore(score, level) : 0;
+        if (hasTable && level > 0 && listedBase === null) continue;
         if (!hasTable && level > 0) continue;
         const total = base + (level === 0 ? 0 : bonus);
         const expended = Math.max(0, Math.floor(Number(row.expended?.[level] ?? row.expended?.[String(level)]) || 0));
@@ -1526,8 +1531,8 @@ export class CTSDND35Actor extends Actor {
         ability,
         abilityMod,
         casterLevel: Math.floor(Number(row.casterLevel ?? row.classLevel) || 0),
-        preparation: preparationForClass(row.className || key, row.type),
-        atWill: preparationForClass(row.className || key, row.type) === "invocation",
+        preparation: preparationForClass(row.className || key, row.type, row.preparation),
+        atWill: preparationForClass(row.className || key, row.type, row.preparation) === "invocation",
         hasDomainSlots: Boolean(row.hasDomainSlots),
         domainExpended: row.domainExpended || {},
         domainPerDay,

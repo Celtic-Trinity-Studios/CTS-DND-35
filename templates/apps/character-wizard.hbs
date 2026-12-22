@@ -813,7 +813,9 @@
       {{#if isSpontaneousCaster}}
       <p class="notes">Known picks: <strong>{{spellPickCount}}</strong> / {{spellPickCap}}</p>
       {{/if}}
-      {{#if isPreparedCaster}}
+      {{#if knowsAllClassSpells}}
+      <p class="notes">This class automatically knows every spell on its list for each spell level it can cast. Those spells are added when the character is finished.</p>
+      {{else if isPreparedCaster}}
       <p class="notes">Prepared caster mode: spell picks are optional references (no strict known-spell cap).</p>
       {{/if}}
       {{#if isInfusionCaster}}

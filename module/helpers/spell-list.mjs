@@ -160,6 +160,21 @@ export function parseSpellClassLevelEntries(text) {
  * @param {Array<{ label: string, level: number }>} entries
  * @returns {string}
  */
+export function unionSpellClassLevels(...values) {
+  const seen = new Set();
+  const out = [];
+  for (const value of values) {
+    for (const part of String(value || "").split(",")) {
+      const cleaned = part.replace(/\s+/g, " ").trim();
+      const key = cleaned.toLowerCase();
+      if (!cleaned || seen.has(key)) continue;
+      seen.add(key);
+      out.push(cleaned);
+    }
+  }
+  return out.join(", ");
+}
+
 export function formatSpellClassLevelEntries(entries) {
   if (!Array.isArray(entries)) return "";
   return entries
@@ -404,7 +419,7 @@ export function maxSpellLevelForClass(classSystem, classLevel) {
   const perDay = row?.spellsPerDay || row?.perDay || {};
   const known = row?.spellsKnown || row?.known || {};
   const levels = [...Object.entries(perDay), ...Object.entries(known)]
-    .filter(([, n]) => Number(n) > 0)
+    .filter(([, n]) => Number.isFinite(Number(n)) && Number(n) >= 0)
     .map(([lvl]) => Number(lvl))
     .filter((n) => Number.isFinite(n));
   return levels.length ? Math.max(...levels) : -1;
@@ -458,6 +473,13 @@ export function mergeChoiceListsWithWorld(packDocs = [], worldDocs = []) {
     if (!key) continue;
     const current = byName.get(key);
     const winner = preferDescribedDuplicate(current, doc, { incomingWinsTies: true });
+    if (winner?.type === "spell" && current && doc) {
+      const mergedLevels = unionSpellClassLevels(current.system?.classLevels ?? current.classLevels, doc.system?.classLevels ?? doc.classLevels);
+      if (mergedLevels) {
+        if (winner.system && typeof winner.system === "object") winner.system.classLevels = mergedLevels;
+        else winner.classLevels = mergedLevels;
+      }
+    }
     if (winner?.type === "class") {
       const link = resolveClassVariant(winner);
       const other = winner === doc ? current : doc;

@@ -62,6 +62,7 @@ import { addActorToFaction } from "../utils/faction-propagation.mjs";
 import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placement.mjs";
 import { PROCEDURES, hasPowerfulBuild, runProcedure } from "../helpers/phb-rest.mjs";
 import { syncActorRacialTraits } from "../helpers/racial-traits.mjs";
+import { syncActorClassGrants } from "../helpers/class-grants.mjs";
 import { registerCompendiumRaces } from "../helpers/compendium-races.mjs";
 import { canConvertActorType, promptConvertActorType } from "../helpers/actor-type.mjs";
 import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
@@ -161,9 +162,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         try {
           await registerCompendiumRaces();
           await syncActorRacialTraits(this.actor);
+          await syncActorClassGrants(this.actor);
           this.actor.prepareData();
         } catch (err) {
-          console.warn("CTS 3.5e SRD | Unable to grant racial traits.", err);
+          console.warn("CTS 3.5e SRD | Unable to grant racial traits or class features.", err);
         }
       }
     }
