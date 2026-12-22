@@ -467,7 +467,10 @@ const EXTRA_RACE_NAMES = [
   "wood elf",
   "high elf",
   "gray elf",
-  "drow"
+  "drow",
+  "draconian",
+  "spellscale",
+  "dragonborn"
 ];
 
 function normalizeRaceToken(value) {
@@ -815,9 +818,34 @@ function applyDragontouchedSorcererEquivalence(actorClassLevels, { featType, kno
   return next;
 }
 
+/**
+ * Creature type and subtype granted by a playable race.
+ * Unknown races return null so a GM-entered identity is left alone.
+ * @param {string} raceLabel
+ * @returns {{ creatureType: string, creatureSubtype: string } | null}
+ */
+export function racialCreatureIdentity(raceLabel) {
+  const race = String(raceLabel || "").toLowerCase();
+  if (!race) return null;
+  if (/\bkobold\b/.test(race)) return { creatureType: "Humanoid", creatureSubtype: "dragonblood, reptilian" };
+  if (/\bspellscale\b/.test(race) || /\bdragonborn\b/.test(race)) {
+    return { creatureType: "Humanoid", creatureSubtype: "dragonblood" };
+  }
+  if (/\bdraconian\b/.test(race)) return { creatureType: "Dragon", creatureSubtype: "" };
+  return null;
+}
+
+function raceImpliesDragonblood(raceLabel) {
+  const race = String(raceLabel || "").toLowerCase();
+  return /\b(kobold|spellscale|dragonborn|draconian|half[-\s]?dragon)\b/.test(race);
+}
+
 function actorHasDragonbloodSubtype(actor, knownFeatNames = new Set(), actorFeatures = new Set()) {
   const have = `${actor?.system?.details?.creatureType || ""} ${actor?.system?.details?.creatureSubtype || ""} ${actor?.system?.details?.humanoidSubtype || ""} ${actor?.system?.traits?.type || ""} ${actor?.system?.traits?.subtype || ""}`.toLowerCase();
   if (have.includes("dragonblood")) return true;
+  // Dragons qualify for dragonblood prerequisites, and draconians are dragons.
+  if (/\bdragon\b/.test(have)) return true;
+  if (raceImpliesDragonblood(actor?.system?.details?.race)) return true;
   // Dragontouched and Draconic Heritage both grant the dragonblood subtype.
   if (hasFeatMatch(knownFeatNames, "dragontouched") || actorFeatures.has("dragontouched")) return true;
   if (hasFeatMatch(knownFeatNames, "draconic heritage") || actorFeatures.has("draconic heritage")) return true;

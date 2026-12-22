@@ -98,6 +98,7 @@ import {
   alignmentRequirementMatches,
   computeStartingHp,
   evaluateFeatPrerequisites,
+  racialCreatureIdentity,
   getClassFeatureGrants,
   getKnownFeatNames,
   getSkillPointCost,
@@ -178,6 +179,10 @@ const RACE_DESCRIPTIONS = {
   goblin: "Small, quick, and cunning humanoids with darkvision and a knack for stealth and riding.",
   hobgoblin: "Disciplined, militaristic goblinoids prized for toughness, agility, and darkvision (LA +1).",
   kobold: "Small, clever reptilian humanoids gifted at trapmaking, mining, and ambushes.",
+  spellscale: "Dragonblood humanoids with a strong sorcerous bent, low-light vision, and Draconic as an automatic language.",
+  draconianBaaz: "Dragon-type draconians with 2 racial Hit Dice, glide, and a stony death throe (LA +1).",
+  draconianKapak: "Nimble dragon-type draconians with 2 racial Hit Dice, venom, and a dissolving death throe (LA +2).",
+  draconianBozak: "Spellcasting dragon-type draconians with 4 racial Hit Dice and innate sorcerer magic (LA +3).",
   orc: "Fierce, muscular warriors with immense raw strength, darkvision, and light sensitivity.",
   lizardfolk: "Semi-aquatic reptilian hunters with natural armor, claws, and strong swimming ability (2 RHD, LA +1).",
   gnoll: "Hyena-headed nomadic raiders boasting impressive strength, tough hides, and darkvision (2 RHD, LA +1).",
@@ -198,6 +203,29 @@ const RACE_DESCRIPTIONS = {
   genasiWater: "Planetouched touched by the Elemental Plane of Water—enduring, calm, and patient (LA +1).",
   custom: "Define a GM-approved custom race by entering its name, size, land speed, optional level adjustment, and ability score modifiers below."
 };
+
+function racialIdentityUpdates(raceLabel, details = {}) {
+  const next = racialCreatureIdentity(raceLabel);
+  if (next) {
+    return {
+      "system.details.creatureType": next.creatureType,
+      "system.details.creatureSubtype": next.creatureSubtype,
+    };
+  }
+  const currentType = String(details?.creatureType || "").trim();
+  const currentSubtype = String(details?.creatureSubtype || "").trim();
+  const stale = ["Kobold", "Spellscale", "Dragonborn", "Draconian"].some((label) => {
+    const identity = racialCreatureIdentity(label);
+    return identity
+      && identity.creatureType === currentType
+      && identity.creatureSubtype === currentSubtype;
+  });
+  if (!stale) return {};
+  return {
+    "system.details.creatureType": "Humanoid",
+    "system.details.creatureSubtype": "",
+  };
+}
 
 const ALIGNMENT_DESCRIPTIONS = {
   lg: "Lawful Good combines compassion with discipline, valuing justice, order, and duty.",
@@ -2653,7 +2681,8 @@ export class CharacterWizard extends BaseApplication {
             race: raceDef.label || this.actor.system?.details?.race || "",
             alignment: this.state.basics.alignment || this.actor.system?.details?.alignment || "",
             languages: this._languageApplyPatch()["system.details.languages"],
-            racialHd
+            racialHd,
+            ...(racialCreatureIdentity(raceDef.label || this.actor.system?.details?.race) || {}),
           },
           skills,
           traits: {
@@ -3877,6 +3906,7 @@ export class CharacterWizard extends BaseApplication {
           .filter((item) => item.type === "template" && (item.system?.applied === true || item.system?.applied === "true"))
           .reduce((sum, item) => sum + templateLevelAdjustmentDelta(item), 0),
       "system.details.racialHd": Math.max(0, Math.floor(Number(raceDef?.rhd) || 0)),
+      ...racialIdentityUpdates(raceDef ? raceDef.label : basics.race, this.actor.system?.details),
       "system.details.gender": basics.gender || "male",
       "system.details.alignment": basics.alignment,
       "system.details.deity": basics.deity,

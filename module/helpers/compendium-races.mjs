@@ -48,6 +48,8 @@ export function raceDefinitionFromDocument(doc) {
     category: "nonstandard",
     source: String(system.source || "").trim(),
     abilities: abilityMods(system),
+    automaticLanguages: String(system.automaticLanguages || "").trim(),
+    bonusLanguages: String(system.bonusLanguages || "").trim(),
     uuid: doc.uuid || "",
   };
 }

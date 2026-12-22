@@ -56,6 +56,10 @@ export const RACIAL_LANGUAGES = {
   goblin: { automatic: ["Common", "Goblin"], bonus: ["Draconic", "Elven", "Giant", "Gnoll", "Orc"] },
   hobgoblin: { automatic: ["Common", "Goblin"], bonus: ["Draconic", "Dwarven", "Giant", "Infernal", "Orc"] },
   kobold: { automatic: ["Common", "Draconic"], bonus: ["Undercommon"] },
+  spellscale: { automatic: ["Common", "Draconic"], bonus: ["Dwarven", "Elven", "Gnome", "Halfling"] },
+  draconianBaaz: { automatic: ["Common"], bonus: ["Goblin", "Nerakese", "Ogre"] },
+  draconianKapak: { automatic: ["Common"], bonus: ["Goblin", "Nerakese", "Ogre"] },
+  draconianBozak: { automatic: ["Common"], bonus: ["Draconic", "Goblin", "Nerakese", "Nordmaarian", "Ogre"] },
   orc: { automatic: ["Common", "Orc"], bonus: ["Dwarven", "Giant", "Gnoll", "Goblin", "Undercommon"] },
   lizardfolk: { automatic: ["Common", "Draconic"], bonus: ["Aquan", "Goblin", "Orc"] },
   gnoll: { automatic: ["Common", "Gnoll"], bonus: ["Draconic", "Elven", "Goblin", "Orc"] },
@@ -136,11 +140,36 @@ export function raceKeyFromLabel(label) {
   return "";
 }
 
+function raceDefinitionFor(raceKeyOrLabel) {
+  const raw = String(raceKeyOrLabel || "").trim();
+  if (!raw) return null;
+  if (CTSDND35.races?.[raw]) return { key: raw, def: CTSDND35.races[raw] };
+  const key = raceKeyFromLabel(raw);
+  if (key && CTSDND35.races?.[key]) return { key, def: CTSDND35.races[key] };
+  return null;
+}
+
+function languageProfileFromRaceDefinition(def) {
+  const automatic = parseLanguageList(def?.automaticLanguages);
+  const bonusText = String(def?.bonusLanguages || "").trim();
+  if (!automatic.length && !bonusText) return null;
+  const bonus = /\bany\b/i.test(bonusText)
+    ? [ANY_BONUS_LANGUAGE]
+    : parseLanguageList(bonusText);
+  return {
+    automatic: automatic.length ? automatic : ["Common"],
+    bonus: bonus.length ? bonus : [ANY_BONUS_LANGUAGE],
+  };
+}
+
 export function racialLanguageProfile(raceKeyOrLabel) {
-  const key = RACIAL_LANGUAGES[raceKeyOrLabel]
-    ? raceKeyOrLabel
-    : raceKeyFromLabel(raceKeyOrLabel);
-  return RACIAL_LANGUAGES[key] || DEFAULT_RACIAL_LANGUAGES;
+  const raw = String(raceKeyOrLabel || "").trim();
+  if (RACIAL_LANGUAGES[raw]) return RACIAL_LANGUAGES[raw];
+  const resolved = raceDefinitionFor(raw);
+  if (resolved?.key && RACIAL_LANGUAGES[resolved.key]) return RACIAL_LANGUAGES[resolved.key];
+  const labelKey = raceKeyFromLabel(resolved?.def?.label || raw);
+  if (labelKey && RACIAL_LANGUAGES[labelKey]) return RACIAL_LANGUAGES[labelKey];
+  return languageProfileFromRaceDefinition(resolved?.def) || DEFAULT_RACIAL_LANGUAGES;
 }
 
 export function classNamesFrom(source) {

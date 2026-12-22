@@ -4,6 +4,7 @@
  */
 
 import { CTSDND35 } from "../helpers/config.mjs";
+import { racialCreatureIdentity } from "../helpers/progression-rules.mjs";
 import {
   actorSkillKeys,
   classSkillKeyFor,
@@ -330,7 +331,18 @@ export class CTSDND35Actor extends Actor {
     this._applyBuffPrePass(systemData);
     this._prepareAbilities(systemData);
 
-    if (actorData.type === "character") this._prepareCharacterData(actorData, systemData);
+    if (actorData.type === "character") {
+      const identity = racialCreatureIdentity(systemData.details?.race);
+      if (identity) {
+        if (!String(systemData.details.creatureType || "").trim()) {
+          systemData.details.creatureType = identity.creatureType;
+        }
+        if (!String(systemData.details.creatureSubtype || "").trim() && identity.creatureSubtype) {
+          systemData.details.creatureSubtype = identity.creatureSubtype;
+        }
+      }
+      this._prepareCharacterData(actorData, systemData);
+    }
     if (actorData.type === "npc") this._prepareNpcData(actorData, systemData);
 
     const nl = Math.max(0, Math.floor(Number(systemData.attributes?.negativeLevels) || 0));

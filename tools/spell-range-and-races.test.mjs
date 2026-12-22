@@ -40,6 +40,10 @@ test("CTSDND35.races includes standard and non-standard races with valid metadat
   assert.equal(standard.length, 7);
   assert.ok(nonStandard.length >= 20, `Expected at least 20 non-standard races, got ${nonStandard.length}`);
   assert.equal(CTSDND35.races.custom, undefined, "custom must not live inside CTSDND35.races");
+  assert.equal(CTSDND35.races.spellscale?.label, "Spellscale");
+  assert.equal(CTSDND35.races.draconianBaaz?.label, "Draconian (Baaz)");
+  assert.equal(CTSDND35.races.draconianKapak?.rhd, 2);
+  assert.equal(CTSDND35.races.draconianBozak?.la, 3);
 
   const validSizes = new Set(Object.keys(CTSDND35.sizes));
   const validAbilities = new Set(Object.keys(CTSDND35.abilities));

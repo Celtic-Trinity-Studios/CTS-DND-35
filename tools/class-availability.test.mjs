@@ -396,5 +396,57 @@ assert.equal(evaluateFeatPrerequisites({
   featType: "general",
   actor: { items: [], system: { details: {}, traits: {} } },
 }).ok, true, "Dragontouched should grant the dragonblood subtype for prerequisites");
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "Dragonblood subtype",
+  abilities: {},
+  bab: 0,
+  totalLevel: 1,
+  knownFeatNames: new Set(),
+  allFeatNames: [],
+  featName: "Dragon Tail",
+  featType: "general",
+  actor: { items: [], system: { details: { race: "Spellscale" }, traits: {} } },
+}).ok, true, "Spellscale should count as dragonblood for feat prerequisites");
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "Dragonblood subtype",
+  abilities: {},
+  bab: 0,
+  totalLevel: 1,
+  knownFeatNames: new Set(),
+  allFeatNames: [],
+  featName: "Dragon Wings",
+  featType: "general",
+  actor: { items: [], system: { details: { race: "Kobold" }, traits: {} } },
+}).ok, true, "Kobold should count as dragonblood for feat prerequisites");
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "Dragonblood subtype",
+  abilities: {},
+  bab: 0,
+  totalLevel: 1,
+  knownFeatNames: new Set(),
+  allFeatNames: [],
+  featName: "Dragonblood Test",
+  featType: "general",
+  actor: { items: [], system: { details: { race: "Human" }, traits: {} } },
+}).ok, false, "Human should not count as dragonblood");
+assert.equal(evaluateFeatPrerequisites({
+  prereqText: "Base Will save +4, Draconian",
+  abilities: {},
+  bab: 2,
+  totalLevel: 3,
+  knownFeatNames: new Set(),
+  allFeatNames: [],
+  featName: "Draconian Breath Weapon",
+  featType: "general",
+  actor: {
+    items: [],
+    system: {
+      details: { race: "Draconian (Baaz)" },
+      attributes: { savingThrows: { will: { base: 4 } } },
+      traits: {},
+    },
+  },
+}).ok, true, "Baaz draconian should satisfy a Draconian race prerequisite");
+assert.equal(raceRequirementMatches("Draconian (Kapak)", "Draconian"), true);
 
 console.log("class availability tests passed");

@@ -7,6 +7,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.133] — 2026-12-21
+
+- Kobolds and spellscales count as dragonblood, so feats that require that subtype (such as Dragon Tail and Dragon Wings) are available
+- Spellscales automatically know Common and Draconic
+- Draconian (Baaz), Draconian (Kapak), and Draconian (Bozak) are playable races
+- Imported races use their listed automatic and bonus languages during character creation
+
 ## [0.14.132] — 2026-12-21
 
 - Giant's Toughness adds +9 hit points, and Dwarf's Toughness, Dragon's Toughness, and Epic Toughness add their hit points as well
