@@ -326,6 +326,7 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   }
   damageAbility += enhancement;
   damageAbility -= Math.floor(Number(ctx.damagePenalty) || 0);
+  if (!ranged) damageAbility += Math.trunc(Number(ctx.meleeDamageBonus) || 0);
   if (broken) damageAbility -= 2;
 
   const notes = [];

@@ -9,6 +9,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.14.136] — 2026-12-21
+
+- Always-on bonuses now include initiative penalties, grapple bonuses, darkvision range changes, hit-point changes per level, and melee attack and damage adjustments
+- Class advancement tables stored as plain text still grant speed, damage reduction, saves, and similar benefits at the level that lists them
+- Load-gated class speed, such as Fast Movement, checks the character's current load
+- Imported Hero Lab races use the darkvision range in their scripts, and racial save and dodge bonuses from those scripts apply on the sheet
+
 ## [0.14.135] — 2026-12-21
 
 - Always-on bonuses from feats, classes, and races are read from the rules text, so extra hit points, skill bonuses, saves, speed, and similar benefits apply without typing them in by hand

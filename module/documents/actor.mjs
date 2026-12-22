@@ -352,10 +352,10 @@ export class CTSDND35Actor extends Actor {
 
     this._applyBuffItemModifiers(systemData);
     this._applyFeatBonuses(systemData);
+    this._prepareEncumbrance(systemData);
     this._applyItemBonuses(systemData);
     this._applyConditionModifiers(systemData, nl);
     this._applyCritFumbleModifiers(systemData);
-    this._prepareEncumbrance(systemData);
 
     this._prepareSpeed(systemData);
     this._prepareCombatStats(systemData, nl);
@@ -503,6 +503,8 @@ export class CTSDND35Actor extends Actor {
     systemData.attributes.itemBonuses = bonuses;
     systemData.attributes.itemAttackBonus = Math.trunc(Number(bonuses.attack) || 0);
     systemData.attributes.itemDamageBonus = Math.trunc(Number(bonuses.damage) || 0);
+    systemData.attributes.itemMeleeAttackBonus = Math.trunc(Number(bonuses.meleeAttack) || 0);
+    systemData.attributes.itemMeleeDamageBonus = Math.trunc(Number(bonuses.meleeDamage) || 0);
     systemData.attributes.init.effectBonus += Math.trunc(Number(bonuses.init) || 0);
     systemData.attributes.savingThrows.fort.effectBonus += Math.trunc(Number(bonuses.fort) || 0);
     systemData.attributes.savingThrows.ref.effectBonus += Math.trunc(Number(bonuses.ref) || 0);
@@ -532,7 +534,11 @@ export class CTSDND35Actor extends Actor {
 
     const senses = systemData.traits?.senses;
     if (senses) {
-      const dark = Math.max(0, Math.floor(Number(bonuses.darkvision) || 0));
+      let dark = Math.max(Math.floor(Number(senses.darkvision) || 0), Math.floor(Number(bonuses.darkvision) || 0));
+      const darkAdd = Math.floor(Number(bonuses.darkvisionAdd) || 0);
+      if (darkAdd && dark > 0) dark += darkAdd;
+      const darkDouble = Math.max(0, Math.floor(Number(bonuses.darkvisionDouble) || 0));
+      if (darkDouble && dark > 0) dark *= 2 ** darkDouble;
       if (dark > Math.floor(Number(senses.darkvision) || 0)) senses.darkvision = dark;
       if (bonuses.lowLight) senses.lowLightVision = true;
       const blind = Math.max(0, Math.floor(Number(bonuses.blindsense) || 0));
@@ -1379,7 +1385,8 @@ export class CTSDND35Actor extends Actor {
         synergy.bonus +
         typed.total +
         sizeHide +
-        Math.floor(Number(skill.effectBonus) || 0) -
+        Math.floor(Number(skill.effectBonus) || 0) +
+        (skillRankBonus(skill.ranks) < 1 ? Math.trunc(Number(systemData.attributes.itemBonuses?.untrainedSkills) || 0) : 0) -
         armorEncPen -
         conditionPen -
         nl;
@@ -1602,9 +1609,10 @@ export class CTSDND35Actor extends Actor {
       mods,
       sizeAttack: sizeMods.attack || 0,
       attackPenalty: (systemData.attributes.attackRollPenalty || 0) - buffAttack - Math.trunc(Number(systemData.attributes.itemAttackBonus) || 0),
-      meleeAttackPenalty: (feats.flawNoncombatant ? 2 : 0) - buffMeleeAttack,
+      meleeAttackPenalty: (feats.flawNoncombatant ? 2 : 0) - buffMeleeAttack - Math.trunc(Number(systemData.attributes.itemMeleeAttackBonus) || 0),
       rangedAttackPenalty: (feats.flawShaky ? 2 : 0) - buffRangedAttack,
       damagePenalty: (systemData.attributes.damageRollPenalty || 0) - buffDamage - Math.trunc(Number(systemData.attributes.itemDamageBonus) || 0),
+      meleeDamageBonus: Math.trunc(Number(systemData.attributes.itemMeleeDamageBonus) || 0),
       cannotAttack: !!systemData.attributes.conditionFlags?.cannotAttack,
       weaponFinesse: !!feats.weaponFinesse || Boolean(getHouseRules().freeWeaponFinesse),
       flanking: !!round.flanking,

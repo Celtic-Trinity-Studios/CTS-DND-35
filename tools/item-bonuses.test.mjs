@@ -236,4 +236,123 @@ assert.equal(disciple.abilities.cha, 2);
 assert.equal(disciple.darkvision, 60);
 assert.equal(disciple.lowLight, true);
 
+const initiativePenalty = parseBonusText("Drawback: You take a -2 penalty on initiative checks.");
+assert.equal(initiativePenalty.init, -2);
+
+const grapple = parseBonusText("You gain a +2 racial bonus on grapple checks.");
+assert.equal(grapple.grapple, 2);
+
+const insightAc = parseBonusText("You gain a +1 insight bonus to Armor Class.");
+assert.equal(insightAc.ac, 1);
+assert.equal(insightAc.dodge, 0);
+
+const reckless = parseBonusText("You gain a +1 bonus on damage rolls after successful melee attacks. Drawback: You take a -1 penalty on melee attack rolls.");
+assert.equal(reckless.meleeDamage, 1);
+assert.equal(reckless.meleeAttack, -1);
+assert.equal(reckless.attack, 0);
+
+const hpLoss = parseBonusText("Subtract 1 from your hit points gained at each level.");
+assert.equal(hpLoss.hpPerHd, -1);
+
+const night = parseBonusText("Add 10 feet to the range of your darkvision.");
+assert.equal(night.darkvisionAdd, 10);
+
+const doubled = parseBonusText("The range of the character's darkvision doubles.");
+assert.equal(doubled.darkvisionDouble, 1);
+
+const psionicDodge = parseBonusText("You must be psionically focused to use this feat. You receive a +1 dodge bonus to your Armor Class. This bonus stacks with the bonus from the Dodge feat (but only applies on attacks made by the opponent you have designated).");
+assert.equal(psionicDodge.dodge, 0);
+
+const deepRace = collectActorItemBonuses([
+  { type: "race", name: "Dwarf, Duergar", system: { description: "Darkvision." }, flags: { hl: { bootstraps: ["rDarkVis2", "rSturdy"] } } },
+], { details: { race: "Dwarf, Duergar" } });
+assert.equal(deepRace.darkvision, 120);
+assert.equal(deepRace.skills.mov, 4);
+
+const halfOrcText = parseBonusText("Darkvision: Half-orcs (and orcs) can see in the dark up to 60 feet.");
+assert.equal(halfOrcText.darkvision, 60);
+
+const plainBarbarian = bonusesForClassItem({
+  type: "class",
+  name: "Barbarian",
+  system: {
+    level: 7,
+    description: "1st +1 +2 +0 +0 Fast movement, illiteracy, rage 1/day 2nd +2 +3 +0 +0 Uncanny dodge 7th +7/+2 +5 +2 +2 Damage reduction 1/— Fast Movement (Ex): A barbarian's land speed is faster than the norm for his race by +10 feet.",
+  },
+}, { items: [], systemData: { attributes: { encumbrance: { speedTier: "light" } } } });
+assert.equal(plainBarbarian.landSpeed, 10);
+assert.equal(plainBarbarian.dr, 1);
+
+const plainPaladin = bonusesForClassItem({
+  type: "class",
+  name: "Paladin",
+  system: { level: 2, description: "1st +1 +2 +0 +0 Aura of good 2nd +2 +3 +0 +0 Divine grace, lay on hands" },
+}, { items: [], systemData: { attributes: { encumbrance: { speedTier: "light" } } } });
+assert.equal(plainPaladin.chaToSaves, true);
+
+const variantPaladin = bonusesForClassItem({
+  type: "class",
+  name: "Paladin of Tyranny",
+  system: { level: 2, description: "Level Special 1st Aura of evil, detect good 2nd Divine grace, deadly touch 3rd Debilitating aura, divine health" },
+}, { items: [], systemData: { attributes: { encumbrance: { speedTier: "light" } } } });
+assert.equal(variantPaladin.chaToSaves, true);
+
+assert.equal(parseBonusText("You gain a +4 bonus on all Reflex saving throw.").ref, 4);
+assert.equal(parseBonusText("You gain a +10 bonus on all skill checks with the selected skill.").chosenSkill, 10);
+assert.equal(parseBonusText("You gain damage reduction 3/bludgeoning.").dr, 3);
+
+const those = parseBonusText("Add Gather Information and Sense Motive to your cleric class skills and gain a +1 competence bonus on those checks.");
+assert.equal(those.skills.gai, 1);
+assert.equal(those.skills.sen, 1);
+
+const visage = parseBonusText("You gain a +1 bonus on Bluff, Diplomacy, Gather Information, Intimidate, and Perform checks, and Charisma checks made to alter an NPC's attitude.");
+assert.equal(visage.skills.blf, 1);
+assert.equal(visage.skills.prf, 1);
+
+const untrained = parseBonusText("You gain a +1 bonus on all untrained skill checks.");
+assert.equal(untrained.untrainedSkills, 1);
+
+const shadow = parseBonusText("At 2nd level, a shadowdancer can see in the dark as though she were permanently under the effect of a darkvision spell.");
+assert.equal(shadow.darkvision, 60);
+
+const freedom = bonusesForClassItem({
+  type: "class",
+  name: "Paladin of Freedom",
+  system: { level: 2, featuresByLevel: { 2: ["Divine Grace"] }, description: "Paladin of Freedom. Divine Grace is granted at 2nd level." },
+}, { items: [], systemData: { attributes: { encumbrance: { speedTier: "light" } } } });
+assert.equal(freedom.chaToSaves, true);
+
+const heavyBarbarian = bonusesForClassItem(
+  { type: "class", name: "Barbarian", system: { level: 1, featuresByLevel: { 1: ["Fast Movement"] } } },
+  { items: [], systemData: { attributes: { encumbrance: { speedTier: "heavy" } } } },
+);
+assert.equal(heavyBarbarian.landSpeed, 0);
+
+const hlRange = bonusesFromItem({
+  type: "race",
+  name: "Trail Elf",
+  system: { description: "Low-light vision." },
+  flags: { hl: { bootstraps: ["rDarkVis2"], evals: ["hero.child[rDarkVis2].field[Value].value = maximum(30, hero.child[rDarkVis2].field[Value].value)"] } },
+});
+assert.equal(hlRange.darkvision, 30);
+
+const hlSaves = bonusesFromItem({
+  type: "race",
+  name: "Trail Folk",
+  system: { description: "A traveling people." },
+  flags: { hl: { bootstraps: ["rHlSaves"], evals: ["hero.child[ArmorClass].field[tACDodge].value += 4\ncontainer.child[vFort].field[vBase].value = container.child[vFort].field[vBase].value + 2"] } },
+});
+assert.equal(hlSaves.fort, 1);
+assert.equal(hlSaves.ref, 1);
+assert.equal(hlSaves.dodge, 4);
+
+const hlSaveEval = bonusesFromItem({
+  type: "race",
+  name: "Deep Folk",
+  system: { description: "A deep people." },
+  flags: { hl: { evals: ["container.child[vFort].field[vBase].value = container.child[vFort].field[vBase].value + 2\ncontainer.child[vRef].field[vBase].value = container.child[vRef].field[vBase].value + 2\ncontainer.child[vWill].field[vBase].value = container.child[vWill].field[vBase].value + 2"] } },
+});
+assert.equal(hlSaveEval.fort, 2);
+assert.equal(hlSaveEval.will, 2);
+
 console.log("item bonus tests passed");
