@@ -162,9 +162,32 @@ function languageProfileFromRaceDefinition(def) {
   };
 }
 
+const RACIAL_LANGUAGE_LABELS = Object.freeze({
+  "draconian baaz": "draconianBaaz",
+  "draconian kapak": "draconianKapak",
+  "draconian bozak": "draconianBozak",
+  "half giant": "halfGiant",
+  "air genasi": "genasiAir",
+  "earth genasi": "genasiEarth",
+  "fire genasi": "genasiFire",
+  "water genasi": "genasiWater",
+});
+
+function racialLanguageKey(raceKeyOrLabel) {
+  const raw = String(raceKeyOrLabel || "").trim();
+  if (!raw) return "";
+  if (RACIAL_LANGUAGES[raw]) return raw;
+  const needle = languageKey(raw);
+  for (const key of Object.keys(RACIAL_LANGUAGES)) {
+    if (languageKey(key) === needle) return key;
+  }
+  return RACIAL_LANGUAGE_LABELS[needle] || "";
+}
+
 export function racialLanguageProfile(raceKeyOrLabel) {
   const raw = String(raceKeyOrLabel || "").trim();
-  if (RACIAL_LANGUAGES[raw]) return RACIAL_LANGUAGES[raw];
+  const languageKeyName = racialLanguageKey(raw);
+  if (languageKeyName && RACIAL_LANGUAGES[languageKeyName]) return RACIAL_LANGUAGES[languageKeyName];
   const resolved = raceDefinitionFor(raw);
   if (resolved?.key && RACIAL_LANGUAGES[resolved.key]) return RACIAL_LANGUAGES[resolved.key];
   const labelKey = raceKeyFromLabel(resolved?.def?.label || raw);

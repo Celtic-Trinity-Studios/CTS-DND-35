@@ -179,28 +179,13 @@ const RACE_DESCRIPTIONS = {
   goblin: "Small, quick, and cunning humanoids with darkvision and a knack for stealth and riding.",
   hobgoblin: "Disciplined, militaristic goblinoids prized for toughness, agility, and darkvision (LA +1).",
   kobold: "Small, clever reptilian humanoids gifted at trapmaking, mining, and ambushes.",
-  spellscale: "Dragonblood humanoids with a strong sorcerous bent, low-light vision, and Draconic as an automatic language.",
-  draconianBaaz: "Dragon-type draconians with 2 racial Hit Dice, glide, and a stony death throe (LA +1).",
-  draconianKapak: "Nimble dragon-type draconians with 2 racial Hit Dice, venom, and a dissolving death throe (LA +2).",
-  draconianBozak: "Spellcasting dragon-type draconians with 4 racial Hit Dice and innate sorcerer magic (LA +3).",
   orc: "Fierce, muscular warriors with immense raw strength, darkvision, and light sensitivity.",
   lizardfolk: "Semi-aquatic reptilian hunters with natural armor, claws, and strong swimming ability (2 RHD, LA +1).",
   gnoll: "Hyena-headed nomadic raiders boasting impressive strength, tough hides, and darkvision (2 RHD, LA +1).",
   minotaur: "Towering horned warriors with unmatched physical power and an unerring sense of direction (6 RHD, LA +2).",
   centaur: "Swift, proud equine-bodied guardians combining immense strength with high overland speed (4 RHD, LA +2).",
-  githyanki: "Astral-dwelling warriors steeped in martial discipline and psionic power (LA +2).",
-  githzerai: "Limbo-forged ascetics possessing extraordinary agility, focus, and psionic mastery (LA +2).",
   elan: "Mortals transformed through psionic ritual into ageless, resilient aberrations.",
   halfGiant: "Massive desert-born folk with powerful build, heat endurance, and innate psionic talent (LA +1).",
-  warforged: "Living constructs forged for war, immune to poison, sleep, disease, and exhaustion.",
-  changeling: "Subtle shapeshifters able to alter their appearance at will, excelling at disguise and intrigue.",
-  shifter: "Lycanthrope-descended folk who can tap into brief, bestial bursts of speed and ferocity.",
-  goliath: "Mountain-dwelling nomads with powerful build and formidable strength and endurance (LA +1).",
-  catfolk: "Agile, fleet-footed feline humanoids driven by curiosity and keen reflexes (LA +1).",
-  genasiAir: "Planetouched touched by the Elemental Plane of Air—swift, sharp-minded, and aloof (LA +1).",
-  genasiEarth: "Planetouched touched by the Elemental Plane of Earth—strong, resolute, and stoic (LA +1).",
-  genasiFire: "Planetouched touched by the Elemental Plane of Fire—quick-witted, passionate, and fiery (LA +1).",
-  genasiWater: "Planetouched touched by the Elemental Plane of Water—enduring, calm, and patient (LA +1).",
   custom: "Define a GM-approved custom race by entering its name, size, land speed, optional level adjustment, and ability score modifiers below."
 };
 
@@ -439,7 +424,13 @@ export class CharacterWizard extends BaseApplication {
     const currentRace = this._getActiveRaceDef();
     context.isCustomRace = this.state.basics.race === "custom";
     context.activeRaceLabel = currentRace.label || "Race";
-    context.activeRaceDescription = RACE_DESCRIPTIONS[this.state.basics.race] || "Choose a race to see its overview.";
+    const importedRaceDescription = String(currentRace.description || "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    context.activeRaceDescription = RACE_DESCRIPTIONS[this.state.basics.race]
+      || importedRaceDescription
+      || "Choose a race to see its overview.";
     const raceMods = currentRace.abilities || {};
     context.activeRaceAbilityMods = Object.entries(raceMods).filter(([, v]) => Number(v) !== 0).length
       ? Object.entries(raceMods).filter(([, v]) => Number(v) !== 0).map(([k, v]) => `${k.toUpperCase()} ${v >= 0 ? `+${v}` : v}`).join(", ")

@@ -71,47 +71,6 @@ const DB_NAME_TO_KEY = {
   "Use Rope": "uro",
 };
 
-const SUPPLEMENT_SKILLS = [
-  {
-    key: "iaf",
-    source: "Oriental Adventures",
-    description: `
-<p>Iaijutsu Focus measures a martial artist's control when drawing a weapon and striking in one motion. It is used only with training.</p>
-<p><strong>Check:</strong> If you attack a flat-footed opponent immediately after drawing a melee weapon, a successful check adds extra damage. A result of 10–14 adds 1d6, and the extra damage increases by 1d6 for every 5 points above that, to a maximum of 9d6 at 50 or higher. This extra damage does not stack with sneak attack or similar precision damage, and it is not multiplied on a critical hit.</p>
-<p>You can use the same check to strike an unattended object, such as a board or a stack of bricks. In that case the extra damage is halved, as with ordinary damage against objects.</p>
-<p>If both participants agree to a formal iaijutsu duel, an Iaijutsu Focus check can replace the initiative check for the opening exchange.</p>
-<p><strong>Action:</strong> The check is part of the attack or the duel, not a separate action.</p>
-<p><strong>Try Again:</strong> Against an unattended object, yes. In combat, no, unless you sheathe the weapon and the target is flat-footed again.</p>
-`.trim(),
-  },
-  {
-    key: "mlo",
-    source: "Tome of Battle",
-    description: `
-<p>Martial Lore identifies martial maneuvers and the fighting disciplines a creature knows. It is used only with training.</p>
-<p><strong>Check:</strong></p>
-<ul>
-<li>Identify a maneuver you can see being initiated: DC 10 + the maneuver's level. No action. No retry.</li>
-<li>Identify a maneuver recorded on a martial script: DC 10 + the maneuver's level. Full-round action. One try per day.</li>
-<li>Determine every discipline a creature knows after watching it initiate at least one maneuver: DC 20 + the creature's initiator level. No action. Retry only if the creature initiates another maneuver.</li>
-</ul>
-<p><strong>Special:</strong> A swordsage gains a +2 bonus on Martial Lore checks involving a discipline in which that swordsage has discipline focus.</p>
-`.trim(),
-  },
-  {
-    key: "tru",
-    source: "Tome of Magic",
-    description: `
-<p>Truespeak is the skill of pronouncing truenames correctly, especially under stress. It is used only with training. The skill is about speaking a truename aloud, not merely knowing that the name exists.</p>
-<p><strong>Check:</strong> Speaking a creature's truename is DC 15 + twice the creature's Challenge Rating, or twice its Hit Dice if it has no CR. Speaking a magic item's truename is DC 15 + twice the item's caster level. A personal truename increases the DC by 2. You gain a +4 competence bonus when speaking your own personal truename.</p>
-<p>Truenamers use this check to deliver utterances and recitations. Spellcasters use it to cast truename spells. A failed check means the utterance, recitation, or spell does not work. You cannot take 10 or take 20 on Truespeak checks.</p>
-<p>As a free action, you can try to identify an utterance being spoken. The DC is the same as the DC to speak that utterance.</p>
-<p><strong>Action:</strong> Speaking a truename is a standard action and provokes attacks of opportunity, unless the effect says otherwise.</p>
-<p><strong>Try Again:</strong> Yes.</p>
-<p><strong>Synergy:</strong> 5 ranks in Truespeak grant a +2 bonus on Knowledge checks made to research truenames.</p>
-`.trim(),
-  },
-];
 
 function abilityLabel(abilityKey) {
   if (!abilityKey) return "None";
@@ -190,14 +149,10 @@ export function buildSrdSkillEntries() {
     entries.push(skill);
   }
 
-  for (const extra of SUPPLEMENT_SKILLS) {
-    const skill = entryFromConfig(extra.key, { source: extra.source });
-    skill.description = buildDescription(skill, extra.description);
-    entries.push(skill);
-  }
-
   const keys = new Set(entries.map((entry) => entry.key));
+  const privateTableSkills = new Set(["iaf", "mlo", "tru"]);
   for (const key of Object.keys(CTSDND35.skills)) {
+    if (privateTableSkills.has(key)) continue;
     if (!keys.has(key)) throw new Error(`No skill reference for ${key}`);
   }
 

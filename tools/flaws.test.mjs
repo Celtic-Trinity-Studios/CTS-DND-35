@@ -13,14 +13,12 @@ import { analyzeFeats } from "../module/helpers/table-combat.mjs";
 import { buildWeaponDerived } from "../module/helpers/combat-rules.mjs";
 import { mergeChoiceListsWithWorld } from "../module/helpers/spell-list.mjs";
 
-// 13 Unearthed Arcana OGL flaws
+// Recognized flaw names for imported private-table flaws
 assert.equal(UA_OGL_FLAWS.length, 13);
 const names = new Set(UA_OGL_FLAWS.map((f) => f.name));
 assert.equal(names.size, 13);
 for (const flaw of UA_OGL_FLAWS) {
   assert.equal(flaw.featType, "flaw");
-  assert.ok(flaw.source.includes("Unearthed Arcana"));
-  assert.ok(flaw.description.includes("<p>"));
 }
 
 // isFlawType / isFlawItem

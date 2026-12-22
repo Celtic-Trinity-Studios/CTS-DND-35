@@ -38,12 +38,14 @@ test("CTSDND35.races includes standard and non-standard races with valid metadat
   const nonStandard = entries.filter(([, r]) => r.category === "nonstandard");
 
   assert.equal(standard.length, 7);
-  assert.ok(nonStandard.length >= 20, `Expected at least 20 non-standard races, got ${nonStandard.length}`);
+  assert.ok(nonStandard.length >= 10, `Expected SRD non-standard races, got ${nonStandard.length}`);
   assert.equal(CTSDND35.races.custom, undefined, "custom must not live inside CTSDND35.races");
-  assert.equal(CTSDND35.races.spellscale?.label, "Spellscale");
-  assert.equal(CTSDND35.races.draconianBaaz?.label, "Draconian (Baaz)");
-  assert.equal(CTSDND35.races.draconianKapak?.rhd, 2);
-  assert.equal(CTSDND35.races.draconianBozak?.la, 3);
+  assert.equal(CTSDND35.races.kobold?.label, "Kobold");
+  assert.equal(CTSDND35.races.elan?.label, "Elan");
+  assert.equal(CTSDND35.races.spellscale, undefined);
+  assert.equal(CTSDND35.races.draconianBaaz, undefined);
+  assert.equal(CTSDND35.races.warforged, undefined);
+  assert.equal(CTSDND35.races.githyanki, undefined);
 
   const validSizes = new Set(Object.keys(CTSDND35.sizes));
   const validAbilities = new Set(Object.keys(CTSDND35.abilities));

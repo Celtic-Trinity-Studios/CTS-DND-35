@@ -9,7 +9,6 @@ import {
   normalizeSkillRanks,
   skillRankBonus,
 } from "../module/helpers/progression-rules.mjs";
-import { OGL_SUPPLEMENT_FEATS } from "../module/helpers/supplement-feats.mjs";
 
 assert.equal(skillRankBonus(0.5), 0);
 assert.equal(skillRankBonus(1.5), 1);
@@ -42,9 +41,8 @@ assert.equal(getSkillPointCost(false, 2, { ableLearner: true }), 2);
 
 assert.equal(hasAbleLearnerFeat(["Able Learner"]), true);
 assert.equal(hasAbleLearnerFeat(["Alertness"]), false);
-assert.equal(OGL_SUPPLEMENT_FEATS.some((feat) => feat.name === "Able Learner"), true);
 
-const ableLearnerPrereq = OGL_SUPPLEMENT_FEATS.find((feat) => feat.name === "Able Learner").prerequisites;
+const ableLearnerPrereq = "Human or doppelganger. This feat may only be taken at 1st level.";
 assert.equal(evaluateFeatPrerequisites({
   prereqText: ableLearnerPrereq,
   abilities: {},

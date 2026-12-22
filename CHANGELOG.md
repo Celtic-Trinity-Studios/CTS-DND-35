@@ -9,6 +9,14 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.16.0] — 2026-12-22
+
+- The shipped compendiums now include SRD classes, feats, and skills only. Unearthed Arcana variant classes, character flaws, incarnum classes, and supplement feats are no longer in the release.
+- Built-in races are the SRD races, the SRD monsters used as races, Elan, and Half-Giant. Other races appear after you import them.
+- Imported races still use their language profiles, and the Character Wizard shows an imported race description when the system has no built-in blurb.
+- Opening a skill reference also checks imported skill compendiums and world items, so a private-table skill can still open after import.
+- Imported variant classes, flaws, Able Learner, Master Linguist, Knowledge Devotion, warlock, artificer, and incarnum still work after you add that content yourself.
+
 ## [0.15.0] — 2026-12-21
 
 - Version increment only. Game rules and sheet behavior are unchanged from 0.14.136.

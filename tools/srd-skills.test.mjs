@@ -7,16 +7,21 @@ import { CTSDND35 } from "../module/helpers/config.mjs";
 import { SRD_SKILLS, skillReferenceNameForKey } from "../module/helpers/srd-skills.mjs";
 import { getCompendiumEntryCategory } from "../module/helpers/compendium-packs.mjs";
 
-test("every character skill has a compendium reference with rules text", () => {
+test("every SRD character skill has a compendium reference with rules text", () => {
   const byKey = new Map(SRD_SKILLS.map((skill) => [skill.key, skill]));
+  const privateTableSkills = new Set(["iaf", "mlo", "tru"]);
   for (const [key, def] of Object.entries(CTSDND35.skills)) {
+    if (privateTableSkills.has(key)) {
+      assert.equal(byKey.has(key), false, `${def.label} should stay private-table only`);
+      continue;
+    }
     const entry = byKey.get(key);
     assert.ok(entry, `missing skill reference for ${key}`);
     assert.equal(entry.name, def.label);
     assert.match(entry.description, /Key ability:/);
     assert.ok(entry.description.replace(/<[^>]+>/g, "").trim().length > 80, `${def.label} description is too short`);
   }
-  assert.equal(SRD_SKILLS.length, Object.keys(CTSDND35.skills).length);
+  assert.equal(SRD_SKILLS.length, Object.keys(CTSDND35.skills).length - privateTableSkills.size);
 });
 
 test("skill specialties look up the parent skill reference", () => {

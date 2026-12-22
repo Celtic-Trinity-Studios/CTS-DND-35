@@ -11,7 +11,6 @@ import {
   readKnowledgeDevotionState,
 } from "../module/helpers/knowledge-devotion.mjs";
 import { evaluateFeatPrerequisites } from "../module/helpers/progression-rules.mjs";
-import { OGL_SUPPLEMENT_FEATS } from "../module/helpers/supplement-feats.mjs";
 
 assert.equal(knowledgeDevotionBonusFromCheck(8), 1);
 assert.equal(knowledgeDevotionBonusFromCheck(15), 1);
@@ -73,29 +72,27 @@ assert.equal(readKnowledgeDevotionState(stored).byType.undead.bonus, 3);
 assert.equal(peekKnowledgeDevotionBonus(stored, { system: { traits: { type: "Undead" } } }), 3);
 assert.equal(peekKnowledgeDevotionBonus(stored, { system: { traits: { type: "Dragon" } } }), 0);
 
-const feat = OGL_SUPPLEMENT_FEATS.find((entry) => entry.name === "Knowledge Devotion");
-assert.ok(feat, "Knowledge Devotion should be a system supplement feat");
-assert.equal(feat.prerequisites, "Knowledge (any) 5 ranks");
+const knowledgeDevotionPrereq = "Knowledge (any) 5 ranks";
 
 const qualified = evaluateFeatPrerequisites({
-  prereqText: feat.prerequisites,
+  prereqText: knowledgeDevotionPrereq,
   abilities: {},
   bab: 2,
   totalLevel: 3,
   featName: "Knowledge Devotion",
-  featType: feat.featType,
+  featType: "domain",
   skillCatalog: CTSDND35.skills,
   actor: { system: { skills: { kna: { ranks: 5 } } } },
 });
 assert.equal(qualified.ok, true, qualified.reasons.join("; "));
 
 const short = evaluateFeatPrerequisites({
-  prereqText: feat.prerequisites,
+  prereqText: knowledgeDevotionPrereq,
   abilities: {},
   bab: 2,
   totalLevel: 3,
   featName: "Knowledge Devotion",
-  featType: feat.featType,
+  featType: "domain",
   skillCatalog: CTSDND35.skills,
   actor: { system: { skills: { kna: { ranks: 4 } } } },
 });

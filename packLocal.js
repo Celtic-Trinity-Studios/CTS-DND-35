@@ -566,8 +566,6 @@ async function packData() {
     // ===================== FEATS =====================
     if (!hasOnly || featsOnly) {
     console.log("Packing Feats...");
-    const { UA_OGL_FLAWS } = await import('./module/helpers/flaws.mjs');
-    const { OGL_SUPPLEMENT_FEATS } = await import('./module/helpers/supplement-feats.mjs');
     const featsDb = await openFreshDb(path.join(basePath, 'srd-feats'));
     const rawFeats = readJson('raw_feats.json');
     batch = featsDb.batch();
@@ -591,45 +589,8 @@ async function packData() {
         batch.put(`!items!${item._id}`, JSON.stringify(item));
         featCount++;
     }
-    let flawCount = 0;
-    for (const flaw of UA_OGL_FLAWS) {
-        if (seenFeatNames.has(flaw.name.toLowerCase())) continue;
-        const item = {
-            _id: generateId(), name: flaw.name, type: "feat", img: compendiumImageFor("feats", flaw),
-            system: {
-                description: flaw.description, source: flaw.source,
-                featType: "flaw", prerequisites: flaw.prerequisites,
-                activation: { type: "", cost: 1 }, duration: { value: "", units: "" },
-                range: { value: null, units: "" }, target: { value: "", type: "" },
-                uses: { value: 0, max: 0, per: "" }, actionType: "", attackBonus: "",
-                damage: { parts: [] }, save: { ability: "", dc: null }, critical: { range: 20, multiplier: 2 },
-                quantity: 1, weight: 0, price: 0, identified: true
-            }
-        };
-        batch.put(`!items!${item._id}`, JSON.stringify(item));
-        flawCount++;
-    }
-    let supplementCount = 0;
-    for (const feat of OGL_SUPPLEMENT_FEATS) {
-        if (seenFeatNames.has(feat.name.toLowerCase())) continue;
-        const item = {
-            _id: generateId(), name: feat.name, type: "feat", img: compendiumImageFor("feats", feat),
-            system: {
-                description: feat.description, source: feat.source,
-                featType: feat.featType, prerequisites: feat.prerequisites,
-                activation: { type: "", cost: 1 }, duration: { value: "", units: "" },
-                range: { value: null, units: "" }, target: { value: "", type: "" },
-                uses: { value: 0, max: 0, per: "" }, actionType: "", attackBonus: "",
-                damage: { parts: [] }, save: { ability: "", dc: null }, critical: { range: 20, multiplier: 2 },
-                quantity: 1, weight: 0, price: 0, identified: true
-            }
-        };
-        seenFeatNames.add(feat.name.toLowerCase());
-        batch.put(`!items!${item._id}`, JSON.stringify(item));
-        supplementCount++;
-    }
     await batch.write(); await featsDb.close();
-    console.log(`  ${featCount} feats, ${flawCount} UA OGL flaws, and ${supplementCount} supplement feats packed (${featCount + flawCount + supplementCount} total).`);
+    console.log(`  ${featCount} SRD feats packed.`);
     if (featsOnly) {
         console.log("\n✅ Feats compendium packed successfully!");
         return;
@@ -731,9 +692,7 @@ async function packData() {
     console.log("Packing Classes...");
     const { parseClassProgressionTables } = await import('./module/helpers/progression-rules.mjs');
     const { getStartingGoldSpec } = await import('./module/helpers/starting-gold.mjs');
-    const { SRD_VARIANT_CLASSES, deriveVariantSpellProgression } = await import('./module/helpers/srd-variant-classes.mjs');
     const { getDomainAllowanceForClass } = await import('./module/helpers/domains.mjs');
-    const { SPECIAL_CASE_CLASSES, specialClassItemData } = await import('./module/helpers/special-classes.mjs');
     const classesDb = await openFreshDb(path.join(basePath, 'srd-classes'));
     const rawClasses = readJson('raw_classes.json');
     batch = classesDb.batch();
@@ -783,71 +742,8 @@ async function packData() {
         };
         batch.put(`!items!${item._id}`, JSON.stringify(item));
     }
-    let variantCount = 0;
-    for (const vc of SRD_VARIANT_CLASSES) {
-        if (seenClassNames.has(vc.name.toLowerCase())) continue;
-        seenClassNames.add(vc.name.toLowerCase());
-        const sc = vc.spellcasting || { type: "none", ability: "" };
-        const baseProg = sc.inheritProgressionFrom
-            ? baseSpellProgressions.get(String(sc.inheritProgressionFrom).toLowerCase()) || {}
-            : {};
-        const derivedProg = deriveVariantSpellProgression(baseProg, sc.spellSlotDelta || 0);
-        const item = {
-            _id: generateId(),
-            name: vc.name,
-            type: "class",
-            img: compendiumImageFor("classes", vc),
-            system: {
-                description: vc.description || "",
-                source: vc.source || "SRD 3.5 Unearthed Arcana",
-                classType: "base, variant",
-                isVariant: true,
-                variantOf: vc.variantOf || "",
-                startingGold: vc.startingGold || getStartingGoldSpec(vc.variantOf || vc.name).formula,
-                level: 0,
-                hitDie: vc.hitDie || "d8",
-                bab: vc.bab || "med",
-                saves: vc.saves || { fort: "low", ref: "low", will: "low" },
-                skillRanksPerLevel: vc.skillRanksPerLevel ?? 2,
-                classSkills: Array.isArray(vc.classSkills) ? [...vc.classSkills] : [],
-                requirements: {
-                    req_base_attack_bonus: "",
-                    req_feat: "",
-                    req_race: "",
-                    req_skill: "",
-                    req_alignment: vc.alignment || "",
-                    req_spells: "",
-                    req_special: "",
-                    req_languages: "",
-                    req_psionics: "",
-                    req_weapon_proficiency: "",
-                    req_epic_feat: ""
-                },
-                featuresByLevel: vc.featuresByLevel || {},
-                spellcasting: {
-                    type: sc.type || "none",
-                    ability: sc.ability || "",
-                    spellLists: sc.spellLists || "",
-                    domainSlots: Number(sc.domainSlots) || 0,
-                    customSpells: Array.isArray(sc.customSpells) ? sc.customSpells : [],
-                    progression: derivedProg,
-                },
-                quantity: 1, weight: 0, price: 0, identified: true
-            }
-        };
-        batch.put(`!items!${item._id}`, JSON.stringify(item));
-        variantCount++;
-    }
-    let specialCount = 0;
-    for (const entry of SPECIAL_CASE_CLASSES) {
-        if (seenClassNames.has(entry.name.toLowerCase())) continue;
-        seenClassNames.add(entry.name.toLowerCase());
-        const item = specialClassItemData(entry, generateId());
-        batch.put(`!items!${item._id}`, JSON.stringify(item));
-        specialCount++;
-    }
     await batch.write(); await classesDb.close();
-    console.log(`  ${rawClasses.length} classes, ${variantCount} UA variant classes, and ${specialCount} special-case classes packed (${rawClasses.length + variantCount + specialCount} total).`);
+    console.log(`  ${rawClasses.length} SRD classes packed.`);
     if (classesOnly) {
         console.log("\n✅ Classes compendium packed successfully!");
         return;

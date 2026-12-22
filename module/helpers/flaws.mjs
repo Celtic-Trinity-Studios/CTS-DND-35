@@ -1,145 +1,22 @@
 /**
- * Unearthed Arcana (OGL 1.0a) character flaw definitions and pure helpers.
- *
- * Open Game Content notice:
- * Unearthed Arcana, Copyright 2004, Wizards of the Coast, Inc.;
- * Authors Andy Collins, Jesse Decker, David Noonan, Rich Redman.
+ * Flaw names the sheet can recognize after a private-table import.
+ * Full flaw writeups are not shipped with the system.
  */
 
 export const UA_OGL_FLAWS = Object.freeze([
-  {
-    name: "Feeble",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "−2 penalty on Strength-, Dexterity-, and Constitution-based ability checks and skill checks.",
-    description:
-      "<p>You are unathletic and uncoordinated.</p>" +
-      "<p><strong>Effect:</strong> You take a &minus;2 penalty on Strength-, Dexterity-, and Constitution-based ability checks and skill checks.</p>",
-  },
-  {
-    name: "Frail",
-    featType: "flaw",
-    prerequisites: "1st level only, Con 4",
-    source: "Unearthed Arcana (OGL)",
-    summary: "Subtract 1 from the hit points you gain at each level (minimum 0 gained).",
-    description:
-      "<p>You are thin and weak of frame.</p>" +
-      "<p><strong>Effect:</strong> Subtract 1 from the number of hit points you gain at each level. This flaw can reduce the number of hit points you gain to 0 (but not below).</p>" +
-      "<p><strong>Special:</strong> You must have a Constitution of 4 or higher to take this flaw.</p>",
-  },
-  {
-    name: "Inattentive",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "−4 penalty on Listen and Spot checks.",
-    description:
-      "<p>You are particularly unaware of your surroundings.</p>" +
-      "<p><strong>Effect:</strong> You take a &minus;4 penalty on Listen checks and Spot checks.</p>",
-  },
-  {
-    name: "Meager Fortitude",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "−3 penalty on Fortitude saves.",
-    description:
-      "<p>You are sickly and weak of stomach.</p>" +
-      "<p><strong>Effect:</strong> You take a &minus;3 penalty on Fortitude saves.</p>",
-  },
-  {
-    name: "Murky-Eyed",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "Roll concealment miss chance twice; if either indicates a miss, the attack fails.",
-    description:
-      "<p>Your vision is obscured.</p>" +
-      "<p><strong>Effect:</strong> In combat, every time you attack an opponent that has concealment, roll your miss chance twice. If either or both results indicate that you miss, your attack fails.</p>",
-  },
-  {
-    name: "Noncombatant",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "−2 penalty on all melee attack rolls.",
-    description:
-      "<p>You are relatively inept at melee combat.</p>" +
-      "<p><strong>Effect:</strong> You take a &minus;2 penalty on all melee attack rolls.</p>",
-  },
-  {
-    name: "Pathetic",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "Reduce one of your ability scores by 2 (total ability modifiers must be below +8).",
-    description:
-      "<p>You are weaker in an attribute than you should be.</p>" +
-      "<p><strong>Effect:</strong> Reduce one of your ability scores by 2. (Apply the &minus;2 reduction to your chosen ability score on the character sheet or record it in the Choice field.)</p>" +
-      "<p><strong>Special:</strong> You cannot take this flaw if the total of your ability modifiers is 8 or higher.</p>",
-  },
-  {
-    name: "Poor Reflexes",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "−3 penalty on Reflex saves.",
-    description:
-      "<p>You often zig when you should have zagged.</p>" +
-      "<p><strong>Effect:</strong> You take a &minus;3 penalty on Reflex saves.</p>",
-  },
-  {
-    name: "Shaky",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "−2 penalty on all ranged attack rolls.",
-    description:
-      "<p>You are relatively poor at ranged combat.</p>" +
-      "<p><strong>Effect:</strong> You take a &minus;2 penalty on all ranged attack rolls.</p>",
-  },
-  {
-    name: "Slow",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "Base land speed is halved (rounded down to the nearest 5-foot interval).",
-    description:
-      "<p>You move exceptionally slowly.</p>" +
-      "<p><strong>Effect:</strong> Your base land speed is halved (round down to the nearest 5-foot interval).</p>" +
-      "<p><strong>Special:</strong> You must have a base land speed of at least 20 feet to take this flaw.</p>",
-  },
-  {
-    name: "Unreactive",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "−6 penalty on initiative checks.",
-    description:
-      "<p>You are slow to react to danger.</p>" +
-      "<p><strong>Effect:</strong> You take a &minus;6 penalty on initiative checks.</p>",
-  },
-  {
-    name: "Vulnerable",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "−1 penalty to Armor Class.",
-    description:
-      "<p>You are not good at defending yourself.</p>" +
-      "<p><strong>Effect:</strong> You take a &minus;1 penalty to Armor Class.</p>",
-  },
-  {
-    name: "Weak Will",
-    featType: "flaw",
-    prerequisites: "1st level only",
-    source: "Unearthed Arcana (OGL)",
-    summary: "−3 penalty on Will saves.",
-    description:
-      "<p>You are highly suggestible and easily duped.</p>" +
-      "<p><strong>Effect:</strong> You take a &minus;3 penalty on Will saves.</p>",
-  },
+  { name: "Feeble", featType: "flaw" },
+  { name: "Frail", featType: "flaw" },
+  { name: "Inattentive", featType: "flaw" },
+  { name: "Meager Fortitude", featType: "flaw" },
+  { name: "Murky-Eyed", featType: "flaw" },
+  { name: "Noncombatant", featType: "flaw" },
+  { name: "Pathetic", featType: "flaw" },
+  { name: "Poor Reflexes", featType: "flaw" },
+  { name: "Shaky", featType: "flaw" },
+  { name: "Slow", featType: "flaw" },
+  { name: "Unreactive", featType: "flaw" },
+  { name: "Vulnerable", featType: "flaw" },
+  { name: "Weak Will", featType: "flaw" },
 ]);
 
 const FLAW_TYPE_RX = /(?:^|,\s*)flaw(?:\s*,|$)/i;
