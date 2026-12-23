@@ -71,6 +71,13 @@ import {
   STARTING_GEAR_TYPES
 } from "../helpers/starting-equipment.mjs";
 import { baseWeaponName, canonicalWeaponSize, weaponDamageFormula } from "../helpers/item-wizard-data.mjs";
+import {
+  appendMissingClassWeapons,
+  buildClassWeaponItem,
+  generatedWeaponKey,
+  grantClassStartingGear,
+  isGeneratedWeaponUuid,
+} from "../helpers/class-starting-gear.mjs";
 import { findBaseWeapon, findBaseWeapons } from "../helpers/weapon-size-sync.mjs";
 import { gpToCp, walletFromCp, walletToCp } from "../utils/currency.mjs";
 import {
@@ -1648,7 +1655,10 @@ export class CharacterWizard extends BaseApplication {
 
   async _revertWizardGear(snapshot) {
     const gear = Array.isArray(snapshot?.gear) ? snapshot.gear : [];
-    if (!gear.length) return;
+    if (!gear.length) {
+      await this.actor.unsetFlag("cts-dnd-35", "classStartingGear");
+      return;
+    }
     const deletes = [];
     for (const row of gear) {
       const byId = row?.id ? this.actor.items.get(row.id) : null;
@@ -1665,6 +1675,7 @@ export class CharacterWizard extends BaseApplication {
       else await item.update({ "system.quantity": previousQty });
     }
     if (deletes.length) await this.actor.deleteEmbeddedDocuments("Item", [...new Set(deletes)]);
+    await this.actor.unsetFlag("cts-dnd-35", "classStartingGear");
   }
 
   async _removeDeselectedWizardItems({ isLevel0 = false, chosenClasses = [] } = {}) {
@@ -1768,9 +1779,22 @@ export class CharacterWizard extends BaseApplication {
     for (const line of this.state.startingPurchases || []) {
       const qty = clampPurchaseQty(line.qty);
       if (!line?.uuid || !qty) continue;
-      const doc = await fromUuid(line.uuid);
-      if (!doc || !STARTING_GEAR_TYPES.includes(doc.type)) continue;
-      const data = doc.toObject();
+      let data = null;
+      if (isGeneratedWeaponUuid(line.uuid)) {
+        const key = generatedWeaponKey(line.uuid);
+        const row = (this.equipmentChoices || []).find((entry) => entry.uuid === line.uuid);
+        data = buildClassWeaponItem({
+          name: row?.name || key,
+          key,
+          masterwork: row?.masterwork === true,
+          equivalent: row?.equivalent || "",
+        }, this._weaponCatalogDocs || []);
+      } else {
+        const doc = await fromUuid(line.uuid);
+        if (!doc || !STARTING_GEAR_TYPES.includes(doc.type)) continue;
+        data = doc.toObject();
+      }
+      if (!data || !STARTING_GEAR_TYPES.includes(data.type)) continue;
       data.system = data.system || {};
       if (data.type === "weapon" && !weaponDamageFormula(data.system)) {
         const catalogRow = this.equipmentChoices.find((entry) => entry.uuid === line.uuid);
@@ -1781,7 +1805,7 @@ export class CharacterWizard extends BaseApplication {
           if (!Number(data.system.weight) && catalogRow.weight) data.system.weight = catalogRow.weight;
           if (catalogRow.damageType) data.system.damageType = catalogRow.damageType;
         } else {
-          const match = await findBaseWeapon(data.name, { excludeUuid: doc.uuid });
+          const match = await findBaseWeapon(data.name, { excludeUuid: line.uuid });
           if (match) {
             data.system.damageFormula = weaponDamageFormula(match.system);
             data.system.damageSize = match.system?.damageSize || match.system?.weaponSize || "med";
@@ -1920,6 +1944,30 @@ export class CharacterWizard extends BaseApplication {
       row.damageType = row.damageType || match.system?.damageType || match.system?.damage?.parts?.[0]?.[1] || "";
       if (!row.weight && Number(match.system?.weight)) row.weight = Number(match.system.weight);
     }
+    await this._loadClassChoices();
+    await this._ensureHydratedClassSystems(this._classUuidsNeedingFullSystem());
+    this._weaponCatalogDocs = mapped
+      .filter((row) => row.type === "weapon")
+      .map((row) => ({
+        name: row.name,
+        type: "weapon",
+        img: row.img,
+        system: {
+          price: row.price,
+          weight: row.weight,
+          damageFormula: row.damageFormula,
+          damageType: row.damageType,
+          weaponSize: row.weaponSize,
+          damageSize: row.damageSize,
+          description: row.description,
+          source: row.source,
+        },
+      }));
+    appendMissingClassWeapons(
+      mapped,
+      (this.classChoices || []).map((choice) => choice.system?.description || choice.description || ""),
+      this._weaponCatalogDocs
+    );
     this.equipmentChoices = mapped.sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -4337,6 +4385,7 @@ export class CharacterWizard extends BaseApplication {
     if ((this.state.startingPurchases || []).length) {
       appliedGear = await this._applyStartingPurchases();
     }
+    appliedGear = appliedGear.concat(await grantClassStartingGear(this.actor));
     if (grantedFeatures.length) {
       const existingFeatureNames = new Set(this.actor.items.filter((i) => i.type === "feature").map((i) => i.name.toLowerCase()));
       const featureItems = [];

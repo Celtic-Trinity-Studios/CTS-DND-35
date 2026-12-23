@@ -934,8 +934,9 @@
           <div class="wizard-inline-actions" style="margin-top:8px;">
             <button type="button" class="cts-btn add-spell">Add</button>
           </div>
-          <div style="margin-top:12px;">
+          <div class="wizard-selected-spells" style="margin-top:12px;">
             <strong>Selected Spells</strong>
+            <div class="wizard-selected-spell-list">
             {{#if selectedSpells.length}}
               {{#each selectedSpells as |spell|}}
               <div class="flexrow" style="align-items:center; margin-top:4px;">
@@ -946,6 +947,7 @@
             {{else}}
               <p class="notes" style="margin:6px 0 0;">No spells selected.</p>
             {{/if}}
+            </div>
           </div>
           {{else}}
           <p class="notes" style="margin-top:8px;">These infusions are added to the character automatically when creation finishes.</p>

@@ -4,6 +4,12 @@
  */
 
 import { getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
+import {
+  appendMissingClassWeapons,
+  buildClassWeaponItem,
+  generatedWeaponKey,
+  isGeneratedWeaponUuid,
+} from "../helpers/class-starting-gear.mjs";
 import { isDomainItem } from "../helpers/domains.mjs";
 import { isFlawItem } from "../helpers/flaws.mjs";
 import { findStackableTargetItem } from "../helpers/loot.mjs";
@@ -113,6 +119,21 @@ export class ActorAddItemDialog extends BaseApplication {
         docs.push(doc);
       }
     }
+    if (this.kind === "gear") {
+      const classDocs = await getCompendiumItemDocuments(game.packs, { itemType: "class", preferredIds: ["cts-dnd-35.srd-classes"] });
+      const weaponDocs = docs.filter((doc) => doc.type === "weapon");
+      const rows = docs.map((doc) => ({ name: doc.name, type: doc.type, uuid: doc.uuid }));
+      appendMissingClassWeapons(
+        rows,
+        classDocs.map((doc) => doc.system?.description || ""),
+        weaponDocs
+      );
+      for (const row of rows) {
+        if (!row.generated || seen.has(`weapon:${String(row.name || "").trim().toLowerCase()}`)) continue;
+        seen.add(`weapon:${String(row.name || "").trim().toLowerCase()}`);
+        docs.push({ uuid: row.uuid, name: row.name, type: "weapon", system: {} });
+      }
+    }
     const allFeatNames = docs.filter((doc) => doc.type === "feat").map((doc) => doc.name);
     this._choices = docs
       .map((doc) => {
@@ -173,6 +194,17 @@ export class ActorAddItemDialog extends BaseApplication {
     if (!this.actor?.isOwner || !canGmOverrideRequirements()) return;
     const uuid = this.activeUuid;
     if (!uuid) return;
+    if (isGeneratedWeaponUuid(uuid)) {
+      const key = generatedWeaponKey(uuid);
+      const weaponDocs = await getCompendiumItemDocuments(game.packs, {
+        itemType: "weapon",
+        preferredIds: ["cts-dnd-35.srd-equipment", "cts-dnd-35.srd-items"],
+      });
+      const data = buildClassWeaponItem({ name: key, key, masterwork: true, equivalent: "" }, weaponDocs, this.actor.system?.traits?.size || "med");
+      await this.actor.createEmbeddedDocuments("Item", [data]);
+      this.close();
+      return;
+    }
     const doc = await fromUuid(uuid);
     if (!doc) {
       ui.notifications?.warn("That item could not be loaded.");

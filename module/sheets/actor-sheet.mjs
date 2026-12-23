@@ -61,8 +61,10 @@ import { findWorldMasterFaction, getFactionSourceUuids, resolveEffectiveFaction 
 import { addActorToFaction } from "../utils/faction-propagation.mjs";
 import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placement.mjs";
 import { PROCEDURES, hasPowerfulBuild, runProcedure } from "../helpers/phb-rest.mjs";
+import { buildManeuverRoll } from "../helpers/combat-maneuvers.mjs";
 import { syncActorRacialTraits } from "../helpers/racial-traits.mjs";
 import { syncActorClassGrants } from "../helpers/class-grants.mjs";
+import { grantClassStartingGear } from "../helpers/class-starting-gear.mjs";
 import { registerCompendiumRaces } from "../helpers/compendium-races.mjs";
 import { canConvertActorType, promptConvertActorType } from "../helpers/actor-type.mjs";
 import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
@@ -163,6 +165,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
           await registerCompendiumRaces();
           await syncActorRacialTraits(this.actor);
           await syncActorClassGrants(this.actor);
+          await grantClassStartingGear(this.actor);
           this.actor.prepareData();
         } catch (err) {
           console.warn("CTS 3.5e SRD | Unable to grant racial traits or class features.", err);
@@ -1738,38 +1741,37 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
   }
 
   async _onManeuver(kind) {
-    const system = this.actor.system;
-    const bab = Math.floor(Number(system.attributes?.bab?.total) || 0);
-    const str = Math.floor(Number(system.abilities?.str?.mod) || 0);
-    const sizeKey = system.traits?.effectiveSize || system.traits?.size || "med";
-    const size = CTSDND35.sizeMods[sizeKey] || CTSDND35.sizeMods.med;
-    const penalty = Math.floor(Number(system.attributes?.attackRollPenalty) || 0);
+    const targetToken = game.user?.targets?.size ? Array.from(game.user.targets)[0] : null;
+    const targetActor = targetToken?.actor ?? null;
+    const built = buildManeuverRoll(kind, this.actor, {
+      targetSize: targetActor?.system?.traits?.effectiveSize || targetActor?.system?.traits?.size || "",
+      targetPowerfulBuild: Boolean(targetActor?.system?.attributes?.powerfulBuild)
+        || hasPowerfulBuild({
+          race: targetActor?.system?.details?.race || "",
+          items: targetActor?.items || [],
+        }),
+      targetName: targetToken?.name || targetActor?.name || "",
+    });
     const speaker = foundry.documents.ChatMessage.getSpeaker({ actor: this.actor });
     const rolls = [];
     const lines = [];
-    if (kind === "bullrush") {
-      const roll = new foundry.dice.Roll(`1d20 + ${str + (size.grapple || 0)}`);
+    const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
+    for (const row of built.rolls) {
+      const roll = new foundry.dice.Roll(row.formula);
       await roll.evaluate();
       rolls.push(roll);
-      lines.push(`Bull rush (opposed Strength): <strong>${roll.total}</strong>`);
-    } else {
-      const attack = new foundry.dice.Roll(`1d20 + ${bab + str + (size.attack || 0) - penalty}`);
-      await attack.evaluate();
-      rolls.push(attack);
-      const label = kind === "trip" ? "Trip touch" : kind === "disarm" ? "Disarm" : "Sunder";
-      lines.push(`${label}: <strong>${attack.total}</strong>`);
-      if (kind === "trip") {
-        const oppose = new foundry.dice.Roll(`1d20 + ${str + (size.grapple || 0)}`);
-        await oppose.evaluate();
-        rolls.push(oppose);
-        lines.push(`Opposed Strength: <strong>${oppose.total}</strong>`);
-      }
+      const die = roll.dice?.[0]?.total;
+      const dieText = Number.isFinite(die) ? `d20: ${die}, ` : "";
+      lines.push(`${esc(row.label)}: <strong>${roll.total}</strong> (${dieText}${esc(row.formula)})`);
+      lines.push(`<span class="notes">${esc(row.breakdown)}</span>`);
     }
+    for (const note of built.notes) lines.push(`<span class="notes">${esc(note)}</span>`);
+    const title = kind === "bullrush" ? "Bull rush" : kind.charAt(0).toUpperCase() + kind.slice(1);
     return foundry.documents.ChatMessage.create({
       speaker,
       rolls,
-      flavor: kind,
-      content: `<div class="cts-dnd-35 chat-card"><h3>${kind}</h3>${lines.map((line) => `<p>${line}</p>`).join("")}</div>`,
+      flavor: title,
+      content: `<div class="cts-dnd-35 chat-card"><h3>${esc(title)}</h3>${lines.map((line) => `<p>${line}</p>`).join("")}</div>`,
     });
   }
 

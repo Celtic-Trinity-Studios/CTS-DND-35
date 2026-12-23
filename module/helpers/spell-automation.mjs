@@ -1394,3 +1394,30 @@ export function formatModifierSummary(modifiers = {}, modifierTypes = {}) {
   }
   return out;
 }
+
+/**
+ * True when a creature belongs to the party side: Party folder, player-owned
+ * character, or a friendly token. Hostile disposition alone is not enough,
+ * because many tables leave every token hostile.
+ * @param {{ type?: string, hasPlayerOwner?: boolean, folderName?: string, disposition?: number }} [creature]
+ * @returns {boolean}
+ */
+export function creatureIsPartySide(creature = {}) {
+  const folder = String(creature.folderName ?? "").trim().toLowerCase();
+  if (folder === "party") return true;
+  if (String(creature.type ?? "") === "character" && creature.hasPlayerOwner) return true;
+  return Number(creature.disposition) === 1;
+}
+
+/**
+ * Detrimental debuffs and conditions with no damage. Damaging area spells such
+ * as Fireball stay able to affect the party.
+ * @param {object | null | undefined} plan
+ * @returns {boolean}
+ */
+export function spellSkipsPartyDebuff(plan) {
+  if (!plan || plan.isHarmless || !plan.isHostile) return false;
+  if (plan.damage?.formula) return false;
+  if (plan.heal?.formula) return false;
+  return Boolean(plan.buff || (Array.isArray(plan.conditions) && plan.conditions.length));
+}

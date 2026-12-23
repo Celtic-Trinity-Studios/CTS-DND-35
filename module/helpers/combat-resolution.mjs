@@ -6,7 +6,7 @@
 import { applyEnergyToDamage, buildWeaponDerived } from "./combat-rules.mjs";
 import { CTSDND35 } from "./config.mjs";
 import { applyDamageReduction, sneakDiceForClasses } from "./open-rules.mjs";
-import { critImmuneType } from "./phb-rest.mjs";
+import { critImmuneType, hasPowerfulBuild } from "./phb-rest.mjs";
 import { getSizeMods } from "./size-rules.mjs";
 import { computeVitalityFromHp } from "./status-effects.mjs";
 import { buildCriticalDamageFormula } from "./house-rules.mjs";
@@ -405,6 +405,10 @@ function buildUnarmedDerived(actor) {
     flurry: Boolean(attrs.combat?.flurry),
     underwater: Boolean(attrs.combat?.underwater),
     sizeKey,
+    powerfulBuild: hasPowerfulBuild({
+      race: systemData.details?.race || "",
+      items,
+    }),
     critImmune: false,
     twf: resolveTwf(items, feats),
   });

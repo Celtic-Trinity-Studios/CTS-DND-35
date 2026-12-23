@@ -31,9 +31,11 @@ import {
 import {
   buildSpellBuffPayload,
   computeHealingApplication,
+  creatureIsPartySide,
   formatModifierSummary,
   gridSizeForSizeKey,
   resolveSpellAutomation,
+  spellSkipsPartyDebuff,
 } from "../helpers/spell-automation.mjs";
 import { executeApplyDamage } from "../utils/combat-damage.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
@@ -780,14 +782,26 @@ export async function applySpellAutomation({
     resolvedTargets = [{ actor: caster, token: casterToken }];
   }
 
+  let skippedParty = 0;
+  if (hasArea && spellSkipsPartyDebuff(plan) && creatureIsPartySide(_partySideInfo(caster, casterToken))) {
+    const kept = [];
+    for (const entry of resolvedTargets) {
+      if (creatureIsPartySide(_partySideInfo(entry.actor, entry.token))) skippedParty += 1;
+      else kept.push(entry);
+    }
+    resolvedTargets = kept;
+  }
+
   if (!resolvedTargets.length) {
     const encoded = _encodePayload(basePayload);
     const btn = encoded
       ? ` <button type="button" class="cts-spell-auto-btn cts-sa-apply-selected" data-cts-spell-payload="${encoded}">Apply to Selected Token</button>`
       : "";
-    const emptyMsg = hasArea
-      ? "No creatures in the spell's area — nothing was applied automatically."
-      : "No target selected — nothing was applied automatically.";
+    const emptyMsg = skippedParty
+      ? "Party members in the area were left unaffected."
+      : hasArea
+        ? "No creatures in the spell's area — nothing was applied automatically."
+        : "No target selected — nothing was applied automatically.";
     lines.push(`<div class="cts-spell-auto-box">${emptyMsg}${btn}</div>`);
     return { enabled: true, lines, notes, rolls };
   }
@@ -848,6 +862,9 @@ export async function applySpellAutomation({
   if (targetLines.length) {
     lines.push(`<div class="cts-spell-auto-box"><ul class="cts-spell-auto-list">${targetLines.join("")}</ul></div>`);
   }
+  if (skippedParty) {
+    lines.push(`<span class="notes">Party members in the area were left unaffected.</span>`);
+  }
 
   if (plan.notes?.length && !resolvedBuff) {
     for (const n of plan.notes) {
@@ -858,6 +875,24 @@ export async function applySpellAutomation({
   }
 
   return { enabled: true, lines, notes, rolls };
+}
+
+/**
+ * Party-side facts for a caster or target. Unlinked tokens read folder and
+ * ownership from the world actor, and disposition from the placed token.
+ * @param {Actor | null | undefined} actor
+ * @param {Token | null | undefined} token
+ */
+function _partySideInfo(actor, token) {
+  const actorId = token?.document?.actorId ?? actor?.id ?? null;
+  const base = (actorId && globalThis.game?.actors?.get?.(actorId)) || actor;
+  const disposition = token?.document?.disposition ?? token?.disposition ?? base?.prototypeToken?.disposition;
+  return {
+    type: base?.type ?? actor?.type ?? "",
+    hasPlayerOwner: Boolean(base?.hasPlayerOwner ?? actor?.hasPlayerOwner),
+    folderName: base?.folder?.name ?? actor?.folder?.name ?? "",
+    disposition,
+  };
 }
 
 function _collectWorldActors() {

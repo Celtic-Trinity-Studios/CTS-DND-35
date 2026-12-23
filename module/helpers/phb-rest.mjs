@@ -5,6 +5,7 @@
 
 import { BASE_SIZE_ORDER, getSizeIndex, getSizeKey, scaleDamageDie } from "./size-rules.mjs";
 import { bestSkillTotalForParent } from "./skill-specialties.mjs";
+import { racialProfile } from "./racial-traits.mjs";
 
 const SIZE_ORDER = BASE_SIZE_ORDER;
 
@@ -76,7 +77,11 @@ function itemTraitText(item) {
  * @param {{ race?: string, items?: Iterable<object> }} [source]
  */
 export function hasPowerfulBuild({ race = "", items = [] } = {}) {
-  if (POWERFUL_BUILD_RACE.test(String(race || "").trim())) return true;
+  const raceLabel = String(race || "").trim();
+  if (POWERFUL_BUILD_RACE.test(raceLabel)) return true;
+  if (raceLabel && racialProfile(raceLabel).traits.some((trait) => POWERFUL_BUILD_TRAIT.test(`${trait.name} ${trait.description}`))) {
+    return true;
+  }
   for (const item of items || []) {
     const type = String(item?.type || "");
     if (type && !["race", "feat", "feature", "buff"].includes(type)) continue;

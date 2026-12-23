@@ -9,6 +9,14 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.19.0] — 2026-12-23
+
+- Trip, disarm, sunder, and bull rush include size, weapon grip, and Powerful Build. Disarm uses the size difference against the targeted creature. The chat card shows the d20 and each modifier.
+- Powerful Build is recognized from the race, the racial trait, or the race writeup, and a weapon one size larger is still used without the size penalty.
+- A class that begins play with specific weapons grants those weapons when the character is created or the sheet is opened. The starting merchant lists those weapons when they are missing from the catalog.
+- An area spell that applies a debuff or condition and deals no damage leaves party members unaffected. Damaging area spells still affect every creature in the area.
+- The selected-spells list in the character wizard and the level-up wizard scrolls when the list is long.
+
 ## [0.18.0] — 2026-12-22
 
 - Imported spellcasting classes show their spells in the character wizard and on the class tab.

@@ -129,6 +129,7 @@ export class CTSDND35Actor extends Actor {
     systemData.attributes.init ??= { value: 0, bonus: 0, effectBonus: 0, total: 0 };
     systemData.attributes.bab ??= { value: 0, total: 0, attackPenalty: 0, effectBonus: 0 };
     systemData.attributes.grapple ??= { value: 0, total: 0, effectBonus: 0 };
+    systemData.attributes.powerfulBuild ??= false;
     systemData.attributes.sr ??= { value: 0, formula: "" };
     systemData.attributes.speed ??= {};
     systemData.attributes.speed.land ??= { base: 30, total: 30, effectBonus: 0 };
@@ -1311,6 +1312,7 @@ export class CTSDND35Actor extends Actor {
       race: systemData.details?.race || "",
       items: this.items,
     });
+    systemData.attributes.powerfulBuild = powerfulBuild;
     const grappleSizeKey = powerfulBuild
       ? getSizeKey(getSizeIndex(sizeKey) + 1)
       : sizeKey;

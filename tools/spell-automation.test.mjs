@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import {
   buildSpellBuffPayload,
   computeHealingApplication,
+  creatureIsPartySide,
   formatModifierSummary,
   gridSizeForSizeKey,
   normalizeSpellName,
   resolveBuffModifierTypes,
   resolveSpellAutomation,
+  spellSkipsPartyDebuff,
 } from "../module/helpers/spell-automation.mjs";
 import { DEFAULT_HOUSE_RULES, RAW_D35_RULES, normalizeHouseRules } from "../module/helpers/house-rules.mjs";
 
@@ -343,5 +345,24 @@ const invocationAlias = resolveSpellAutomation({
 }, 3);
 assert.ok(invocationAlias);
 assert.equal(invocationAlias.spellKey, "walk unseen");
+
+assert.equal(creatureIsPartySide({ folderName: "Party", type: "character", disposition: -1 }), true);
+assert.equal(creatureIsPartySide({ type: "character", hasPlayerOwner: true, disposition: -1 }), true);
+assert.equal(creatureIsPartySide({ type: "npc", disposition: 1 }), true);
+assert.equal(creatureIsPartySide({ type: "npc", disposition: -1 }), false);
+assert.equal(creatureIsPartySide({ type: "character", hasPlayerOwner: false, disposition: -1 }), false);
+
+const banePlan = resolveSpellAutomation({ name: "Bane", system: { duration: "1 min./level" } }, 1);
+assert.equal(spellSkipsPartyDebuff(banePlan), true);
+const fireballPlan = resolveSpellAutomation({
+  name: "Fireball",
+  system: {
+    duration: "Instantaneous",
+    description: "<p>A fireball deals 1d6 points of fire damage per caster level.</p>",
+  },
+}, 5);
+assert.ok(fireballPlan?.damage?.formula);
+assert.equal(spellSkipsPartyDebuff(fireballPlan), false);
+assert.equal(spellSkipsPartyDebuff(resolveSpellAutomation({ name: "Bless", system: { duration: "1 min./level" } }, 1)), false);
 
 console.log("spell-automation tests passed");
