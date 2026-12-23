@@ -13,6 +13,7 @@ import { processCritFumbleTurnStart } from "../utils/crit-fumble-effects.mjs";
 import { registerMoveRangeHooks } from "./token-movement-range.mjs";
 import { registerTargetRingHooks } from "./token-target-ring.mjs";
 import { registerCursorDistanceHooks } from "./token-cursor-distance.mjs";
+import { registerBlindSpotHooks } from "./token-blind-spot.mjs";
 
 function drawThreat(token) {
   let show = true;
@@ -463,6 +464,7 @@ export function registerTokenCombatHooks() {
   registerMoveRangeHooks();
   registerTargetRingHooks();
   registerCursorDistanceHooks();
+  registerBlindSpotHooks();
 
   Hooks.on("preCreateToken", (tokenDoc) => {
     const actor = tokenDoc.actor;

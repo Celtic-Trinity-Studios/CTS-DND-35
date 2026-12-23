@@ -58,7 +58,15 @@ import {
   infusionCastNeedsGearChoice,
   promptInfusionGearChoice,
 } from "../hooks/infusion-cast.mjs";
-import { effectiveItemEnhancement, itemCanHaveStatuses, itemHasInfusionChoice, itemHasStatus, normalizeItemStatuses } from "../helpers/item-status.mjs";
+import {
+  armorCheckPenaltyBaseMagnitude,
+  armorSpellFailurePercent,
+  effectiveItemEnhancement,
+  itemCanHaveStatuses,
+  itemHasInfusionChoice,
+  itemHasStatus,
+  normalizeItemStatuses,
+} from "../helpers/item-status.mjs";
 import { postWarlockBlastChat, resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
 import { isWarlockBlastName, warlockBlastDisplayName, warlockSpellCastKind } from "../helpers/warlock-blast.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
@@ -160,12 +168,8 @@ export class CTSDND35Item extends Item {
       systemData.enhancement ??= 0;
       systemData.armorType ??= "light";
       if (systemData.speedPenalty === undefined) systemData.speedPenalty = null;
-      if (systemData.checkPenalty == null || systemData.checkPenalty === "") {
-        systemData.checkPenalty = systemData.acp ?? 0;
-      }
-      if (systemData.arcaneSpellFailure == null || systemData.arcaneSpellFailure === "") {
-        systemData.arcaneSpellFailure = systemData.spellFailure ?? 0;
-      }
+      systemData.checkPenalty = armorCheckPenaltyBaseMagnitude(systemData);
+      systemData.arcaneSpellFailure = armorSpellFailurePercent(systemData);
     }
 
     if (["weapon", "equipment", "consumable"].includes(itemData.type)) {

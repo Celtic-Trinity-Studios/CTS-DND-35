@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   armorCheckPenaltyMagnitude,
   armorPieceAcBonus,
+  armorSpellFailurePercent,
   effectiveItemEnhancement,
   normalizeItemStatuses,
   removeItemStatus,
@@ -42,6 +43,11 @@ assert.equal(removeItemStatus(broken, "br").some((status) => status.key === "bro
 
 assert.equal(armorPieceAcBonus({ acBonus: 5, enhancement: 1, statuses: [{ key: "broken", label: "Broken" }] }), 3);
 assert.equal(armorCheckPenaltyMagnitude({ checkPenalty: -4, statuses: [{ key: "broken", label: "Broken" }] }), 8);
+assert.equal(armorCheckPenaltyMagnitude({ acp: -2 }), 2);
+assert.equal(armorCheckPenaltyMagnitude({ checkPenalty: 0, acp: -2 }), 2);
+assert.equal(armorCheckPenaltyMagnitude({ checkPenalty: 2, acp: -2 }), 2);
+assert.equal(armorSpellFailurePercent({ spellFailure: 20 }), 20);
+assert.equal(armorSpellFailurePercent({ arcaneSpellFailure: 0, spellFailure: 20 }), 20);
 
 const lesser = { name: "Armor Enhancement, Lesser" };
 assert.equal(infusionNeedsChoice(lesser), true);

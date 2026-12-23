@@ -56,6 +56,7 @@ import { refreshAllTargetRings } from "./hooks/token-target-ring.mjs";
 import {
   ATTACK_HOTKEY,
   CAST_HOTKEY,
+  migrateCanvasMovementHotkeys,
   migrateCharacterSheetOffCastHotkey,
 } from "./helpers/canvas-hotkeys.mjs";
 import { refreshCursorDistance } from "./hooks/token-cursor-distance.mjs";
@@ -555,6 +556,15 @@ Hooks.once("init", function () {
     onChange: () => refreshAllTargetRings(),
   });
 
+  game.settings.register("cts-dnd-35", "showBlindSpot", {
+    name: "Show token blind spot on hover",
+    hint: "Highlights the rear squares of a hovered token. Facing follows token rotation. If the target is denied Dex, every nearby square is marked instead.",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: true,
+  });
+
   game.settings.register("cts-dnd-35", "showCursorDistance", {
     name: "Show distance under cursor",
     hint: "Displays the distance from your selected token directly beneath the mouse cursor as you move across the canvas.",
@@ -937,6 +947,11 @@ Hooks.once("ready", async function () {
     await migrateCharacterSheetOffCastHotkey();
   } catch (err) {
     console.warn("CTS 3.5e SRD | Unable to move the character sheet hotkey off C.", err);
+  }
+  try {
+    await migrateCanvasMovementHotkeys();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Unable to move token hotkeys off WASD.", err);
   }
 
   CONFIG.Item.typeLabels = foundry.utils.mergeObject(CONFIG.Item.typeLabels ?? {}, {

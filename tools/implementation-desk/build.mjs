@@ -140,12 +140,19 @@ const CATEGORIES = [
     blurb: "Expanded Psionics Handbook. Off the main count until you include it.",
   },
   {
+    id: "house",
+    group: "Play",
+    short: "House rules",
+    title: "House rules and later features",
+    blurb: "Warlock, artificer, incarnum, the Update Log, and the other later play features.",
+  },
+  {
     id: "books",
     group: "Optional",
     parked: true,
     short: "Other books",
     title: "Other books",
-    blurb: "Epic, incarnum, the Tomes, and setting books. Listed here and left off the main count. Include one only if you mean to test it.",
+    blurb: "Epic, the Tomes, and setting books. Listed here and left off the main count. Include one only if you mean to test it.",
   },
 ];
 
@@ -244,6 +251,7 @@ const SECTION_CATEGORY = {
   16: "place",
   17: "authoring",
   20: "books",
+  21: "house",
 };
 
 function plain(md) {
@@ -393,6 +401,7 @@ const HOW = {
   place: "Use the token or the scene action this row names. Pass when reach, light, cover, or the hazard matches the table.",
   town: "Run the downtime, price, or social check this row names. Pass when the result matches the rule.",
   authoring: "Create or edit the record this row names. Pass when it shows on the sheet or in the compendium the way you entered it.",
+  house: "Open the live world and try the feature this row names. Pass when the screen, the roll, or the saved result matches the note.",
   books: "Out of scope. Leave it parked unless you decide to test a book this system does not claim to support.",
 };
 
@@ -410,6 +419,10 @@ function assign(items) {
     } else {
       item.cat = fallback;
       item.moved = false;
+    }
+    if (item.section === 20 && (item.audit === "present" || item.audit === "partial")) {
+      item.cat = "house";
+      item.moved = true;
     }
     item.roadmap = roadmapOf(item.cat, item.section);
     item.how = HOW[item.cat] || HOW.character;

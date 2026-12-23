@@ -30,10 +30,22 @@ import {
 } from "../helpers/crit-fumble.mjs";
 import { concealmentNote } from "../helpers/lighting.mjs";
 import { detectFlanking } from "../hooks/token-combat.mjs";
+import {
+  applyWindowSneak,
+  sneakAttackEligibility,
+  sneakDiceForActor,
+} from "../helpers/sneak-attack.mjs";
 import { formatCreatureNameHtml, getVisibleCreatureName } from "../hooks/monster-knowledge.mjs";
 import { peekKnowledgeDevotionBonus, resolveKnowledgeDevotion } from "../helpers/knowledge-devotion.mjs";
 import { healingBlastEffect } from "../helpers/special-classes.mjs";
 import { appendWarlockAttacks } from "../helpers/warlock-blast.mjs";
+import {
+  MANEUVER_ACTIONS,
+  buildManeuverRoll,
+  maneuverTargetInfo,
+  postManeuverChat,
+} from "../helpers/combat-maneuvers.mjs";
+import { syncActorClassGrants } from "../helpers/class-grants.mjs";
 import { applyDamageToTarget, applyHealingToTarget, undoDamageOnTarget } from "../utils/combat-damage.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
@@ -117,6 +129,7 @@ export class CombatWindow extends BaseApplication {
       tempDamage: 0,
       acMode: "auto",
       flankingOverride: null, // null = follow auto-detect
+      sneakAttackOverride: null, // null = follow eligibility
       autoApplyDamage: true,
       manualRolls: false,
       manualD20: "",
@@ -163,7 +176,7 @@ export class CombatWindow extends BaseApplication {
    * @param {{ attacker?: Actor, attackerToken?: Token, targetToken?: Token, focus?: boolean }} [opts]
    * @returns {CombatWindow | null}
    */
-  static open({ attacker = null, attackerToken = null, targetToken = undefined, focus = true } = {}) {
+  static async open({ attacker = null, attackerToken = null, targetToken = undefined, focus = true } = {}) {
     let resolvedActor = attacker;
     let resolvedToken = attackerToken;
 
@@ -183,6 +196,15 @@ export class CombatWindow extends BaseApplication {
       return null;
     }
 
+    if (resolvedActor.type === "character" && (resolvedActor.isOwner || game.user?.isGM)) {
+      try {
+        await syncActorClassGrants(resolvedActor);
+        resolvedActor.prepareData?.();
+      } catch (err) {
+        console.warn("CTS 3.5e SRD | Unable to grant class special attacks for the Combat Window.", err);
+      }
+    }
+
     const app = this._instance ?? new CombatWindow();
     this._instance = app;
 
@@ -200,6 +222,7 @@ export class CombatWindow extends BaseApplication {
 
     if (prevAttacker !== app.attackerActorUuid || prevTarget !== app.targetTokenId) {
       app.state.flankingOverride = null;
+      app.state.sneakAttackOverride = null;
     }
 
     app.render(true, { focus });
@@ -270,6 +293,32 @@ export class CombatWindow extends BaseApplication {
     return Boolean(detectFlanking(attackerActor, this._getAttackerToken(), this._getTargetToken()));
   }
 
+  _sneakState(attacker, target, { flanking = false, distanceFt = null, isRanged = false } = {}) {
+    const sneakDice = sneakDiceForActor(attacker);
+    const eligibility = sneakAttackEligibility({
+      attacker,
+      target,
+      attackerToken: this._getAttackerToken(),
+      targetToken: this._getTargetToken(),
+      flanking,
+      distanceFt,
+      isRanged,
+      acMode: this.state.acMode,
+      gridSize: canvas?.grid?.size || 100,
+    });
+    const sneakCanSelect = Boolean(sneakDice && eligibility.eligible);
+    const sneakAttack = sneakCanSelect && (this.state.sneakAttackOverride === null ? true : Boolean(this.state.sneakAttackOverride));
+    return {
+      sneakDice,
+      hasSneakDice: sneakDice > 0,
+      sneakEligible: eligibility.eligible,
+      sneakCanSelect,
+      sneakAttack,
+      sneakReason: eligibility.reason,
+      eligibility,
+    };
+  }
+
   /** @override */
   async getData(options = {}) {
     const context = await super.getData(options);
@@ -303,6 +352,7 @@ export class CombatWindow extends BaseApplication {
 
     const autoFlanking = Boolean(targetToken && detectFlanking(attacker, attackerToken, targetToken));
     const flanking = this.state.flankingOverride !== null ? Boolean(this.state.flankingOverride) : autoFlanking;
+    const sneak = this._sneakState(attacker, target, { flanking, distanceFt });
 
     const readActiveConditions = (act) => {
       const map = act?.system?.details?.status?.conditions ?? {};
@@ -347,7 +397,14 @@ export class CombatWindow extends BaseApplication {
     const tempAttack = Math.floor(Number(this.state.tempAttack) || 0);
     const tempDamage = Math.floor(Number(this.state.tempDamage) || 0);
     const knowledgeDevotionBonus = peekKnowledgeDevotionBonus(attacker, target);
-    const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker)).map((atk) => {
+    attacker.prepareData?.();
+    const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker)).map((rawAtk) => {
+      const atkSneak = this._sneakState(attacker, target, {
+        flanking,
+        distanceFt,
+        isRanged: Boolean(rawAtk.mode?.isRanged),
+      });
+      const atk = applyWindowSneak(rawAtk, { sneakOn: atkSneak.sneakAttack, sneakDice: atkSneak.sneakDice });
       const sheetFlanking = (atk.notes || []).some((n) => String(n).includes("Flanking"));
       const hr = getHouseRules();
       const flankAmt = hr.flankingBonus ?? 2;
@@ -373,6 +430,27 @@ export class CombatWindow extends BaseApplication {
         reachFt: rangeLimit,
         rangeFt: atk.rangeFt ?? null,
         notesText: (atk.notes || []).join(" · "),
+        special: Boolean(atk.special || atk.warlock || (atk.itemType === "attack" && !atk.isUnarmedFallback)),
+      };
+    });
+    const weaponAttacks = attacks.filter((atk) => !atk.special);
+    const specialAttacks = attacks.filter((atk) => atk.special);
+
+    const maneuverOutOfReach = isAttackOutOfReach({
+      isRanged: false,
+      distanceFt,
+      reachFt,
+      rangeFt: null,
+    });
+    const maneuverTarget = maneuverTargetInfo(target, targetToken);
+    const maneuvers = MANEUVER_ACTIONS.map((action) => {
+      const built = buildManeuverRoll(action.kind, attacker, maneuverTarget);
+      const primary = built.rolls?.[0] || {};
+      return {
+        ...action,
+        bonusLabel: formatSigned(primary.bonus || 0),
+        notesText: (built.notes || []).slice(0, 2).join(" · "),
+        outOfReach: maneuverOutOfReach,
       };
     });
 
@@ -402,8 +480,18 @@ export class CombatWindow extends BaseApplication {
       hasDistance: distanceFt !== null,
       flanking,
       autoFlanking,
+      hasSneakDice: sneak.hasSneakDice,
+      sneakDice: sneak.sneakDice,
+      sneakEligible: sneak.sneakEligible,
+      sneakCanSelect: sneak.sneakCanSelect,
+      sneakAttack: sneak.sneakAttack,
+      sneakReason: sneak.sneakReason,
       targetChoices: this._getTargetChoices(attackerToken?.id ?? null),
       attacks,
+      weaponAttacks,
+      specialAttacks,
+      hasWeaponAttacks: weaponAttacks.length > 0,
+      maneuvers,
       lightingNote,
       state: {
         ...this.state,
@@ -509,6 +597,7 @@ export class CombatWindow extends BaseApplication {
       if (doc.id === this.targetTokenId) {
         this.targetTokenId = _resolveDefaultTarget(this.attackerTokenId)?.id ?? null;
         this.state.flankingOverride = null;
+        this.state.sneakAttackOverride = null;
         softRender();
       } else if (doc.id === this.attackerTokenId) {
         this.attackerTokenId = null;
@@ -521,9 +610,11 @@ export class CombatWindow extends BaseApplication {
       if (targeted && token?.id && token.id !== this.attackerTokenId) {
         this.targetTokenId = token.id;
         this.state.flankingOverride = null;
+        this.state.sneakAttackOverride = null;
       } else if (!targeted && token?.id === this.targetTokenId) {
         this.targetTokenId = _resolveDefaultTarget(this.attackerTokenId)?.id ?? null;
         this.state.flankingOverride = null;
+        this.state.sneakAttackOverride = null;
       }
       softRender();
     });
@@ -537,6 +628,7 @@ export class CombatWindow extends BaseApplication {
         this.targetTokenId = _resolveDefaultTarget(token.id)?.id ?? null;
       }
       this.state.flankingOverride = null;
+      this.state.sneakAttackOverride = null;
       softRender();
     });
 
@@ -566,6 +658,7 @@ export class CombatWindow extends BaseApplication {
       const val = String(ev.currentTarget.value || "");
       this.targetTokenId = val || null;
       this.state.flankingOverride = null;
+      this.state.sneakAttackOverride = null;
       this.render(false);
     });
 
@@ -581,11 +674,18 @@ export class CombatWindow extends BaseApplication {
 
     html.on("change", ".cts-cw-ac-mode", (ev) => {
       this.state.acMode = String(ev.currentTarget.value || "auto");
+      this.state.sneakAttackOverride = null;
       this.render(false);
     });
 
     html.on("change", ".cts-cw-flanking", (ev) => {
       this.state.flankingOverride = Boolean(ev.currentTarget.checked);
+      this.state.sneakAttackOverride = null;
+      this.render(false);
+    });
+
+    html.on("change", ".cts-cw-sneak", (ev) => {
+      this.state.sneakAttackOverride = Boolean(ev.currentTarget.checked);
       this.render(false);
     });
 
@@ -625,6 +725,12 @@ export class CombatWindow extends BaseApplication {
       const attackId = ev.currentTarget.dataset.attackId;
       const full = ev.currentTarget.dataset.full === "true";
       await this._executeAttack(attackId, full);
+    });
+
+    html.on("click", ".cts-cw-roll-maneuver", async (ev) => {
+      ev.preventDefault();
+      if (this._rolling) return;
+      await this._executeManeuver(ev.currentTarget.dataset.maneuver);
     });
 
     html.on("click", ".cts-cw-apply-entry", async (ev) => {
@@ -772,6 +878,76 @@ export class CombatWindow extends BaseApplication {
     return { cancelled: false, manual: false, natural, total: res.value };
   }
 
+  async _executeManeuver(kind) {
+    this._rolling = true;
+    try {
+      const attacker = await this._getAttackerActor();
+      if (!attacker) return;
+      if (!attacker.isOwner && !game.user?.isGM) {
+        ui.notifications.warn("You do not have permission to roll attacks for this actor.");
+        return;
+      }
+      const action = MANEUVER_ACTIONS.find((row) => row.kind === kind);
+      if (!action) return;
+
+      const attackerToken = this._getAttackerToken();
+      const targetToken = this._getTargetToken();
+      const reachFt = resolveActorReachFt(attacker);
+      const gridSize = canvas?.grid?.size || 100;
+      const gridDist = Number(canvas?.scene?.grid?.distance) || 5;
+      const distanceFt =
+        attackerToken && targetToken ? tokenDistanceFt(attackerToken, targetToken, gridSize, gridDist) : null;
+      if (
+        isAttackOutOfReach({
+          isRanged: false,
+          distanceFt,
+          reachFt,
+          rangeFt: null,
+        })
+      ) {
+        ui.notifications?.warn(
+          game.i18n?.format?.("CTSDND35.CombatWindow.OutOfReach", {
+            name: action.label,
+            distance: distanceFt,
+            reach: reachFt,
+          }) || `${action.label} is out of reach (${distanceFt} ft away, reach ${reachFt} ft).`,
+        );
+        return;
+      }
+
+      const result = await postManeuverChat(kind, attacker, {
+        targetActor: targetToken?.actor ?? null,
+        targetToken,
+        speakerToken: attackerToken,
+      });
+      const primary = result.rolls?.[0];
+      const targetName = targetToken
+        ? (getVisibleCreatureName(targetToken.actor, { token: targetToken.document ?? targetToken }) || targetToken.name)
+        : "No target";
+      this._pushHistory({
+        id: foundry.utils.randomID(),
+        attackName: result.title,
+        swingLabel: "",
+        targetName,
+        targetTokenId: targetToken?.id ?? null,
+        outcomeClass: "hit",
+        outcomeLabel: "ROLLED",
+        detail: primary ? `${result.title}: ${primary.total}` : result.title,
+        damage: 0,
+        canApply: false,
+        canUndo: false,
+        applied: false,
+        notesText: (result.built?.notes || []).join(" · "),
+      });
+    } catch (err) {
+      console.error("CTS 3.5e SRD | Combat Window maneuver failed.", err);
+      ui.notifications?.warn("Could not roll that special attack.");
+    } finally {
+      this._rolling = false;
+      if (this.rendered) this.render(false);
+    }
+  }
+
   async _executeAttack(attackId, fullAttack = false) {
     this._rolling = true;
     try {
@@ -783,8 +959,8 @@ export class CombatWindow extends BaseApplication {
       }
 
       const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker));
-      const attack = attacks.find((a) => a.id === attackId);
-      if (!attack) return;
+      const rawAttack = attacks.find((a) => a.id === attackId);
+      if (!rawAttack) return;
 
       const attackerToken = this._getAttackerToken();
       const attackerName = attackerToken?.name || attacker.name;
@@ -795,6 +971,13 @@ export class CombatWindow extends BaseApplication {
       const gridDist = Number(canvas?.scene?.grid?.distance) || 5;
       const distanceFt =
         attackerToken && targetToken ? tokenDistanceFt(attackerToken, targetToken, gridSize, gridDist) : null;
+      const flankingNow = this._isFlanking(attacker);
+      const sneakNow = this._sneakState(attacker, target, {
+        flanking: flankingNow,
+        distanceFt,
+        isRanged: Boolean(rawAttack.mode?.isRanged),
+      });
+      const attack = applyWindowSneak(rawAttack, { sneakOn: sneakNow.sneakAttack, sneakDice: sneakNow.sneakDice });
       if (
         isAttackOutOfReach({
           isRanged: Boolean(attack.mode?.isRanged),
@@ -824,7 +1007,7 @@ export class CombatWindow extends BaseApplication {
       const knowledgeDevotion = await resolveKnowledgeDevotion(attacker, target);
       const knowledgeDevotionBonus = Math.max(0, Math.floor(Number(knowledgeDevotion.bonus) || 0));
       const tempDamage = Math.floor(Number(this.state.tempDamage) || 0) + knowledgeDevotionBonus;
-      const flanking = this._isFlanking(attacker);
+      const flanking = flankingNow;
       const sheetFlanking = (attack.notes || []).some((n) => String(n).includes("Flanking"));
       const hr = getHouseRules();
       const flankAmt = hr.flankingBonus ?? 2;
@@ -944,6 +1127,9 @@ export class CombatWindow extends BaseApplication {
         const notes = [];
         if (atkRes.manual) notes.push("Manual d20");
         if (flankBonus) notes.push(`Flanking +${flankBonus}`);
+        if (sneakNow.sneakAttack && attack.sneakDamageFormula) {
+          notes.push(`Sneak attack +${attack.sneakDamageFormula}${sneakNow.sneakReason ? ` (${sneakNow.sneakReason})` : ""}`);
+        }
         if (tempAttack) notes.push(`Mod ${formatSigned(tempAttack)}`);
         if (knowledgeDevotion.note) notes.push(knowledgeDevotion.note);
         if (defense?.concealment > 0 && concealmentRollVal != null) {

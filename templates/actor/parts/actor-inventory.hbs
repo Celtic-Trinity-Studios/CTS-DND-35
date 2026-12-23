@@ -3,6 +3,37 @@
   {{> "systems/cts-dnd-35/templates/actor/parts/actor-gm-add-bar.hbs"}}
   <p class="cts-tab-hint">{{localize "CTSDND35.InventoryDropHint"}} {{localize "CTSDND35.Help.LightNote"}}</p>
 
+  <div class="cts-inventory-load" title="{{localize 'CTSDND35.InventoryLoadHint'}}">
+    <div class="cts-inventory-load-stats">
+      <div class="cts-inventory-load-stat">
+        <div class="cts-inventory-load-label">{{localize "CTSDND35.InventoryLoadCarried"}}</div>
+        <div class="cts-inventory-load-value">{{system.attributes.encumbrance.weightLb}} lb</div>
+      </div>
+      <div class="cts-inventory-load-stat">
+        <div class="cts-inventory-load-label">{{localize "CTSDND35.InventoryLoadBand"}}</div>
+        <div class="cts-inventory-load-value cts-inventory-load-band">{{system.attributes.encumbrance.weightBand}}</div>
+      </div>
+      <div class="cts-inventory-load-stat">
+        <div class="cts-inventory-load-label">{{localize "CTSDND35.InventoryLoadLight"}}</div>
+        <div class="cts-inventory-load-value">{{system.attributes.encumbrance.lightMax}} lb</div>
+      </div>
+      <div class="cts-inventory-load-stat">
+        <div class="cts-inventory-load-label">{{localize "CTSDND35.InventoryLoadMedium"}}</div>
+        <div class="cts-inventory-load-value">{{system.attributes.encumbrance.mediumMax}} lb</div>
+      </div>
+      <div class="cts-inventory-load-stat">
+        <div class="cts-inventory-load-label">{{localize "CTSDND35.InventoryLoadHeavy"}}</div>
+        <div class="cts-inventory-load-value">{{system.attributes.encumbrance.heavyMax}} lb</div>
+      </div>
+    </div>
+    <div class="cts-inventory-load-meter">
+      <div class="cts-inventory-load-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{system.attributes.encumbrance.loadBarPercent}}" title="{{localize 'CTSDND35.InventoryLoadBarHint'}}">
+        <div class="cts-inventory-load-bar-cover" style="width: calc(100% - {{system.attributes.encumbrance.loadBarPercent}}%);"></div>
+      </div>
+      <div class="cts-inventory-load-meter-caption">{{system.attributes.encumbrance.loadPercent}}% {{localize "CTSDND35.InventoryLoadBarCaption"}}</div>
+    </div>
+  </div>
+
   <h3>{{localize "CTSDND35.Weapons"}}</h3>
   <div class="cts-inventory-list">
     {{#each items.weapons}}
@@ -11,9 +42,10 @@
       <span class="item-name item-roll">{{this.name}}</span>
       {{#if this.statusText}}<span class="cts-item-status-badge" title="{{this.statusText}}">{{this.statusText}}</span>{{/if}}
       <span class="cts-inventory-meta" title="{{this.system.derived.damageFormula}}">{{this.system.derived.attackLabel}}</span>
-      <label class="cts-inventory-equip" title="{{localize 'CTSDND35.Equipped'}}">
+      <span class="cts-inventory-weight" title="{{this.weightTitle}}">{{this.weightLabel}}</span>
+      <label class="cts-inventory-equip" title="{{#if this.equippedChecked}}{{localize 'CTSDND35.Equipped'}}{{else}}{{localize 'CTSDND35.NotEquipped'}}{{/if}}">
         <input type="checkbox" class="cts-item-equipped" data-item-id="{{this._id}}" {{#if this.equippedChecked}}checked{{/if}} {{#unless @root.editable}}disabled{{/unless}} />
-        <span>{{localize "CTSDND35.Equipped"}}</span>
+        <span>{{#if this.equippedChecked}}{{localize "CTSDND35.Equipped"}}{{else}}{{localize "CTSDND35.NotEquipped"}}{{/if}}</span>
       </label>
       <span class="cts-line-controls">
         <a class="item-edit" title="{{localize 'CTSDND35.Edit'}}"><i class="fas fa-edit"></i></a>
@@ -32,10 +64,11 @@
       <img class="item-img" src="{{this.img}}" alt="" />
       <span class="item-name item-roll">{{this.name}}</span>
       {{#if this.statusText}}<span class="cts-item-status-badge" title="{{this.statusText}}">{{this.statusText}}</span>{{/if}}
-      <span class="cts-inventory-meta">{{this.system.armorType}} {{#if this.system.acBonus}}+{{this.system.acBonus}} AC{{/if}}</span>
-      <label class="cts-inventory-equip" title="{{localize 'CTSDND35.Equipped'}}">
+      <span class="cts-inventory-meta">{{this.system.armorType}} {{#if this.system.acBonus}}+{{this.system.acBonus}} AC{{/if}}{{#if this.acpMag}} · ACP −{{this.acpMag}}{{/if}}</span>
+      <span class="cts-inventory-weight" title="{{this.weightTitle}}">{{this.weightLabel}}</span>
+      <label class="cts-inventory-equip" title="{{#if this.equippedChecked}}{{localize 'CTSDND35.Equipped'}}{{else}}{{localize 'CTSDND35.NotEquipped'}}{{/if}}">
         <input type="checkbox" class="cts-item-equipped" data-item-id="{{this._id}}" {{#if this.equippedChecked}}checked{{/if}} {{#unless @root.editable}}disabled{{/unless}} />
-        <span>{{localize "CTSDND35.Equipped"}}</span>
+        <span>{{#if this.equippedChecked}}{{localize "CTSDND35.Equipped"}}{{else}}{{localize "CTSDND35.NotEquipped"}}{{/if}}</span>
       </label>
       <span class="cts-line-controls">
         <a class="item-edit" title="{{localize 'CTSDND35.Edit'}}"><i class="fas fa-edit"></i></a>
@@ -56,9 +89,10 @@
       {{#if this.statusText}}<span class="cts-item-status-badge" title="{{this.statusText}}">{{this.statusText}}</span>{{/if}}
       {{#if this.isLightSource}}<span class="cts-inventory-light-badge" title="{{localize 'CTSDND35.TokenLight.InventoryBadge'}}"><i class="fas fa-lightbulb"></i> {{localize "CTSDND35.TokenLight.InventoryBadge"}}</span>{{/if}}
       <span class="cts-inventory-meta">x{{this.system.quantity}}</span>
-      <label class="cts-inventory-equip" title="{{localize 'CTSDND35.Equipped'}}">
+      <span class="cts-inventory-weight" title="{{this.weightTitle}}">{{this.weightLabel}}</span>
+      <label class="cts-inventory-equip" title="{{#if this.equippedChecked}}{{localize 'CTSDND35.Equipped'}}{{else}}{{localize 'CTSDND35.NotEquipped'}}{{/if}}">
         <input type="checkbox" class="cts-item-equipped" data-item-id="{{this._id}}" {{#if this.equippedChecked}}checked{{/if}} {{#unless @root.editable}}disabled{{/unless}} />
-        <span>{{localize "CTSDND35.Equipped"}}</span>
+        <span>{{#if this.equippedChecked}}{{localize "CTSDND35.Equipped"}}{{else}}{{localize "CTSDND35.NotEquipped"}}{{/if}}</span>
       </label>
       <span class="cts-line-controls">
         <a class="item-edit" title="{{localize 'CTSDND35.Edit'}}"><i class="fas fa-edit"></i></a>
@@ -77,6 +111,7 @@
       <img class="item-img" src="{{this.img}}" alt="" />
       <span class="item-name item-roll">{{this.name}}</span>
       <span class="cts-inventory-meta">x{{this.system.quantity}}</span>
+      <span class="cts-inventory-weight" title="{{this.weightTitle}}">{{this.weightLabel}}</span>
       <span class="cts-line-controls">
         <a class="item-edit" title="{{localize 'CTSDND35.Edit'}}"><i class="fas fa-edit"></i></a>
         <a class="item-delete" title="{{localize 'CTSDND35.Delete'}}"><i class="fas fa-trash"></i></a>

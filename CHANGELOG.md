@@ -9,6 +9,16 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.20.0] — 2026-12-23
+
+- Armor check penalties from the equipment list now apply. Chain shirt and the other armors and shields show their penalty in the item wizard, on the inventory line, and on skill totals. Swim takes double that penalty.
+- The Inventory tab says Equipped or Not equipped, shows each item's weight, and shows carried weight, the current load, and the light, medium, and heavy limits. A bar under those numbers fills from green to red as carried weight approaches the heavy-load limit.
+- The Skills tab says whether a check penalty comes from worn armor or from the weight being carried.
+- The Combat window lists weapon attacks separately from special attacks. Trip, disarm, sunder, and bull rush can be rolled from that list.
+- Sneak attack is offered when the attacker is flanking, in the target's rear blind spot, or the target is denied its Dexterity bonus. A ranged sneak attack applies within 30 feet. Hovering a token shows the rear blind spot.
+- Class special attacks appear on the character sheet Attacks list and in the Combat window.
+- Press A to attack and C to cast. If the character sheet was also using C, that shortcut moves to S. Token movement stays on the arrow keys.
+
 ## [0.19.0] — 2026-12-23
 
 - Trip, disarm, sunder, and bull rush include size, weapon grip, and Powerful Build. Disarm uses the size difference against the targeted creature. The chat card shows the d20 and each modifier.

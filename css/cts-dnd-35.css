@@ -4384,6 +4384,81 @@ select.cts-actor-group-filter {
   font-size: 11px;
 }
 
+.cts-inventory-weight {
+  flex: 0 0 auto;
+  min-width: 3.6rem;
+  text-align: right;
+  color: #c7b06a;
+  font-size: 11px;
+}
+
+.cts-inventory-load {
+  margin: 6px 0 12px;
+}
+
+.cts-inventory-load-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cts-inventory-load-stat {
+  background: rgba(23, 30, 52, 0.85);
+  border: 1px solid #7d6a35;
+  border-radius: 6px;
+  padding: 8px 6px 7px;
+  text-align: center;
+}
+
+.cts-inventory-load-label {
+  color: #c7b06a;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  margin-bottom: 4px;
+}
+
+.cts-inventory-load-value {
+  color: #f2ead2;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.cts-inventory-load-band {
+  text-transform: capitalize;
+}
+
+.cts-inventory-load-meter {
+  margin-top: 8px;
+}
+
+.cts-inventory-load-bar {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: linear-gradient(90deg, #2ecc71 0%, #f1c40f 55%, #e74c3c 100%);
+  border: 1px solid #7d6a35;
+}
+
+.cts-inventory-load-bar-cover {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(8, 12, 24, 0.82);
+}
+
+.cts-inventory-load-meter-caption {
+  margin-top: 4px;
+  color: #c7b06a;
+  font-size: 11px;
+  text-align: right;
+}
+
 .cts-inventory-equip {
   display: inline-flex;
   align-items: center;
@@ -5687,6 +5762,8 @@ button.cts-open-system-help {
 .cts-cw-badge.mode-rangedTouch { background: #4a3b7c; }
 .cts-cw-badge.warn { background: #c0392b; }
 .cts-cw-badge.flank { background: #b8860b; }
+.cts-cw-badge.special { background: #4a3b7c; }
+.cts-cw-badge.sneak { background: #7b2d8e; }
 
 .cts-cw-controls {
   display: flex;
@@ -5751,6 +5828,11 @@ button.cts-open-system-help {
   gap: 4px;
   font-size: 12px;
   cursor: pointer;
+}
+
+.cts-cw-check.is-disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .cts-cw-note {

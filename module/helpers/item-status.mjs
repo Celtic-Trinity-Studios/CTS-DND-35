@@ -102,10 +102,42 @@ export function armorPieceAcBonus(system = {}) {
   return Math.floor(bonus / 2);
 }
 
-export function armorCheckPenaltyMagnitude(system = {}) {
-  const raw = Number(system.checkPenalty ?? system.acp ?? 0);
+function numericOrNull(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Read ACP from `checkPenalty`, falling back to pack `acp` when the sheet value is missing or wiped to 0. */
+export function armorCheckPenaltyRaw(system = {}) {
+  const check = numericOrNull(system.checkPenalty);
+  const acp = numericOrNull(system.acp);
+  if (check != null && check !== 0) return check;
+  if (acp != null && acp !== 0) return acp;
+  if (check != null) return check;
+  return acp ?? 0;
+}
+
+export function armorCheckPenaltyBaseMagnitude(system = {}) {
+  const raw = armorCheckPenaltyRaw(system);
   if (!Number.isFinite(raw) || raw === 0) return 0;
-  const mag = Math.abs(raw);
+  return Math.abs(raw);
+}
+
+export function armorSpellFailurePercent(system = {}) {
+  const asf = numericOrNull(system.arcaneSpellFailure);
+  const legacy = numericOrNull(system.spellFailure);
+  let raw = 0;
+  if (asf != null && asf !== 0) raw = asf;
+  else if (legacy != null && legacy !== 0) raw = legacy;
+  else if (asf != null) raw = asf;
+  else raw = legacy ?? 0;
+  return Math.max(0, Math.min(100, Math.floor(raw) || 0));
+}
+
+export function armorCheckPenaltyMagnitude(system = {}) {
+  const mag = armorCheckPenaltyBaseMagnitude(system);
+  if (!mag) return 0;
   return itemHasStatus(system, "broken") ? mag * 2 : mag;
 }
 

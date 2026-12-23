@@ -39,7 +39,7 @@ import {
   specialClassKind,
 } from "../helpers/special-classes.mjs";
 import { grantArtificerInfusions } from "../helpers/artificer-infusions.mjs";
-import { statusSummary } from "../helpers/item-status.mjs";
+import { armorCheckPenaltyBaseMagnitude, statusSummary } from "../helpers/item-status.mjs";
 import { postWarlockBlastChat, resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
 import {
   clampPreparedSpellCount,
@@ -61,7 +61,7 @@ import { findWorldMasterFaction, getFactionSourceUuids, resolveEffectiveFaction 
 import { addActorToFaction } from "../utils/faction-propagation.mjs";
 import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placement.mjs";
 import { PROCEDURES, hasPowerfulBuild, runProcedure } from "../helpers/phb-rest.mjs";
-import { buildManeuverRoll } from "../helpers/combat-maneuvers.mjs";
+import { postManeuverChat } from "../helpers/combat-maneuvers.mjs";
 import { syncActorRacialTraits } from "../helpers/racial-traits.mjs";
 import { syncActorClassGrants } from "../helpers/class-grants.mjs";
 import { grantClassStartingGear } from "../helpers/class-starting-gear.mjs";
@@ -314,6 +314,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         classSkill: skillData.classSkill || false,
         untrained: skillDef.untrained,
         synergy: skillData.synergy || 0,
+        armorCheckPenalty: skillData.armorCheckPenalty || 0,
         take10: skillData.take10 === null ? "—" : (skillData.take10 ?? 0),
         take20: skillData.take20 || 0,
         untrainedBlocked: !!skillData.untrainedBlocked,
@@ -486,6 +487,17 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
           ? equipped !== false && equipped !== "false"
           : equipped === true || equipped === "true";
       i.statusText = statusSummary(item.system).join(", ");
+      if (i.type === "armor") i.acpMag = armorCheckPenaltyBaseMagnitude(item.system);
+      if (["weapon", "armor", "equipment", "consumable"].includes(i.type)) {
+        const weightEach = Math.max(0, Number(i.system?.weight) || 0);
+        const rawQty = i.system?.quantity;
+        const weightQty = rawQty == null || rawQty === "" ? 1 : Math.max(0, Math.floor(Number(rawQty) || 0));
+        i.weightEach = weightEach;
+        i.weightQty = weightQty;
+        i.weightTotal = Math.round(weightEach * weightQty * 10) / 10;
+        i.weightLabel = `${i.weightTotal} lb`;
+        i.weightTitle = weightQty > 1 ? `${weightQty} × ${weightEach} lb` : `${weightEach} lb`;
+      }
       i.isLightSource = Boolean(item.system?.isLightSource);
 
       switch (i.type) {
@@ -1742,37 +1754,11 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
   async _onManeuver(kind) {
     const targetToken = game.user?.targets?.size ? Array.from(game.user.targets)[0] : null;
-    const targetActor = targetToken?.actor ?? null;
-    const built = buildManeuverRoll(kind, this.actor, {
-      targetSize: targetActor?.system?.traits?.effectiveSize || targetActor?.system?.traits?.size || "",
-      targetPowerfulBuild: Boolean(targetActor?.system?.attributes?.powerfulBuild)
-        || hasPowerfulBuild({
-          race: targetActor?.system?.details?.race || "",
-          items: targetActor?.items || [],
-        }),
-      targetName: targetToken?.name || targetActor?.name || "",
+    const result = await postManeuverChat(kind, this.actor, {
+      targetToken,
+      targetActor: targetToken?.actor ?? null,
     });
-    const speaker = foundry.documents.ChatMessage.getSpeaker({ actor: this.actor });
-    const rolls = [];
-    const lines = [];
-    const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
-    for (const row of built.rolls) {
-      const roll = new foundry.dice.Roll(row.formula);
-      await roll.evaluate();
-      rolls.push(roll);
-      const die = roll.dice?.[0]?.total;
-      const dieText = Number.isFinite(die) ? `d20: ${die}, ` : "";
-      lines.push(`${esc(row.label)}: <strong>${roll.total}</strong> (${dieText}${esc(row.formula)})`);
-      lines.push(`<span class="notes">${esc(row.breakdown)}</span>`);
-    }
-    for (const note of built.notes) lines.push(`<span class="notes">${esc(note)}</span>`);
-    const title = kind === "bullrush" ? "Bull rush" : kind.charAt(0).toUpperCase() + kind.slice(1);
-    return foundry.documents.ChatMessage.create({
-      speaker,
-      rolls,
-      flavor: title,
-      content: `<div class="cts-dnd-35 chat-card"><h3>${esc(title)}</h3>${lines.map((line) => `<p>${line}</p>`).join("")}</div>`,
-    });
+    return result.message;
   }
 
   async _allowDroppedItemRequirements(item) {

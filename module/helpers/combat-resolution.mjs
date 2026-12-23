@@ -464,6 +464,7 @@ export function collectAvailableAttacks(actor) {
       outOfAmmo: consumeAmmo && quantity <= 0,
       canFullAttack: derived.attackBonuses.length > 1,
       derived,
+      special: item.type === "attack",
     });
   }
 
@@ -500,6 +501,7 @@ export function collectAvailableAttacks(actor) {
       outOfAmmo: false,
       canFullAttack: derived.attackBonuses.length > 1,
       derived,
+      special: false,
     });
   }
 

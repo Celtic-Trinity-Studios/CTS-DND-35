@@ -147,6 +147,17 @@ const armorPayload = buildItemPayload(armorDraft, { isEdit: false });
 assert.equal(armorPayload.system.maxDex, null);
 assert.equal(armorPayload.system.speedPenalty, null);
 
+const packChainShirt = hydrateDraftFromItem({
+  name: "Chain shirt",
+  type: "armor",
+  system: { armorType: "light", acBonus: 4, maxDex: 4, acp: -2, spellFailure: 20 },
+});
+assert.equal(packChainShirt.system.checkPenalty, 2);
+assert.equal(packChainShirt.system.arcaneSpellFailure, 20);
+const packChainShirtPayload = buildItemPayload(packChainShirt, { isEdit: true });
+assert.equal(packChainShirtPayload.system.checkPenalty, 2);
+assert.equal(packChainShirtPayload.system.arcaneSpellFailure, 20);
+
 // Review sections & snippets
 const sections = buildReviewSections(hydrated, { folderName: "Magic Weapons" });
 assert.equal(sections.length, 2);

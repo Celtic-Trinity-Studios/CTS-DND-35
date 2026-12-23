@@ -7,3 +7,4 @@ release-notes.md
 dist/
 packs/*/LOCK
 .itempiles35-temp/
+tools/collection-tracker/.cache/

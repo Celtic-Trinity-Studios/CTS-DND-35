@@ -268,3 +268,80 @@ export function buildManeuverRoll(kind, actor, target = {}) {
     ],
   };
 }
+
+export const MANEUVER_ACTIONS = [
+  { kind: "trip", label: "Trip", img: "icons/skills/melee/unarmed-punch-fist.webp", hint: "Unarmed melee touch, then opposed Strength" },
+  { kind: "disarm", label: "Disarm", img: "icons/skills/melee/weapons-crossed-swords-yellow.webp", hint: "Opposed attack roll" },
+  { kind: "bullrush", label: "Bull rush", img: "icons/skills/melee/shield-bash-blunt-blue.webp", hint: "Opposed Strength check" },
+  { kind: "sunder", label: "Sunder", img: "icons/skills/melee/strike-axe-energy-orange.webp", hint: "Opposed attack roll against a held item" },
+];
+
+/**
+ * Target size and name used by trip, disarm, sunder, and bull rush.
+ * @param {object|null} targetActor
+ * @param {object|null} targetToken
+ */
+export function maneuverTargetInfo(targetActor = null, targetToken = null) {
+  const size = targetActor?.system?.traits?.effectiveSize || targetActor?.system?.traits?.size || "";
+  const powerfulBuild = Boolean(targetActor?.system?.attributes?.powerfulBuild)
+    || hasPowerfulBuild({
+      race: targetActor?.system?.details?.race || "",
+      items: targetActor?.items || [],
+    });
+  return {
+    targetSize: size,
+    targetPowerfulBuild: powerfulBuild,
+    targetName: targetToken?.name || targetActor?.name || "",
+  };
+}
+
+export function maneuverTitle(kind) {
+  if (kind === "bullrush") return "Bull rush";
+  const row = MANEUVER_ACTIONS.find((entry) => entry.kind === kind);
+  return row?.label || String(kind || "Maneuver");
+}
+
+/**
+ * Roll a combat maneuver and post the chat card used by the Combat tab and Combat Window.
+ * @param {string} kind
+ * @param {object} actor
+ * @param {{ targetActor?: object|null, targetToken?: object|null, speakerToken?: object|null }} [options]
+ */
+export async function postManeuverChat(kind, actor, options = {}) {
+  const targetActor = options.targetActor ?? options.targetToken?.actor ?? null;
+  const built = buildManeuverRoll(kind, actor, maneuverTargetInfo(targetActor, options.targetToken ?? null));
+  const ChatMessageDoc = globalThis.foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+  const speaker = ChatMessageDoc.getSpeaker({
+    actor,
+    token: options.speakerToken?.document ?? options.speakerToken ?? undefined,
+  });
+  const rolls = [];
+  const lines = [];
+  const esc = (value) => {
+    if (globalThis.foundry?.utils?.escapeHTML) return foundry.utils.escapeHTML(String(value ?? ""));
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  };
+  for (const row of built.rolls) {
+    const RollCls = globalThis.foundry?.dice?.Roll ?? globalThis.Roll;
+    const roll = new RollCls(row.formula);
+    await roll.evaluate();
+    rolls.push(roll);
+    const die = roll.dice?.[0]?.total;
+    const dieText = Number.isFinite(die) ? `d20: ${die}, ` : "";
+    lines.push(`${esc(row.label)}: <strong>${roll.total}</strong> (${dieText}${esc(row.formula)})`);
+    lines.push(`<span class="notes">${esc(row.breakdown)}</span>`);
+  }
+  for (const note of built.notes) lines.push(`<span class="notes">${esc(note)}</span>`);
+  const title = maneuverTitle(kind);
+  const message = await ChatMessageDoc.create({
+    speaker,
+    rolls,
+    flavor: title,
+    content: `<div class="cts-dnd-35 chat-card"><h3>${esc(title)}</h3>${lines.map((line) => `<p>${line}</p>`).join("")}</div>`,
+  });
+  return { built, rolls, title, message, lines };
+}

@@ -35,6 +35,9 @@
       {{#if flanking}}
       <span class="cts-cw-badge flank" title="Flanking (+2 melee attack)">Flank +2</span>
       {{/if}}
+      {{#if sneakEligible}}
+      <span class="cts-cw-badge sneak" title="{{sneakReason}}">Sneak</span>
+      {{/if}}
     </div>
 
     <div class="cts-cw-card cts-cw-target {{#unless hasTarget}}empty{{/unless}}">
@@ -118,6 +121,12 @@
         <input type="checkbox" class="cts-cw-flanking" {{#if flanking}}checked{{/if}} />
         <span>Flanking (+2 melee){{#if autoFlanking}} <em>(auto)</em>{{/if}}</span>
       </label>
+      {{#if hasSneakDice}}
+      <label class="cts-cw-check {{#unless sneakCanSelect}}is-disabled{{/unless}}" title="{{localize 'CTSDND35.CombatWindow.SneakAttackHint'}}">
+        <input type="checkbox" class="cts-cw-sneak" {{#if sneakAttack}}checked{{/if}} {{#unless sneakCanSelect}}disabled{{/unless}} />
+        <span>Sneak attack (+{{sneakDice}}d6){{#if sneakReason}} <em>({{sneakReason}})</em>{{/if}}</span>
+      </label>
+      {{/if}}
       <label class="cts-cw-check" title="{{localize 'CTSDND35.CombatWindow.ManualRollsHint'}}">
         <input type="checkbox" class="cts-cw-manual-rolls" {{#if state.manualRolls}}checked{{/if}} />
         <span>{{localize "CTSDND35.CombatWindow.ManualRolls"}}</span>
@@ -160,7 +169,7 @@
     <section class="cts-cw-section">
       <h4>Available Attacks</h4>
       <div class="cts-cw-attack-list">
-        {{#each attacks}}
+        {{#each weaponAttacks}}
         <div class="cts-cw-attack-row {{#if this.outOfReach}}out-of-reach{{/if}} {{#if this.outOfAmmo}}out-of-ammo{{/if}}">
           <img class="cts-cw-atk-img" src="{{this.img}}" alt="{{this.name}}" />
           <div class="cts-cw-atk-meta">
@@ -198,6 +207,69 @@
         </div>
         {{else}}
         <p class="notes">No attacks available.</p>
+        {{/each}}
+      </div>
+    </section>
+
+    <section class="cts-cw-section">
+      <h4>{{localize "CTSDND35.CombatWindow.SpecialAttacks"}}</h4>
+      <div class="cts-cw-attack-list">
+        {{#each specialAttacks}}
+        <div class="cts-cw-attack-row {{#if this.outOfReach}}out-of-reach{{/if}} {{#if this.outOfAmmo}}out-of-ammo{{/if}}">
+          <img class="cts-cw-atk-img" src="{{this.img}}" alt="{{this.name}}" />
+          <div class="cts-cw-atk-meta">
+            <div class="cts-cw-atk-title">
+              <strong>{{this.name}}</strong>
+              <span class="cts-cw-badge mode-{{this.mode.key}}">{{this.mode.label}}</span>
+              <span class="cts-cw-badge special">Special</span>
+              {{#if this.outOfReach}}
+              <span class="cts-cw-badge warn" title="Target is farther than {{this.reachFt}} ft{{#if this.rangeFt}} range{{else}} reach{{/if}}">{{#if this.rangeFt}}Out of range{{else}}Out of reach{{/if}}</span>
+              {{/if}}
+            </div>
+            <div class="cts-cw-atk-stats">
+              <span class="cts-cw-atk-bonus {{#if this.hasShift}}shifted{{/if}}" title="Attack bonus">{{this.adjustedLabel}}</span>
+              <span class="cts-cw-sep">·</span>
+              <span title="Damage formula">{{this.effectiveDamage}}{{#if this.damageType}} {{this.damageType}}{{/if}}{{#if this.nonlethal}} (nonlethal){{/if}}</span>
+              <span class="cts-cw-sep">·</span>
+              <span title="Critical threat / multiplier">{{this.critLabel}}</span>
+            </div>
+            {{#if this.notesText}}
+            <div class="cts-cw-atk-notes">{{this.notesText}}</div>
+            {{/if}}
+          </div>
+          <div class="cts-cw-atk-actions">
+            <button type="button" class="cts-btn cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="false" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} {{#if this.outOfReach}}disabled{{/if}} title="Roll {{this.name}}">
+              <i class="fas fa-swords"></i> Attack
+            </button>
+          </div>
+        </div>
+        {{/each}}
+        {{#each maneuvers}}
+        <div class="cts-cw-attack-row {{#if this.outOfReach}}out-of-reach{{/if}}">
+          <img class="cts-cw-atk-img" src="{{this.img}}" alt="{{this.label}}" />
+          <div class="cts-cw-atk-meta">
+            <div class="cts-cw-atk-title">
+              <strong>{{this.label}}</strong>
+              <span class="cts-cw-badge mode-melee">Melee</span>
+              {{#if this.outOfReach}}
+              <span class="cts-cw-badge warn" title="Target is farther than {{../attacker.reachFt}} ft reach">Out of reach</span>
+              {{/if}}
+            </div>
+            <div class="cts-cw-atk-stats">
+              <span class="cts-cw-atk-bonus" title="Maneuver bonus">{{this.bonusLabel}}</span>
+              <span class="cts-cw-sep">·</span>
+              <span>{{this.hint}}</span>
+            </div>
+            {{#if this.notesText}}
+            <div class="cts-cw-atk-notes">{{this.notesText}}</div>
+            {{/if}}
+          </div>
+          <div class="cts-cw-atk-actions">
+            <button type="button" class="cts-btn cts-cw-roll-maneuver" data-maneuver="{{this.kind}}" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfReach}}disabled{{/if}} title="{{#if this.outOfReach}}Target is farther than {{../attacker.reachFt}} ft reach{{else}}Roll {{this.label}}{{/if}}">
+              <i class="fas fa-hand-fist"></i> {{this.label}}
+            </button>
+          </div>
+        </div>
         {{/each}}
       </div>
     </section>

@@ -10,6 +10,7 @@ import {
   upsertSpellLevelInDescription,
 } from "./spell-list.mjs";
 import { resolveItemLightSource } from "./light-sources.mjs";
+import { armorCheckPenaltyBaseMagnitude, armorSpellFailurePercent } from "./item-status.mjs";
 import { getSizeIndex, getSizeKey, scaleDamageFormula } from "./size-rules.mjs";
 
 export const ITEM_WIZARD_TYPES = [
@@ -637,11 +638,8 @@ export function hydrateDraftFromItem(itemData, { folder = "", isTemplate = false
     system.enhancement = Math.max(0, Math.floor(toNum(rawSys.enhancement, 0)));
     system.maxDex = toNullableNum(rawSys.maxDex);
     system.speedPenalty = toNullableNum(rawSys.speedPenalty);
-    system.checkPenalty = Math.max(0, Math.floor(toNum(rawSys.checkPenalty ?? rawSys.acp, 0)));
-    system.arcaneSpellFailure = Math.min(
-      100,
-      Math.max(0, Math.floor(toNum(rawSys.arcaneSpellFailure ?? rawSys.spellFailure, 0)))
-    );
+    system.checkPenalty = armorCheckPenaltyBaseMagnitude(rawSys);
+    system.arcaneSpellFailure = armorSpellFailurePercent(rawSys);
   } else if (type === "equipment") {
     system.slot = String(rawSys.slot ?? "");
     system.equipped = toBool(rawSys.equipped, false);
@@ -863,8 +861,10 @@ export function buildItemPayload(draft, { isEdit = false, includeFolder = true }
     merged.speedPenalty = toNullableNum(merged.speedPenalty);
     merged.acBonus = Math.floor(toNum(merged.acBonus, 0));
     merged.enhancement = Math.max(0, Math.floor(toNum(merged.enhancement, 0)));
-    merged.checkPenalty = Math.max(0, Math.floor(toNum(merged.checkPenalty, 0)));
-    merged.arcaneSpellFailure = Math.min(100, Math.max(0, Math.floor(toNum(merged.arcaneSpellFailure, 0))));
+    merged.checkPenalty = armorCheckPenaltyBaseMagnitude(merged);
+    merged.acp = merged.checkPenalty;
+    merged.arcaneSpellFailure = armorSpellFailurePercent(merged);
+    merged.spellFailure = merged.arcaneSpellFailure;
     merged.equipped = toBool(merged.equipped, false);
   } else if (def.key === "weapon") {
     merged.enhancement = Math.floor(toNum(merged.enhancement, 0));

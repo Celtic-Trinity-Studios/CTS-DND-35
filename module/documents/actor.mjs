@@ -51,7 +51,7 @@ import { critImmuneType, flurryPenalty, hasPowerfulBuild, monkUnarmedDamage, ski
 import { knowledgeDevotionClassSkillKey } from "../helpers/knowledge-devotion.mjs";
 import { getClassFeatureGrants, hydrateClassSystem, normalizeClassSkillKeys, skillRankBonus } from "../helpers/progression-rules.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel, getSizeMods, getSizeReachFt } from "../helpers/size-rules.mjs";
-import { armorCheckPenaltyMagnitude, armorPieceAcBonus } from "../helpers/item-status.mjs";
+import { armorCheckPenaltyMagnitude, armorPieceAcBonus, armorSpellFailurePercent } from "../helpers/item-status.mjs";
 import {
   bonusSpellsForScore,
   buildSpellDerived,
@@ -781,7 +781,7 @@ export class CTSDND35Actor extends Actor {
       if (!armor.system.equipped) continue;
       if (armor.system.armorType === "shield") {
         acpSum += armorCheckPenaltyMagnitude(armor.system);
-        asfSum += Math.max(0, Math.min(100, Number(armor.system.arcaneSpellFailure) || 0));
+        asfSum += armorSpellFailurePercent(armor.system);
         continue;
       }
       const md = armor.system.maxDex;
@@ -790,7 +790,7 @@ export class CTSDND35Actor extends Actor {
         if (cap < lowestMaxDex) lowestMaxDex = cap;
       }
       acpSum += armorCheckPenaltyMagnitude(armor.system);
-      asfSum += Math.max(0, Math.min(100, Number(armor.system.arcaneSpellFailure) || 0));
+      asfSum += armorSpellFailurePercent(armor.system);
     }
     return { lowestMaxDex, acpSum, asfSum };
   }
@@ -866,6 +866,9 @@ export class CTSDND35Actor extends Actor {
     const effectiveCheckPenaltyMag = Math.max(acpSum, loadCheckMag);
 
     const tierInfo = this._resolveEncumbranceTiers(systemData, weightBand, mode);
+    const heavyMax = Math.max(0, Number(limits.heavyMax) || 0);
+    const loadPercent = heavyMax > 0 ? Math.round((weightLb / heavyMax) * 100) : 0;
+    const loadBarPercent = Math.max(0, Math.min(100, loadPercent));
 
     systemData.attributes.encumbrance = {
       weightLb,
@@ -873,6 +876,8 @@ export class CTSDND35Actor extends Actor {
       lightMax: limits.lightMax,
       mediumMax: limits.mediumMax,
       heavyMax: limits.heavyMax,
+      loadPercent,
+      loadBarPercent,
       speedTier: tierInfo.speedTier,
       weightRuleTier: tierInfo.weightRuleTier,
       armorMaxDexCap: Number.isFinite(armorDexCap) ? armorDexCap : null,
@@ -1377,9 +1382,10 @@ export class CTSDND35Actor extends Actor {
       if (classSkillSet.has(classKey) || classSkillSet.has(classSkillKeyFor(key))) skill.classSkill = true;
       const abilityMod = systemData.abilities[skillDef.ability]?.mod || 0;
       let armorEncPen = 0;
-      if (CTSDND35.skillsArmorCheck.has(key)) {
-        armorEncPen = penMag * (key === "swm" ? 2 : 1);
+      if (CTSDND35.skillsArmorCheck.has(key) || CTSDND35.skillsArmorCheck.has(classKey)) {
+        armorEncPen = penMag * (key === "swm" || classKey === "swm" ? 2 : 1);
       }
+      skill.armorCheckPenalty = armorEncPen;
       const synergy = synergyForSkill(key, systemData.skills);
       skill.synergy = synergy.bonus;
       const typed = skillTypedBonus(skill, { stackAll });

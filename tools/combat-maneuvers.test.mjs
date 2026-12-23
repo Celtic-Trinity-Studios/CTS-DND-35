@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  MANEUVER_ACTIONS,
   buildManeuverRoll,
   disarmSizeDifference,
   maneuverGripModifier,
+  maneuverTitle,
   pickManeuverWeapon,
   specialSizeModifier,
 } from "../module/helpers/combat-maneuvers.mjs";
@@ -106,6 +108,12 @@ test("sunder uses the two-handed bonus and leaves special size off the attack ro
   assert.equal(roll.rolls[0].bonus, 15);
   assert.match(roll.rolls[0].breakdown, /\+4 Two-handed/);
   assert.equal(/\+4 Size/.test(roll.rolls[0].breakdown), false);
+});
+
+test("combat window lists trip and the other special maneuvers", () => {
+  assert.deepEqual(MANEUVER_ACTIONS.map((row) => row.kind), ["trip", "disarm", "bullrush", "sunder"]);
+  assert.equal(maneuverTitle("trip"), "Trip");
+  assert.equal(maneuverTitle("bullrush"), "Bull rush");
 });
 
 test("Powerful Build still removes the one-size weapon penalty", () => {

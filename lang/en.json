@@ -107,6 +107,14 @@
     "InventoryEmptyArmor": "No armor yet. Drag armor or a shield here from Compendium Search.",
     "InventoryEmptyEquipment": "No equipment yet. Drag gear here from Compendium Search.",
     "InventoryEmptyConsumables": "No consumables yet. Drag potions, scrolls, or wands here from Compendium Search.",
+    "InventoryLoadHint": "Carried weight includes worn and packed gear. Light, medium, and heavy are the most this character can carry in each load.",
+    "InventoryLoadCarried": "Carried",
+    "InventoryLoadBand": "Load",
+    "InventoryLoadLight": "Light",
+    "InventoryLoadMedium": "Medium",
+    "InventoryLoadHeavy": "Heavy",
+    "InventoryLoadBarCaption": "of carrying capacity",
+    "InventoryLoadBarHint": "Carried weight compared with the heavy load limit. The bar turns from green to red as the load gets heavier.",
 
     "Currency": "Currency",
     "CurrencyCP": "Copper",
@@ -118,6 +126,7 @@
     "Weight": "Weight",
     "Price": "Price",
     "Equipped": "Equipped",
+    "NotEquipped": "Not equipped",
     "Proficient": "Proficient",
 
     "Roll": "Roll",
@@ -147,6 +156,9 @@
     "EncMaxDexCap": "Max Dex (eff.)",
     "EncASF": "Arcane spell failure",
     "SkillFx": "Fx",
+    "SkillAcpNote": "Armor check penalty",
+    "SkillLoadNote": "Carried load check penalty",
+    "SkillAcpNoteDetail": "Applies to Balance, Climb, Escape Artist, Hide, Jump, Move Silently, Sleight of Hand, Swim (double), and Tumble.",
     "SkillSpecialtyAdd": "Add specialty",
     "SkillSpecialtyRemove": "Remove specialty",
 
@@ -371,6 +383,9 @@
     "CombatWindow.ManualPromptUse": "Use Value",
     "CombatWindow.ManualPromptRoll": "Roll In-Game",
     "CombatWindow.OutOfReach": "{name} is out of reach ({distance} ft away, reach {reach} ft).",
+    "CombatWindow.SneakAttack": "Sneak attack (+{dice}d6)",
+    "CombatWindow.SpecialAttacks": "Special Attacks",
+    "CombatWindow.SneakAttackHint": "Available when you are in the target's blind spot, flanking, or the target is denied Dex. Ranged sneak attack needs 30 ft or closer.",
 
     "SpellWindow.Title": "Spellcasting",
     "SpellWindow.OpenHud": "Open Spellcasting Window",

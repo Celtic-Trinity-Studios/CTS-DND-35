@@ -161,6 +161,8 @@ assert.equal(list[0].canFullAttack, true);
 assert.equal(list[0].critLabel, "19–20/×2");
 assert.equal(list[1].id, "a1");
 assert.equal(list[1].critLabel, "20/×2");
+assert.equal(list[1].special, true);
+assert.equal(list[0].special, false);
 assert.equal(list[2].id, UNARMED_ATTACK_ID);
 assert.equal(list[2].isUnarmedFallback, true);
 assert.equal(list[2].nonlethal, true);

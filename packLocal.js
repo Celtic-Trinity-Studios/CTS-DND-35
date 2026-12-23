@@ -778,7 +778,9 @@ async function packData() {
             const armorText = `${cat} ${subcat}`;
             const at = armorText.includes("light")?"light":armorText.includes("medium")?"medium":armorText.includes("heavy")?"heavy":armorText.includes("shield")?"shield":"light";
             extra = { armorType:at, acBonus:parseInt(row.armor_shield_bonus)||0, maxDex:hasEquipValue(row.maximum_dex_bonus)?parseInt(row.maximum_dex_bonus):null,
-                acp:parseInt(row.armor_check_penalty)||0, spellFailure:parseInt(row.arcane_spell_failure_chance)||0, enhancement:0, material:"", equipped:false, size:"med" };
+                acp:Math.abs(parseInt(row.armor_check_penalty)||0), checkPenalty:Math.abs(parseInt(row.armor_check_penalty)||0),
+                spellFailure:parseInt(row.arcane_spell_failure_chance)||0, arcaneSpellFailure:parseInt(row.arcane_spell_failure_chance)||0,
+                enhancement:0, material:"", equipped:false, size:"med" };
         } else if (cat.includes("service")) {
             extra = { equipmentType: "service", service: { unlimited: true, effect: "none" } };
         }
