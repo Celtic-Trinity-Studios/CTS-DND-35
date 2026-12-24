@@ -36,6 +36,7 @@ import {
   isInvocationFeature,
 } from "../helpers/special-classes.mjs";
 import { hydrateClassSystem } from "../helpers/progression-rules.mjs";
+import { normalizeWeaponSystem } from "../helpers/weapon-mode.mjs";
 import {
   formatRemainingDuration,
   resolveSpellPersistence,
@@ -200,6 +201,7 @@ export class CTSDND35Item extends Item {
     const asBool = (v) => v === true || v === "true";
     systemData.enhancement ??= 0;
     systemData.weaponSubtype ??= systemData.actionType === "rwak" ? "ranged" : "melee";
+    normalizeWeaponSystem(this.name, systemData);
     systemData.proficient = systemData.proficient !== false && systemData.proficient !== "false";
     systemData.finesse = asBool(systemData.finesse);
     systemData.twoHanded = asBool(systemData.twoHanded);

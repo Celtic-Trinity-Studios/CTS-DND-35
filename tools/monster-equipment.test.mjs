@@ -49,6 +49,10 @@ function gearFor(name) {
   assert.ok(names.includes("weapon:Javelin"), names.join(", "));
   assert.ok(names.includes("armor:Leather"), names.join(", "));
   assert.ok(names.includes("armor:Light Wooden Shield"), names.join(", "));
+  const morningstar = items.find((i) => i.name === "Morningstar");
+  const javelin = items.find((i) => i.name === "Javelin");
+  assert.equal(morningstar.system.weaponSubtype, "melee");
+  assert.equal(javelin.system.weaponSubtype, "thrown");
   const leather = items.find((i) => i.name === "Leather");
   assert.equal(leather.system.equipped, true);
   assert.equal(leather.system.acBonus, 2);

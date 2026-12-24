@@ -12,6 +12,7 @@ import {
 import { resolveItemLightSource } from "./light-sources.mjs";
 import { armorCheckPenaltyBaseMagnitude, armorSpellFailurePercent } from "./item-status.mjs";
 import { getSizeIndex, getSizeKey, scaleDamageFormula } from "./size-rules.mjs";
+import { normalizeWeaponSystem } from "./weapon-mode.mjs";
 
 export const ITEM_WIZARD_TYPES = [
   {
@@ -599,7 +600,9 @@ export function hydrateDraftFromItem(itemData, { folder = "", isTemplate = false
     system.weaponSubtype = String(rawSys.weaponSubtype || (rawSys.actionType === "rwak" ? "ranged" : "melee"));
     system.weaponType = String(rawSys.weaponType || "simple");
     system.damageFormula = weaponDamageFormula(rawSys);
-    system.damageType = String(rawSys.damageType || rawSys.damage?.parts?.[0]?.[1] || "");
+    normalizeWeaponSystem(itemData?.name, system);
+    if (!system.damageFormula) system.damageFormula = weaponDamageFormula(system);
+    system.damageType = String(rawSys.damageType || rawSys.damage?.parts?.[0]?.[1] || system.damageType || "");
     system.enhancement = Math.floor(toNum(rawSys.enhancement, 0));
     system.attackMisc = Math.floor(toNum(rawSys.attackMisc, 0));
     system.ability = String(rawSys.ability ?? "");

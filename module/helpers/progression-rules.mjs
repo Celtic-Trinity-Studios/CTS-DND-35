@@ -1369,6 +1369,96 @@ export function classDescriptionHtml(classSystem) {
   return String(raw.value ?? raw.content ?? raw.html ?? raw.text ?? "");
 }
 
+function parseProgressionBonus(cell) {
+  const match = String(cell || "").replace(/[–—]/g, "-").match(/([+-]?\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
+function headerIndex(header, pattern) {
+  return header.findIndex((cell) => pattern.test(String(cell || "").toLowerCase()));
+}
+
+function babTrackFromRows(byLevel) {
+  const first = byLevel[1]?.bab;
+  const second = byLevel[2]?.bab;
+  const third = byLevel[3]?.bab;
+  if (first === 1) return "high";
+  if (first === 0 && second === 1 && third === 2) return "med";
+  if (first === 0 && second === 1 && third === 1) return "low";
+  if (first === 0 && second === 1) return "med";
+  if (first === 0) return "low";
+  return "";
+}
+
+function saveTrackFromRows(byLevel, key) {
+  const first = byLevel[1]?.[key];
+  const second = byLevel[2]?.[key];
+  if (first != null) return first >= 2 ? "high" : "low";
+  if (second != null) return second >= 3 ? "high" : "low";
+  return "";
+}
+
+/**
+ * Read BAB and save tracks from a class advancement table.
+ * Works for 20-level base classes and shorter prestige tables.
+ * @param {string} fullText
+ * @returns {{ bab: string, saves: { fort: string, ref: string, will: string }, level1: object } | null}
+ */
+export function parseClassCombatProgressionFromDescription(fullText) {
+  const html = String(fullText || "");
+  const tables = [...html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/gi)].map((match) => match[1]);
+  for (const tableHtml of tables) {
+    const rows = [...tableHtml.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)]
+      .map((match) => parseTableRowCells(match[1]))
+      .filter((row) => row.length > 0);
+    const headerIdx = rows.findIndex((row) => {
+      const header = row.map((cell) => String(cell || "").toLowerCase());
+      return header.some((cell) => /^(?:class\s+)?level$/.test(cell.trim()))
+        && header.some((cell) => /base attack|\bbab\b/.test(cell));
+    });
+    if (headerIdx < 0) continue;
+    const header = rows[headerIdx];
+    const levelCol = headerIndex(header, /^(?:class\s+)?level$/);
+    const babCol = headerIndex(header, /base attack|\bbab\b/);
+    const fortCol = headerIndex(header, /fort/);
+    const refCol = headerIndex(header, /\bref/);
+    const willCol = headerIndex(header, /will/);
+    if (levelCol < 0 || babCol < 0) continue;
+
+    const byLevel = {};
+    for (const row of rows.slice(headerIdx + 1)) {
+      const level = parseExactOrdinalLevel(row[levelCol]);
+      if (!level) continue;
+      byLevel[level] = {
+        bab: parseProgressionBonus(row[babCol]),
+        fort: fortCol >= 0 ? parseProgressionBonus(row[fortCol]) : null,
+        ref: refCol >= 0 ? parseProgressionBonus(row[refCol]) : null,
+        will: willCol >= 0 ? parseProgressionBonus(row[willCol]) : null,
+      };
+    }
+    const bab = babTrackFromRows(byLevel);
+    const fort = saveTrackFromRows(byLevel, "fort");
+    const ref = saveTrackFromRows(byLevel, "ref");
+    const will = saveTrackFromRows(byLevel, "will");
+    if (!bab || !fort || !ref || !will || !byLevel[1]) continue;
+    return {
+      bab,
+      saves: { fort, ref, will },
+      level1: byLevel[1],
+    };
+  }
+  return null;
+}
+
+export function classProgressionIsStub(system = {}) {
+  const bab = String(system.bab || "med").toLowerCase();
+  const saves = system.saves || {};
+  return bab === "med"
+    && String(saves.fort || "low").toLowerCase() === "low"
+    && String(saves.ref || "low").toLowerCase() === "low"
+    && String(saves.will || "low").toLowerCase() === "low";
+}
+
 function progressionHasSpellSlots(spellsPerDayByLevel) {
   return Object.values(spellsPerDayByLevel || {}).some((row) => {
     const perDay = row?.spellsPerDay || row?.perDay || {};
@@ -1424,6 +1514,12 @@ export function hydrateClassRulesFromDescription(name, system = {}) {
   );
   if (!Object.keys(storedFeatures).length && Object.keys(parsed.featuresByLevel).length) {
     system.featuresByLevel = parsed.featuresByLevel;
+  }
+
+  const combat = parseClassCombatProgressionFromDescription(html);
+  if (combat && classProgressionIsStub(system)) {
+    system.bab = combat.bab;
+    system.saves = { ...(system.saves || {}), ...combat.saves };
   }
 
   system.spellcasting ??= {};

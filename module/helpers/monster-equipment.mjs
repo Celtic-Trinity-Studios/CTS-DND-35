@@ -518,8 +518,8 @@ function _buildWeaponItem(parsed, quantity, damageOverride, index) {
 
   const invName = _normKey(_invertCommaName(row.name) || row.name);
   const isThrown = THROWN_WEAPON_NAMES.has(invName);
-  const isRanged = subcat.includes("ranged") || (Boolean(row.range_increment) && !subcat.includes("melee"));
-  const weaponSubtype = isRanged ? (isThrown ? "thrown" : "ranged") : isThrown ? "melee" : "melee";
+  const isRanged = subcat.includes("ranged");
+  const weaponSubtype = isRanged ? (isThrown ? "thrown" : "ranged") : "melee";
   const twoHanded = subcat.includes("two-handed");
   const light = subcat.includes("light melee") ? "true" : "";
 

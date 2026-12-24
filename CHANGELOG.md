@@ -9,6 +9,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.21.0] — 2026-12-24
+
+- Melee weapons such as the ranseur, short sword, wakizashi, and katana are melee weapons again, so the attack adds Strength to damage.
+- Martial and exotic weapons keep that proficiency. A critical listed as ×3 threatens on 20. Arrows, bolts, and other ammunition are equipment.
+- Classes use the base attack bonus and saving throws from their advancement tables. A 1st-level samurai, and the other classes that had started with medium base attack and low saves, now use the printed values.
+- Opening the character sheet repairs a weapon or class that was already on the character.
+
 ## [0.20.0] — 2026-12-23
 
 - Armor check penalties from the equipment list now apply. Chain shirt and the other armors and shields show their penalty in the item wizard, on the inventory line, and on skill totals. Swim takes double that penalty.

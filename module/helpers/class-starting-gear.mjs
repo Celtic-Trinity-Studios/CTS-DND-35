@@ -5,6 +5,7 @@
 
 import { baseWeaponName, weaponDamageFormula } from "./item-wizard-data.mjs";
 import { applyStartingGearSize } from "./starting-equipment.mjs";
+import { normalizeWeaponSystem } from "./weapon-mode.mjs";
 
 export const CLASS_STARTING_GEAR_FLAG = "classStartingGear";
 export const GENERATED_WEAPON_PREFIX = "cts-generated-weapon:";
@@ -224,6 +225,8 @@ export function buildClassWeaponItem(grant, catalog = [], size = "") {
     },
   };
   if (named) data.system.description = sourceSystem.description || data.system.description;
+  normalizeWeaponSystem(data.name, data.system);
+  if (alias) data.system.weaponSubtype = "melee";
   if (size) applyStartingGearSize(data, size);
   return data;
 }

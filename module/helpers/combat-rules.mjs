@@ -7,6 +7,7 @@ import { computeThreatRange } from "./house-rules.mjs";
 import { expandedThreat, rangeIncrementPenalty } from "./open-rules.mjs";
 import { flurryPenalty, monkUnarmedDamage, weaponSizePenalty } from "./phb-rest.mjs";
 import { getSizeLabel, resolveWeaponDamageSizes, scaleDamageFormula } from "./size-rules.mjs";
+import { SRD_CLASS_PROGRESSION } from "./srd-class-progression.mjs";
 import { isFinesseWeapon, metamagicProfile, schoolBonus, weaponChosen } from "./table-combat.mjs";
 
 /** Core classes whose compendium rows were imported as BAB medium / all saves low. */
@@ -52,7 +53,8 @@ export function normalizeAbilityKey(raw) {
 }
 
 /**
- * Use stored BAB/saves unless the item still has the compendium stub and the name is a core class.
+ * Use stored BAB/saves unless the item still has the compendium stub.
+ * Core and other SRD classes then take the printed class line.
  * @param {string} name
  * @param {object} system
  */
@@ -63,12 +65,14 @@ export function resolveClassCombatProgression(name, system = {}) {
   const ref = String(saves.ref || "low").toLowerCase();
   const will = String(saves.will || "low").toLowerCase();
   const stub = storedBab === "med" && fort === "low" && ref === "low" && will === "low";
-  const core = CORE_CLASS_PROGRESSION[String(name || "").trim().toLowerCase()];
-  if (stub && core) {
+  const key = String(name || "").trim().toLowerCase();
+  const core = CORE_CLASS_PROGRESSION[key];
+  const known = core || SRD_CLASS_PROGRESSION[key];
+  if (stub && known) {
     return {
-      bab: core.bab,
-      saves: { fort: core.fort, ref: core.ref, will: core.will },
-      ability: core.ability || "",
+      bab: known.bab,
+      saves: { fort: known.fort, ref: known.ref, will: known.will },
+      ability: core?.ability || "",
       fromCore: true,
     };
   }

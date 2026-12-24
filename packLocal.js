@@ -690,7 +690,7 @@ async function packData() {
     // ===================== CLASSES =====================
     if (!hasOnly || classesOnly) {
     console.log("Packing Classes...");
-    const { parseClassProgressionTables } = await import('./module/helpers/progression-rules.mjs');
+    const { parseClassProgressionTables, parseClassCombatProgressionFromDescription } = await import('./module/helpers/progression-rules.mjs');
     const { getStartingGoldSpec } = await import('./module/helpers/starting-gold.mjs');
     const { getDomainAllowanceForClass } = await import('./module/helpers/domains.mjs');
     const classesDb = await openFreshDb(path.join(basePath, 'srd-classes'));
@@ -701,6 +701,7 @@ async function packData() {
     for (const row of rawClasses) {
         const hdMatch = row.hit_die ? row.hit_die.match(/d(\d+)/) : null;
         const progression = parseClassProgressionTables(row.full_text || "");
+        const combatProgression = parseClassCombatProgressionFromDescription(row.full_text || "");
         const classType = String(row.type || "base").trim();
         const isPrestige = /\bprestige\b/i.test(classType);
         const startGold = !isPrestige ? getStartingGoldSpec(row.name).formula : "";
@@ -713,8 +714,8 @@ async function packData() {
                 description: row.full_text || "", source: row.reference || "",
                 classType,
                 startingGold: startGold,
-                level: 0, hitDie: hdMatch ? `d${hdMatch[1]}` : "d8", bab: "med",
-                saves: { fort: "low", ref: "low", will: "low" },
+                level: 0, hitDie: hdMatch ? `d${hdMatch[1]}` : "d8", bab: combatProgression?.bab || "med",
+                saves: combatProgression?.saves || { fort: "low", ref: "low", will: "low" },
                 skillRanksPerLevel: parseInt(row.skill_points) || 2,
                 classSkills: row.class_skills ? row.class_skills.split(",").map(s => s.trim()) : [],
                 requirements: {
@@ -755,6 +756,7 @@ async function packData() {
     console.log("Packing Equipment...");
     const { SRD_NPC_SERVICES, buildServiceItemData } = await import('./module/helpers/npc-services.mjs');
     const { catalogLightSource, lightSourceSystemData, parseLightFromDescription } = await import('./module/helpers/light-sources.mjs');
+    const { rangeIncrementFeet, weaponSubtypeFromEquipmentRow } = await import('./module/helpers/weapon-mode.mjs');
     const equipDb = await openFreshDb(path.join(basePath, 'srd-equipment'));
     const rawEquip = readJson('raw_equipment.json');
     batch = equipDb.batch();
@@ -764,15 +766,24 @@ async function packData() {
         const cat = (row.category || "").toLowerCase();
         const subcat = (row.subcategory || "").toLowerCase();
         let type = "equipment"; let extra = {};
-        if (cat.includes("weapon") || hasEquipValue(row.dmg_m) || hasEquipValue(row.dmg_s)) {
+        if (subcat.includes("ammunition")) {
+            type = "equipment";
+        } else if (cat.includes("weapon") || hasEquipValue(row.dmg_m) || hasEquipValue(row.dmg_s)) {
             type = "weapon";
-            let wt = "simple"; if (subcat.includes("martial")) wt = "martial"; else if (subcat.includes("exotic")) wt = "exotic";
-            let ws = "melee"; if (subcat.includes("ranged") || row.range_increment) ws = "ranged";
+            let wt = "simple";
+            if (cat.includes("martial") || subcat.includes("martial")) wt = "martial";
+            else if (cat.includes("exotic") || subcat.includes("exotic")) wt = "exotic";
+            let ws = weaponSubtypeFromEquipmentRow(row.subcategory, row.range_increment);
+            const rangeFeet = rangeIncrementFeet(row.range_increment);
+            const critText = String(row.critical || "");
+            const critRangeMatch = critText.match(/(\d+)\s*-\s*20/);
+            const critMultMatch = critText.match(/[x×]\s*(\d+)/i);
+            const damageType = hasEquipValue(row.type) ? String(row.type).toLowerCase() : "";
             extra = { weaponType:wt, weaponSubtype:ws, proficient:true, enhancement:0, material:"", size:"med", properties:{},
-                activation:{type:"standard",cost:1}, duration:{value:"",units:""}, range:{value:row.range_increment||null,units:row.range_increment?"ft":""},
+                activation:{type:"standard",cost:1}, duration:{value:"",units:""}, range:{value:rangeFeet,units:rangeFeet?"ft":""},
                 target:{value:"",type:""}, uses:{value:0,max:0,per:""}, actionType:ws==="melee"?"mwak":"rwak", attackBonus:"",
-                damage:{parts:hasEquipValue(row.dmg_m)?[[row.dmg_m,""]]:[]}, save:{ability:"",dc:null},
-                critical:{range:row.critical?(parseInt(row.critical.match(/\d+/)?.[0])||20):20, multiplier:row.critical?(parseInt(row.critical.match(/x(\d+)/)?.[1])||2):2} };
+                damageType, damage:{parts:hasEquipValue(row.dmg_m)?[[row.dmg_m, damageType]]:[]}, save:{ability:"",dc:null},
+                critical:{range:critRangeMatch ? parseInt(critRangeMatch[1], 10) : 20, multiplier:critMultMatch ? parseInt(critMultMatch[1], 10) : 2} };
         } else if (cat.includes("armor") || cat.includes("shield") || hasEquipValue(row.armor_shield_bonus)) {
             type = "armor";
             const armorText = `${cat} ${subcat}`;

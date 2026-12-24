@@ -54,6 +54,13 @@ assert.equal(wakizashi.system.masterwork, true);
 assert.equal(wakizashi.system.price, 310);
 assert.equal(wakizashi.system.damageType, "slashing");
 assert.equal(wakizashi.system.weight, 3);
+assert.equal(wakizashi.system.weaponSubtype, "melee");
+assert.equal(katana.system.weaponSubtype, "melee");
+
+const rangedCatalog = [
+  { name: "Sword, short", type: "weapon", system: { price: 10, weight: 2, damageFormula: "1d6", weaponSubtype: "ranged", actionType: "rwak" } },
+];
+assert.equal(buildClassWeaponItem({ name: "Wakizashi", key: "wakizashi", masterwork: true, equivalent: "short sword" }, rangedCatalog).system.weaponSubtype, "melee");
 
 const listed = appendMissingClassWeapons(
   [{ name: "Longsword", type: "weapon", price: 15 }],
