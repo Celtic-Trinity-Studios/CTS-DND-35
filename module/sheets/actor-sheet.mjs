@@ -96,7 +96,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
   constructor(object, options = {}) {
     const tabInitial = "main";
     const tabs = [{ navSelector: ".sheet-tabs", contentSelector: ".sheet-body", initial: tabInitial }];
-    if (object?.type === "npc") {
+    if (object?.type === "npc" || object?.type === "trap" || object?.type === "object") {
       tabs.push({ navSelector: ".cts-npc-root-tabs", contentSelector: ".cts-npc-root-body", initial: "character" });
     }
     super(
@@ -147,6 +147,11 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
   /** @override */
   get template() {
+    const limited = !game.user?.isGM && !this.actor?.isOwner;
+    if (limited) return "systems/cts-dnd-35/templates/actor/actor-limited-sheet.hbs";
+    if (this.actor.type === "trap" || this.actor.type === "object") {
+      return "systems/cts-dnd-35/templates/actor/actor-npc-sheet.hbs";
+    }
     return `systems/cts-dnd-35/templates/actor/actor-${this.actor.type}-sheet.hbs`;
   }
 
@@ -527,6 +532,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         }
         case "attack": items.attacks.push(i); break;
         case "buff": items.buffs.push(i); break;
+        case "aura": items.buffs.push(i); break;
         case "spell": {
           const level = i.system.spellLevel || 0;
           if (!items.spells[level]) items.spells[level] = [];

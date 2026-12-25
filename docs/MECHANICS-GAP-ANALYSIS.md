@@ -1,8 +1,6 @@
 # 3.5e SRD Mechanics — Gap Analysis
 
-This document maps **3.5e SRD mechanics** against **CTS 3.5e SRD** in one consolidated pass. Use it for roadmap and prioritization—**not** as a claim of parity with any third-party product.
-
-**Reference only (do not copy code or non-OGL content):** [Dragonshorn D35E — Release 3.0.0](https://gitlab.com/dragonshorn/D35E/-/releases/3.0.0). Those notes illustrate how deep Foundry automation *can* go (threat overlays, slot enforcement, formula helpers, ammo/treasure tooling, senses on tokens, etc.). CTS should implement **SRD/OGL** (and your house rules), not proprietary implementations.
+This document maps **3.5e SRD mechanics** against **CTS 3.5e SRD** in one consolidated pass. Use it for roadmap and prioritization. CTS implements **SRD/OGL** rules and the house rules in this system.
 
 **Legend**
 
@@ -453,9 +451,9 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 
 ---
 
-## 17. UX, macros & authoring (benchmark vs D35E 3.0)
+## 17. UX, macros & authoring
 
-Capabilities described in [D35E 3.0.0](https://gitlab.com/dragonshorn/D35E/-/releases/3.0.0) as **aspirational** targets for any deep 3.5 Foundry system—not a CTS requirement list.
+These rows track table tools such as threat overlays, formula helpers, ammunition, treasure, and token senses.
 
 | Capability | CTS status |
 |------------|------------|
@@ -509,4 +507,4 @@ These are **common 3.5-era extensions**; track only if you officially support th
 
 ---
 
-*CTS-DND-35 mechanics audit (expanded). Reference benchmark: [D35E 3.0.0 release notes](https://gitlab.com/dragonshorn/D35E/-/releases/3.0.0).*
+*CTS-DND-35 mechanics audit (expanded).*

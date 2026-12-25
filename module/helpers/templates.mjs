@@ -51,5 +51,8 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/apps/infusion-target-dialog.hbs",
     "systems/cts-dnd-35/templates/item/parts/item-status-effects.hbs",
     "systems/cts-dnd-35/templates/item/parts/item-light-source.hbs",
+    "systems/cts-dnd-35/templates/item/parts/item-gear-extras.hbs",
+    "systems/cts-dnd-35/templates/apps/gm-tools-app.hbs",
+    "systems/cts-dnd-35/templates/apps/party-hud.hbs",
   ]);
 };

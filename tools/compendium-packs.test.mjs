@@ -11,6 +11,7 @@ import {
   getCompendiumItemIndex,
   getCompendiumItemChoiceDocs,
   getCompendiumItemDocuments,
+  getAllCompendiumItemDocuments,
   getCompendiumSearchIndex,
   appendWorldSearchEntries,
   filterCompendiumSearchEntries,
@@ -202,6 +203,38 @@ test("getCompendiumItemDocuments skips hydrating packs with no matching itemType
     docs.map((d) => d.uuid),
     ["u-fighter-mod", "u-wujen"]
   );
+});
+
+test("getAllCompendiumItemDocuments keeps every race copy so a later pack can fill gaps", async () => {
+  const worldRaces = makePack({
+    collection: "world.world-races",
+    packageType: "world",
+    packageName: "test-world",
+    docs: [{
+      _id: "r1",
+      name: "Goliath",
+      type: "race",
+      uuid: "u-goliath-world",
+      system: { description: "<h3>Racial Traits</h3><ul><li>Powerful Build: larger.</li></ul>", abilities: { str: 0 } },
+    }],
+  });
+  const heroLabRaces = makePack({
+    collection: "cts-dnd-35-local-hl.hl-races",
+    packageType: "module",
+    packageName: "cts-dnd-35-local-hl",
+    docs: [{
+      _id: "r2",
+      name: "Goliath",
+      type: "race",
+      uuid: "u-goliath-hl",
+      system: { description: "<p>+4 Str, -2 Dex, +2 Con</p>", abilities: { str: 4, dex: -2, con: 2 } },
+    }],
+  });
+
+  const collapsed = await getCompendiumItemDocuments([worldRaces, heroLabRaces], { itemType: "race" });
+  const all = await getAllCompendiumItemDocuments([worldRaces, heroLabRaces], { itemType: "race" });
+  assert.equal(collapsed.length, 1);
+  assert.deepEqual(all.map((doc) => doc.uuid).sort(), ["u-goliath-hl", "u-goliath-world"]);
 });
 
 test("getCompendiumItemChoiceDocs returns index stubs without getDocuments", async () => {

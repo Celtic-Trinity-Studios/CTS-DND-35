@@ -6,9 +6,10 @@
 export const ITEM_TYPES = new Set([
   "weapon", "armor", "equipment", "consumable", "feat", "feature", "spell",
   "class", "race", "template", "buff", "attack", "faction", "skill",
+  "aura", "enhancement", "material",
 ]);
 
-export const ACTOR_TYPES = new Set(["character", "npc"]);
+export const ACTOR_TYPES = new Set(["character", "npc", "trap", "object"]);
 
 export const DEFAULT_ITEM_IMG = {
   weapon: "icons/svg/sword.svg",
@@ -25,6 +26,9 @@ export const DEFAULT_ITEM_IMG = {
   template: "icons/svg/upgrade.svg",
   skill: "icons/svg/book.svg",
   faction: "icons/svg/star.svg",
+  aura: "icons/svg/aura.svg",
+  enhancement: "icons/svg/upgrade.svg",
+  material: "icons/svg/metal-bar.svg",
 };
 
 export function createDefaultItemSystem(type) {

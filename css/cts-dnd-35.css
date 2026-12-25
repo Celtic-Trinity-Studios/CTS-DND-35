@@ -11544,3 +11544,66 @@ button.cts-open-changelog {
   white-space: nowrap;
 }
 
+.cts-chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.cts-chat-btn {
+  font-size: 0.85rem;
+}
+
+.cts-gm-tools-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+}
+
+.cts-gm-tools-tabs button.active {
+  font-weight: 700;
+}
+
+.cts-gm-tools textarea,
+.cts-gm-tools input,
+.cts-gm-tools select {
+  width: 100%;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.cts-gm-tools-output {
+  white-space: pre-wrap;
+  min-height: 2.5rem;
+}
+
+.cts-party-hud-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.cts-party-hud-row img {
+  width: 32px;
+  height: 32px;
+}
+
+.cts-container-block,
+.cts-trap-object-fields,
+.cts-item-gear-extras {
+  margin-top: 0.75rem;
+}
+
+.cts-container-card {
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  padding: 0.4rem 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+#cts-dnd-35-gm-tools-sidebar,
+#cts-dnd-35-party-hud-sidebar {
+  white-space: nowrap;
+}
+

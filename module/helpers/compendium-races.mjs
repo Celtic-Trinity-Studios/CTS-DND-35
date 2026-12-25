@@ -5,7 +5,7 @@
  */
 
 import { CTSDND35 } from "./config.mjs";
-import { getCompendiumItemDocuments } from "./compendium-packs.mjs";
+import { getAllCompendiumItemDocuments } from "./compendium-packs.mjs";
 import { bonusesFromItem, compactBonuses } from "./item-bonuses.mjs";
 import { parseFavoredClass, racialAbilityAdjustments } from "./racial-traits.mjs";
 
@@ -67,18 +67,37 @@ export function raceDefinitionFromDocument(doc) {
   };
 }
 
+function descriptionHasRacialTraits(description) {
+  const text = String(description || "");
+  return /racial traits/i.test(text) || /<li[\s>]/i.test(text);
+}
+
+function modifierCount(modifiers) {
+  if (!modifiers || typeof modifiers !== "object") return 0;
+  let count = 0;
+  for (const [key, value] of Object.entries(modifiers)) {
+    if (key === "skills" || key === "abilities") {
+      count += Object.values(value || {}).filter((amount) => Number(amount)).length;
+    } else if (value) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 function enrichRaceDefinition(current, incoming) {
   if (!current || !incoming) return current;
   if (!hasAbilityMods(current.abilities) && hasAbilityMods(incoming.abilities)) {
     current.abilities = { ...incoming.abilities };
-    current.abilitiesFromText = true;
+    current.abilitiesFromText = incoming.abilitiesFromText === true;
   }
   if (!String(current.favoredClass || "").trim() && incoming.favoredClass) current.favoredClass = incoming.favoredClass;
   if (!String(current.description || "").trim() && incoming.description) current.description = incoming.description;
-  if (String(incoming.description || "").length > String(current.description || "").length
-    && /racial traits/i.test(incoming.description || "")
-    && !/racial traits/i.test(current.description || "")) {
+  if (!descriptionHasRacialTraits(current.description) && descriptionHasRacialTraits(incoming.description)) {
     current.description = incoming.description;
+  }
+  if (modifierCount(incoming.modifiers) > modifierCount(current.modifiers)) {
+    current.modifiers = { ...(incoming.modifiers || {}) };
   }
   if (!String(current.automaticLanguages || "").trim() && incoming.automaticLanguages) {
     current.automaticLanguages = incoming.automaticLanguages;
@@ -88,9 +107,8 @@ function enrichRaceDefinition(current, incoming) {
   }
   if (!String(current.source || "").trim() && incoming.source) current.source = incoming.source;
   if (!current.uuid && incoming.uuid) current.uuid = incoming.uuid;
-  if ((!Number(current.la) && Number(incoming.la)) || (!Number(current.speed) && Number(incoming.speed))) {
-    if (!Number(current.la) && Number(incoming.la)) current.la = incoming.la;
-  }
+  if (!Number(current.la) && Number(incoming.la)) current.la = incoming.la;
+  if (!Number(current.speed) && Number(incoming.speed)) current.speed = incoming.speed;
   return current;
 }
 
@@ -122,7 +140,7 @@ function existingRaceLabels() {
  * @param {Iterable<object>} docs
  * @returns {number} Number of races added.
  */
-export function registerRaceDocuments(docs) {
+export function registerRaceDocuments(docs, { enrichOnly = false } = {}) {
   const labels = existingRaceLabels();
   let added = 0;
   for (const doc of docs || []) {
@@ -139,6 +157,7 @@ export function registerRaceDocuments(docs) {
       }
       continue;
     }
+    if (enrichOnly) continue;
     let key = `pack-${raceSlug(def.label) || "race"}`;
     let suffix = 2;
     while (CTSDND35.races[key]) {
@@ -152,15 +171,65 @@ export function registerRaceDocuments(docs) {
   return added;
 }
 
+let inactiveRaceDocsPromise = null;
+
+/**
+ * Race documents from an installed companion module that is currently inactive.
+ * World race imports often omit ability adjustments that the companion pack still has.
+ * These copies only fill gaps on races that are already registered.
+ * @returns {Promise<object[]>}
+ */
+async function loadInactiveCompanionRaceDocuments() {
+  if (inactiveRaceDocsPromise) return inactiveRaceDocsPromise;
+  inactiveRaceDocsPromise = (async () => {
+    if (typeof game === "undefined" || typeof foundry === "undefined") return [];
+    const docs = [];
+    const Collection = foundry.documents?.collections?.CompendiumCollection;
+    if (typeof Collection !== "function") return docs;
+    for (const mod of game.modules ?? []) {
+      if (mod?.active) continue;
+      const moduleId = String(mod?.id || "");
+      if (!moduleId.startsWith("cts-dnd-35")) continue;
+      for (const meta of mod.packs ?? []) {
+        const packName = String(meta?.name || meta?.id || "");
+        if (String(meta?.type || "") !== "Item" || !/race/i.test(`${packName} ${meta?.label || ""}`)) continue;
+        const collectionId = `${moduleId}.${packName}`;
+        try {
+          const pack = game.packs?.get(collectionId) ?? new Collection({
+            ...meta,
+            type: "Item",
+            packageType: "module",
+            packageName: moduleId,
+            id: collectionId,
+            name: packName,
+          });
+          const loaded = await pack.getDocuments({ type: "race" });
+          docs.push(...(loaded || []));
+        } catch (err) {
+          console.warn(`CTS 3.5e SRD | Unable to read race pack ${collectionId}.`, err);
+        }
+      }
+    }
+    return docs;
+  })();
+  inactiveRaceDocsPromise.catch(() => {
+    inactiveRaceDocsPromise = null;
+  });
+  return inactiveRaceDocsPromise;
+}
+
 /**
  * Load race Items from compendiums and the world, then register any new races.
  *
  * @returns {Promise<number>}
  */
 export async function registerCompendiumRaces() {
-  const packDocs = await getCompendiumItemDocuments(game.packs, { itemType: "race" });
+  const packDocs = await getAllCompendiumItemDocuments(game.packs, { itemType: "race" });
   const worldDocs = Array.from(game.items ?? []).filter((doc) => doc?.type === "race");
   // Register every copy so a later race document can fill gaps, such as ability
   // adjustments that one import left blank.
-  return registerRaceDocuments([...(packDocs || []), ...worldDocs]);
+  const added = registerRaceDocuments([...(packDocs || []), ...worldDocs]);
+  const companionDocs = await loadInactiveCompanionRaceDocuments();
+  registerRaceDocuments(companionDocs, { enrichOnly: true });
+  return added;
 }

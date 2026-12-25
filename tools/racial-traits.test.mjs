@@ -145,6 +145,46 @@ test("a blank racial ability record is caught up when the race later supplies mo
   );
 });
 
+test("a blank imported Goliath keeps racial traits and gains the other copy's ability adjustments", () => {
+  const worldGoliath = {
+    name: "Goliath",
+    type: "race",
+    system: {
+      description: goliathDescription,
+      abilities: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
+      levelAdjustment: 1,
+    },
+  };
+  const heroLabGoliath = {
+    name: "Goliath",
+    type: "race",
+    system: {
+      description: "<p><strong>Ability Adjustments:</strong> +4 Str, -2 Dex, +2 Con</p><p>Goliaths are massive creatures.</p>",
+      abilities: { str: 4, dex: -2, con: 2, int: 0, wis: 0, cha: 0 },
+      levelAdjustment: 1,
+    },
+  };
+  const before = { ...CTSDND35.races };
+  try {
+    registerRaceDocuments([worldGoliath]);
+    registerRaceDocuments([heroLabGoliath], { enrichOnly: true });
+    const registered = Object.values(CTSDND35.races).find((race) => race.label === "Goliath");
+    assert.equal(registered.abilities.str, 4);
+    assert.equal(registered.abilities.dex, -2);
+    assert.equal(registered.abilities.con, 2);
+    assert.equal(racialProfile("Goliath").traits.some((trait) => trait.name === "Powerful Build"), true);
+    assert.equal(bonusesForRaceLabel("Goliath", registered).skills.sen, 2);
+    assert.deepEqual(
+      raceAbilityDelta({ str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, registered),
+      { str: 4, dex: -2, con: 2, int: 0, wis: 0, cha: 0 },
+    );
+  } finally {
+    for (const key of Object.keys(CTSDND35.races)) {
+      if (!(key in before)) delete CTSDND35.races[key];
+    }
+  }
+});
+
 test("the character Features tab lists racial traits", () => {
   const sheet = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "templates/actor/actor-character-sheet.hbs"), "utf8");
   assert.equal(sheet.includes("items.racialFeatures"), true);

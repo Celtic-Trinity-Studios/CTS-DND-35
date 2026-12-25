@@ -1,0 +1,14 @@
+<div class="cts-party-hud">
+  {{#each members}}
+  <div class="cts-party-hud-row">
+    <img src="{{this.img}}" alt="" />
+    <div>
+      <strong>{{this.name}}</strong>
+      <span>HP {{this.hp}}/{{this.hpMax}}</span>
+      <span>AC {{this.ac}}</span>
+    </div>
+  </div>
+  {{else}}
+  <p>No party characters found.</p>
+  {{/each}}
+</div>

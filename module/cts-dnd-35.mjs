@@ -122,6 +122,7 @@ import {
   registerCritFumbleSockets,
 } from "./utils/crit-fumble-effects.mjs";
 import { registerInGameHelpHooks } from "./hooks/help-ui.mjs";
+import { registerMissingFeatureHooks, registerMissingFeatureSettings } from "./hooks/missing-features.mjs";
 import {
   registerTokenCombatHooks,
   syncAllCharacterTokenDefaultsForExistingWorld,
@@ -294,6 +295,11 @@ Hooks.once("init", function () {
   registerTokenPlacementSockets();
   registerTeleportPadSockets();
   registerCritFumbleChatHooks();
+  try {
+    registerMissingFeatureHooks();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Missing-feature hooks failed to register; continuing.", err);
+  }
   try {
     registerInGameHelpHooks();
   } catch (err) {
@@ -684,6 +690,7 @@ Hooks.once("init", function () {
   });
 
   registerHouseRulesSetting();
+  registerMissingFeatureSettings();
 
   game.settings.registerMenu("cts-dnd-35", "houseRules", {
     name: "House Rules",
@@ -851,7 +858,7 @@ Hooks.once("init", function () {
   // Register Actor sheet application classes
   foundry.documents.collections.Actors.unregisterSheet("core", foundry.appv1.sheets.ActorSheet);
   foundry.documents.collections.Actors.registerSheet("cts-dnd-35", CTSDND35ActorSheet, {
-    types: ["character", "npc"],
+    types: ["character", "npc", "trap", "object"],
     makeDefault: true,
     label: "CTSDND35.SheetActorDefault",
   });
@@ -859,13 +866,13 @@ Hooks.once("init", function () {
   // Register Item sheet application classes
   foundry.documents.collections.Items.unregisterSheet("core", foundry.appv1.sheets.ItemSheet);
   foundry.documents.collections.Items.registerSheet("cts-dnd-35", CTSDND35ItemSheet, {
-    types: ["weapon", "armor", "equipment", "consumable", "feat", "feature", "spell", "class", "race", "template", "buff", "attack", "faction", "skill"],
+    types: ["weapon", "armor", "equipment", "consumable", "feat", "feature", "spell", "class", "race", "template", "buff", "attack", "faction", "skill", "aura", "enhancement", "material"],
     makeDefault: true,
     label: "CTSDND35.SheetItemDefault",
   });
 
   Hooks.on("preCreateActor", (document, data) => {
-    if (data.type !== "character" && data.type !== "npc") return;
+    if (data.type !== "character" && data.type !== "npc" && data.type !== "trap" && data.type !== "object") return;
     const patch = {};
     if (foundry.utils.getProperty(data, "prototypeToken.bar1.attribute") === undefined) {
       patch["prototypeToken.bar1.attribute"] = "attributes.hp";

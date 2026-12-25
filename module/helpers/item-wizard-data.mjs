@@ -172,6 +172,39 @@ export const ITEM_WIZARD_TYPES = [
     physical: false,
     hasExtras: false,
   },
+  {
+    key: "aura",
+    label: "Aura",
+    icon: "fas fa-circle-notch",
+    defaultImg: "icons/svg/aura.svg",
+    category: "Magic & Abilities",
+    summary: "Radius effect around a creature, such as a paladin aura or a fear aura.",
+    packs: [],
+    physical: false,
+    hasExtras: false,
+  },
+  {
+    key: "enhancement",
+    label: "Enhancement",
+    icon: "fas fa-plus",
+    defaultImg: "icons/svg/upgrade.svg",
+    category: "Gear & Combat",
+    summary: "Weapon or armor special ability such as flaming, keen, or fortification.",
+    packs: [],
+    physical: false,
+    hasExtras: false,
+  },
+  {
+    key: "material",
+    label: "Material",
+    icon: "fas fa-cube",
+    defaultImg: "icons/svg/metal-bar.svg",
+    category: "Gear & Combat",
+    summary: "Special material such as adamantine, mithral, darkwood, alchemical silver, or cold iron.",
+    packs: [],
+    physical: false,
+    hasExtras: false,
+  },
 ];
 
 const TYPE_MAP = new Map(ITEM_WIZARD_TYPES.map((def) => [def.key, def]));
@@ -395,6 +428,29 @@ export function createDefaultSystem(type) {
       return {
         description: "",
         gearPct: 0,
+      };
+    case "aura":
+      return {
+        description: "",
+        active: false,
+        radiusFt: 10,
+        affects: "allies",
+        saveAbility: "",
+        saveDc: null,
+        changes: [],
+      };
+    case "enhancement":
+      return {
+        description: "",
+        bonus: 1,
+        slot: "weapon",
+        extraDamage: "",
+      };
+    case "material":
+      return {
+        description: "",
+        materialKey: "",
+        hardness: 0,
       };
     default:
       return { description: "" };

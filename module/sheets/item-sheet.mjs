@@ -85,6 +85,8 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
 
   /** @override */
   get template() {
+    const known = new Set(["weapon", "armor", "equipment", "consumable", "feat", "feature", "spell", "class", "race", "template", "buff", "attack", "faction", "skill", "aura", "enhancement", "material"]);
+    if (!known.has(this.item.type)) return "systems/cts-dnd-35/templates/item/item-generic-sheet.hbs";
     return `systems/cts-dnd-35/templates/item/item-${this.item.type}-sheet.hbs`;
   }
 

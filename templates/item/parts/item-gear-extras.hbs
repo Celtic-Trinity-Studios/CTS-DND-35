@@ -1,0 +1,23 @@
+<div class="cts-item-gear-extras">
+  <h4>Identification, charges, container, and changes</h4>
+  <div class="flexrow" style="gap:8px;flex-wrap:wrap;">
+    <label><input type="checkbox" name="system.identified" {{#if identifiedChecked}}checked{{/if}} /> Identified</label>
+    <label>Charges <input type="number" name="system.charges.value" value="{{system.charges.value}}" min="0" /></label>
+    <label>Max <input type="number" name="system.charges.max" value="{{system.charges.max}}" min="0" /></label>
+    <label><input type="checkbox" name="system.container" {{#if system.container}}checked{{/if}} /> Container</label>
+    <label>Capacity (lb) <input type="number" name="system.containerCapacity" value="{{system.containerCapacity}}" min="0" /></label>
+  </div>
+  <p class="notes">Changes use formulas such as <code>+2</code> or <code>floor(@level/2)</code>. Equipped or active items apply them.</p>
+  <div class="cts-item-changes">
+    {{#each itemChanges}}
+    <div class="flexrow" style="gap:6px;">
+      <select name="system.changes.{{@index}}.key">
+        {{#each ../changeTargets}}
+        <option value="{{this.key}}" {{#if (cts-eq this.key ../key)}}selected{{/if}}>{{this.label}}</option>
+        {{/each}}
+      </select>
+      <input type="text" name="system.changes.{{@index}}.formula" value="{{this.formula}}" />
+    </div>
+    {{/each}}
+  </div>
+</div>

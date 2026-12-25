@@ -763,6 +763,13 @@
     "Portrait.NoPermission": "You can only change the image on a character you own.",
     "Portrait.ErrorNoGm": "An active GM is required to upload your character image right now.",
     "Portrait.ErrorTimeout": "Timed out waiting for the GM to upload your character image.",
-    "Portrait.ErrorGeneric": "Could not update the character image."
+    "Portrait.ErrorGeneric": "Could not update the character image.",
+
+    "GmTools.Title": "CTS GM Tools",
+    "PartyHud.Title": "Party",
+    "Chat.ApplyDamage": "Apply damage",
+    "Chat.ApplyHeal": "Apply healing",
+    "Chat.RollSave": "Roll save",
+    "Chat.SpellResistance": "Spell resistance"
   }
 }

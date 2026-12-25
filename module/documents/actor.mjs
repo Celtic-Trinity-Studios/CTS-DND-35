@@ -72,6 +72,7 @@ import {
   turningProfile,
 } from "../helpers/table-combat.mjs";
 import { collectActorItemBonuses } from "../helpers/item-bonuses.mjs";
+import { applyItemChangeBonuses, collectItemChangeBonuses } from "../helpers/item-changes.mjs";
 
 export class CTSDND35Actor extends Actor {
 
@@ -207,8 +208,14 @@ export class CTSDND35Actor extends Actor {
     if (this.type === "character" && systemData.details.xpValue != null && Number(systemData.details.level?.xp) === 0) {
       systemData.details.level.xp = Number(systemData.details.xpValue) || 0;
     }
-    if (this.type === "character" || this.type === "npc") {
+    if (this.type === "character" || this.type === "npc" || this.type === "trap" || this.type === "object") {
       systemData.details.spellCraftingXpPool = Math.max(0, Math.floor(Number(systemData.details.spellCraftingXpPool) || 0));
+    }
+    if (this.type === "trap") {
+      systemData.details.trap ??= { kind: "mechanical", searchDc: 20, disableDc: 20, attackBonus: 0, damage: "1d6", reset: "manual" };
+    }
+    if (this.type === "object") {
+      systemData.details.object ??= { hardness: 5, breakDc: 15 };
     }
 
     systemData.traits ??= {};
@@ -334,6 +341,11 @@ export class CTSDND35Actor extends Actor {
 
     this._applyBuffPrePass(systemData);
     this._applyItemAbilityBonuses(systemData);
+    const earlyChanges = collectItemChangeBonuses(this.items, { system: systemData });
+    for (const key of ["str", "dex", "con", "int", "wis", "cha"]) {
+      if (!systemData.abilities?.[key]) continue;
+      systemData.abilities[key].featBonus = Math.trunc(Number(systemData.abilities[key].featBonus) || 0) + Math.trunc(Number(earlyChanges[key]) || 0);
+    }
     this._prepareAbilities(systemData);
 
     if (actorData.type === "character") {
@@ -349,7 +361,7 @@ export class CTSDND35Actor extends Actor {
       }
       this._prepareCharacterData(actorData, systemData);
     }
-    if (actorData.type === "npc") this._prepareNpcData(actorData, systemData);
+    if (actorData.type === "npc" || actorData.type === "trap" || actorData.type === "object") this._prepareNpcData(actorData, systemData);
 
     const nl = Math.max(0, Math.floor(Number(systemData.attributes?.negativeLevels) || 0));
     systemData.attributes.negativeLevels = nl;
@@ -358,6 +370,7 @@ export class CTSDND35Actor extends Actor {
     this._applyFeatBonuses(systemData);
     this._prepareEncumbrance(systemData);
     this._applyItemBonuses(systemData);
+    applyItemChangeBonuses(systemData, collectItemChangeBonuses(this.items, { system: systemData }), { skipAbilities: true });
     this._applyConditionModifiers(systemData, nl);
     this._applyCritFumbleModifiers(systemData);
 
@@ -1201,7 +1214,7 @@ export class CTSDND35Actor extends Actor {
     }
 
     const saves = systemData.attributes?.savingThrows ?? {};
-    const isNpc = this.type === "npc";
+    const isNpc = this.type === "npc" || this.type === "trap" || this.type === "object";
     for (const [key, save] of Object.entries(saves)) {
       const abilityMod = systemData.abilities[save.ability]?.mod || 0;
       save.classBase = classSave[key] || 0;

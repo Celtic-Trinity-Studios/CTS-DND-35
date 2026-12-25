@@ -1,0 +1,40 @@
+---
+description: After CTS-DND-35 system changes, sync the local Foundry copy. Publish to GitHub only when the user asks, in 0.1 version steps.
+alwaysApply: true
+---
+
+# Foundry system — local copy first
+
+When this workspace (`CTS-DND-35`) has **any change** that ships in the system zip (anything under `module/`, `templates/`, `css/`, `lang/`, `packs/`, `assets/`, `docs/`, or `system.json`):
+
+1. Copy those files into the local Foundry install:
+   `C:\Users\Draco\AppData\Local\FoundryVTT\Data\systems\cts-dnd-35`
+2. Mirror the release layout from `build-release.js`: top-level `system.json`, `README.md`, `CHANGELOG.md`, `LICENSE.txt`; directories `assets`, `css`, `docs`, `lang`, `module`, `templates`; and `packs` excluding `_source`.
+3. Leave `"version"` and `"download"` in `system.json` unchanged.
+4. Do **not** commit, push, tag, or create a GitHub release unless the user explicitly asks.
+
+## Publish only when asked
+
+When the user explicitly asks to publish / push live:
+
+1. Bump the version by **0.1** on the minor number (`0.15.0` → `0.16.0` → `0.17.0`).
+2. Add one newest-first `CHANGELOG.md` section covering all unpublished player-facing work.
+3. Commit, `git push origin main`, then `git tag v{version}` and `git push origin v{version}`.
+4. End the reply with a Foundry website paste block. Use the new version, the versioned manifest URL (`releases/download/v{version}/system.json`), minimum `14`, verified from `system.json`, and the GitHub release notes URL (`releases/tag/v{version}`). The Changelog field is that URL, not the note text. Label each field so it can be copied on its own:
+
+```
+Version
+0.20.0
+
+Manifest URL
+https://github.com/Celtic-Trinity-Studios/CTS-DND-35/releases/download/v0.20.0/system.json
+
+Minimum Core
+14
+
+Verified
+14.360
+
+Changelog
+https://github.com/Celtic-Trinity-Studios/CTS-DND-35/releases/tag/v0.20.0
+```

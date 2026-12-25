@@ -17,6 +17,9 @@ export const ACTOR_SHEET_ITEM_TYPES = Object.freeze([
   "buff",
   "attack",
   "faction",
+  "aura",
+  "enhancement",
+  "material",
 ]);
 
 const ITEM_TYPE_SET = new Set(ACTOR_SHEET_ITEM_TYPES);

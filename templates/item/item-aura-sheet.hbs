@@ -1,0 +1,30 @@
+<form class="{{cssClass}}" autocomplete="off">
+  <header class="sheet-header">
+    <img class="profile-img" src="{{item.img}}" data-edit="img" title="{{item.name}}" height="48" width="48" />
+    <div class="header-fields">
+      <input class="char-name flex-grow" name="name" type="text" value="{{item.name}}" />
+      <span class="stat-label">AURA</span>
+    </div>
+  </header>
+  <section class="sheet-body">
+    <div class="form-group">
+      <label>Active</label>
+      <select name="system.active">
+        <option value="false" {{#unless system.active}}selected{{/unless}}>Inactive</option>
+        <option value="true" {{#if system.active}}selected{{/if}}>Active</option>
+      </select>
+    </div>
+    <div class="form-group"><label>Radius (ft)</label><input type="number" name="system.radiusFt" value="{{system.radiusFt}}" min="0" /></div>
+    <div class="form-group"><label>Affects</label>
+      <select name="system.affects">
+        <option value="allies" {{#if (cts-eq system.affects "allies")}}selected{{/if}}>Allies</option>
+        <option value="enemies" {{#if (cts-eq system.affects "enemies")}}selected{{/if}}>Enemies</option>
+        <option value="all" {{#if (cts-eq system.affects "all")}}selected{{/if}}>All</option>
+      </select>
+    </div>
+    <div class="form-group"><label>Save</label><input type="text" name="system.saveAbility" value="{{system.saveAbility}}" placeholder="fort / ref / will" /></div>
+    <div class="form-group"><label>Save DC</label><input type="number" name="system.saveDc" value="{{system.saveDc}}" /></div>
+    <h3>Description</h3>
+    {{editor enrichedDescription target="system.description" button=true editable=editable}}
+  </section>
+</form>

@@ -73,6 +73,11 @@ import { isWarlockBlastName, warlockBlastDisplayName, warlockSpellCastKind } fro
 import { detectFlanking } from "../hooks/token-combat.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { formatLanguageList, racialLanguageProfile, raceKeyFromLabel } from "../helpers/languages.mjs";
+import { buildChatCardFlags, parseDamageFromChatHtml } from "../helpers/chat-card-actions.mjs";
+import { itemUsesCharges, spendCharge } from "../helpers/item-charges.mjs";
+import { attachChatCardFlags } from "../hooks/chat-card-actions.mjs";
+import { maybeDeckCast } from "../hooks/missing-features.mjs";
+import { parsePoisonText } from "../helpers/poison-track.mjs";
 import {
   applyAutoKill,
   applyBuiltinCritFumbleEffect,
@@ -252,6 +257,19 @@ export class CTSDND35Item extends Item {
     if (item.type === "weapon" || item.type === "attack") return this._rollAttack(actor);
     if (item.type === "spell") return this._rollSpell(actor);
     if (item.type === "feature" && isInvocationFeature(item)) return this._rollInvocationFeature(actor);
+    if (item.type === "consumable") {
+      if (itemUsesCharges(item)) {
+        const spent = spendCharge(item.system, 1);
+        if (!spent.ok) {
+          ui.notifications?.warn(`${item.name} has no charges left.`);
+          return null;
+        }
+        await item.update({ "system.charges": spent.charges });
+      } else {
+        const qty = Math.max(0, Math.floor(Number(item.system?.quantity) || 0));
+        if (qty > 0) await item.update({ "system.quantity": qty - 1 });
+      }
+    }
 
     const speaker = ChatMessageDoc.getSpeaker({ actor: actor });
     const content = `
@@ -679,18 +697,46 @@ export class CTSDND35Item extends Item {
       await this.update({ "system.quantity": left });
       lines.push(`Ammunition left: ${left}`);
     }
+    const poison = parsePoisonText(`${this.system.description || ""} ${this.system.properties || ""} ${this.name}`);
+    if (poison) {
+      lines.push(`Poison: Fortitude DC ${poison.dc}, ${poison.damage} ${poison.ability.toUpperCase()}. A second save is due 1 minute later.`);
+    }
 
     const renderedLines = lines.map((line) => {
       const trimmed = String(line).trim();
       return /^<(div|button)\b/i.test(trimmed) ? trimmed : `<p>${line}</p>`;
     });
 
+    const attackHtml = `<div class="cts-dnd-35 chat-card"><h3>${esc(this.name)}</h3><p>${esc(derived.attackLabel)} · ${esc(derived.damageFormula)}</p>${renderedLines.join("")}</div>`;
+    const parsedDamage = parseDamageFromChatHtml(attackHtml);
     const msg = await ChatMessageDoc.create({
       speaker,
       rolls,
       flavor: esc(this.name),
-      content: `<div class="cts-dnd-35 chat-card"><h3>${esc(this.name)}</h3><p>${esc(derived.attackLabel)} · ${esc(derived.damageFormula)}</p>${renderedLines.join("")}</div>`,
+      content: attackHtml,
+      flags: {
+        "cts-dnd-35": {
+          chatCard: buildChatCardFlags({
+            kind: "attack",
+            damage: parsedDamage.damage,
+            critDamage: parsedDamage.critDamage,
+            saveAbility: poison ? "fort" : "",
+            saveDc: poison ? poison.dc : null,
+            actorUuid: actor.uuid,
+            itemUuid: this.uuid,
+          }),
+        },
+      },
     });
+    await attachChatCardFlags(msg, buildChatCardFlags({
+      kind: "attack",
+      damage: parsedDamage.damage,
+      critDamage: parsedDamage.critDamage,
+      saveAbility: poison ? "fort" : "",
+      saveDc: poison ? poison.dc : null,
+      actorUuid: actor.uuid,
+      itemUuid: this.uuid,
+    }));
 
     if (fumbleEndedTurn && cfSettings.autoEndTurn) {
       await endActorTurnIfActive(actor);
@@ -699,7 +745,11 @@ export class CTSDND35Item extends Item {
     return msg;
   }
 
-  async _rollSpell(actor) {
+  async _rollSpell(actor, { skipDeck = false } = {}) {
+    if (!skipDeck) {
+      const drawn = await maybeDeckCast(actor, this);
+      if (drawn && drawn.id !== this.id) return drawn._rollSpell(actor, { skipDeck: true });
+    }
     const blastKind = warlockSpellCastKind(this, actor);
     if (blastKind) {
       const casterToken = actor?.getActiveTokens?.()?.[0] ?? null;
@@ -954,11 +1004,28 @@ export class CTSDND35Item extends Item {
       if (infusionRes.lines?.length) lines.push(...infusionRes.lines);
     }
     const rendered = lines.map((line) => (/^<(div|ul|button)\b/i.test(String(line).trim()) ? line : `<p>${line}</p>`)).join("");
-    return ChatMessageDoc.create({
+    const saveAbility = String(this.system.save?.ability || this.system.save || "").toLowerCase();
+    const saveDc = derived.dc != null ? Math.floor(Number(derived.dc)) : (this.system.save?.dc != null ? Math.floor(Number(this.system.save.dc)) : null);
+    const sr = Math.max(0, ...[...(globalThis.game?.user?.targets ?? [])].map((token) => Math.floor(Number(token.actor?.system?.attributes?.sr?.value) || 0)));
+    const spellFlags = buildChatCardFlags({
+      kind: "spell",
+      saveAbility: ["fort", "ref", "will", "fortitude", "reflex"].includes(saveAbility)
+        ? (saveAbility.startsWith("fort") ? "fort" : saveAbility.startsWith("ref") ? "ref" : "will")
+        : "",
+      saveDc,
+      saveHalf: this.system.save?.half === true || this.system.save?.half === "true",
+      sr,
+      actorUuid: actor.uuid,
+      itemUuid: this.uuid,
+    });
+    const msg = await ChatMessageDoc.create({
       speaker,
       rolls,
       flavor: esc(this.name),
       content: `<div class="cts-dnd-35 chat-card"><h3>${esc(this.name)}</h3>${rendered}</div>`,
+      flags: { "cts-dnd-35": { chatCard: spellFlags } },
     });
+    await attachChatCardFlags(msg, spellFlags);
+    return msg;
   }
 }

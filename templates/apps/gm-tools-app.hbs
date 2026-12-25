@@ -1,0 +1,72 @@
+<form class="cts-gm-tools" autocomplete="off">
+  <nav class="cts-gm-tools-tabs">
+    <button type="button" data-tab="statblock" class="active">Statblock</button>
+    <button type="button" data-tab="treasure">Treasure</button>
+    <button type="button" data-tab="encounter">Encounter</button>
+    <button type="button" data-tab="craft">Crafting</button>
+    <button type="button" data-tab="formula">Formula</button>
+    <button type="button" data-tab="companions">Companions</button>
+    <button type="button" data-tab="content">SRD extras</button>
+  </nav>
+
+  <section data-pane="statblock">
+    <p>Paste a core 3.5e monster statblock. CTS creates an NPC from the parsed lines.</p>
+    <textarea name="statblock" rows="12" placeholder="Goblin&#10;CR 1/3&#10;..."></textarea>
+    <button type="button" data-action="import-statblock">Create NPC</button>
+  </section>
+
+  <section data-pane="treasure" hidden>
+    <label>Encounter level <input type="number" name="treasureEl" value="1" min="1" max="20" /></label>
+    <button type="button" data-action="roll-treasure">Generate treasure</button>
+    <pre class="cts-gm-tools-output" data-output="treasure"></pre>
+  </section>
+
+  <section data-pane="encounter" hidden>
+    <label>Target EL <input type="number" name="encounterEl" value="1" min="1" max="20" /></label>
+    <button type="button" data-action="roll-encounter">Build encounter</button>
+    <pre class="cts-gm-tools-output" data-output="encounter"></pre>
+  </section>
+
+  <section data-pane="craft" hidden>
+    <label>Kind
+      <select name="craftKind">
+        <option value="scroll">Scroll</option>
+        <option value="potion">Potion</option>
+        <option value="wand">Wand</option>
+        <option value="weapon">Weapon enhancement</option>
+        <option value="armor">Armor enhancement</option>
+        <option value="wondrous">Wondrous item</option>
+      </select>
+    </label>
+    <label>Spell level <input type="number" name="spellLevel" value="1" min="0" max="9" /></label>
+    <label>Caster level <input type="number" name="casterLevel" value="1" min="1" max="20" /></label>
+    <label>Enhancement <input type="number" name="enhancement" value="1" min="1" max="10" /></label>
+    <label>Market price (gp) <input type="number" name="marketPrice" value="2000" min="0" /></label>
+    <button type="button" data-action="quote-craft">Quote crafting</button>
+    <pre class="cts-gm-tools-output" data-output="craft"></pre>
+  </section>
+
+  <section data-pane="formula" hidden>
+    <p>Use numbers, + − × ÷, floor(), and tokens such as @str, @bab, @cl, @level.</p>
+    <input type="text" name="formula" value="floor(@level / 2) + @str" />
+    <button type="button" data-action="eval-formula">Evaluate on selected token</button>
+    <pre class="cts-gm-tools-output" data-output="formula"></pre>
+  </section>
+
+  <section data-pane="companions" hidden>
+    <label>Familiar
+      <select name="familiar">
+        {{#each familiars}}
+        <option value="{{this.key}}">{{this.name}} ({{this.benefit}})</option>
+        {{/each}}
+      </select>
+    </label>
+    <button type="button" data-action="create-familiar">Create familiar for selected token</button>
+    <button type="button" data-action="create-summon">Create 1-round summon marker</button>
+  </section>
+
+  <section data-pane="content" hidden>
+    <p>Adds CTS journals, spell-school features, common buffs, materials, enhancements, and a sample trap plus object to this world.</p>
+    <button type="button" data-action="seed-extras">Add SRD extras to this world</button>
+  </section>
+</form>

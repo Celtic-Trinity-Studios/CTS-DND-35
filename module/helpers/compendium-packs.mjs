@@ -652,6 +652,59 @@ export async function getCompendiumItemDocuments(
 }
 
 /**
+ * Load every Item document of `itemType` from matching packs.
+ * Unlike `getCompendiumItemDocuments`, duplicate names from different packs are kept
+ * so a later copy can fill mechanics an earlier import left blank.
+ *
+ * @param {Iterable|Map|Array} packs
+ * @param {object} [options]
+ * @param {string} options.itemType
+ * @param {string} [options.systemId]
+ * @param {boolean} [options.includeWorld]
+ * @returns {Promise<Array>}
+ */
+export async function getAllCompendiumItemDocuments(
+  packs,
+  { itemType, systemId = DEFAULT_SYSTEM_ID, includeWorld = true } = {}
+) {
+  const wantType = String(itemType || "").trim();
+  const runtimeCache = typeof game !== "undefined" && packs === game.packs;
+  const cacheKey = runtimeCache
+    ? `all|${wantType}|${systemId}|${includeWorld ? 1 : 0}|${packIndexGeneration}`
+    : "";
+  if (cacheKey && itemDocumentCache.has(cacheKey)) return itemDocumentCache.get(cacheKey);
+
+  const load = (async () => {
+    const ordered = getSystemItemPacks(packs, { systemId, includeWorld });
+    const docs = [];
+    for (const pack of ordered) {
+      let index = [];
+      try {
+        index = typeof pack.getIndex === "function" ? await pack.getIndex() : [];
+      } catch {
+        continue;
+      }
+      const ids = [];
+      for (const entry of index ?? []) {
+        if (wantType && entry?.type && entry.type !== wantType) continue;
+        const id = entry?._id || entry?.id;
+        if (id) ids.push(id);
+      }
+      if (!ids.length) continue;
+      const loaded = await loadPackWinnerDocuments(pack, ids, wantType);
+      docs.push(...loaded);
+    }
+    return docs;
+  })();
+
+  if (cacheKey) {
+    itemDocumentCache.set(cacheKey, load);
+    load.catch(() => itemDocumentCache.delete(cacheKey));
+  }
+  return load;
+}
+
+/**
  * Return all visible compendium packs relevant to `systemId` for the requested
  * document types (default: Item and Actor), ordered by priority tier:
  * world -> module -> preferredIds -> system -> other.

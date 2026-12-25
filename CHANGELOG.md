@@ -9,6 +9,17 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.22.0] — 2026-12-25
+
+- Attack and spell chat cards can apply damage or healing, roll a save, and check spell resistance against a targeted token.
+- Gear sheets store identification, wand and staff charges, containers, and formula Changes such as `floor(@level/2)+@str`.
+- New item types are aura, enhancement, and material. New actor types are trap and object.
+- Settings includes GM Tools for statblock import, treasure, encounters, crafting quotes, formulas, familiars, and SRD extras such as journals, schools, buffs, materials, and a sample trap and door.
+- The Party window shows player-character hit points and armor class.
+- Leaving a threatened square can prompt an attack of opportunity. A poisoned weapon posts a Fortitude save. After combat, half of expended ammunition is recovered.
+- Token vision follows darkvision, blindsight, tremorsense, and scent.
+- An imported race keeps its racial traits and can take ability adjustments from another copy of that race.
+
 ## [0.21.0] — 2026-12-24
 
 - Melee weapons such as the ranseur, short sword, wakizashi, and katana are melee weapons again, so the attack adds Strength to damage.
@@ -1063,7 +1074,7 @@ Notes for 0.14.91 and earlier were reconstructed from each release's commit mess
 
 ## [0.4.57] — 2026-05-03
 
-- D&D 3.5 mechanics gap analysis vs CTS-DND-35 (D35E 3.0 ref only)
+- D&D 3.5 mechanics gap analysis vs CTS-DND-35
 - Expand mechanics gap analysis to full single-pass SRD coverage
 - Deepen mechanics gap analysis (sections 1-20, expanded rows)
 - Character fundamentals, PC HP inputs, docs

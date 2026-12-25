@@ -1,5 +1,13 @@
 # Using CTS 3.5e SRD features in your world
 
+## GM Tools, chat cards, and table extras
+
+Open **Settings → GM Tools** for statblock import, treasure, encounters, crafting quotes, the formula creator, familiars, and SRD extras (journals, schools, buffs, materials, enhancements, a sample trap, and a sample object).
+
+Attack and spell chat cards include **Apply damage**, **save**, and **spell resistance** buttons. Target a token first.
+
+Gear sheets now store identification, charges, containers, and formula Changes. Trap and object actors use the NPC sheet with extra hardness or trap DCs. The Party button shows player-character HP and AC.
+
 ## Inside Foundry (fastest)
 
 While playing, open the **in-game help window**:
