@@ -9,6 +9,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.26.0] — 2026-12-26
+
+- After the world loads, the GM importer again updates imported pack names and bestiary art.
+- Attack and spell chat cards still show apply damage, heal, save, and spell resistance buttons.
+- Drawing the scene no longer writes a compatibility warning for character sheets that are not open.
+
 ## [0.25.0] — 2026-12-26
 
 - Importing a large JSON file continues through the feature pack instead of stalling after the feat list. The progress line keeps moving while existing names are skipped.

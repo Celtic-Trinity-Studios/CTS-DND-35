@@ -564,7 +564,7 @@ export function registerJsonImportHooks() {
 
   Hooks.once("ready", () => {
     if (!game.user?.isGM) return;
-    voidMicrotask(async () => {
+    void queueMicrotask(async () => {
       try {
         const legacy = game.settings.get(LEGACY_MODULE_ID, PACK_SETTING);
         const current = game.settings.get(SYSTEM_ID, PACK_SETTING) || {};

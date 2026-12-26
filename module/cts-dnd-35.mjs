@@ -370,7 +370,7 @@ Hooks.once("init", function () {
     default: true,
     onChange: () => {
       for (const actor of game.actors ?? []) {
-        if (actor?.type === "character" && actor.sheet?.rendered) actor.sheet.render(false);
+        if (actor?.type === "character" && actor._sheet?.rendered) actor._sheet.render(false);
       }
       ui.controls?.render?.();
     },
@@ -427,7 +427,7 @@ Hooks.once("init", function () {
     onChange: () => {
       if (!game.actors) return;
       for (const actor of game.actors) {
-        const sheet = actor.sheet;
+        const sheet = actor._sheet;
         if (sheet?.rendered && sheet instanceof CTSDND35ActorSheet) sheet.render(false);
       }
     },
@@ -930,8 +930,8 @@ Hooks.once("init", function () {
     const { item, actor } = getItemAndActorFromHookArgs(first, second);
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
     if (!item || (item.type !== "faction" && item.type !== "feat" && item.type !== "template")) return;
-    if (!owner?.sheet?.rendered || !(owner.sheet instanceof CTSDND35ActorSheet)) return;
-    queueMicrotask(() => owner.sheet.render(false));
+    if (!owner?._sheet?.rendered || !(owner._sheet instanceof CTSDND35ActorSheet)) return;
+    queueMicrotask(() => owner._sheet.render(false));
   });
 
   // Preload Handlebars templates

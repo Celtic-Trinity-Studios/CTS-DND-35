@@ -280,7 +280,6 @@ export function registerMissingFeatureSettings() {
 export function registerMissingFeatureHooks() {
   registerChatCardActionHooks();
 
-  Hooks.on("renderChatMessage", () => {});
   Hooks.on("renderItemSheet", (app, html) => injectItemExtras(app, html));
   Hooks.on("renderActorSheet", (app, html) => {
     injectActorInventoryExtras(app, html);

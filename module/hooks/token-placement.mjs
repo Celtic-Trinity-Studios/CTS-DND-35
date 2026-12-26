@@ -779,11 +779,17 @@ export function registerTokenPlacementSockets() {
   });
 }
 
+function renderedActorSheet(actor) {
+  const sheet = actor?._sheet;
+  return sheet?.rendered ? sheet : null;
+}
+
 function refreshOpenCharacterSheetAndControls(actorId) {
   if (actorId) {
     const actor = game.actors?.get?.(actorId);
-    if (actor?.type === "character" && actor.sheet?.rendered) {
-      queueMicrotask(() => actor.sheet?.render?.(false));
+    const sheet = renderedActorSheet(actor);
+    if (actor?.type === "character" && sheet) {
+      queueMicrotask(() => sheet.render?.(false));
     }
     const assignedId = game.user?.character?.id ?? (typeof game.user?.character === "string" ? game.user.character : null);
     if (assignedId && assignedId === actorId) {
@@ -792,8 +798,9 @@ function refreshOpenCharacterSheetAndControls(actorId) {
     return;
   }
   for (const actor of game.actors ?? []) {
-    if (actor?.type === "character" && actor.sheet?.rendered) {
-      queueMicrotask(() => actor.sheet?.render?.(false));
+    const sheet = renderedActorSheet(actor);
+    if (actor?.type === "character" && sheet) {
+      queueMicrotask(() => sheet.render?.(false));
     }
   }
   queueMicrotask(() => ui.controls?.render?.());

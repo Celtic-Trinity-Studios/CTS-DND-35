@@ -85,7 +85,7 @@ function flagsFromMessage(message) {
 }
 
 export function registerChatCardActionHooks() {
-  Hooks.on("renderChatMessage", (message, html) => {
+  Hooks.on("renderChatMessageHTML", (message, html) => {
     const root = html instanceof HTMLElement ? html : html?.[0];
     if (!root) return;
     const card = root.querySelector(".cts-dnd-35.chat-card, .chat-card");

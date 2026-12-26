@@ -71,14 +71,14 @@ export function refreshWorldAfterHouseRulesChange() {
     if (game?.actors) {
       for (const actor of game.actors) {
         actor.prepareData();
-        if (actor.sheet?.rendered) actor.sheet.render(false);
+        if (actor._sheet?.rendered) actor._sheet.render(false);
       }
     }
     if (canvas?.tokens?.placeables) {
       for (const tok of canvas.tokens.placeables) {
         if (tok.actor && !tok.document?.actorLink) {
           tok.actor.prepareData();
-          if (tok.actor.sheet?.rendered) tok.actor.sheet.render(false);
+          if (tok.actor._sheet?.rendered) tok.actor._sheet.render(false);
         }
       }
     }
