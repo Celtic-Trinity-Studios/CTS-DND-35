@@ -12,6 +12,7 @@ import {
   COMPENDIUM_SEARCH_CATEGORIES,
   GEAR_ITEM_TYPES,
   appendWorldSearchEntries,
+  collapseWeaponEquipmentDuplicates,
   filterCompendiumSearchEntries,
   getCompendiumSearchIndex,
   invalidateCompendiumPackCache,
@@ -176,7 +177,8 @@ export class CompendiumSearchApp extends BaseApplication {
     })
       .then((entries) => {
         const withWorldItems = appendWorldSearchEntries(entries, game.items ?? [], "Item");
-        return appendWorldSearchEntries(withWorldItems, game.actors ?? [], "Actor");
+        const withWorldActors = appendWorldSearchEntries(withWorldItems, game.actors ?? [], "Actor");
+        return collapseWeaponEquipmentDuplicates(withWorldActors);
       })
       .then((entries) => {
         if (gen === _loadGeneration) _cachedIndex = entries;

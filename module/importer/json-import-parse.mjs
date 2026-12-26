@@ -15,6 +15,7 @@ import { inferClassVariantParent } from "../helpers/srd-variant-classes.mjs";
 import { importedSkillKey } from "../helpers/imported-skills.mjs";
 import { stampItemBonuses } from "../helpers/item-bonuses.mjs";
 import { flattenDatabaseJsonRecord } from "./database-json-records.mjs";
+import { isMisfiledCatalogWeapon, normalizeWeaponSystem, weaponSystemFromGear } from "../helpers/weapon-mode.mjs";
 
 const KIND_MAP = {
   spell: { documentName: "Item", type: "spell" },
@@ -436,13 +437,13 @@ function normalizeRecord(record, forcedKind = "") {
   }
 
   if (useFoundryShape && ITEM_TYPES.has(foundryType)) {
-    const data = {
+    const data = finalizeImportedItem({
       name,
       type: foundryType,
       img: record.img || DEFAULT_ITEM_IMG[foundryType],
       system: buildItemSystem(record, foundryType),
       flags: record.flags && typeof record.flags === "object" ? record.flags : undefined,
-    };
+    });
     stampItemBonuses(data);
     return { documentName: "Item", data };
   }
@@ -463,15 +464,27 @@ function normalizeRecord(record, forcedKind = "") {
     };
   }
 
-  const data = {
+  const data = finalizeImportedItem({
     name,
     type: info.type,
     img: record.img || DEFAULT_ITEM_IMG[info.type],
     system: buildItemSystem(record, info.type, info.featureType),
     flags: record.flags && typeof record.flags === "object" ? record.flags : undefined,
-  };
+  });
   stampItemBonuses(data);
   return { documentName: "Item", data };
+}
+
+function finalizeImportedItem(data) {
+  if (!data || typeof data !== "object") return data;
+  if (isMisfiledCatalogWeapon(data.name, data.type)) {
+    data.type = "weapon";
+    if (!data.img || data.img === DEFAULT_ITEM_IMG.equipment) data.img = DEFAULT_ITEM_IMG.weapon;
+    data.system = weaponSystemFromGear(data.name, data.system);
+    return data;
+  }
+  if (data.type === "weapon") data.system = normalizeWeaponSystem(data.name, data.system || {});
+  return data;
 }
 
 function collectRecords(payload) {

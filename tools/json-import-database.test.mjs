@@ -34,7 +34,8 @@ INSERT INTO \`drupal_node_field_data\` (\`nid\`, \`vid\`, \`type\`, \`langcode\`
 (30, 30, 'dnd_character_class', 'en', 1, 1, 'Test Mage'),
 (40, 40, 'dnd_item', 'en', 1, 1, 'Test Blade'),
 (50, 50, 'dnd_monster_npc', 'en', 1, 1, 'Test Brute'),
-(60, 60, 'dnd_feat', 'en', 1, 1, 'Test Guard');
+(60, 60, 'dnd_feat', 'en', 1, 1, 'Test Guard'),
+(70, 70, 'dnd_item', 'en', 1, 1, 'Longbow');
 CREATE TABLE \`drupal_node__field_description\` (
   \`entity_id\` int NOT NULL,
   \`deleted\` tinyint NOT NULL,
@@ -45,7 +46,8 @@ INSERT INTO \`drupal_node__field_description\` (\`entity_id\`, \`deleted\`, \`de
 (10, 0, 0, '<p>A short ward.</p>'),
 (40, 0, 0, '<p>Damage 1d8. Critical 19-20/x2.</p>'),
 (50, 0, 0, '<p>A large brute.</p>'),
-(60, 0, 0, '<p>You watch the door.</p>');
+(60, 0, 0, '<p>You watch the door.</p>'),
+(70, 0, 0, '<p>A martial ranged weapon.</p>');
 CREATE TABLE \`drupal_node__field_rule_benefit\` (
   \`entity_id\` int NOT NULL,
   \`deleted\` tinyint NOT NULL,
@@ -77,7 +79,8 @@ CREATE TABLE \`drupal_node__field_price_gp\` (
   \`field_price_gp_value\` int NOT NULL
 );
 INSERT INTO \`drupal_node__field_price_gp\` (\`entity_id\`, \`deleted\`, \`delta\`, \`field_price_gp_value\`) VALUES
-(40, 0, 0, 15);
+(40, 0, 0, 15),
+(70, 0, 0, 75);
 CREATE TABLE \`drupal_node__field_weight\` (
   \`entity_id\` int NOT NULL,
   \`deleted\` tinyint NOT NULL,
@@ -195,6 +198,7 @@ const drupalRecords = recordsFromDatabase(drupal);
 const spell = drupalRecords.find((record) => record.name === "Test Ward");
 const mage = drupalRecords.find((record) => record.name === "Test Mage");
 const blade = drupalRecords.find((record) => record.name === "Test Blade");
+const longbow = drupalRecords.find((record) => record.name === "Longbow");
 const brute = drupalRecords.find((record) => record.name === "Test Brute");
 const guard = drupalRecords.find((record) => record.name === "Test Guard");
 assert.equal(spell.kind, "spell");
@@ -211,6 +215,8 @@ assert.equal(blade.price, 15);
 assert.equal(blade.weight, 4);
 assert.equal(blade.system.damageFormula, "1d8");
 assert.equal(blade.system.critRange, 19);
+assert.equal(longbow.kind, "weapon");
+assert.equal(longbow.price, 75);
 assert.equal(brute.hp, 13);
 assert.equal(brute.hitDice, "2d8+4");
 assert.equal(brute.initiative, 5);
@@ -220,11 +226,15 @@ assert.match(guard.description, /\+1 bonus/);
 const drupalDocs = parseImportJson({ records: drupalRecords });
 const wardDoc = drupalDocs.documents.find((doc) => doc.data.name === "Test Ward");
 const bladeDoc = drupalDocs.documents.find((doc) => doc.data.name === "Test Blade");
+const longbowDoc = drupalDocs.documents.find((doc) => doc.data.name === "Longbow");
 const bruteDoc = drupalDocs.documents.find((doc) => doc.data.name === "Test Brute");
 assert.match(wardDoc.data.system.description, /short ward/);
 assert.equal(bladeDoc.data.type, "weapon");
 assert.equal(bladeDoc.data.system.price, 15);
 assert.equal(bladeDoc.data.system.damageFormula, "1d8");
+assert.equal(longbowDoc.data.type, "weapon");
+assert.equal(longbowDoc.data.system.damageFormula, "1d8");
+assert.equal(longbowDoc.data.system.weaponSubtype, "ranged");
 assert.equal(bruteDoc.data.system.attributes.hp.value, 13);
 assert.equal(bruteDoc.data.system.attributes.hp.formula, "2d8+4");
 assert.equal(bruteDoc.data.system.attributes.ac.normal, 16);

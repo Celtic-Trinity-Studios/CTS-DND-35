@@ -726,7 +726,7 @@
               {{#each selectedFeats as |feat|}}
               <div class="flexrow" style="align-items:center; margin-top:4px;">
                 <span style="flex:1;">{{feat.name}}</span>
-                <button type="button" class="remove-feat cts-btn secondary" data-uuid="{{feat.uuid}}">Remove</button>
+                <button type="button" class="remove-feat cts-btn secondary" data-uuid="{{feat.uuid}}" data-index="{{feat.index}}">Remove</button>
               </div>
               {{/each}}
             {{else}}

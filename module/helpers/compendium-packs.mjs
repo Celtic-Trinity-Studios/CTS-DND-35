@@ -1030,7 +1030,33 @@ export async function getCompendiumSearchIndex(
   }
 
   results.sort((a, b) => a.name.localeCompare(b.name));
-  return results;
+  return collapseWeaponEquipmentDuplicates(results);
+}
+
+/**
+ * Hide an equipment copy when the same gear name already exists as a weapon.
+ * Imported PHB weapons sometimes land as equipment with no damage, beside the
+ * real weapon entry.
+ *
+ * @param {Array<object>} entries
+ * @returns {Array<object>}
+ */
+export function collapseWeaponEquipmentDuplicates(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  const weaponNames = new Set();
+  for (const entry of list) {
+    if (entry?.documentName && entry.documentName !== "Item") continue;
+    if (String(entry?.type || "").toLowerCase() !== "weapon") continue;
+    const key = entry.nameLower || normalizeNameKey(entry.name);
+    if (key) weaponNames.add(key);
+  }
+  if (!weaponNames.size) return list;
+  return list.filter((entry) => {
+    if (entry?.documentName && entry.documentName !== "Item") return true;
+    if (String(entry?.type || "").toLowerCase() !== "equipment") return true;
+    const key = entry.nameLower || normalizeNameKey(entry.name);
+    return !key || !weaponNames.has(key);
+  });
 }
 
 /**
@@ -1129,7 +1155,7 @@ export function appendWorldSearchEntries(entries, documents, documentName = "Ite
   }
 
   results.sort((a, b) => a.name.localeCompare(b.name));
-  return results;
+  return collapseWeaponEquipmentDuplicates(results);
 }
 
 function escapeRegExp(str) {

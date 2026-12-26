@@ -9,6 +9,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.23.0] — 2026-12-26
+
+- Taking Spell Focus, Skill Focus, Weapon Focus, and the other feats that need a school, skill, or weapon now asks for that choice. The pick is stored on the feat and shown in the feat name. Spell Focus can be taken again for a different school.
+- Imported catalog weapons that were stored as equipment are converted into weapons with their damage. Compendium search keeps the weapon copy when the same gear also exists as equipment.
+
 ## [0.22.0] — 2026-12-25
 
 - Attack and spell chat cards can apply damage or healing, roll a save, and check spell resistance against a targeted token.

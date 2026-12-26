@@ -307,6 +307,12 @@ export async function importParsedDocuments(documents, { destination = "world", 
     }
   }
   onProgress("Refreshing imported content…");
+  try {
+    const { repairImportedWeaponEquipment } = await import("../helpers/weapon-equipment-repair.mjs");
+    await repairImportedWeaponEquipment();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Unable to repair imported weapons stored as equipment.", err);
+  }
   await notifyContentChanged();
   return result;
 }

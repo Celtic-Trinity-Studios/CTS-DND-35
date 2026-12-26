@@ -83,6 +83,7 @@ export function analyzeFeats(items = []) {
     epicWeaponSpec: choices(feats, /^epic weapon specialization\b/i),
     spellFocus: choices(feats, /^spell focus\b/i),
     greaterSpellFocus: choices(feats, /^greater spell focus\b/i),
+    epicSpellFocus: choices(feats, /^epic spell focus\b/i),
     improvedCritical: choices(feats, /^improved critical\b/i),
     manyshot: hasFeat(feats, /^manyshot$/i),
     pointBlankShot: hasFeat(feats, /^point blank shot$/i),
@@ -251,6 +252,7 @@ export function schoolBonus(school, feats = {}) {
   let bonus = 0;
   if ((feats.spellFocus || []).some((choice) => label.includes(choice) || choice.includes(label))) bonus += 1;
   if ((feats.greaterSpellFocus || []).some((choice) => label.includes(choice) || choice.includes(label))) bonus += 1;
+  if ((feats.epicSpellFocus || []).some((choice) => label.includes(choice) || choice.includes(label))) bonus += 1;
   return bonus;
 }
 

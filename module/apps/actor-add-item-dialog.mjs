@@ -18,6 +18,7 @@ import {
   evaluateActorItemRequirements,
 } from "../helpers/requirement-override.mjs";
 import { promptApplyTemplate } from "../utils/apply-template.mjs";
+import { baseFeatName, featChoiceValue, isRepeatableChoiceFeat } from "../helpers/feat-choices.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -238,11 +239,25 @@ export async function addItemToActor(actor, doc) {
     itemData.system.level = Math.max(1, Math.floor(Number(itemData.system.level) || 0) || 1);
   }
 
-  if (doc.type === "feat" || doc.type === "spell" || doc.type === "feature") {
+  if (doc.type === "spell" || doc.type === "feature") {
     const exists = actor.items.some(
       (item) => item.type === doc.type && String(item.name || "").trim().toLowerCase() === String(doc.name || "").trim().toLowerCase()
     );
     if (exists) {
+      ui.notifications?.warn(`${doc.name} is already on this character.`);
+      return null;
+    }
+  }
+
+  if (doc.type === "feat") {
+    const incoming = String(doc.name || "").trim().toLowerCase();
+    const ownedSame = actor.items.filter(
+      (item) => item.type === "feat" && baseFeatName(item.name).toLowerCase() === baseFeatName(incoming).toLowerCase()
+    );
+    const blocked = isRepeatableChoiceFeat(doc.name)
+      ? ownedSame.some((item) => !featChoiceValue(item))
+      : ownedSame.length > 0;
+    if (blocked) {
       ui.notifications?.warn(`${doc.name} is already on this character.`);
       return null;
     }

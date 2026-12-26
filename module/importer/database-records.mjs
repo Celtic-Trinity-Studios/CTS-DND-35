@@ -3,6 +3,8 @@
  * A Drupal rules database contributes names, mechanics, and the text stored on each entry.
  */
 
+import { lookupWeaponCatalog } from "../helpers/weapon-mode.mjs";
+
 const KIND_BY_TABLE = {
   spell: "spell",
   spells: "spell",
@@ -270,8 +272,9 @@ function parseArmorStats(text) {
 }
 
 function itemKind(slotCode, typeCode, name) {
-  if (slotCode === 7) return "weapon";
   if (slotCode === 2 || slotCode === 3) return "armor";
+  if (slotCode === 7) return "weapon";
+  if (lookupWeaponCatalog(name)) return "weapon";
   if (typeCode === "ALC") return "consumable";
   if (slotCode === 3 && /shield/i.test(name)) return "armor";
   return "item";

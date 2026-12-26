@@ -74,4 +74,24 @@ assert.ok(bad.errors.length);
 const empty = parseImportJson({ spells: [] });
 assert.equal(empty.documents.length, 0);
 
+const longbow = parseImportJson({
+  items: [{ kind: "item", name: "Longbow", price: 75, weight: 3, description: "A longbow." }],
+});
+assert.equal(longbow.documents[0].data.type, "weapon");
+assert.equal(longbow.documents[0].data.system.damageFormula, "1d8");
+assert.equal(longbow.documents[0].data.system.weaponSubtype, "ranged");
+assert.equal(longbow.documents[0].data.system.price, 75);
+
+const rapier = parseImportJson({
+  items: [{ kind: "equipment", name: "Rapier", price: 20, description: "Weapon Finesse applies." }],
+});
+assert.equal(rapier.documents[0].data.type, "weapon");
+assert.equal(rapier.documents[0].data.system.damageFormula, "1d6");
+assert.equal(rapier.documents[0].data.system.weaponType, "martial");
+
+const magicRapier = parseImportJson({
+  items: [{ kind: "item", name: "Rapier of Puncturing", price: 50000 }],
+});
+assert.equal(magicRapier.documents[0].data.type, "equipment");
+
 console.log("json import parser tests passed");

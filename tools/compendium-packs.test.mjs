@@ -14,6 +14,7 @@ import {
   getAllCompendiumItemDocuments,
   getCompendiumSearchIndex,
   appendWorldSearchEntries,
+  collapseWeaponEquipmentDuplicates,
   filterCompendiumSearchEntries,
   hasRulesText,
   preferDescribedDuplicate,
@@ -553,4 +554,43 @@ test("described imported variant classes keep the imported parent link", async (
   const searchHit = index.find((entry) => entry.name === "Cloistered Cleric");
   assert.equal(searchHit.variantOf, "Cleric");
   assert.equal(searchHit.isVariant, true);
+});
+
+test("compendium search keeps the weapon copy when the same gear also exists as equipment", async () => {
+  const weapons = makePack({
+    collection: "world.cts-35e-item-weapon",
+    packageType: "world",
+    packageName: "world",
+    label: "3.5e Weapons",
+    docs: [
+      { _id: "bow-w", name: "Longbow", type: "weapon", uuid: "bow-w", system: { description: "<p>Longbow.</p>", damageFormula: "1d8", source: "Player's Handbook v.3.5" } },
+    ],
+  });
+  const equipment = makePack({
+    collection: "world.cts-35e-item-equipment",
+    packageType: "world",
+    packageName: "world",
+    label: "3.5e Equipment",
+    docs: [
+      { _id: "bow-e", name: "Longbow", type: "equipment", uuid: "bow-e", system: { description: "<p>Longbow.</p>", source: "Player's Handbook v.3.5" } },
+      { _id: "rope", name: "Rope", type: "equipment", uuid: "rope", system: { description: "<p>Rope.</p>" } },
+    ],
+  });
+
+  const index = await getCompendiumSearchIndex([weapons, equipment]);
+  const longbows = index.filter((entry) => entry.name === "Longbow");
+  assert.equal(longbows.length, 1);
+  assert.equal(longbows[0].type, "weapon");
+  assert.equal(longbows[0].uuid, "bow-w");
+  assert.equal(index.some((entry) => entry.name === "Rope"), true);
+
+  const collapsed = collapseWeaponEquipmentDuplicates([
+    { documentName: "Item", name: "Rapier", nameLower: "rapier", type: "equipment" },
+    { documentName: "Item", name: "Rapier", nameLower: "rapier", type: "weapon" },
+    { documentName: "Item", name: "Rapier of Puncturing", nameLower: "rapier of puncturing", type: "equipment" },
+  ]);
+  assert.deepEqual(collapsed.map((entry) => `${entry.name}:${entry.type}`), [
+    "Rapier:weapon",
+    "Rapier of Puncturing:equipment",
+  ]);
 });

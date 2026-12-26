@@ -135,3 +135,73 @@ export function normalizeWeaponSystem(name, system = {}) {
   }
   return system;
 }
+
+export function gearHasWeaponDamage(system = {}) {
+  return Boolean(currentDamageFormula(system || {}));
+}
+
+/**
+ * True when an imported gear record is a catalog weapon stored as equipment.
+ * Magic items with a longer unique name stay equipment.
+ * @param {string} name
+ * @param {string} [type]
+ * @returns {boolean}
+ */
+export function isMisfiledCatalogWeapon(name, type = "equipment") {
+  const kind = String(type || "").trim().toLowerCase();
+  if (kind && kind !== "equipment" && kind !== "item") return false;
+  return Boolean(lookupWeaponCatalog(name));
+}
+
+/**
+ * Build weapon system data from a gear record, filling SRD damage when missing.
+ * @param {string} name
+ * @param {object} [system]
+ * @returns {object}
+ */
+export function weaponSystemFromGear(name, system = {}) {
+  const source = system && typeof system === "object" ? system : {};
+  const hadDamage = gearHasWeaponDamage(source);
+  const next = {
+    description: "",
+    quantity: 1,
+    weight: 0,
+    price: 0,
+    weaponSubtype: "melee",
+    weaponType: "simple",
+    damageFormula: "",
+    damageType: "",
+    enhancement: 0,
+    attackMisc: 0,
+    ability: "",
+    rangeIncrements: 1,
+    weaponSize: "med",
+    damageSize: "med",
+    sizeSteps: 0,
+    material: "",
+    alignment: "",
+    properties: "",
+    ammoDamage: "",
+    critRange: 20,
+    critMultiplier: 2,
+    masterwork: false,
+    double: false,
+    returning: false,
+    keen: false,
+    magic: false,
+    nonlethal: false,
+    consumeAmmo: false,
+    proficient: true,
+    finesse: false,
+    twoHanded: false,
+    offHand: false,
+    secondary: false,
+    light: "",
+    ...source,
+  };
+  if (!hadDamage) {
+    next.damageFormula = "";
+    if (next.damage) next.damage = { parts: [] };
+  }
+  return normalizeWeaponSystem(name, next);
+}

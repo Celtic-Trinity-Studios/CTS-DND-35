@@ -36,6 +36,16 @@ import {
 import { beginToughnessHpBatch, endToughnessHpBatch, rebaseToughnessHp } from "../helpers/toughness-hp.mjs";
 import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import {
+  applyFeatChoiceToData,
+  baseFeatName,
+  chooseFeatOption,
+  featChoiceValue,
+  featChoiceOptions,
+  featDisplayName,
+  featNeedsChoice,
+  isRepeatableChoiceFeat,
+} from "../helpers/feat-choices.mjs";
+import {
   domainTradeFeatSlots,
   filledDomainSlots,
   getBonusDomainsForClass,
@@ -356,6 +366,7 @@ export class CharacterWizard extends BaseApplication {
       featSearch: "",
       featTypeFilter: "all",
       selectedFeatUuids: [],
+      selectedFeatChoices: [],
       activeFeatUuid: "",
       featSlots: 1,
       flawSearch: "",
@@ -835,6 +846,9 @@ export class CharacterWizard extends BaseApplication {
       : this.featChoices.filter((f) => !isEpicFeat(f));
     if (this.featChoices.length || this.flawChoices.length) {
       const allowedFeatUuids = new Set(visibleBaseFeats.map((f) => f.uuid));
+      this.state.selectedFeatChoices = (this.state.selectedFeatUuids || [])
+        .map((uuid, index) => allowedFeatUuids.has(uuid) ? (this.state.selectedFeatChoices?.[index] || "") : null)
+        .filter((choice) => choice !== null);
       this.state.selectedFeatUuids = this.state.selectedFeatUuids.filter((uuid) => allowedFeatUuids.has(uuid));
       const allFlawUuids = new Set(this.flawChoices.map((f) => f.uuid));
       this.state.selectedFlawUuids = this.state.selectedFlawUuids.filter((uuid) => allFlawUuids.has(uuid));
@@ -895,7 +909,12 @@ export class CharacterWizard extends BaseApplication {
       ? Array.from(new Set(visibleBaseFeats.map((f) => f.type).filter(Boolean))).sort()
       : [];
     context.selectedFeats = this.state.selectedFeatUuids
-      .map((uuid) => this.featChoices.find((f) => f.uuid === uuid))
+      .map((uuid, index) => {
+        const feat = this.featChoices.find((f) => f.uuid === uuid);
+        if (!feat) return null;
+        const choice = this.state.selectedFeatChoices?.[index] || "";
+        return { ...feat, name: featDisplayName(feat.name, choice), choice, index };
+      })
       .filter(Boolean);
     const active = onFeatStep ? context.featChoices.find((f) => f.uuid === this.state.activeFeatUuid) : null;
     context.activeFeat = active ?? null;
@@ -1689,8 +1708,14 @@ export class CharacterWizard extends BaseApplication {
       if (name) chosenNames.add(name);
     }
     const keepFeatNames = new Set();
-    for (const uuid of [...(this.state.selectedFeatUuids || []), ...(this.state.selectedFlawUuids || [])]) {
-      const hit = this.featChoices.find((f) => f.uuid === uuid) || this.flawChoices.find((f) => f.uuid === uuid);
+    for (const [index, uuid] of (this.state.selectedFeatUuids || []).entries()) {
+      const hit = this.featChoices.find((f) => f.uuid === uuid);
+      if (!hit?.name) continue;
+      keepFeatNames.add(hit.name.toLowerCase());
+      keepFeatNames.add(featDisplayName(hit.name, this.state.selectedFeatChoices?.[index] || "").toLowerCase());
+    }
+    for (const uuid of this.state.selectedFlawUuids || []) {
+      const hit = this.flawChoices.find((f) => f.uuid === uuid);
       if (hit?.name) keepFeatNames.add(hit.name.toLowerCase());
     }
     const catalogFeatNames = new Set(
@@ -1739,9 +1764,12 @@ export class CharacterWizard extends BaseApplication {
         if (source && !chosenNames.has(source)) deletes.push(item.id);
         continue;
       }
-      if (item.type === "feat" && catalogFeatNames.has(nameKey) && !keepFeatNames.has(nameKey)) {
-        deletes.push(item.id);
-        continue;
+      if (item.type === "feat") {
+        const baseKey = baseFeatName(item.name).toLowerCase();
+        if ((catalogFeatNames.has(nameKey) || catalogFeatNames.has(baseKey)) && !keepFeatNames.has(nameKey) && !keepFeatNames.has(baseKey)) {
+          deletes.push(item.id);
+          continue;
+        }
       }
       if (isDomainItem(item) && !keepDomainNames.has(nameKey)) {
         deletes.push(item.id);
@@ -2262,9 +2290,11 @@ export class CharacterWizard extends BaseApplication {
       return (
         list.find((f) => f.uuid === sourceUuid) ||
         list.find((f) => f.name.toLowerCase() === feat.name.toLowerCase()) ||
+        list.find((f) => f.name.toLowerCase() === baseFeatName(feat.name).toLowerCase()) ||
         null
       );
     };
+    const selectedFeatChoices = [];
     for (const feat of actorFeats) {
       const flawHit = matchIn(this.flawChoices, feat);
       if (flawHit) {
@@ -2272,9 +2302,13 @@ export class CharacterWizard extends BaseApplication {
         continue;
       }
       const featHit = matchIn(this.featChoices, feat);
-      if (featHit) selectedFeats.push(featHit.uuid);
+      if (featHit) {
+        selectedFeats.push(featHit.uuid);
+        selectedFeatChoices.push(featChoiceValue(feat));
+      }
     }
-    this.state.selectedFeatUuids = [...new Set(selectedFeats)];
+    this.state.selectedFeatUuids = selectedFeats;
+    this.state.selectedFeatChoices = selectedFeatChoices;
     this.state.activeFeatUuid = this.state.selectedFeatUuids[0] || "";
     this.state.selectedFlawUuids = [...new Set(selectedFlaws)];
     this.state.activeFlawUuid = this.state.selectedFlawUuids[0] || "";
@@ -2491,8 +2525,23 @@ export class CharacterWizard extends BaseApplication {
 
   _selectedFeatNames() {
     return (this.state.selectedFeatUuids || [])
-      .map((uuid) => this.featChoices.find((feat) => feat.uuid === uuid)?.name)
+      .map((uuid, index) => {
+        const name = this.featChoices.find((feat) => feat.uuid === uuid)?.name;
+        return name ? featDisplayName(name, this.state.selectedFeatChoices?.[index] || "") : "";
+      })
       .filter(Boolean);
+  }
+
+  _pendingFeatChoiceItems() {
+    return (this.state.selectedFeatUuids || []).map((uuid, index) => {
+      const feat = this.featChoices.find((entry) => entry.uuid === uuid);
+      const choice = this.state.selectedFeatChoices?.[index] || "";
+      return {
+        type: "feat",
+        name: featDisplayName(feat?.name || "", choice),
+        system: { selection: choice },
+      };
+    }).filter((item) => item.name);
   }
 
   _masterLinguistSlots() {
@@ -2790,8 +2839,14 @@ export class CharacterWizard extends BaseApplication {
 
   _projectedKnownFeatNames() {
     const known = getKnownFeatNames(this.actor);
-    for (const uuid of [...(this.state.selectedFeatUuids || []), ...(this.state.selectedFlawUuids || [])]) {
-      const feat = this.featChoices.find((f) => f.uuid === uuid) || this.flawChoices.find((f) => f.uuid === uuid);
+    for (const [index, uuid] of (this.state.selectedFeatUuids || []).entries()) {
+      const feat = this.featChoices.find((f) => f.uuid === uuid);
+      if (!feat?.name) continue;
+      known.add(String(feat.name).toLowerCase());
+      known.add(featDisplayName(feat.name, this.state.selectedFeatChoices?.[index] || "").toLowerCase());
+    }
+    for (const uuid of this.state.selectedFlawUuids || []) {
+      const feat = this.flawChoices.find((f) => f.uuid === uuid);
       if (feat?.name) known.add(String(feat.name).toLowerCase());
     }
     return known;
@@ -2861,8 +2916,14 @@ export class CharacterWizard extends BaseApplication {
       totalBab += racialTable[Math.min(racialHd, 20) - 1] || 0;
     }
 
-    for (const uuid of [...(this.state.selectedFeatUuids || []), ...(this.state.selectedFlawUuids || [])]) {
-      const feat = this.featChoices.find((f) => f.uuid === uuid) || this.flawChoices.find((f) => f.uuid === uuid);
+    for (const [index, uuid] of (this.state.selectedFeatUuids || []).entries()) {
+      const feat = this.featChoices.find((f) => f.uuid === uuid);
+      if (!feat?.name) continue;
+      const choice = this.state.selectedFeatChoices?.[index] || "";
+      pushItem({ type: "feat", name: featDisplayName(feat.name, choice), system: { selection: choice } });
+    }
+    for (const uuid of this.state.selectedFlawUuids || []) {
+      const feat = this.flawChoices.find((f) => f.uuid === uuid);
       if (feat?.name) pushItem({ type: "feat", name: feat.name, system: {} });
     }
     for (const uuid of this.state.selectedDomainUuids || []) {
@@ -2946,8 +3007,11 @@ export class CharacterWizard extends BaseApplication {
       ? this.featChoices
       : this.featChoices.filter((feat) => !isEpicFeat(feat));
     const selectedFeatSet = new Set(this.state.selectedFeatUuids || []);
+    const pendingChoices = this._pendingFeatChoiceItems();
     let list = baseFeats.filter((feat) => {
-      if (selectedFeatSet.has(feat.uuid)) return false;
+      if (selectedFeatSet.has(feat.uuid) && !isRepeatableChoiceFeat(feat.name)) return false;
+      if (isRepeatableChoiceFeat(feat.name) && selectedFeatSet.has(feat.uuid)
+        && !featChoiceOptions({ feat, actor: this.actor, pending: pendingChoices }).length) return false;
       const searchOk = !featSearch || feat.name.toLowerCase().includes(featSearch);
       const typeOk = this.state.featTypeFilter === "all" || feat.type === this.state.featTypeFilter;
       return searchOk && typeOk;
@@ -3082,9 +3146,10 @@ export class CharacterWizard extends BaseApplication {
     this.render();
   }
 
-  _addFeat(uuid) {
-    if (!uuid || this.state.selectedFeatUuids.includes(uuid)) return;
+  async _addFeat(uuid) {
+    if (!uuid) return;
     const feat = this.featChoices.find((f) => f.uuid === uuid);
+    if (this.state.selectedFeatUuids.includes(uuid) && !isRepeatableChoiceFeat(feat?.name)) return;
     if (feat) {
       if (isEpicFeat(feat) && !this._epicContentVisible()) return;
       const finalAbilities = this._finalAbilitiesPlain();
@@ -3096,7 +3161,17 @@ export class CharacterWizard extends BaseApplication {
     }
     const slotLimit = Math.max(1, Number(this.state.featSlots) || 1);
     if (this.state.selectedFeatUuids.length >= slotLimit) return;
+    let choice = "";
+    if (feat && featNeedsChoice(feat)) {
+      choice = await chooseFeatOption({
+        feat,
+        actor: this.actor,
+        pending: this._pendingFeatChoiceItems(),
+      });
+      if (!choice) return;
+    }
     this.state.selectedFeatUuids.push(uuid);
+    this.state.selectedFeatChoices = [...(this.state.selectedFeatChoices || []), choice];
     this.render();
   }
 
@@ -3573,13 +3648,13 @@ export class CharacterWizard extends BaseApplication {
       this.render();
     });
 
-    html.find(".feat-choice").click((ev) => {
+    html.find(".feat-choice").click(async (ev) => {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid || "";
       const wasActive = this.state.activeFeatUuid === uuid;
       this.state.activeFeatUuid = uuid;
       if (this._isDoubleClick("feat", uuid)) {
-        this._addFeat(uuid);
+        await this._addFeat(uuid);
         return;
       }
       if (!wasActive) this.render();
@@ -3610,9 +3685,9 @@ export class CharacterWizard extends BaseApplication {
       this._addFlaw(this.state.activeFlawUuid);
     });
 
-    html.find(".add-feat").click((ev) => {
+    html.find(".add-feat").click(async (ev) => {
       ev.preventDefault();
-      this._addFeat(this.state.activeFeatUuid);
+      await this._addFeat(this.state.activeFeatUuid);
     });
 
     html.find(".spell-choice").click((ev) => {
@@ -3873,8 +3948,16 @@ export class CharacterWizard extends BaseApplication {
 
     html.find(".remove-feat").click((ev) => {
       ev.preventDefault();
-      const uuid = ev.currentTarget.dataset.uuid;
-      this.state.selectedFeatUuids = this.state.selectedFeatUuids.filter((u) => u !== uuid);
+      const index = Number(ev.currentTarget.dataset.index);
+      if (Number.isInteger(index) && index >= 0) {
+        this.state.selectedFeatUuids = this.state.selectedFeatUuids.filter((_, i) => i !== index);
+        this.state.selectedFeatChoices = (this.state.selectedFeatChoices || []).filter((_, i) => i !== index);
+      } else {
+        const uuid = ev.currentTarget.dataset.uuid;
+        const removeAt = this.state.selectedFeatUuids.indexOf(uuid);
+        this.state.selectedFeatUuids = this.state.selectedFeatUuids.filter((u) => u !== uuid);
+        if (removeAt >= 0) this.state.selectedFeatChoices = (this.state.selectedFeatChoices || []).filter((_, i) => i !== removeAt);
+      }
       this.render();
     });
 
@@ -4314,7 +4397,7 @@ export class CharacterWizard extends BaseApplication {
       existingFeatNames.add(key);
       featItems.push(flawDoc.toObject());
     }
-    for (const uuid of this.state.selectedFeatUuids) {
+    for (const [index, uuid] of this.state.selectedFeatUuids.entries()) {
       const featDoc = await fromUuid(uuid);
       if (!featDoc) continue;
       const featMeta = this.featChoices.find((f) => f.uuid === uuid);
@@ -4322,10 +4405,12 @@ export class CharacterWizard extends BaseApplication {
         const check = this._evaluateWizardFeatPrerequisites(featMeta, finalAbilities);
         if (!check.ok) continue;
       }
-      const featKey = featDoc.name.toLowerCase();
+      const featData = featDoc.toObject();
+      applyFeatChoiceToData(featData, this.state.selectedFeatChoices?.[index] || "");
+      const featKey = String(featData.name || "").toLowerCase();
       if (existingFeatNames.has(featKey)) continue;
       existingFeatNames.add(featKey);
-      featItems.push(featDoc.toObject());
+      featItems.push(featData);
     }
     if (featItems.length) {
       await this.actor.createEmbeddedDocuments("Item", featItems);

@@ -31,6 +31,13 @@ import {
 } from "../helpers/skill-specialties.mjs";
 import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import {
+  applyFeatChoiceToData,
+  chooseFeatOption,
+  featDisplayName,
+  featNeedsChoice,
+  isRepeatableChoiceFeat,
+} from "../helpers/feat-choices.mjs";
+import {
   classMatchesBookFilter,
   formatSourceLabel,
   getCompendiumItemChoiceDocs,
@@ -177,6 +184,8 @@ export class LevelUpWizard extends BaseApplication {
       featTypeFilter: "all",
       activeFeatUuid: "",
       selectedFeatUuid: "",
+      selectedFeatChoice: "",
+      domainTradeFeatChoices: [],
       spellSearch: "",
       spellSort: "level",
       spellLevelFilter: "all",
@@ -786,7 +795,54 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _getCurrentFeatNames() {
-    return getKnownFeatNames(this.actor);
+    const known = getKnownFeatNames(this.actor);
+    if (this.state.selectedFeatUuid) {
+      const feat = this.featChoices.find((entry) => entry.uuid === this.state.selectedFeatUuid);
+      if (feat?.name) {
+        known.add(feat.name.toLowerCase());
+        known.add(featDisplayName(feat.name, this.state.selectedFeatChoice || "").toLowerCase());
+      }
+    }
+    for (const [index, uuid] of (this.state.domainTradeFeatUuids || []).entries()) {
+      const feat = this.featChoices.find((entry) => entry.uuid === uuid);
+      if (!feat?.name) continue;
+      known.add(feat.name.toLowerCase());
+      known.add(featDisplayName(feat.name, this.state.domainTradeFeatChoices?.[index] || "").toLowerCase());
+    }
+    return known;
+  }
+
+  _pendingFeatChoiceItems() {
+    const pending = [];
+    if (this.state.selectedFeatUuid) {
+      const feat = this.featChoices.find((entry) => entry.uuid === this.state.selectedFeatUuid);
+      if (feat?.name) {
+        pending.push({
+          type: "feat",
+          name: featDisplayName(feat.name, this.state.selectedFeatChoice || ""),
+          system: { selection: this.state.selectedFeatChoice || "" },
+        });
+      }
+    }
+    for (const [index, uuid] of (this.state.domainTradeFeatUuids || []).entries()) {
+      const feat = this.featChoices.find((entry) => entry.uuid === uuid);
+      if (!feat?.name) continue;
+      pending.push({
+        type: "feat",
+        name: featDisplayName(feat.name, this.state.domainTradeFeatChoices?.[index] || ""),
+        system: { selection: this.state.domainTradeFeatChoices?.[index] || "" },
+      });
+    }
+    return pending;
+  }
+
+  async _choiceForFeat(feat) {
+    if (!feat || !featNeedsChoice(feat)) return "";
+    return chooseFeatOption({
+      feat,
+      actor: this.actor,
+      pending: this._pendingFeatChoiceItems(),
+    });
   }
 
   _isClassAvailable(classChoice) {
@@ -1407,10 +1463,17 @@ export class LevelUpWizard extends BaseApplication {
       : null;
     context.selectedFeats = [
       ...(this.state.selectedFeatUuid
-        ? [this.featChoices.find((f) => f.uuid === this.state.selectedFeatUuid)].filter(Boolean)
+        ? [this.featChoices.find((f) => f.uuid === this.state.selectedFeatUuid)].filter(Boolean).map((feat) => ({
+          ...feat,
+          name: featDisplayName(feat.name, this.state.selectedFeatChoice || ""),
+        }))
         : []),
       ...(this.state.domainTradeFeatUuids || [])
-        .map((uuid) => this.featChoices.find((f) => f.uuid === uuid))
+        .map((uuid, index) => {
+          const feat = this.featChoices.find((f) => f.uuid === uuid);
+          if (!feat) return null;
+          return { ...feat, name: featDisplayName(feat.name, this.state.domainTradeFeatChoices?.[index] || "") };
+        })
         .filter(Boolean)
     ];
     const tradeSlots = context.domainTradeFeatSlots || 0;
@@ -1696,10 +1759,11 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   async _addFeat(uuid) {
-    if (!uuid || this.state.selectedFeatUuid === uuid) return;
-    if ((this.state.domainTradeFeatUuids || []).includes(uuid)) return;
+    if (!uuid) return;
     const feat = this.featChoices.find((f) => f.uuid === uuid);
     if (!feat) return;
+    if (this.state.selectedFeatUuid === uuid && !isRepeatableChoiceFeat(feat.name)) return;
+    if ((this.state.domainTradeFeatUuids || []).includes(uuid) && !isRepeatableChoiceFeat(feat.name)) return;
     const check = this._evaluateFeatPrerequisites(feat);
     if (!check.ok && !this._gmOverrideActive()) {
       this._warnUnmetRequirement(feat.name, check.reasons);
@@ -1715,7 +1779,10 @@ export class LevelUpWizard extends BaseApplication {
     const levelFeatOpen = !this.state.selectedFeatUuid && !abilityBlocksLevelFeat
       && (requiresFeat || abilityCfg.budget > 0 || tradeTaken >= tradeSlots);
     if (tradeTaken < tradeSlots && !levelFeatOpen) {
+      const choice = await this._choiceForFeat(feat);
+      if (featNeedsChoice(feat) && !choice) return;
       this.state.domainTradeFeatUuids = [...(this.state.domainTradeFeatUuids || []), uuid];
+      this.state.domainTradeFeatChoices = [...(this.state.domainTradeFeatChoices || []), choice];
       this.render();
       return;
     }
@@ -1727,12 +1794,18 @@ export class LevelUpWizard extends BaseApplication {
         }
         this._resetAbilityIncreases();
       }
+      const choice = await this._choiceForFeat(feat);
+      if (featNeedsChoice(feat) && !choice) return;
       this.state.selectedFeatUuid = uuid;
+      this.state.selectedFeatChoice = choice;
       this.render();
       return;
     }
     if (tradeTaken < tradeSlots) {
+      const choice = await this._choiceForFeat(feat);
+      if (featNeedsChoice(feat) && !choice) return;
       this.state.domainTradeFeatUuids = [...(this.state.domainTradeFeatUuids || []), uuid];
+      this.state.domainTradeFeatChoices = [...(this.state.domainTradeFeatChoices || []), choice];
       this.render();
       return;
     }
@@ -1744,7 +1817,10 @@ export class LevelUpWizard extends BaseApplication {
       }
       this._resetAbilityIncreases();
     }
+    const choice = await this._choiceForFeat(feat);
+    if (featNeedsChoice(feat) && !choice) return;
     this.state.selectedFeatUuid = uuid;
+    this.state.selectedFeatChoice = choice;
     this.render();
   }
 
@@ -2073,9 +2149,12 @@ export class LevelUpWizard extends BaseApplication {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid;
       if (uuid && (this.state.domainTradeFeatUuids || []).includes(uuid)) {
+        const removeAt = this.state.domainTradeFeatUuids.indexOf(uuid);
         this.state.domainTradeFeatUuids = this.state.domainTradeFeatUuids.filter((id) => id !== uuid);
+        if (removeAt >= 0) this.state.domainTradeFeatChoices = (this.state.domainTradeFeatChoices || []).filter((_, index) => index !== removeAt);
       } else if (!uuid || this.state.selectedFeatUuid === uuid) {
         this.state.selectedFeatUuid = "";
+        this.state.selectedFeatChoice = "";
       }
       this.render();
     });
@@ -2394,15 +2473,19 @@ export class LevelUpWizard extends BaseApplication {
     if (this.state.selectedFeatUuid) {
       const featDoc = await fromUuid(this.state.selectedFeatUuid);
       if (featDoc) {
-        const exists = this.actor.items.some((i) => i.type === "feat" && i.name.toLowerCase() === featDoc.name.toLowerCase());
-        if (!exists) await this.actor.createEmbeddedDocuments("Item", [featDoc.toObject()]);
+        const featData = featDoc.toObject();
+        applyFeatChoiceToData(featData, this.state.selectedFeatChoice || "");
+        const exists = this.actor.items.some((i) => i.type === "feat" && i.name.toLowerCase() === String(featData.name || "").toLowerCase());
+        if (!exists) await this.actor.createEmbeddedDocuments("Item", [featData]);
       }
     }
-    for (const uuid of this.state.domainTradeFeatUuids || []) {
+    for (const [index, uuid] of (this.state.domainTradeFeatUuids || []).entries()) {
       const featDoc = await fromUuid(uuid);
       if (!featDoc) continue;
-      const exists = this.actor.items.some((i) => i.type === "feat" && i.name.toLowerCase() === featDoc.name.toLowerCase());
-      if (!exists) await this.actor.createEmbeddedDocuments("Item", [featDoc.toObject()]);
+      const featData = featDoc.toObject();
+      applyFeatChoiceToData(featData, this.state.domainTradeFeatChoices?.[index] || "");
+      const exists = this.actor.items.some((i) => i.type === "feat" && i.name.toLowerCase() === String(featData.name || "").toLowerCase());
+      if (!exists) await this.actor.createEmbeddedDocuments("Item", [featData]);
     }
     const sacrificedOwned = (this.state.sacrificedDomains || []).filter((d) => d.session && d.owned);
     if (sacrificedOwned.length) {

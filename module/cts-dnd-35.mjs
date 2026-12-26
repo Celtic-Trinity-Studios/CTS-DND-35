@@ -29,6 +29,7 @@ import { registerLootSockets } from "./hooks/loot-socket.mjs";
 import { registerLootHooks } from "./hooks/loot.mjs";
 import { registerCombatTrackerHooks } from "./hooks/combat-tracker.mjs";
 import { registerKnowledgeDevotionHooks } from "./helpers/knowledge-devotion.mjs";
+import { registerFeatChoiceHooks } from "./helpers/feat-choices.mjs";
 import {
   CombatWindow,
   registerCombatWindowHooks,
@@ -734,6 +735,7 @@ Hooks.once("init", function () {
   registerStatusEffectHooks();
   registerCombatTrackerHooks();
   registerKnowledgeDevotionHooks();
+  registerFeatChoiceHooks();
   registerCombatWindowHooks();
   registerSpellcastingWindowHooks();
   registerTouchInteractionHooks();
@@ -1008,6 +1010,12 @@ Hooks.once("ready", async function () {
     await migrateAllToughnessHp();
   } catch (err) {
     console.warn("CTS 3.5e SRD | Unable to apply Toughness hit points.", err);
+  }
+  try {
+    const { repairImportedWeaponEquipment } = await import("./helpers/weapon-equipment-repair.mjs");
+    await repairImportedWeaponEquipment();
+  } catch (err) {
+    console.warn("CTS 3.5e SRD | Unable to repair imported weapons stored as equipment.", err);
   }
 
   if (!game.settings.get("cts-dnd-35", "tokenSizesMigrated")) {
