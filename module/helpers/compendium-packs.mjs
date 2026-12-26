@@ -10,6 +10,7 @@
  */
 
 import { applyClassVariantLink, resolveClassVariant } from "./srd-variant-classes.mjs";
+import { isFlawType, isTraitType } from "./flaws.mjs";
 
 const DEFAULT_SYSTEM_ID = "cts-dnd-35";
 
@@ -250,8 +251,6 @@ export function preferDescribedDuplicate(current, incoming, { incomingWinsTies =
   return incomingWinsTies ? incoming : current;
 }
 
-const RULES_TEXT_INDEX_FIELDS = ["system.description", "system.details.biography"];
-
 let packIndexGeneration = 0;
 const packIndexCache = new WeakMap();
 const itemDocumentCache = new Map();
@@ -307,28 +306,52 @@ function mergeRulesText(entry, rulesEntry) {
   };
 }
 
-async function rulesTextById(pack) {
-  const index = await getCachedPackIndex(pack, ["_id", "name", "type", ...RULES_TEXT_INDEX_FIELDS]);
-  const map = new Map();
-  for (const entry of index ?? []) {
-    if (entry?._id) map.set(entry._id, entry);
+const RULES_TEXT_BATCH = 100;
+
+async function loadRulesDocuments(pack, ids) {
+  const idList = [...(ids || [])].filter(Boolean);
+  if (!pack || !idList.length) return [];
+  if (typeof pack.getDocuments === "function") {
+    const docs = [];
+    for (let i = 0; i < idList.length; i += RULES_TEXT_BATCH) {
+      const chunk = idList.slice(i, i + RULES_TEXT_BATCH);
+      try {
+        const loaded = await pack.getDocuments({ _id__in: chunk });
+        docs.push(...(loaded || []));
+      } catch {
+        /* try the next batch, then fall back to single documents */
+      }
+    }
+    if (docs.length) return docs;
   }
-  return map;
+  if (typeof pack.getDocument !== "function") return [];
+  const docs = await Promise.all(idList.map((id) => pack.getDocument(id).catch(() => null)));
+  return docs.filter(Boolean);
 }
 
 async function attachRulesText(rows, idKey = "entry") {
-  const packs = new Set();
+  const idsByPack = new Map();
   for (const row of rows || []) {
-    if (row?.pack) packs.add(row.pack);
+    if (!row?.pack) continue;
+    const source = idKey === "row" ? row : row?.[idKey] ?? row;
+    const id = source?._id || source?.id;
+    if (!id) continue;
+    if (!idsByPack.has(row.pack)) idsByPack.set(row.pack, new Set());
+    idsByPack.get(row.pack).add(id);
   }
-  if (!packs.size) return;
+  if (!idsByPack.size) return;
   const maps = new Map();
-  await Promise.all([...packs].map(async (pack) => {
+  await Promise.all([...idsByPack.entries()].map(async ([pack, ids]) => {
+    const map = new Map();
     try {
-      maps.set(pack, await rulesTextById(pack));
+      for (const doc of await loadRulesDocuments(pack, ids)) {
+        const id = doc?.id || doc?._id;
+        if (id) map.set(id, doc);
+      }
     } catch {
-      maps.set(pack, new Map());
+      /* leave this pack without rules text */
     }
+    maps.set(pack, map);
   }));
   for (const row of rows || []) {
     const source = idKey === "row" ? row : row?.[idKey] ?? row;
@@ -337,6 +360,23 @@ async function attachRulesText(rows, idKey = "entry") {
     if (!rules) continue;
     if (idKey === "row") Object.assign(row, mergeRulesText(row, rules));
     else row[idKey] = mergeRulesText(row[idKey], rules);
+  }
+}
+
+async function packMayContainItemType(pack, wantType) {
+  if (!wantType) return true;
+  if (!pack || typeof pack.getIndex !== "function") return true;
+  try {
+    const index = await getCachedPackIndex(pack, ["name", "type"]);
+    let sawType = false;
+    for (const entry of index ?? []) {
+      if (!entry?.type) return true;
+      sawType = true;
+      if (entry.type === wantType) return true;
+    }
+    return !sawType;
+  } catch {
+    return true;
   }
 }
 
@@ -473,6 +513,7 @@ export async function getCompendiumItemIndex(
   const loaded = await Promise.all(ordered.map(async (pack) => {
     if (typeof pack.getIndex !== "function") return { pack, index: [] };
     try {
+      if (!(await packMayContainItemType(pack, wantType))) return { pack, index: [] };
       return { pack, index: await getCachedPackIndex(pack, indexFields) };
     } catch {
       return { pack, index: [] };
@@ -798,9 +839,10 @@ export function isSidebarHiddenPack(pack, systemId = DEFAULT_SYSTEM_ID) {
 }
 
 export const COMPENDIUM_SEARCH_CATEGORIES = [
-  { key: "all", label: "All" },
   { key: "spell", label: "Spells" },
   { key: "feat", label: "Feats" },
+  { key: "flaw", label: "Flaws" },
+  { key: "trait", label: "Traits" },
   { key: "skill", label: "Skills" },
   { key: "class", label: "Classes" },
   { key: "domain", label: "Domains" },
@@ -832,7 +874,12 @@ export function getCompendiumEntryCategory(entry) {
   const type = String(entry?.type || "").toLowerCase();
   if (docName === "Actor" || type === "npc" || type === "character") return "monster";
   if (type === "spell") return "spell";
-  if (type === "feat") return "feat";
+  if (type === "feat") {
+    const featType = String(entry?.featType ?? entry?.system?.featType ?? "").trim();
+    if (isFlawType(featType)) return "flaw";
+    if (isTraitType(featType) || /\(trait\)\s*$/i.test(String(entry?.name || ""))) return "trait";
+    return "feat";
+  }
   if (type === "skill") return "skill";
   if (type === "class") return "class";
   if (type === "race") return "race";
@@ -1190,7 +1237,7 @@ export function filterCompendiumSearchEntries(
   { query = "", category = "all", gearType = "all", limit = 100 } = {}
 ) {
   const list = Array.isArray(entries) ? entries : [];
-  const rawCategory = String(category || "all").toLowerCase();
+  const rawCategory = String(category || "all").toLowerCase() || "all";
   const isDirectGearType = GEAR_ITEM_TYPES.has(rawCategory);
   const wantCategory = isDirectGearType ? "gear" : rawCategory;
   const wantGearType = isDirectGearType

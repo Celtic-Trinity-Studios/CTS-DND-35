@@ -9,6 +9,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.27.0] — 2026-12-26
+
+- Compendium Search and the Character Wizard work again after a large import. Search no longer loads every pack's full writeups just to compare duplicate names.
+- Imported flaws and traits go into their own 3.5e Flaws and 3.5e Traits compendiums. Flaws and traits already stored with feats move into those packs when the GM loads the world.
+- Compendium Search lists Flaws and Traits, and the category row no longer includes All. Type a name to search, or pick a category to browse it.
+- Updating an existing import shows progress while documents are rewritten, instead of staying on the name check.
+
 ## [0.26.0] — 2026-12-26
 
 - After the world loads, the GM importer again updates imported pack names and bestiary art.

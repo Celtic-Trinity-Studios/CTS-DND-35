@@ -1,5 +1,6 @@
 import { parseImportJson } from "./json-import-parse.mjs";
 import { parseImportFile } from "./database-import.mjs";
+import { isFlawItem, isTraitItem } from "../helpers/flaws.mjs";
 
 const SYSTEM_ID = "cts-dnd-35";
 const LEGACY_MODULE_ID = "cts-dnd-35-json-importer";
@@ -108,9 +109,19 @@ function importPackKey(documentName, type) {
   return `${documentName}:${type}`;
 }
 
+function importPackCategory(documentName, data) {
+  if (documentName === "Item" && data?.type === "feat") {
+    if (isFlawItem(data)) return "flaw";
+    if (isTraitItem(data)) return "trait";
+  }
+  return data?.type;
+}
+
 const CATEGORY_LABELS = {
   spell: "Spells",
   feat: "Feats",
+  flaw: "Flaws",
+  trait: "Traits",
   feature: "Features",
   class: "Classes",
   race: "Races",
@@ -215,8 +226,8 @@ async function existingIndex(destination, documentName) {
 
 async function resolveImportDestination(entry, destination, packCache) {
   if (destination !== "import-packs") return destination;
-  const key = importPackKey(entry.documentName, entry.data.type);
-  if (!packCache.has(key)) packCache.set(key, ensureImportPack(entry.documentName, entry.data.type));
+  const key = importPackKey(entry.documentName, importPackCategory(entry.documentName, entry.data));
+  if (!packCache.has(key)) packCache.set(key, ensureImportPack(entry.documentName, importPackCategory(entry.documentName, entry.data)));
   const pack = await packCache.get(key);
   return pack.collection;
 }
@@ -236,6 +247,7 @@ export async function importParsedDocuments(documents, { destination = "world", 
   onProgress(`Preparing ${total} documents…`);
   let imported;
   try {
+    if (destination === "import-packs") await migrateImportedFeatSubtypes();
     imported = await writeImportedDocuments(documents, { destination, duplicateMode, onProgress, result, buckets, packCache, total, prepared });
   } finally {
     setImportingFlag(false);
@@ -248,7 +260,7 @@ async function writeImportedDocuments(documents, { destination, duplicateMode, o
   if (destination === "import-packs") {
     const needed = new Map();
     for (const entry of documents) {
-      needed.set(importPackKey(entry.documentName, entry.data.type), entry);
+      needed.set(importPackKey(entry.documentName, importPackCategory(entry.documentName, entry.data)), entry);
     }
     for (const entry of needed.values()) {
       await resolveImportDestination(entry, destination, packCache);
@@ -258,7 +270,7 @@ async function writeImportedDocuments(documents, { destination, duplicateMode, o
   for (const [key, pending] of packCache) destByKey.set(key, (await pending).collection);
   for (const entry of documents) {
     const dest = destination === "import-packs"
-      ? destByKey.get(importPackKey(entry.documentName, entry.data.type))
+      ? destByKey.get(importPackKey(entry.documentName, importPackCategory(entry.documentName, entry.data)))
       : destination;
     if (dest !== "world") {
       const pack = game.packs.get(dest);
@@ -317,6 +329,10 @@ async function writeImportedDocuments(documents, { destination, duplicateMode, o
       }
       const cls = documentName === "Actor" ? Actor : Item;
       const options = pack ? { pack: pack.collection, render: false } : { render: false };
+      if (creates.length || updates.length) {
+        const action = updates.length && !creates.length ? "Updating" : "Writing";
+        onProgress(`${action} ${creates.length + updates.length} ${documentName.toLowerCase()} documents…`);
+      }
       for (let i = 0; i < creates.length; i += WRITE_BATCH) {
         const chunk = creates.slice(i, i + WRITE_BATCH);
         try {
@@ -503,7 +519,7 @@ export class JsonImportDialog extends HandlebarsApplicationMixin(ApplicationV2) 
       const result = await importParsedDocuments(this.parsed.documents, {
         destination: this.destination,
         duplicateMode: this.duplicateMode,
-        onProgress: (message) => this.#setStatus(message, { force: /Refreshing|Checking|Preparing/.test(message) }),
+        onProgress: (message) => this.#setStatus(message, { force: /Refreshing|Checking|Preparing|Updating|Writing/.test(message) }),
       });
       ui.notifications.info(`Imported ${result.created} created, ${result.updated} updated, ${result.skipped} skipped.`);
       if (result.errors.length) ui.notifications.warn(result.errors.slice(0, 3).join(" "));
@@ -530,6 +546,85 @@ export class JsonImportDialog extends HandlebarsApplicationMixin(ApplicationV2) 
     } finally {
       setImportingFlag(false);
       await notifyContentChanged();
+    }
+  }
+}
+
+async function movePackDocuments(fromPack, toPack, ids) {
+  if (!fromPack || !toPack || !ids.length) return;
+  await unlockPack(fromPack);
+  await unlockPack(toPack);
+  const existing = await existingIndex(toPack.collection, "Item");
+  for (let i = 0; i < ids.length; i += WRITE_BATCH) {
+    const chunk = ids.slice(i, i + WRITE_BATCH);
+    const docs = typeof fromPack.getDocuments === "function"
+      ? await fromPack.getDocuments({ _id__in: chunk })
+      : [];
+    const creates = [];
+    for (const doc of docs || []) {
+      const data = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
+      delete data._id;
+      const key = `${data.type}:${normName(data.name)}`;
+      if (!existing.has(key)) {
+        creates.push(data);
+        existing.set(key, { id: "pending", type: data.type, name: data.name });
+      }
+    }
+    if (creates.length) {
+      await Item.createDocuments(creates, { pack: toPack.collection, render: false });
+    }
+    await Item.deleteDocuments(chunk, { pack: fromPack.collection, render: false });
+    await yieldToUi();
+  }
+}
+
+async function migrateImportedFeatSubtypes() {
+  if (!game.user?.isGM) return;
+  const featPacks = [...(game.packs || [])].filter((pack) => {
+    const name = String(pack.metadata?.name || "");
+    return pack.documentName === "Item" && /^(?:json-import|cts-35e)-item-feat$/.test(name);
+  });
+  if (!featPacks.length) return;
+
+  let flawPack = null;
+  let traitPack = null;
+  for (const pack of featPacks) {
+    const index = typeof pack.getIndex === "function"
+      ? await pack.getIndex({ fields: ["name", "type", "system.featType"] })
+      : [];
+    const flawIds = [];
+    const traitIds = [];
+    const unknownIds = [];
+    for (const entry of packIndexEntries(index)) {
+      const id = entry?._id || entry?.id;
+      if (!id) continue;
+      const data = {
+        name: entry.name,
+        type: entry.type || "feat",
+        featType: entry.system?.featType ?? entry.featType,
+        system: entry.system,
+      };
+      if (isFlawItem(data)) flawIds.push(id);
+      else if (isTraitItem(data)) traitIds.push(id);
+      else if (!data.featType) unknownIds.push(id);
+    }
+    if (unknownIds.length && typeof pack.getDocuments === "function") {
+      for (let i = 0; i < unknownIds.length; i += WRITE_BATCH) {
+        const docs = await pack.getDocuments({ _id__in: unknownIds.slice(i, i + WRITE_BATCH) });
+        for (const doc of docs || []) {
+          if (isFlawItem(doc)) flawIds.push(doc.id);
+          else if (isTraitItem(doc)) traitIds.push(doc.id);
+        }
+      }
+    }
+    if (!flawIds.length && !traitIds.length) continue;
+    if (flawIds.length) {
+      flawPack ??= await ensureImportPack("Item", "flaw");
+      await movePackDocuments(pack, flawPack, flawIds);
+    }
+    if (traitIds.length) {
+      traitPack ??= await ensureImportPack("Item", "trait");
+      await movePackDocuments(pack, traitPack, traitIds);
     }
   }
 }
@@ -575,6 +670,7 @@ export function registerJsonImportHooks() {
         /* legacy module may be disabled */
       }
       await migrateImportPackLabels();
+      await migrateImportedFeatSubtypes();
       await restyleImportedBestiary();
     });
   });

@@ -198,7 +198,6 @@ test("getCompendiumItemDocuments skips hydrating packs with no matching itemType
 
   assert.equal(features.getDocumentsCalls, 0);
   assert.equal(features.getDocumentCalls, 0);
-  assert.equal(modClasses.getDocumentsCalls, 0);
   assert.ok(modClasses.getDocumentCalls >= 1);
   assert.deepEqual(
     docs.map((d) => d.uuid),
@@ -554,6 +553,40 @@ test("described imported variant classes keep the imported parent link", async (
   const searchHit = index.find((entry) => entry.name === "Cloistered Cleric");
   assert.equal(searchHit.variantOf, "Cleric");
   assert.equal(searchHit.isVariant, true);
+});
+
+test("wizard and search indexes skip unrelated packs before loading heavy fields", async () => {
+  const requested = [];
+  const featurePack = makePack({
+    collection: "world.cts-35e-item-feature",
+    packageType: "world",
+    packageName: "world",
+    docs: [{ _id: "feat-1", name: "Rage", type: "feature", system: { description: "<p>Rage.</p>" } }],
+  });
+  const classPack = makePack({
+    collection: "world.cts-35e-item-class",
+    packageType: "world",
+    packageName: "world",
+    docs: [{ _id: "class-1", name: "Barbarian", type: "class", system: { description: "<p>Barbarian.</p>", classType: "base" } }],
+  });
+  for (const pack of [featurePack, classPack]) {
+    const original = pack.getIndex.bind(pack);
+    pack.getIndex = async (options = {}) => {
+      requested.push({ collection: pack.collection, fields: [...(options.fields || [])] });
+      return original(options);
+    };
+  }
+
+  const classes = await getCompendiumItemChoiceDocs([featurePack, classPack], {
+    itemType: "class",
+    fields: WIZARD_CLASS_INDEX_FIELDS,
+  });
+  assert.equal(classes.length, 1);
+  assert.equal(classes[0].name, "Barbarian");
+  assert.equal(
+    requested.some((row) => row.collection === featurePack.collection && row.fields.includes("system.description")),
+    false
+  );
 });
 
 test("compendium search keeps the weapon copy when the same gear also exists as equipment", async () => {

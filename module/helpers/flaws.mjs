@@ -57,6 +57,31 @@ export function isFlawItem(item) {
   return isFlawType(item.system?.featType ?? item.featType);
 }
 
+const TRAIT_TYPE_RX = /\btrait\b/i;
+
+/**
+ * Return true if a featType string designates a character trait.
+ * @param {string} featType
+ * @returns {boolean}
+ */
+export function isTraitType(featType) {
+  return TRAIT_TYPE_RX.test(String(featType || "").trim());
+}
+
+/**
+ * Return true if a Foundry Item document (or plain object) is a trait.
+ * Flaws stay out of the trait list even when a name mentions a trait.
+ * @param {object} item
+ * @returns {boolean}
+ */
+export function isTraitItem(item) {
+  if (!item) return false;
+  if (item.type && item.type !== "feat") return false;
+  if (isFlawItem(item)) return false;
+  if (isTraitType(item.system?.featType ?? item.featType)) return true;
+  return /\(trait\)\s*$/i.test(String(item.name || "").trim());
+}
+
 /**
  * Clamp the configured maximum flaw count per character (default 2, 0 disables flaws).
  * @param {unknown} raw

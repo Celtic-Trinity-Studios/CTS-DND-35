@@ -127,7 +127,7 @@ export class CompendiumSearchApp extends BaseApplication {
   constructor(options = {}) {
     super(options);
     this.query = String(options.query || "");
-    this.category = "all";
+    this.category = "";
     this.gearType = "all";
     this._applyFilterOptions({ category: options.category, gearType: options.gearType });
     this._debounceTimer = null;
@@ -136,8 +136,10 @@ export class CompendiumSearchApp extends BaseApplication {
 
   _applyFilterOptions({ category, gearType } = {}) {
     if (category !== undefined) {
-      const normalized = String(category || "all").toLowerCase();
-      if (GEAR_ITEM_TYPES.has(normalized)) {
+      const normalized = String(category || "").toLowerCase();
+      if (!normalized || normalized === "all") {
+        this.category = "";
+      } else if (GEAR_ITEM_TYPES.has(normalized)) {
         this.category = "gear";
         this.gearType = normalized;
       } else {
@@ -300,8 +302,8 @@ export class CompendiumSearchApp extends BaseApplication {
     root.querySelectorAll(".cts-cs-cat").forEach((btn) => {
       btn.addEventListener("click", (ev) => {
         ev.preventDefault();
-        const nextCat = btn.getAttribute("data-category") || "all";
-        this.category = nextCat;
+        const nextCat = btn.getAttribute("data-category") || "";
+        this.category = this.category === nextCat ? "" : nextCat;
         this._syncCategoryButtons();
         this._updateResults();
       });
@@ -473,7 +475,7 @@ export class CompendiumSearchApp extends BaseApplication {
     }
 
     const trimmed = this.query.trim();
-    if (!trimmed && this.category === "all") {
+    if (!trimmed && !this.category) {
       listEl.innerHTML = `<li class="cts-cs-empty">${escapeHtml(
         localize(
           "CTSDND35.CompendiumSearch.Prompt",
@@ -488,7 +490,7 @@ export class CompendiumSearchApp extends BaseApplication {
 
     const { items, total, truncated } = filterCompendiumSearchEntries(_cachedIndex, {
       query: trimmed,
-      category: this.category,
+      category: this.category || "all",
       gearType: this.category === "gear" ? this.gearType : "all",
       limit: RESULT_LIMIT,
     });

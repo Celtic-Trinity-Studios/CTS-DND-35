@@ -5,6 +5,8 @@ import {
   flawNamesMatch,
   isFlawItem,
   isFlawType,
+  isTraitItem,
+  isTraitType,
   normalizeFlawName,
   normalizeMaxFlaws,
   slowFlawSpeed,
@@ -37,6 +39,15 @@ assert.equal(isFlawItem({ type: "feat", system: { featType: "flaw" } }), true);
 assert.equal(isFlawItem({ type: "feat", system: { featType: "General" } }), false);
 assert.equal(isFlawItem({ type: "spell", system: { featType: "flaw" } }), false);
 assert.equal(isFlawItem(null), false);
+
+assert.equal(isTraitType("Trait"), true);
+assert.equal(isTraitType("trait"), true);
+assert.equal(isTraitType("Shifter trait"), true);
+assert.equal(isTraitType("general"), false);
+assert.equal(isTraitItem({ type: "feat", name: "Abrasive", system: { featType: "Trait" } }), true);
+assert.equal(isTraitItem({ type: "feat", name: "Slow (trait)", system: { featType: "General" } }), true);
+assert.equal(isTraitItem({ type: "feat", name: "Feeble", system: { featType: "flaw" } }), false);
+assert.equal(isTraitItem({ type: "feat", name: "Power Attack", system: { featType: "general" } }), false);
 
 // normalizeMaxFlaws
 assert.equal(normalizeMaxFlaws(undefined), 2);

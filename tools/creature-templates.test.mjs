@@ -199,5 +199,11 @@ test("All SRD_CREATURE_TEMPLATES normalize cleanly with unique names and descrip
 
 test("Compendium search includes template category", () => {
   assert.ok(COMPENDIUM_SEARCH_CATEGORIES.some((c) => c.key === "template"));
+  assert.equal(COMPENDIUM_SEARCH_CATEGORIES.some((c) => c.key === "all"), false);
+  assert.ok(COMPENDIUM_SEARCH_CATEGORIES.some((c) => c.key === "flaw"));
+  assert.ok(COMPENDIUM_SEARCH_CATEGORIES.some((c) => c.key === "trait"));
   assert.equal(getCompendiumEntryCategory({ documentName: "Item", type: "template" }), "template");
+  assert.equal(getCompendiumEntryCategory({ documentName: "Item", type: "feat", featType: "flaw" }), "flaw");
+  assert.equal(getCompendiumEntryCategory({ documentName: "Item", type: "feat", featType: "Trait" }), "trait");
+  assert.equal(getCompendiumEntryCategory({ documentName: "Item", type: "feat", featType: "general" }), "feat");
 });

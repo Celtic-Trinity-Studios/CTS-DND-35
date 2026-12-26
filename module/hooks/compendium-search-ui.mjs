@@ -156,7 +156,7 @@ function ensureLauncherPanel(root) {
   panel.querySelectorAll(".cts-cl-quick button").forEach((btn) => {
     btn.addEventListener("click", (ev) => {
       ev.preventDefault();
-      const category = btn.getAttribute("data-category") || "all";
+      const category = btn.getAttribute("data-category") || "";
       const query = input instanceof HTMLInputElement ? input.value.trim() : "";
       CompendiumSearchApp.open({ query, category });
     });
