@@ -184,8 +184,6 @@ async function loadInactiveCompanionRaceDocuments() {
   inactiveRaceDocsPromise = (async () => {
     if (typeof game === "undefined" || typeof foundry === "undefined") return [];
     const docs = [];
-    const Collection = foundry.documents?.collections?.CompendiumCollection;
-    if (typeof Collection !== "function") return docs;
     for (const mod of game.modules ?? []) {
       if (mod?.active) continue;
       const moduleId = String(mod?.id || "");
@@ -195,14 +193,8 @@ async function loadInactiveCompanionRaceDocuments() {
         if (String(meta?.type || "") !== "Item" || !/race/i.test(`${packName} ${meta?.label || ""}`)) continue;
         const collectionId = `${moduleId}.${packName}`;
         try {
-          const pack = game.packs?.get(collectionId) ?? new Collection({
-            ...meta,
-            type: "Item",
-            packageType: "module",
-            packageName: moduleId,
-            id: collectionId,
-            name: packName,
-          });
+          const pack = game.packs?.get(collectionId);
+          if (!pack) continue;
           const loaded = await pack.getDocuments({ type: "race" });
           docs.push(...(loaded || []));
         } catch (err) {

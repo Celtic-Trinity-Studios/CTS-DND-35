@@ -67,26 +67,44 @@ function weaponCreateData(doc) {
   return data;
 }
 
+function packIndexEntries(index) {
+  if (!index) return [];
+  if (Array.isArray(index)) return index;
+  if (typeof index.values === "function") return [...index.values()];
+  return [...index];
+}
+
 async function repairPack(pack, weaponNames) {
   await unlockPack(pack);
-  const docs = await pack.getDocuments();
-  const entries = docs.map((doc) => ({
-    id: doc.id,
-    name: doc.name,
-    type: doc.type,
-    owned: false,
-  }));
+  const index = typeof pack.getIndex === "function"
+    ? await pack.getIndex({ fields: ["name", "type"] })
+    : [];
+  const entries = [];
+  for (const entry of packIndexEntries(index)) {
+    const id = entry?._id || entry?.id;
+    if (!id) continue;
+    entries.push({
+      id,
+      name: entry.name,
+      type: entry.type,
+      owned: false,
+    });
+  }
   for (const name of weaponNames) {
     entries.push({ id: `existing:${name}`, name, type: "weapon", owned: false });
   }
   const plan = planCatalogWeaponRepair(entries);
-  const byId = new Map(docs.map((doc) => [doc.id, doc]));
-  const creates = plan.convert.map((id) => byId.get(id)).filter(Boolean).map(weaponCreateData);
+  const convertIds = plan.convert.filter(Boolean);
+  const docs = convertIds.length && typeof pack.getDocuments === "function"
+    ? await pack.getDocuments({ _id__in: convertIds })
+    : [];
+  const byId = new Map((docs || []).map((doc) => [doc.id, doc]));
+  const creates = convertIds.map((id) => byId.get(id)).filter(Boolean).map(weaponCreateData);
   if (creates.length) await Item.createDocuments(creates, { pack: pack.collection, render: false, keepId: false });
-  const removeIds = [...plan.convert, ...plan.remove];
+  const removeIds = [...convertIds, ...plan.remove];
   if (removeIds.length) await Item.deleteDocuments(removeIds, { pack: pack.collection, render: false });
-  for (const doc of docs) {
-    if (doc.type === "weapon" || plan.convert.includes(doc.id)) weaponNames.add(doc.name);
+  for (const entry of entries) {
+    if (entry.type === "weapon" || convertIds.includes(entry.id)) weaponNames.add(entry.name);
   }
   return { converted: creates.length, removed: plan.remove.length };
 }

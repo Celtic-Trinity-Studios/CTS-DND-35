@@ -49,6 +49,18 @@ function yieldToUi() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+function packIndexEntries(index) {
+  if (!index) return [];
+  if (Array.isArray(index)) return index;
+  if (typeof index.values === "function") return [...index.values()];
+  return [...index];
+}
+
+function setImportingFlag(active) {
+  if (typeof game === "undefined") return;
+  game.ctsDnd35Importing = active === true;
+}
+
 async function restyleImportedBestiary() {
   if (!game.user?.isGM || typeof game.ctsAiArt?.lookupArt !== "function") return 0;
   const saved = readPackSetting();
@@ -60,7 +72,7 @@ async function restyleImportedBestiary() {
       ? await pack.getIndex({ fields: ["name", "type", "img"] })
       : await pack.getDocuments();
     const updates = [];
-    for (const entry of index ?? []) {
+    for (const entry of packIndexEntries(index)) {
       if (entry.type && entry.type !== "npc") continue;
       const art = game.ctsAiArt.lookupArt(entry.name);
       if (!art) continue;
@@ -193,7 +205,7 @@ async function existingIndex(destination, documentName) {
   const entries = typeof pack.getIndex === "function"
     ? await pack.getIndex({ fields: ["name", "type"] })
     : await pack.getDocuments();
-  for (const doc of entries ?? []) {
+  for (const doc of packIndexEntries(entries)) {
     const id = doc.id || doc._id;
     if (!id) continue;
     index.set(`${doc.type}:${normName(doc.name)}`, { id, type: doc.type, name: doc.name });
@@ -220,7 +232,19 @@ export async function importParsedDocuments(documents, { destination = "world", 
   const total = documents.length;
   let prepared = 0;
 
+  setImportingFlag(true);
   onProgress(`Preparing ${total} documents…`);
+  let imported;
+  try {
+    imported = await writeImportedDocuments(documents, { destination, duplicateMode, onProgress, result, buckets, packCache, total, prepared });
+  } finally {
+    setImportingFlag(false);
+  }
+  await notifyContentChanged();
+  return imported;
+}
+
+async function writeImportedDocuments(documents, { destination, duplicateMode, onProgress, result, buckets, packCache, total, prepared }) {
   if (destination === "import-packs") {
     const needed = new Map();
     for (const entry of documents) {
@@ -267,6 +291,7 @@ export async function importParsedDocuments(documents, { destination = "world", 
     for (const documentName of ["Item", "Actor"]) {
       const rows = groups[documentName];
       if (!rows.length) continue;
+      onProgress(`Checking existing ${documentName.toLowerCase()} names…`);
       const index = await existingIndex(dest, documentName);
       const creates = [];
       const updates = [];
@@ -276,6 +301,10 @@ export async function importParsedDocuments(documents, { destination = "world", 
         if (existing && duplicateMode === "skip") {
           result.skipped += 1;
           written += 1;
+          if (written % 250 === 0) {
+            onProgress(`Imported ${Math.min(written, writeCount)} of ${writeCount}…`);
+            await yieldToUi();
+          }
           continue;
         }
         const payload = applyReplacementArt({ ...data });
@@ -290,16 +319,26 @@ export async function importParsedDocuments(documents, { destination = "world", 
       const options = pack ? { pack: pack.collection, render: false } : { render: false };
       for (let i = 0; i < creates.length; i += WRITE_BATCH) {
         const chunk = creates.slice(i, i + WRITE_BATCH);
-        await cls.createDocuments(chunk, options);
-        result.created += chunk.length;
+        try {
+          const created = await cls.createDocuments(chunk, options);
+          result.created += Array.isArray(created) ? created.length : chunk.length;
+        } catch (err) {
+          result.errors.push(err?.message || `Could not create ${chunk.length} ${documentName} documents.`);
+          console.warn("CTS 3.5e SRD | Import create batch failed.", err);
+        }
         written += chunk.length;
         onProgress(`Imported ${Math.min(written, writeCount)} of ${writeCount}…`);
         await yieldToUi();
       }
       for (let i = 0; i < updates.length; i += WRITE_BATCH) {
         const chunk = updates.slice(i, i + WRITE_BATCH);
-        await cls.updateDocuments(chunk, options);
-        result.updated += chunk.length;
+        try {
+          const updated = await cls.updateDocuments(chunk, options);
+          result.updated += Array.isArray(updated) ? updated.length : chunk.length;
+        } catch (err) {
+          result.errors.push(err?.message || `Could not update ${chunk.length} ${documentName} documents.`);
+          console.warn("CTS 3.5e SRD | Import update batch failed.", err);
+        }
         written += chunk.length;
         onProgress(`Imported ${Math.min(written, writeCount)} of ${writeCount}…`);
         await yieldToUi();
@@ -313,7 +352,6 @@ export async function importParsedDocuments(documents, { destination = "world", 
   } catch (err) {
     console.warn("CTS 3.5e SRD | Unable to repair imported weapons stored as equipment.", err);
   }
-  await notifyContentChanged();
   return result;
 }
 
@@ -330,7 +368,7 @@ export async function clearImportedPacks() {
     if (!pack) continue;
     if (pack.locked) await pack.configure({ locked: false });
     const index = typeof pack.getIndex === "function" ? await pack.getIndex() : await pack.getDocuments();
-    const ids = [...(index ?? [])].map((doc) => doc.id || doc._id).filter(Boolean);
+    const ids = packIndexEntries(index).map((doc) => doc.id || doc._id).filter(Boolean);
     if (!ids.length) continue;
     const cls = pack.documentName === "Actor" ? Actor : Item;
     for (let i = 0; i < ids.length; i += WRITE_BATCH) {
@@ -339,7 +377,6 @@ export async function clearImportedPacks() {
     }
     deleted += ids.length;
   }
-  await notifyContentChanged();
   return deleted;
 }
 
@@ -375,6 +412,12 @@ export class JsonImportDialog extends HandlebarsApplicationMixin(ApplicationV2) 
     const now = Date.now();
     if (!force && now - this._lastStatusRender < 200) return;
     this._lastStatusRender = now;
+    const statusEl = this.element?.querySelector(".cts-json-status");
+    if (statusEl) {
+      statusEl.hidden = !this.status;
+      statusEl.textContent = this.status;
+      return;
+    }
     this.render();
   }
 
@@ -460,7 +503,7 @@ export class JsonImportDialog extends HandlebarsApplicationMixin(ApplicationV2) 
       const result = await importParsedDocuments(this.parsed.documents, {
         destination: this.destination,
         duplicateMode: this.duplicateMode,
-        onProgress: (message) => this.#setStatus(message),
+        onProgress: (message) => this.#setStatus(message, { force: /Refreshing|Checking|Preparing/.test(message) }),
       });
       ui.notifications.info(`Imported ${result.created} created, ${result.updated} updated, ${result.skipped} skipped.`);
       if (result.errors.length) ui.notifications.warn(result.errors.slice(0, 3).join(" "));
@@ -480,8 +523,14 @@ export class JsonImportDialog extends HandlebarsApplicationMixin(ApplicationV2) 
       content: "<p>Delete every document in the 3.5e import compendiums created by this importer?</p>",
     });
     if (!confirmed) return;
-    const deleted = await clearImportedPacks();
-    ui.notifications.info(`Cleared ${deleted} imported documents.`);
+    setImportingFlag(true);
+    try {
+      const deleted = await clearImportedPacks();
+      ui.notifications.info(`Cleared ${deleted} imported documents.`);
+    } finally {
+      setImportingFlag(false);
+      await notifyContentChanged();
+    }
   }
 }
 

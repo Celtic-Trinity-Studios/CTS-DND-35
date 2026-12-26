@@ -9,6 +9,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.25.0] — 2026-12-26
+
+- Importing a large JSON file continues through the feature pack instead of stalling after the feat list. The progress line keeps moving while existing names are skipped.
+- After import, catalog weapons stored as equipment are still repaired, without loading every imported item first.
+- An inactive companion race pack no longer logs a pack-index error when the world loads.
+
 ## [0.24.0] — 2026-12-26
 
 - Rebuilding a character in the Character Wizard keeps imported flaws. Flaw names still match when the imported spelling differs, such as Slow (flaw), Murky-Eyed, and Meagre Fortitude.

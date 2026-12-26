@@ -36,9 +36,7 @@
   <p class="cts-json-error">{{error}}</p>
   {{/if}}
 
-  {{#if status}}
-  <p class="cts-json-status">{{status}}</p>
-  {{/if}}
+  <p class="cts-json-status" {{#unless status}}hidden{{/unless}}>{{status}}</p>
 
   {{#if preview}}
   <div class="cts-json-preview">
