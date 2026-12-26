@@ -420,6 +420,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.gmAddKinds = [
       { kind: "class", label: "Class", title: "Add a class to this character" },
       { kind: "feat", label: "Feat", title: "Add a feat to this character" },
+      { kind: "flaw", label: "Flaw", title: "Add a flaw to this character" },
       { kind: "feature", label: "Feature", title: "Add a feature to this character" },
       { kind: "domain", label: "Domain", title: "Add a domain to this character" },
       { kind: "spell", label: "Spell", title: "Add a spell to this character" },

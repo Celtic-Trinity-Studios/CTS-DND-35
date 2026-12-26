@@ -16,6 +16,37 @@ export function isFlawType(featType) {
 }
 
 /**
+ * Normalize a flaw name so imported spellings still match.
+ * "Slow (flaw)", "Murky Eyed", "Murkey-Eyed", and "Meagre Fortitude" collapse
+ * to the same keys as the older baked names.
+ * @param {string} name
+ * @returns {string}
+ */
+export function normalizeFlawName(name) {
+  return String(name || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s*\(flaw\)\s*$/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/\bmeagre\b/g, "meager")
+    .replace(/\bmurkey\b/g, "murky")
+    .trim();
+}
+
+/**
+ * Return true if two flaw names refer to the same imported flaw.
+ * @param {string} left
+ * @param {string} right
+ * @returns {boolean}
+ */
+export function flawNamesMatch(left, right) {
+  const a = normalizeFlawName(left);
+  const b = normalizeFlawName(right);
+  return Boolean(a) && a === b;
+}
+
+/**
  * Return true if a Foundry Item document (or plain object) is a flaw.
  * @param {object} item
  * @returns {boolean}

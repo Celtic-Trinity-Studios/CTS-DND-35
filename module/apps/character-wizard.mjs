@@ -117,7 +117,10 @@ import {
 import {
   computeFeatSlotBudget,
   evaluateFlawEligibility,
+  flawNamesMatch,
+  isFlawItem,
   isFlawType,
+  normalizeFlawName,
   normalizeMaxFlaws
 } from "../helpers/flaws.mjs";
 import {
@@ -1499,6 +1502,23 @@ export class CharacterWizard extends BaseApplication {
       .sort((a, b) => a.name.localeCompare(b.name));
     this.flawChoices = mapped.filter((entry) => isFlawType(entry.type));
     this.featChoices = mapped.filter((entry) => !isFlawType(entry.type));
+    const catalogFlawKeys = new Set(this.flawChoices.map((entry) => normalizeFlawName(entry.name)).filter(Boolean));
+    for (const item of this.actor?.items ?? []) {
+      if (!isFlawItem(item)) continue;
+      const key = normalizeFlawName(item.name);
+      if (!key || catalogFlawKeys.has(key)) continue;
+      catalogFlawKeys.add(key);
+      this.flawChoices.push({
+        uuid: item.uuid,
+        name: item.name,
+        source: formatSourceLabel(item.system?.source, { uuid: item.uuid }),
+        rawSource: item.system?.source || "",
+        type: item.system?.featType || "flaw",
+        description: this._descriptionText(item.system?.description),
+        prerequisites: item.system?.prerequisites || ""
+      });
+    }
+    this.flawChoices.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   async _loadClassChoices() {
@@ -1716,10 +1736,16 @@ export class CharacterWizard extends BaseApplication {
     }
     for (const uuid of this.state.selectedFlawUuids || []) {
       const hit = this.flawChoices.find((f) => f.uuid === uuid);
-      if (hit?.name) keepFeatNames.add(hit.name.toLowerCase());
+      if (!hit?.name) continue;
+      keepFeatNames.add(hit.name.toLowerCase());
+      keepFeatNames.add(normalizeFlawName(hit.name));
     }
     const catalogFeatNames = new Set(
-      [...this.featChoices, ...this.flawChoices].map((f) => String(f.name || "").trim().toLowerCase()).filter(Boolean)
+      [...this.featChoices, ...this.flawChoices].flatMap((f) => {
+        const name = String(f.name || "").trim().toLowerCase();
+        const flawKey = isFlawType(f.type) ? normalizeFlawName(f.name) : "";
+        return [name, flawKey].filter(Boolean);
+      })
     );
     const keepDomainNames = new Set();
     if (!isLevel0) {
@@ -1766,7 +1792,10 @@ export class CharacterWizard extends BaseApplication {
       }
       if (item.type === "feat") {
         const baseKey = baseFeatName(item.name).toLowerCase();
-        if ((catalogFeatNames.has(nameKey) || catalogFeatNames.has(baseKey)) && !keepFeatNames.has(nameKey) && !keepFeatNames.has(baseKey)) {
+        const flawKey = isFlawItem(item) ? normalizeFlawName(item.name) : "";
+        const inCatalog = catalogFeatNames.has(nameKey) || catalogFeatNames.has(baseKey) || (flawKey && catalogFeatNames.has(flawKey));
+        const kept = keepFeatNames.has(nameKey) || keepFeatNames.has(baseKey) || (flawKey && keepFeatNames.has(flawKey));
+        if (inCatalog && !kept) {
           deletes.push(item.id);
           continue;
         }
@@ -2285,20 +2314,26 @@ export class CharacterWizard extends BaseApplication {
     const actorFeats = this.actor.items.filter((i) => i.type === "feat");
     const selectedFeats = [];
     const selectedFlaws = [];
-    const matchIn = (list, feat) => {
+    const matchIn = (list, feat, { flaws = false } = {}) => {
       const sourceUuid = feat._stats?.compendiumSource ?? feat.flags?.core?.sourceId;
       return (
         list.find((f) => f.uuid === sourceUuid) ||
+        list.find((f) => f.uuid === feat.uuid) ||
         list.find((f) => f.name.toLowerCase() === feat.name.toLowerCase()) ||
         list.find((f) => f.name.toLowerCase() === baseFeatName(feat.name).toLowerCase()) ||
+        (flaws ? list.find((f) => flawNamesMatch(f.name, feat.name)) : null) ||
         null
       );
     };
     const selectedFeatChoices = [];
     for (const feat of actorFeats) {
-      const flawHit = matchIn(this.flawChoices, feat);
+      const flawHit = matchIn(this.flawChoices, feat, { flaws: true });
       if (flawHit) {
         selectedFlaws.push(flawHit.uuid);
+        continue;
+      }
+      if (isFlawItem(feat)) {
+        selectedFlaws.push(feat.uuid);
         continue;
       }
       const featHit = matchIn(this.featChoices, feat);
@@ -4382,7 +4417,11 @@ export class CharacterWizard extends BaseApplication {
     await this.actor.update(postClassUpdates, { ctsWarlockDivineChoice: true });
 
     const featItems = [];
-    const existingFeatNames = new Set(this.actor.items.filter((i) => i.type === "feat").map((i) => i.name.toLowerCase()));
+    const existingFeatNames = new Set(this.actor.items.filter((i) => i.type === "feat").flatMap((i) => {
+      const keys = [i.name.toLowerCase()];
+      if (isFlawItem(i)) keys.push(normalizeFlawName(i.name));
+      return keys.filter(Boolean);
+    }));
     const raceSpeed = Number(raceDef?.speed) || 30;
     for (const uuid of this.state.selectedFlawUuids) {
       const flawDoc = await fromUuid(uuid);
@@ -4393,8 +4432,10 @@ export class CharacterWizard extends BaseApplication {
         if (!check.ok) continue;
       }
       const key = flawDoc.name.toLowerCase();
-      if (existingFeatNames.has(key)) continue;
+      const flawKey = normalizeFlawName(flawDoc.name);
+      if (existingFeatNames.has(key) || (flawKey && existingFeatNames.has(flawKey))) continue;
       existingFeatNames.add(key);
+      if (flawKey) existingFeatNames.add(flawKey);
       featItems.push(flawDoc.toObject());
     }
     for (const [index, uuid] of this.state.selectedFeatUuids.entries()) {

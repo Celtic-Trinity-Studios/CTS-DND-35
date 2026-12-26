@@ -94,4 +94,15 @@ const magicRapier = parseImportJson({
 });
 assert.equal(magicRapier.documents[0].data.type, "equipment");
 
+const importedFlaw = parseImportJson({
+  flaws: [{ name: "Chivalrous Courtesy", description: "A drawback.", prerequisites: "Good or lawful alignment" }],
+});
+assert.equal(importedFlaw.documents[0].data.type, "feat");
+assert.equal(importedFlaw.documents[0].data.system.featType, "flaw");
+
+const namedFlaw = parseImportJson({
+  feats: [{ name: "Slow (flaw)", featType: "General", description: "Half speed." }],
+});
+assert.match(namedFlaw.documents[0].data.system.featType, /flaw/i);
+
 console.log("json import parser tests passed");

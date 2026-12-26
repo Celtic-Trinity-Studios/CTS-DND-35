@@ -25,6 +25,7 @@ const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThi
 const KIND_CONFIG = {
   class: { label: "Class", itemTypes: ["class"], preferredIds: ["cts-dnd-35.srd-classes"] },
   feat: { label: "Feat", itemTypes: ["feat"], preferredIds: ["cts-dnd-35.srd-feats"] },
+  flaw: { label: "Flaw", itemTypes: ["feat"], preferredIds: ["cts-dnd-35.srd-feats"] },
   feature: { label: "Feature", itemTypes: ["feature"], preferredIds: [] },
   domain: { label: "Domain", itemTypes: ["feature"], preferredIds: ["cts-dnd-35.srd-domains"] },
   spell: { label: "Spell", itemTypes: ["spell"], preferredIds: ["cts-dnd-35.srd-spells"] },
@@ -114,6 +115,7 @@ export class ActorAddItemDialog extends BaseApplication {
         const key = `${doc.type}:${String(doc.name || "").trim().toLowerCase()}`;
         if (!doc?.name || seen.has(key)) continue;
         if (this.kind === "feat" && isFlawItem(doc)) continue;
+        if (this.kind === "flaw" && !isFlawItem(doc)) continue;
         if (this.kind === "feature" && isDomainItem(doc)) continue;
         if (this.kind === "domain" && !isDomainItem(doc)) continue;
         seen.add(key);

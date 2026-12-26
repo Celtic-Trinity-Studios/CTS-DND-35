@@ -9,6 +9,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.24.0] — 2026-12-26
+
+- Rebuilding a character in the Character Wizard keeps imported flaws. Flaw names still match when the imported spelling differs, such as Slow (flaw), Murky-Eyed, and Meagre Fortitude.
+- The character sheet GM tools can add a flaw. Importing a flaw list, or a feat whose name ends in (flaw), marks that entry as a flaw so it appears in the flaw picker.
+- Meager Fortitude, Murky-Eyed, and the other Unearthed Arcana flaws still apply their penalties when the imported name uses the book spelling.
+- SRD bestiary monsters now use their printed ability scores, armor class, hit points, attacks, saves, skills, and spells.
+
 ## [0.23.0] — 2026-12-26
 
 - Taking Spell Focus, Skill Focus, Weapon Focus, and the other feats that need a school, skill, or weapon now asks for that choice. The pick is stored on the feat and shown in the feat name. Spell Focus can be taken again for a different school.

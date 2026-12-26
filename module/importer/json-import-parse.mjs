@@ -24,6 +24,8 @@ const KIND_MAP = {
   powers: { documentName: "Item", type: "spell" },
   feat: { documentName: "Item", type: "feat" },
   feats: { documentName: "Item", type: "feat" },
+  flaw: { documentName: "Item", type: "feat", featType: "flaw" },
+  flaws: { documentName: "Item", type: "feat", featType: "flaw" },
   class: { documentName: "Item", type: "class" },
   classes: { documentName: "Item", type: "class" },
   race: { documentName: "Item", type: "race" },
@@ -258,7 +260,19 @@ function applyItemAliases(record, type, system, incoming) {
   return system;
 }
 
-function buildItemSystem(record, type, featureType) {
+function stampFlawFeatType(name, system, forcedFeatType = "") {
+  const current = String(system.featType || "").trim();
+  const namedFlaw = /\(flaw\)\s*$/i.test(String(name || "").trim());
+  if (forcedFeatType && !/(?:^|,\s*)flaw(?:\s*,|$)/i.test(current)) {
+    system.featType = current && current.toLowerCase() !== "general" ? `${current}, ${forcedFeatType}` : forcedFeatType;
+    return;
+  }
+  if (namedFlaw && !/(?:^|,\s*)flaw(?:\s*,|$)/i.test(current)) {
+    system.featType = current && current.toLowerCase() !== "general" ? `${current}, flaw` : "flaw";
+  }
+}
+
+function buildItemSystem(record, type, featureType, featType = "") {
   const incoming = record.system && typeof record.system === "object" ? record.system : {};
   const system = mergePlain(createDefaultItemSystem(type), incoming);
   applyItemAliases(record, type, system, incoming);
@@ -266,6 +280,7 @@ function buildItemSystem(record, type, featureType) {
   if (description) system.description = description;
   if (record.featureType) system.featureType = String(record.featureType);
   else if (featureType && !incoming.featureType) system.featureType = featureType;
+  if (type === "feat") stampFlawFeatType(record.name, system, featType);
   if (record.source && !system.source) system.source = String(record.source);
   if (type === "class") stampClassVariant(record, system);
   if (type === "skill" && !String(system.skillKey || "").trim()) {
@@ -468,7 +483,7 @@ function normalizeRecord(record, forcedKind = "") {
     name,
     type: info.type,
     img: record.img || DEFAULT_ITEM_IMG[info.type],
-    system: buildItemSystem(record, info.type, info.featureType),
+    system: buildItemSystem(record, info.type, info.featureType, info.featType),
     flags: record.flags && typeof record.flags === "object" ? record.flags : undefined,
   });
   stampItemBonuses(data);

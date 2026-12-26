@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import {
   computeFeatSlotBudget,
   evaluateFlawEligibility,
+  flawNamesMatch,
   isFlawItem,
   isFlawType,
+  normalizeFlawName,
   normalizeMaxFlaws,
   slowFlawSpeed,
   totalAbilityModifier,
@@ -21,6 +23,15 @@ assert.equal(isFlawType("general"), false);
 assert.equal(isFlawType("fighter"), false);
 assert.equal(isFlawType("flawless"), false);
 assert.equal(isFlawType(""), false);
+
+assert.equal(normalizeFlawName("Slow (flaw)"), "slow");
+assert.equal(normalizeFlawName("Murky Eyed"), "murky eyed");
+assert.equal(normalizeFlawName("Murkey-Eyed"), "murky eyed");
+assert.equal(normalizeFlawName("Meagre Fortitude"), "meager fortitude");
+assert.equal(flawNamesMatch("Slow", "Slow (flaw)"), true);
+assert.equal(flawNamesMatch("Murky-Eyed", "Murky Eyed"), true);
+assert.equal(flawNamesMatch("Meager Fortitude", "Meagre Fortitude"), true);
+assert.equal(flawNamesMatch("Shaky", "Slow"), false);
 
 assert.equal(isFlawItem({ type: "feat", system: { featType: "flaw" } }), true);
 assert.equal(isFlawItem({ type: "feat", system: { featType: "General" } }), false);
@@ -91,12 +102,12 @@ assert.equal(slowFlawSpeed(0), 0);
 
 // analyzeFeats detects imported flaws (including "(Flaw)" suffix)
 const importedFlawNames = [
-  "Feeble", "Frail", "Inattentive", "Meager Fortitude", "Murky-Eyed", "Noncombatant",
-  "Pathetic", "Poor Reflexes", "Shaky", "Slow", "Unreactive", "Vulnerable", "Weak Will",
+  "Feeble", "Frail", "Inattentive", "Meagre Fortitude", "Murky Eyed", "Noncombatant",
+  "Pathetic", "Poor Reflexes", "Shaky", "Slow (flaw)", "Unreactive", "Vulnerable", "Weak Will",
 ];
 const allFlawItems = importedFlawNames.map((name) => ({
   type: "feat",
-  name: name === "Inattentive" || name === "Slow" ? `${name} (Flaw)` : name,
+  name: name === "Inattentive" ? `${name} (Flaw)` : name,
   system: { featType: "flaw" },
 }));
 const profile = analyzeFeats(allFlawItems);

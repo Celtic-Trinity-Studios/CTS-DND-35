@@ -606,9 +606,11 @@ async function packData() {
         buildMonsterEquipment,
     } = await import('./module/helpers/monster-equipment.mjs');
     const { tokenGridSizeForCreature } = await import('./module/helpers/size-rules.mjs');
+    const { buildMonsterActorSystem, buildMonsterCombatItems, buildSpellIndex } = await import('./module/helpers/monster-stats.mjs');
     const equipIndex = normalizeEquipmentIndex(readJson('raw_equipment.json'), readJson('raw_items.json'));
     const monstersDb = await openFreshDb(path.join(basePath, 'srd-monsters'));
     const rawMonsters = readJson('raw_monsters.json');
+    const spellIndex = buildSpellIndex(readJson('raw_spells.json'));
     const sharedPossessions = findSharedPossessions(rawMonsters);
     batch = monstersDb.batch();
     const sizeMap = { "Fine": "fine", "Diminutive": "dim", "Tiny": "tiny", "Small": "sm", "Medium": "med", "Large": "lg", "Huge": "huge", "Gargantuan": "grg", "Colossal": "col", "Colossal+": "col+" };
@@ -640,7 +642,11 @@ async function packData() {
         const monsterImg = compendiumImageFor("monsters", row);
         if (monsterImg.startsWith("systems/cts-dnd-35/assets/monsters/")) matchedMonsterTokens++;
         const actorId = generateId();
-        const generatedItems = buildMonsterEquipment(row, equipIndex, { sharedPossessions });
+        const equipmentItems = buildMonsterEquipment(row, equipIndex, { sharedPossessions });
+        const generatedItems = [
+            ...equipmentItems,
+            ...buildMonsterCombatItems(row, { spellIndex, equipmentItems }),
+        ];
         const itemIds = [];
         for (const itemData of generatedItems) {
             const itemId = generateId();
@@ -654,27 +660,15 @@ async function packData() {
         }
         const sizeKey = sizeMap[row.size] || "med";
         const tokenSize = tokenGridSizeForCreature(sizeKey, row.space);
+        const packedSystem = buildMonsterActorSystem(row, { hpFormula, avgHp, equipmentItems });
+        packedSystem.details.cr = crMatch ? crMatch[0] : "0";
+        packedSystem.details.xpValue = null;
         const actor = {
             _id: actorId, name: row.name, type: "npc", img: monsterImg,
             prototypeToken: { texture: { src: monsterImg }, width: tokenSize.width, height: tokenSize.height, bar1: { attribute: "attributes.hp" }, displayBars: 40, displayName: 50 },
             items: itemIds,
             effects: [],
-            system: {
-                abilities: { str:{value:10,mod:0,bonus:0}, dex:{value:10,mod:0,bonus:0}, con:{value:10,mod:0,bonus:0}, int:{value:10,mod:0,bonus:0}, wis:{value:10,mod:0,bonus:0}, cha:{value:10,mod:0,bonus:0} },
-                attributes: {
-                    hp:{value:avgHp,max:avgHp,temp:0,nonlethal:0,formula:hpFormula}, ac:{normal:10,touch:10,flatFooted:10,naturalArmor:0},
-                    init:{value:0,bonus:0,total:0}, bab:{value:0,total:0}, grapple:{value:0,total:0}, sr:{value:0,formula:""},
-                    speed:{ land:{base:30,total:30}, fly:{base:0,total:0,maneuverability:"average"}, swim:{base:0,total:0}, climb:{base:0,total:0}, burrow:{base:0,total:0} },
-                    savingThrows:{ fort:{base:0,ability:"con",bonus:0,total:0}, ref:{base:0,ability:"dex",bonus:0,total:0}, will:{base:0,ability:"wis",bonus:0,total:0} },
-                    senses:{darkvision:0,blindsight:0,tremorsense:0,lowLight:false}
-                },
-                details: { alignment:"", race:"", deity:"", biography: row.full_text||row.stat_block||"", notes:"",
-                    cr: crMatch ? crMatch[0] : "0", xpValue:null, source: row.reference||"",
-                    environment: row.environment||"", organization: row.organization||"", treasure: row.treasure||"" },
-                traits: { size: sizeKey, type: row.type||"", subtype: row.descriptor||"",
-                    languages:[], damageReduction:[], energyResistance:[], specialQualities:[] },
-                currency:{cp:0,sp:0,gp:0,pp:0}, skills:{}
-            }
+            system: packedSystem
         };
         batch.put(`!actors!${actor._id}`, JSON.stringify(actor));
     }

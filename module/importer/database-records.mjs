@@ -459,6 +459,12 @@ function drupalRecords(tables) {
       if (requirement) record.prerequisites = requirement;
       const categories = lookupNames(names, featCategory, id);
       if (categories.length) record.featType = categories.join(", ");
+      if (/\(flaw\)\s*$/i.test(name)) {
+        const current = String(record.featType || "").trim();
+        if (!/(?:^|,\s*)flaw(?:\s*,|$)/i.test(current)) {
+          record.featType = current ? `${current}, Flaw` : "Flaw";
+        }
+      }
       const benefitHtml = htmlText(firstValue(benefit, id));
       const specialHtml = htmlText(firstValue(special, id));
       const normalHtml = htmlText(firstValue(normal, id));
