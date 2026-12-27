@@ -373,6 +373,16 @@ export class CTSDND35Item extends Item {
     if (!derived.proficient) lines.push("Not proficient: −4 on attacks.");
     if (derived.cannotAttack) lines.push("A current condition or total defense normally prevents attacks.");
     if (flanked) lines.push("Token positions show flanking.");
+    if (actor.system?.details?.mount?.mounted && targetActor) {
+      const mountId = actor.system.details.mount.actorId;
+      const mount = game.actors?.get(mountId);
+      const mountSize = ["fine", "dim", "tiny", "sm", "med", "lg", "huge", "grg", "col"].indexOf(mount?.system?.traits?.effectiveSize || mount?.system?.traits?.size || "lg");
+      const targetSize = ["fine", "dim", "tiny", "sm", "med", "lg", "huge", "grg", "col"].indexOf(targetActor.system?.traits?.effectiveSize || targetActor.system?.traits?.size || "med");
+      const targetMounted = Boolean(targetActor.system?.details?.mount?.mounted);
+      if (!attackMode.isRanged && mountSize > targetSize && !targetMounted) {
+        lines.push("Mounted against a smaller unmounted foe: +1.");
+      }
+    }
     for (const note of derived.notes || []) lines.push(note);
     const knowledgeDevotion = await resolveKnowledgeDevotion(actor, targetActor, { rolls });
     const knowledgeDevotionBonus = Math.max(0, Math.floor(Number(knowledgeDevotion.bonus) || 0));
@@ -396,6 +406,14 @@ export class CTSDND35Item extends Item {
       attacksRolled += 1;
       let bonus = derived.attackBonuses[i] + knowledgeDevotionBonus;
       if (flanked && !(derived.notes || []).some((note) => String(note).includes("Flanking"))) bonus += (hr.flankingBonus ?? 2);
+      if (actor.system?.details?.mount?.mounted && targetActor && !attackMode.isRanged) {
+        const mountId = actor.system.details.mount.actorId;
+        const mount = game.actors?.get(mountId);
+        const order = ["fine", "dim", "tiny", "sm", "med", "lg", "huge", "grg", "col"];
+        const mountSize = order.indexOf(mount?.system?.traits?.effectiveSize || mount?.system?.traits?.size || "lg");
+        const targetSize = order.indexOf(targetActor.system?.traits?.effectiveSize || targetActor.system?.traits?.size || "med");
+        if (mountSize > targetSize && !targetActor.system?.details?.mount?.mounted) bonus += 1;
+      }
       const roll = new foundry.dice.Roll(`1d20 + ${bonus}`);
       await roll.evaluate();
       rolls.push(roll);

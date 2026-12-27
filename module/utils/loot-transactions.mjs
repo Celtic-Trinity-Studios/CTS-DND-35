@@ -18,6 +18,7 @@ import {
   isLootEmpty,
 } from "../helpers/loot.mjs";
 import { actorForPersist } from "./persist-actor.mjs";
+import { containerContents, isContainerItem } from "../helpers/containers.mjs";
 
 /** @type {Map<string, (result: object) => void>} */
 export const pendingLootRequests = new Map();
@@ -138,22 +139,38 @@ export function executeLootTakeItem({
     const qty = clampTransferQuantity(quantity, available);
     if (qty <= 0) return { ok: false, error: "CTSDND35.Loot.ErrorBadItem" };
     const itemData = buildTransferredItemData(item.toObject(), qty);
+    const packedContents = isContainerItem(item) && qty >= available
+      ? containerContents(source.items, item.id)
+      : [];
 
     try {
       // Debit source before crediting target to prevent duplication on failure.
       const remaining = available - qty;
       if (remaining <= 0) {
-        await source.deleteEmbeddedDocuments("Item", [itemId]);
+        await source.deleteEmbeddedDocuments("Item", [itemId, ...packedContents.map((child) => child.id)]);
       } else {
         await item.update({ "system.quantity": remaining });
       }
 
       const stackTarget = findStackableTargetItem(target.items, itemData);
+      let packedContainerId = "";
       if (stackTarget) {
         const curQty = Math.max(0, Math.floor(Number(stackTarget.system?.quantity) || 0));
         await stackTarget.update({ "system.quantity": curQty + qty });
+        packedContainerId = stackTarget.id;
       } else {
-        await target.createEmbeddedDocuments("Item", [itemData]);
+        const created = await target.createEmbeddedDocuments("Item", [itemData]);
+        packedContainerId = created?.[0]?.id || "";
+      }
+      if (packedContents.length && packedContainerId) {
+        const contentData = packedContents.map((child) => {
+          const raw = child.system?.quantity;
+          const childQty = raw === undefined || raw === null || raw === "" ? 1 : Math.floor(Number(raw));
+          const data = buildTransferredItemData(child.toObject(), childQty);
+          data.system.containerId = packedContainerId;
+          return data;
+        });
+        await target.createEmbeddedDocuments("Item", contentData);
       }
     } catch (err) {
       console.error("CTS 3.5e SRD | Loot take item failed:", err);
@@ -253,7 +270,14 @@ export function executeLootTakeAll({
       for (const item of lootable) {
         const raw = item.system?.quantity;
         const qty = raw === undefined || raw === null || raw === "" ? 1 : Math.floor(Number(raw));
+        const originalContainerId = String(item.system?.containerId || "").trim();
         const itemData = buildTransferredItemData(item.toObject(), qty);
+        itemData.flags = itemData.flags && typeof itemData.flags === "object" ? itemData.flags : {};
+        itemData.flags["cts-dnd-35"] = {
+          ...(itemData.flags["cts-dnd-35"] || {}),
+          lootSourceId: item.id,
+          lootContainerId: originalContainerId,
+        };
         const existing = findStackableTargetItem(target.items, itemData);
         if (existing) {
           const prev = pendingStacks.get(existing.id) ?? Math.max(0, Math.floor(Number(existing.system?.quantity) || 0));
@@ -276,7 +300,19 @@ export function executeLootTakeAll({
         await target.updateEmbeddedDocuments("Item", stackUpdates);
       }
       if (toCreate.length) {
-        await target.createEmbeddedDocuments("Item", toCreate);
+        const created = await target.createEmbeddedDocuments("Item", toCreate);
+        const idMap = new Map();
+        for (const doc of created ?? []) {
+          const sourceId = doc.getFlag?.("cts-dnd-35", "lootSourceId") || doc.flags?.["cts-dnd-35"]?.lootSourceId;
+          if (sourceId) idMap.set(String(sourceId), doc.id);
+        }
+        for (const doc of created ?? []) {
+          const oldContainer = doc.getFlag?.("cts-dnd-35", "lootContainerId") || doc.flags?.["cts-dnd-35"]?.lootContainerId;
+          const nextContainer = oldContainer ? idMap.get(String(oldContainer)) || "" : "";
+          await doc.update({ "system.containerId": nextContainer });
+          await doc.unsetFlag("cts-dnd-35", "lootSourceId");
+          await doc.unsetFlag("cts-dnd-35", "lootContainerId");
+        }
       }
       if (hasCoins) {
         const nextTarget = addCurrencyToWallet(target.system?.currency, transfer);

@@ -1,13 +1,15 @@
 <div class="cts-item-gear-extras">
-  <h4>Identification, charges, container, and changes</h4>
+  <h4>{{localize "CTSDND35.ItemGearExtras"}}</h4>
   <div class="flexrow" style="gap:8px;flex-wrap:wrap;">
-    <label><input type="checkbox" name="system.identified" {{#if identifiedChecked}}checked{{/if}} /> Identified</label>
-    <label>Charges <input type="number" name="system.charges.value" value="{{system.charges.value}}" min="0" /></label>
-    <label>Max <input type="number" name="system.charges.max" value="{{system.charges.max}}" min="0" /></label>
-    <label><input type="checkbox" name="system.container" {{#if system.container}}checked{{/if}} /> Container</label>
-    <label>Capacity (lb) <input type="number" name="system.containerCapacity" value="{{system.containerCapacity}}" min="0" /></label>
+    <label><input type="checkbox" name="system.identified" {{#if identifiedChecked}}checked{{/if}} /> {{localize "CTSDND35.ItemIdentified"}}</label>
+    <label>{{localize "CTSDND35.ItemCharges"}} <input type="number" name="system.charges.value" value="{{system.charges.value}}" min="0" /></label>
+    <label>{{localize "CTSDND35.ItemChargesMax"}} <input type="number" name="system.charges.max" value="{{system.charges.max}}" min="0" /></label>
+    {{#if showContainerFields}}
+    <label><input type="checkbox" name="system.container" {{#if containerChecked}}checked{{/if}} /> {{localize "CTSDND35.ItemContainer"}}</label>
+    <label>{{localize "CTSDND35.ItemContainerCapacity"}} <input type="number" name="system.containerCapacity" value="{{containerCapacity}}" min="0" /></label>
+    {{/if}}
   </div>
-  <p class="notes">Changes use formulas such as <code>+2</code> or <code>floor(@level/2)</code>. Equipped or active items apply them.</p>
+  <p class="notes">{{localize "CTSDND35.ItemChangesHint"}}</p>
   <div class="cts-item-changes">
     {{#each itemChanges}}
     <div class="flexrow" style="gap:6px;">

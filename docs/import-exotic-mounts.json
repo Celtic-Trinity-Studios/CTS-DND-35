@@ -1,0 +1,50 @@
+{
+  "monsters": [
+    {
+      "name": "Camel",
+      "hp": 22,
+      "ac": 13,
+      "cr": "1",
+      "abilities": { "str": 18, "dex": 16, "con": 14, "int": 2, "wis": 11, "cha": 4 },
+      "description": "A desert mount and pack animal. Use an exotic saddle. Quadruped carrying applies."
+    },
+    {
+      "name": "Elephant",
+      "hp": 52,
+      "ac": 15,
+      "cr": "7",
+      "abilities": { "str": 30, "dex": 10, "con": 21, "int": 2, "wis": 13, "cha": 7 },
+      "description": "A Huge mount and beast of burden. Use an exotic military or pack saddle. Quadruped carrying applies."
+    },
+    {
+      "name": "Dire wolf mount",
+      "hp": 45,
+      "ac": 14,
+      "cr": "3",
+      "abilities": { "str": 25, "dex": 15, "con": 17, "int": 2, "wis": 12, "cha": 10 },
+      "description": "A Large wolf trained as a mount. War-trained riders can fight from its back. Exotic saddle recommended."
+    }
+  ],
+  "items": [
+    {
+      "name": "Howdah",
+      "type": "equipment",
+      "system": {
+        "description": "<p>A riding platform strapped to a Huge or larger mount. It can carry several Medium riders and their gear.</p>",
+        "weight": 200,
+        "price": 100,
+        "quantity": 1
+      }
+    },
+    {
+      "name": "Exotic riding tack",
+      "type": "equipment",
+      "system": {
+        "description": "<p>Bit, bridle, and harness sized for an unusual mount.</p>",
+        "weight": 8,
+        "price": 10,
+        "quantity": 1
+      }
+    }
+  ]
+}

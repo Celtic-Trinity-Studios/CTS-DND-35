@@ -18,6 +18,8 @@ import {
   filterCompendiumSearchEntries,
   hasRulesText,
   preferDescribedDuplicate,
+  preferFeatDuplicate,
+  featEditionRank,
   listClassSourceBooks,
   normalizeClassBookFilter,
   UNKNOWN_CLASS_SOURCE_BOOK,
@@ -589,6 +591,40 @@ test("wizard and search indexes skip unrelated packs before loading heavy fields
   );
 });
 
+test("compendium search does not hydrate every duplicate after a large import", async () => {
+  const srdDocs = [];
+  const importedDocs = [];
+  for (let i = 0; i < 120; i++) {
+    srdDocs.push({
+      _id: `srd-${i}`,
+      name: `Spell ${i}`,
+      type: "spell",
+      uuid: `srd-${i}`,
+      system: { description: `<p>SRD spell ${i}.</p>` },
+    });
+    importedDocs.push({
+      _id: `imp-${i}`,
+      name: `Spell ${i}`,
+      type: "spell",
+      uuid: `imp-${i}`,
+      system: { description: `<p>Imported spell ${i}.</p>` },
+    });
+  }
+  const srdSpells = makePack({ collection: "cts-dnd-35.srd-spells", docs: srdDocs });
+  const importedSpells = makePack({
+    collection: "world.cts-35e-item-spell",
+    packageType: "world",
+    packageName: "world",
+    docs: importedDocs,
+  });
+
+  const index = await getCompendiumSearchIndex([importedSpells, srdSpells]);
+  assert.equal(index.length, 120);
+  assert.equal(importedSpells.getDocumentsCalls, 0);
+  assert.equal(srdSpells.getDocumentsCalls, 0);
+  assert.equal(index.find((entry) => entry.name === "Spell 0").uuid, "imp-0");
+});
+
 test("compendium search keeps the weapon copy when the same gear also exists as equipment", async () => {
   const weapons = makePack({
     collection: "world.cts-35e-item-weapon",
@@ -626,4 +662,87 @@ test("compendium search keeps the weapon copy when the same gear also exists as 
     "Rapier:weapon",
     "Rapier of Puncturing:equipment",
   ]);
+});
+
+test("a 3.5 feat copy wins over a 3.0 reprint of the same name", async () => {
+  const importedFeats = makePack({
+    collection: "world.cts-35e-item-feat",
+    packageType: "world",
+    packageName: "world",
+    docs: [
+      {
+        _id: "gtwf-30",
+        name: "Greater Two-Weapon Fighting",
+        type: "feat",
+        uuid: "gtwf-30",
+        system: {
+          source: "Masters of the Wild: A Guidebook to Barbarians, Druids, and Rangers",
+          featType: "General",
+          description: "<p>3.0 Greater Two-Weapon Fighting.</p>",
+          prerequisites: "Ambidexterity, base attack bonus +15, Two-Weapon Fighting",
+        },
+      },
+      {
+        _id: "gtwf-35",
+        name: "Greater Two-Weapon Fighting",
+        type: "feat",
+        uuid: "gtwf-35",
+        system: {
+          source: "Player's Handbook v.3.5",
+          featType: "Fighter Bonus Feat, General",
+          description: "<p>3.5 Greater Two-Weapon Fighting.</p>",
+          prerequisites: "DEX 19, Improved Two-Weapon Fighting, Two-Weapon Fighting, base attack bonus +11",
+        },
+      },
+      {
+        _id: "ic-35",
+        name: "Improved Critical",
+        type: "feat",
+        uuid: "ic-35",
+        system: {
+          source: "Player's Handbook v.3.5",
+          featType: "Fighter Bonus Feat, General",
+          description: "<p>Improved Critical.</p>",
+          prerequisites: "base attack bonus +8, Proficient with weapon",
+        },
+      },
+    ],
+  });
+  const srdFeats = makePack({
+    collection: "cts-dnd-35.srd-feats",
+    docs: [{
+      _id: "gtwf-srd",
+      name: "Greater Two-Weapon Fighting",
+      type: "feat",
+      uuid: "Compendium.cts-dnd-35.srd-feats.Item.gtwf-srd",
+      system: {
+        source: "SRD 3.5 Feats",
+        featType: "general",
+        description: "<p>SRD Greater Two-Weapon Fighting.</p>",
+        prerequisites: "Dex 19, Improved Two-Weapon Fighting, Two-Weapon Fighting, base attack bonus +11.",
+      },
+    }],
+  });
+
+  const rows = await getCompendiumItemIndex([importedFeats, srdFeats], {
+    itemType: "feat",
+    preferredIds: ["cts-dnd-35.srd-feats"],
+    fields: ["system.source", "system.featType", "system.description", "system.prerequisites"],
+  });
+  const byName = new Map(rows.map((row) => [row.entry.name, row]));
+  assert.equal(byName.get("Greater Two-Weapon Fighting").entry._id, "gtwf-35");
+  assert.equal(byName.get("Improved Critical").entry._id, "ic-35");
+
+  const docs = await getCompendiumItemDocuments([importedFeats, srdFeats], {
+    itemType: "feat",
+    preferredIds: ["cts-dnd-35.srd-feats"],
+  });
+  assert.equal(docs.find((doc) => doc.name === "Greater Two-Weapon Fighting")._id, "gtwf-35");
+
+  assert.equal(featEditionRank({ system: { source: "Player's Handbook v.3.5" } }), 2);
+  assert.equal(featEditionRank({ system: { source: "Masters of the Wild: A Guidebook to Barbarians, Druids, and Rangers" } }), 0);
+  assert.equal(preferFeatDuplicate(
+    { type: "feat", system: { source: "Epic Level Handbook", description: "<p>3.0</p>" } },
+    { type: "feat", system: { source: "Player's Handbook v.3.5", description: "<p>3.5</p>" } },
+  ).system.source, "Player's Handbook v.3.5");
 });

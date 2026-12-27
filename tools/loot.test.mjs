@@ -81,6 +81,7 @@ assert.equal(clampTransferQuantity(3.9, 5), 3);
   assert.equal(copy._id, undefined);
   assert.equal(copy.system.quantity, 1);
   assert.equal(copy.system.equipped, false);
+  assert.equal(copy.system.containerId, "");
   assert.deepEqual(copy.effects, []);
   // Original untouched
   assert.equal(src.system.equipped, true);

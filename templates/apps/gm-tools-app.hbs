@@ -6,6 +6,7 @@
     <button type="button" data-tab="craft">Crafting</button>
     <button type="button" data-tab="formula">Formula</button>
     <button type="button" data-tab="companions">Companions</button>
+    <button type="button" data-tab="mounts">Mounts &amp; vehicles</button>
     <button type="button" data-tab="content">SRD extras</button>
   </nav>
 
@@ -63,6 +64,27 @@
     </label>
     <button type="button" data-action="create-familiar">Create familiar for selected token</button>
     <button type="button" data-action="create-summon">Create 1-round summon marker</button>
+  </section>
+
+  <section data-pane="mounts" hidden>
+    <p>Create an SRD mount for the selected token, or a cart, wagon, carriage, sled, or ship. Void hulls and other non-SRD craft come from the import JSON.</p>
+    <label>SRD mount
+      <select name="srdMount">
+        {{#each mounts}}
+        <option value="{{this.name}}">{{this.name}}</option>
+        {{/each}}
+      </select>
+    </label>
+    <button type="button" data-action="create-mount">Create mount for selected token</button>
+    <label>SRD vehicle
+      <select name="srdVehicle">
+        {{#each vehicles}}
+        <option value="{{this.name}}">{{this.name}}</option>
+        {{/each}}
+      </select>
+    </label>
+    <button type="button" data-action="create-vehicle">Create vehicle</button>
+    <button type="button" data-action="seed-mounts">Add SRD mounts, gear, and vehicles to this world</button>
   </section>
 
   <section data-pane="content" hidden>

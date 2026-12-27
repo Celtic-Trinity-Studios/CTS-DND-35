@@ -87,6 +87,9 @@ export function isItemLootable(item) {
  */
 export function getLootableItems(actor) {
   const rows = [];
+  const containerNames = new Map(
+    [...(actor?.items ?? [])].map((item) => [String(item.id ?? item._id), String(item.name || "")]),
+  );
   for (const item of actor?.items ?? []) {
     if (!isItemLootable(item)) continue;
     const rawQty = item.system?.quantity;
@@ -113,6 +116,8 @@ export function getLootableItems(actor) {
       totalWeight: Math.round(weight * qty * 100) / 100,
       price,
       equipped: _truthy(item.system?.equipped),
+      containerId: String(item.system?.containerId || "").trim(),
+      containerName: containerNames.get(String(item.system?.containerId || "").trim()) || "",
     });
   }
   rows.sort((a, b) => {
@@ -174,6 +179,7 @@ export function buildTransferredItemData(itemObj, quantity) {
   delete clone._id;
   clone.system = clone.system && typeof clone.system === "object" ? clone.system : {};
   clone.system.quantity = Math.max(1, Math.floor(Number(quantity) || 1));
+  clone.system.containerId = "";
   if ("equipped" in clone.system || clone.type === "armor" || clone.type === "weapon") {
     clone.system.equipped = false;
   }
@@ -195,11 +201,13 @@ export function findStackableTargetItem(targetItems, sourceItem) {
   const srcName = String(sourceItem.name || "").trim().toLowerCase();
   const srcPrice = Number(sourceItem.system?.price) || 0;
   const srcWeight = Number(sourceItem.system?.weight) || 0;
+  const srcContainer = String(sourceItem.system?.containerId || "").trim();
   for (const item of targetItems ?? []) {
     if (item.type !== sourceItem.type) continue;
     if (String(item.name || "").trim().toLowerCase() !== srcName) continue;
     if ((Number(item.system?.price) || 0) !== srcPrice) continue;
     if ((Number(item.system?.weight) || 0) !== srcWeight) continue;
+    if (String(item.system?.containerId || "").trim() !== srcContainer) continue;
     if (_truthy(item.system?.equipped)) continue;
     return item;
   }

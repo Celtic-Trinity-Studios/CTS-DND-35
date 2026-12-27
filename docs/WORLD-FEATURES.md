@@ -6,7 +6,7 @@ Open **Settings → GM Tools** for statblock import, treasure, encounters, craft
 
 Attack and spell chat cards include **Apply damage**, **save**, and **spell resistance** buttons. Target a token first.
 
-Gear sheets now store identification, charges, containers, and formula Changes. Trap and object actors use the NPC sheet with extra hardness or trap DCs. The Party button shows player-character HP and AC.
+Gear sheets now store identification, charges, containers, and formula Changes. The Inventory tab lists backpacks, sacks, pouches, and magic bags as containers so gear can be packed, unpacked, and sorted. Trap and object actors use the NPC sheet with extra hardness or trap DCs. The Party button shows player-character HP and AC.
 
 ## Inside Foundry (fastest)
 
@@ -59,6 +59,14 @@ A token can light the map from an equipped light source.
 3. Select the token and click the **light** button on the token HUD.
 
 The token uses the equipped light with the longest shadowy radius. Item sheets can set custom bright and shadowy distances.
+
+## Mounts and vehicles
+
+A character or NPC can link a mount, ride it, and roll Ride tasks from the Combat tab. While mounted, land speed comes from the mount. SRD horses, ponies, donkeys, mules, riding dogs, saddles, saddlebags, feed, and barding can be added from **Settings → GM Tools → Mounts & vehicles**.
+
+Carts, wagons, carriages, sleds, and SRD ships are vehicle actors. The vehicle sheet tracks hit points, hardness, cargo, crew, passengers, draft animals, and travel speed. Cargo goes on the vehicle Inventory tab.
+
+Void hulls and unusual mounts are import content. Use **Import Data** with `docs/import-void-travel.json` and `docs/import-exotic-mounts.json`. A void hull moves only while a spellcaster attends the helm.
 
 > **Note:** Detailed mechanics audits live in other docs (for example `MECHANICS-GAP-ANALYSIS.md`). This file focuses on **what to click** and **what to configure** at the table.
 

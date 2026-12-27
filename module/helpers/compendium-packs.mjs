@@ -251,6 +251,67 @@ export function preferDescribedDuplicate(current, incoming, { incomingWinsTies =
   return incomingWinsTies ? incoming : current;
 }
 
+const THIRD_EDITION_30_SOURCE_RX = /\b3\.0\b|master(?:s)? of the wild|deities and demigods|epic level handbook|defenders of the faith|song and silence|sword and fist|tome and blood|oriental adventures|^(?:the )?psionics handbook\b/i;
+
+function duplicateSourceText(doc) {
+  const entry = doc?.entry || doc;
+  return String(
+    entry?.system?.source
+    || entry?.source
+    || entry?.rawSource
+    || doc?.system?.source
+    || doc?.source
+    || ""
+  ).trim();
+}
+
+function duplicateItemType(doc) {
+  const entry = doc?.entry || doc;
+  return String(entry?.type || doc?.type || "").trim().toLowerCase();
+}
+
+/**
+ * 3.0 reprints stay available when they are the only copy. When a 3.5 copy of
+ * the same feat exists, the 3.5 copy wins so obsolete prerequisites such as
+ * Ambidexterity do not hide the feat.
+ * @param {object} [doc]
+ * @returns {number}
+ */
+export function featEditionRank(doc) {
+  const source = duplicateSourceText(doc);
+  const uuid = String(doc?.uuid || doc?.entry?.uuid || "");
+  if (/\b3\.5\b|v\.3\.5|\bsrd\b/i.test(source) || uuid.includes("cts-dnd-35.srd-")) return 2;
+  if (THIRD_EDITION_30_SOURCE_RX.test(source)) return 0;
+  return 1;
+}
+
+/**
+ * Prefer a described copy, then a 3.5 feat over a 3.0 reprint of the same name.
+ * Non-feat items keep the described-copy rule and pack order.
+ *
+ * @param {object|undefined} current
+ * @param {object} incoming
+ * @param {object} [options]
+ * @param {boolean} [options.incomingWinsTies]
+ * @returns {object}
+ */
+export function preferFeatDuplicate(current, incoming, options = {}) {
+  if (!current) return incoming;
+  const currentType = duplicateItemType(current);
+  const incomingType = duplicateItemType(incoming);
+  if (currentType && currentType !== "feat" && incomingType && incomingType !== "feat") {
+    return preferDescribedDuplicate(current, incoming, options);
+  }
+  const described = preferDescribedDuplicate(current, incoming, options);
+  const currentHas = hasRulesText(current);
+  const incomingHas = hasRulesText(incoming);
+  if (currentHas !== incomingHas) return described;
+  const currentRank = featEditionRank(current);
+  const incomingRank = featEditionRank(incoming);
+  if (incomingRank !== currentRank) return incomingRank > currentRank ? incoming : current;
+  return described;
+}
+
 let packIndexGeneration = 0;
 const packIndexCache = new WeakMap();
 const itemDocumentCache = new Map();
@@ -325,8 +386,13 @@ async function loadRulesDocuments(pack, ids) {
     if (docs.length) return docs;
   }
   if (typeof pack.getDocument !== "function") return [];
-  const docs = await Promise.all(idList.map((id) => pack.getDocument(id).catch(() => null)));
-  return docs.filter(Boolean);
+  const docs = [];
+  for (let i = 0; i < idList.length; i += RULES_TEXT_BATCH) {
+    const chunk = idList.slice(i, i + RULES_TEXT_BATCH);
+    const loaded = await Promise.all(chunk.map((id) => pack.getDocument(id).catch(() => null)));
+    docs.push(...loaded.filter(Boolean));
+  }
+  return docs;
 }
 
 async function attachRulesText(rows, idKey = "entry") {
@@ -506,6 +572,7 @@ export async function getCompendiumItemIndex(
     ...(fields || []),
     "name",
     "type",
+    "system.source",
     ...(wantType === "class" ? CLASS_VARIANT_INDEX_FIELDS : []),
     ...(wantType === "spell" ? ["system.classLevels"] : []),
   ])];
@@ -542,7 +609,7 @@ export async function getCompendiumItemIndex(
 
   for (const rows of candidates.values()) {
     let winner = null;
-    for (const row of rows) winner = preferDescribedDuplicate(winner, row);
+    for (const row of rows) winner = preferFeatDuplicate(winner, row);
     if (winner) results.push(carrySpellClassLevels(carryClassVariantLink(winner, rows), rows));
   }
 
@@ -666,7 +733,7 @@ export async function getCompendiumItemDocuments(
         const key = nameKey ? `${String(doc?.type || "").toLowerCase()}:${nameKey}` : "";
         if (!key) continue;
         const current = chosen.get(key);
-        const winner = preferDescribedDuplicate(current, doc);
+        const winner = preferFeatDuplicate(current, doc);
         if (winner?.type === "class") {
           const link = resolveClassVariant(winner);
           const other = winner === doc ? current : doc;
@@ -1012,12 +1079,16 @@ export async function getCompendiumSearchIndex(
   for (const [key, rows] of candidates) {
     if (rows.length > 1 || worldKeys.has(key)) needRules.push(...rows);
   }
-  if (needRules.length) await attachRulesText(needRules);
+  // A full import duplicates thousands of SRD names. Loading every colliding
+  // document just to compare writeups leaves search stuck on "Indexing".
+  // Pack order already prefers the imported copy; only compare writeups when
+  // the collision set is small enough to load quickly.
+  if (needRules.length && needRules.length <= 200) await attachRulesText(needRules);
 
   const results = [];
   for (const rows of candidates.values()) {
     let winner = null;
-    for (const row of rows) winner = preferDescribedDuplicate(winner, row);
+    for (const row of rows) winner = preferFeatDuplicate(winner, row);
     if (!winner) continue;
     carryClassVariantLink(winner, rows);
     const { pack, entry, packId, documentName, packLabel, packageType, id, uuid, name, nameKey, type } = winner;
@@ -1132,7 +1203,7 @@ export function appendWorldSearchEntries(entries, documents, documentName = "Ite
     const type = String(doc?.type || "").trim();
     const dedupeKey = `${documentName}:${type.toLowerCase()}:${nameKey}`;
     const current = chosen.get(dedupeKey);
-    if (current && preferDescribedDuplicate(current, doc) === current) {
+    if (current && preferFeatDuplicate(current, doc) === current) {
       if (type === "class" && !String(current.variantOf || "").trim()) {
         const link = resolveClassVariant(doc);
         if (link.variantOf) {

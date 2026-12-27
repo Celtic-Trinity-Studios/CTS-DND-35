@@ -1,0 +1,75 @@
+<form class="{{cssClass}} cts-card-sheet cts-vehicle-sheet sheet-theme--{{sheetVisualTheme}}" autocomplete="off">
+  <header class="cts-card-header">
+    <div class="cts-header-left">
+      <input class="cts-name-input" name="name" type="text" value="{{actor.name}}" placeholder="Vehicle name" />
+      <div class="cts-header-subline">
+        <select name="system.details.vehicle.kind" title="Vehicle kind">
+          <option value="land" {{#if (cts-eq system.details.vehicle.kind "land")}}selected{{/if}}>Land</option>
+          <option value="water" {{#if (cts-eq system.details.vehicle.kind "water")}}selected{{/if}}>Water</option>
+          <option value="air" {{#if (cts-eq system.details.vehicle.kind "air")}}selected{{/if}}>Air</option>
+          <option value="void" {{#if (cts-eq system.details.vehicle.kind "void")}}selected{{/if}}>Void</option>
+        </select>
+        <select name="system.traits.size" title="Vehicle size">
+          {{#each config.sizes as |label key|}}
+          <option value="{{key}}" {{#if (cts-eq key ../system.traits.size)}}selected{{/if}}>{{label}}</option>
+          {{/each}}
+        </select>
+        <span>HP {{system.attributes.hp.value}} / {{system.attributes.hp.max}}</span>
+        <span>Hardness {{system.details.vehicle.hardness}}</span>
+        <span>Speed {{vehicleSummary.speed}} ft</span>
+      </div>
+    </div>
+    <img class="cts-portrait" src="{{actor.img}}" data-edit="img" title="{{actor.name}}" />
+  </header>
+
+  <nav class="sheet-tabs tabs cts-pc-sheet-tabs" data-group="primary">
+    <a class="item active" data-tab="main"><i class="fas fa-ship"></i> Vehicle</a>
+    <a class="item" data-tab="inventory"><i class="fas fa-backpack"></i> Cargo</a>
+  </nav>
+
+  <section class="sheet-body cts-pc-sheet-body">
+    <div class="tab active" data-group="primary" data-tab="main">
+      <div class="cts-identity-grid">
+        <label>HP <input type="number" name="system.attributes.hp.value" value="{{system.attributes.hp.value}}" /></label>
+        <label>Max HP <input type="number" name="system.attributes.hp.max" value="{{system.attributes.hp.max}}" min="0" /></label>
+        <label>AC <input type="number" name="system.attributes.ac.normal" value="{{system.attributes.ac.normal}}" /></label>
+        <label>Hardness <input type="number" name="system.details.vehicle.hardness" value="{{system.details.vehicle.hardness}}" min="0" /></label>
+        <label>Cargo (lb) <input type="number" name="system.details.vehicle.cargoLb" value="{{system.details.vehicle.cargoLb}}" min="0" /></label>
+        <label>Cargo (tons) <input type="number" name="system.details.vehicle.cargoTons" value="{{system.details.vehicle.cargoTons}}" min="0" step="0.1" /></label>
+        <label>Passengers <input type="number" name="system.details.vehicle.passengers" value="{{system.details.vehicle.passengers}}" min="0" /></label>
+        <label>Crew <input type="number" name="system.details.vehicle.crew" value="{{system.details.vehicle.crew}}" min="0" /></label>
+        <label>Draft animals needed <input type="number" name="system.details.vehicle.draftNeeded" value="{{system.details.vehicle.draftNeeded}}" min="0" /></label>
+        <label>Draft actor ids <input type="text" name="system.details.vehicle.draftIds" value="{{system.details.vehicle.draftIds}}" placeholder="id, id" /></label>
+        <label>Travel mph <input type="number" name="system.details.vehicle.travelMph" value="{{system.details.vehicle.travelMph}}" min="0" step="0.1" /></label>
+        <label>Tactical speed (ft) <input type="number" name="system.details.vehicle.tacticalFt" value="{{system.details.vehicle.tacticalFt}}" min="0" /></label>
+        <label>Occupant actor ids <input type="text" name="system.details.vehicle.occupantIds" value="{{system.details.vehicle.occupantIds}}" /></label>
+      </div>
+
+      {{#if (cts-eq system.details.vehicle.kind "void")}}
+      <h3>Helm and envelope</h3>
+      <p class="notes">A void hull moves only while a spellcaster attends the helm. Tactical speed is 30 ft plus 10 ft per four caster levels. The air envelope holds while the helm is attended, then lasts one minute per caster level.</p>
+      <div class="cts-identity-grid">
+        <label>Helm operator actor id <input type="text" name="system.details.vehicle.helmOperatorId" value="{{system.details.vehicle.helmOperatorId}}" /></label>
+        <label>Helm caster level <input type="number" name="system.details.vehicle.helmCasterLevel" value="{{system.details.vehicle.helmCasterLevel}}" min="0" /></label>
+        <label class="cts-inline-checkbox">Air envelope
+          <input type="checkbox" name="system.details.vehicle.airEnvelope" {{#if system.details.vehicle.airEnvelope}}checked{{/if}} />
+        </label>
+        <label class="cts-inline-checkbox">Gravity plane
+          <input type="checkbox" name="system.details.vehicle.gravityPlane" {{#if system.details.vehicle.gravityPlane}}checked{{/if}} />
+        </label>
+      </div>
+      {{/if}}
+
+      <p class="notes">Cargo aboard: {{vehicleSummary.cargoWeight}} lb{{#if vehicleSummary.cargoCap}} / {{vehicleSummary.cargoCap}} lb{{/if}}. {{#if vehicleSummary.cargoOver}}The cargo is over capacity.{{/if}}</p>
+      {{#if editable}}
+      <button type="button" class="cts-btn secondary cts-vehicle-link-draft">Use selected tokens as draft animals</button>
+      {{/if}}
+      <h3>Notes</h3>
+      {{editor enrichedBiography target="system.details.biography" button=true editable=editable}}
+    </div>
+
+    <div class="tab" data-group="primary" data-tab="inventory">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-inventory.hbs"}}
+    </div>
+  </section>
+</form>

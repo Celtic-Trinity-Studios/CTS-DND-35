@@ -410,6 +410,7 @@ function buildUnarmedDerived(actor) {
       items,
     }),
     critImmune: false,
+    ambidexterity: !!feats.ambidexterity,
     twf: resolveTwf(items, feats),
   });
 

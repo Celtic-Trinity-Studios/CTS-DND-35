@@ -142,6 +142,7 @@ import {
   isEpicClass,
   normalizeClassRequirements,
   isEpicFeat,
+  featTypeMatchesFilter,
   isEpicFeatType,
   isEpicLevelUnlocked,
   isEpicSpell,
@@ -3048,7 +3049,7 @@ export class CharacterWizard extends BaseApplication {
       if (isRepeatableChoiceFeat(feat.name) && selectedFeatSet.has(feat.uuid)
         && !featChoiceOptions({ feat, actor: this.actor, pending: pendingChoices }).length) return false;
       const searchOk = !featSearch || feat.name.toLowerCase().includes(featSearch);
-      const typeOk = this.state.featTypeFilter === "all" || feat.type === this.state.featTypeFilter;
+      const typeOk = featTypeMatchesFilter(feat.type, this.state.featTypeFilter);
       return searchOk && typeOk;
     });
     list = list.map((feat) => {

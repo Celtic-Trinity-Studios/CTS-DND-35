@@ -81,7 +81,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Monster racial HD vs class levels | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Spellcasting progression metadata | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Multiclass spellcaster “combined slots” (UM rules) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
-| Familiar / animal companion / mount as linked actors | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
+| Familiar / animal companion / mount as linked actors | **Present** | Familiars can be created from GM Tools. A rider links a mount actor on the Combat tab, and mounted speed, Ride tasks, saddles, barding, and quadruped carrying are on the sheet. |
 | Rebuilding / alternative class replacement levels | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 
 ---
@@ -225,8 +225,8 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Grapple size modifier table | **Present** | Size is included in the grapple modifier. |
 | Trip, bull rush, overrun, disarm, sunder, feint | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Improved Trip / Stand from prone interactions | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
-| Mounted combat | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
-| Mounted archery / charge / leap | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
+| Mounted combat | **Present** | The Combat tab links a mount, applies mount speed, and rolls Ride tasks. Mounted melee gets +1 against a smaller unmounted foe. |
+| Mounted archery / charge / leap | **Present** | Mount gait sets the ranged penalty. Mounted Archery halves it. A charging lance doubles damage, and Spirited Charge triples it. Leap is a Ride DC 15 task. |
 | Reach weapons & threatened squares | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Flanking (+2 melee) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Soft cover from allies (Precise Shot gate) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
@@ -299,7 +299,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Slotless / combining rules | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Drawing / sheathing / dropping | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Breaking / sundering gear | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
-| Inventory sort / container nesting | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
+| Inventory sort / container nesting | **Present** | Inventory lists backpacks, sacks, pouches, and magic bags as containers. Gear can be dragged in, put in from the row, taken out, and the lists can be sorted by type, name, or weight. |
 
 ---
 
@@ -503,6 +503,7 @@ These are **common 3.5-era extensions**; track only if you officially support th
 | Imported martial adept classes | **Partial** — class tabs track known and readied maneuvers from owned features after those classes are imported |
 | Imported binder, mystery, and utterance classes | **Partial** — class tabs track known and active features after those classes are imported |
 | Setting-specific classes | **Import only** |
+| Void hulls, spell helms, unusual mounts | **Import** — `docs/import-void-travel.json` and `docs/import-exotic-mounts.json`. Helm, air envelope, and gravity-plane mechanics are on the vehicle sheet. |
 | Optional variant rules already flagged as house rules | **Case-by-case** |
 
 ---

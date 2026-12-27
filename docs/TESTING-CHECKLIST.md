@@ -79,6 +79,7 @@ Use this to regression-test **what the system already implements** after updates
 | ☐ | Equip **shield** with its own ACP/ASF. | **Effective check penalty** uses worse of armor vs load rules; **ASF** sums shield + body armor (cap 100% display). |
 | ☐ | **Max Dex to AC:** armor max Dex **+2**, Str/load would allow more — Dex mod **+4**. | AC uses **+2** from Dex; **effective max Dex** shows on Combat when capped. |
 | ☐ | Add inventory **weight** on weapons/equipment/consumables (lb × qty). | **Carried (lb)** on Combat matches manual sum. |
+| ☐ | Add a **Backpack** and put rope or another item in it from the Inventory tab. | The backpack appears under Containers, the packed item leaves the loose list, and Take out returns it. Sort by name or weight reorders the lists. |
 | ☐ | Push carried weight into **medium** then **heavy** load for actor **Str** (vs SRD table). | **Load band** updates; max Dex from load (+3 / +1) combines with armor cap (minimum cap wins). |
 | ☐ | **Overload:** weight above heavy max. | Load **overload**; land speed forced toward **5 ft** rule path; no errors. |
 | ☐ | **Skills:** pick **Balance** and **Swim** with ranks; apply medium/heavy load or armor ACP. | Totals drop by effective penalty; **Swim** penalty is **double** magnitude vs others in the armor/load set. |

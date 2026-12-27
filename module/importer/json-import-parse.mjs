@@ -62,9 +62,11 @@ const KIND_MAP = {
   npcs: { documentName: "Actor", type: "npc" },
   character: { documentName: "Actor", type: "character" },
   characters: { documentName: "Actor", type: "character" },
+  vehicle: { documentName: "Actor", type: "vehicle" },
+  vehicles: { documentName: "Actor", type: "vehicle" },
 };
 
-const COLLECTION_KEYS = ["documents", "records", "entries", "items", "actors"];
+const COLLECTION_KEYS = ["documents", "records", "entries", "items", "actors", "vehicles"];
 
 const ITEM_FIELD_ALIASES = {
   spell: {
@@ -518,7 +520,7 @@ function collectRecords(payload) {
   for (const key of COLLECTION_KEYS) {
     if (!Array.isArray(payload[key])) continue;
     for (const record of payload[key]) {
-      const kind = record?.kind || (looksLikeFoundryDocument(record) ? "" : key === "actors" ? "actors" : "");
+      const kind = record?.kind || (looksLikeFoundryDocument(record) ? "" : key === "actors" ? "actors" : key === "vehicles" ? "vehicles" : "");
       rows.push({ record, kind });
     }
   }

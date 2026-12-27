@@ -20,6 +20,9 @@ import { isDomainItem, resolveDomainData } from "../helpers/domains.mjs";
 import { BONUS_TYPE_LABELS } from "../helpers/house-rules.mjs";
 import { SERVICE_EFFECT_TYPES, isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
 import { sheetLightSourceData } from "../helpers/light-sources.mjs";
+import { CHANGE_TARGETS, normalizeItemChanges } from "../helpers/item-changes.mjs";
+import { isItemIdentified } from "../helpers/item-identify.mjs";
+import { containerCapacityLb, isContainerItem } from "../helpers/containers.mjs";
 import { canonicalWeaponSize, sameWeaponSize, weaponDamageFormula } from "../helpers/item-wizard-data.mjs";
 import { assignWeaponSizePatch, weaponSizeUpdateData } from "../helpers/weapon-size-sync.mjs";
 import {
@@ -113,6 +116,20 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     );
 
     context.config = CTSDND35;
+    if (["weapon", "armor", "equipment", "consumable"].includes(this.item.type)) {
+      context.identifiedChecked = isItemIdentified(this.item, { gmSeesAll: true, isGM: game.user?.isGM });
+      const changes = normalizeItemChanges(this.item.system?.changes);
+      context.itemChanges = changes.length ? changes : [{ key: "ac", formula: "" }];
+      context.changeTargets = CHANGE_TARGETS;
+      context.showContainerFields = this.item.type === "equipment";
+      context.containerChecked = isContainerItem(this.item);
+      const storedCap = Number(this.item.system?.containerCapacity);
+      context.containerCapacity = Number.isFinite(storedCap) && storedCap > 0
+        ? storedCap
+        : (context.containerChecked ? containerCapacityLb(this.item) : 0);
+      context.system.charges ??= { value: 0, max: 0 };
+    }
+
     if (itemCanHaveStatuses(this.item.type)) {
       context.itemStatusPresets = ITEM_STATUS_PRESETS;
       context.itemStatuses = normalizeItemStatuses(this.item.system?.statuses).map((status) => ({

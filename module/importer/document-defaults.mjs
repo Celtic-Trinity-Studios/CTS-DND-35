@@ -9,7 +9,7 @@ export const ITEM_TYPES = new Set([
   "aura", "enhancement", "material",
 ]);
 
-export const ACTOR_TYPES = new Set(["character", "npc", "trap", "object"]);
+export const ACTOR_TYPES = new Set(["character", "npc", "trap", "object", "vehicle"]);
 
 export const DEFAULT_ITEM_IMG = {
   weapon: "icons/svg/sword.svg",
@@ -63,6 +63,7 @@ export function createDefaultItemSystem(type) {
         magic: false,
         nonlethal: false,
         consumeAmmo: false,
+        containerId: "",
         proficient: true,
         finesse: false,
         twoHanded: false,
@@ -77,6 +78,7 @@ export function createDefaultItemSystem(type) {
         weight: 0,
         price: 0,
         equipped: false,
+        containerId: "",
         slot: "armor",
         armorType: "light",
         acBonus: 0,
@@ -85,6 +87,7 @@ export function createDefaultItemSystem(type) {
         speedPenalty: null,
         checkPenalty: 0,
         arcaneSpellFailure: 0,
+        barding: false,
       };
     case "equipment":
       return {
@@ -94,10 +97,12 @@ export function createDefaultItemSystem(type) {
         price: 0,
         slot: "",
         equipped: false,
+        containerCapacity: 0,
+        containerId: "",
         lightSource: { enabled: false, bright: 0, dim: 0, angle: 360 },
       };
     case "consumable":
-      return { description: "", quantity: 1, weight: 0, price: 0 };
+      return { description: "", quantity: 1, weight: 0, price: 0, containerId: "" };
     case "spell":
       return {
         description: "",

@@ -61,6 +61,7 @@
           <td class="cts-loot-item-name">
             <span>{{this.name}}</span>
             {{#if this.equipped}}<span class="cts-loot-tag">{{localize "CTSDND35.Loot.Equipped"}}</span>{{/if}}
+            {{#if this.containerName}}<span class="cts-loot-tag">{{this.containerName}}</span>{{/if}}
           </td>
           <td class="cts-loot-col-type">{{this.typeLabel}}</td>
           <td class="cts-loot-col-qty">

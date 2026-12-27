@@ -1,0 +1,109 @@
+{
+  "vehicles": [
+    {
+      "name": "Void skiff",
+      "type": "vehicle",
+      "system": {
+        "attributes": { "hp": { "value": 40, "max": 40 }, "ac": { "normal": 12 } },
+        "details": {
+          "source": "Import",
+          "biography": "<p>A small void hull for a handful of passengers. It moves only while a spellcaster attends the helm.</p>",
+          "vehicle": {
+            "kind": "void",
+            "cargoLb": 2000,
+            "passengers": 6,
+            "crew": 2,
+            "hardness": 8,
+            "helmCasterLevel": 1,
+            "gravityPlane": true
+          }
+        },
+        "traits": { "size": "huge", "type": "Vehicle" }
+      }
+    },
+    {
+      "name": "Void merchant hull",
+      "type": "vehicle",
+      "system": {
+        "attributes": { "hp": { "value": 90, "max": 90 }, "ac": { "normal": 11 } },
+        "details": {
+          "source": "Import",
+          "biography": "<p>A cargo hull for long void voyages. Crew, passengers, and cargo ride on the gravity plane while the air envelope holds.</p>",
+          "vehicle": {
+            "kind": "void",
+            "cargoTons": 20,
+            "passengers": 20,
+            "crew": 8,
+            "hardness": 10,
+            "helmCasterLevel": 5,
+            "gravityPlane": true
+          }
+        },
+        "traits": { "size": "grg", "type": "Vehicle" }
+      }
+    },
+    {
+      "name": "Void war hull",
+      "type": "vehicle",
+      "system": {
+        "attributes": { "hp": { "value": 140, "max": 140 }, "ac": { "normal": 14 } },
+        "details": {
+          "source": "Import",
+          "biography": "<p>A reinforced void hull built for boarding actions and ship-to-ship fighting.</p>",
+          "vehicle": {
+            "kind": "void",
+            "cargoTons": 8,
+            "passengers": 40,
+            "crew": 16,
+            "hardness": 12,
+            "helmCasterLevel": 8,
+            "gravityPlane": true
+          }
+        },
+        "traits": { "size": "col", "type": "Vehicle" }
+      }
+    }
+  ],
+  "items": [
+    {
+      "name": "Lesser spell helm",
+      "type": "equipment",
+      "system": {
+        "description": "<p>A helm that lets a spellcaster move a void hull. The operator must attend the helm. Tactical speed is 30 ft plus 10 ft per four caster levels.</p>",
+        "weight": 50,
+        "price": 10000,
+        "quantity": 1
+      }
+    },
+    {
+      "name": "Greater spell helm",
+      "type": "equipment",
+      "system": {
+        "description": "<p>A stronger helm for a larger void hull. The operator must attend the helm. The air envelope holds while the helm is attended.</p>",
+        "weight": 80,
+        "price": 25000,
+        "quantity": 1
+      }
+    },
+    {
+      "name": "Air envelope bellows",
+      "type": "equipment",
+      "system": {
+        "description": "<p>Emergency gear that can refresh a failing air envelope for a short time after the helm is left unattended.</p>",
+        "weight": 15,
+        "price": 500,
+        "quantity": 1
+      }
+    }
+  ],
+  "monsters": [
+    {
+      "name": "Voidwing ray",
+      "hp": 45,
+      "ac": 16,
+      "cr": "4",
+      "abilities": { "str": 16, "dex": 15, "con": 14, "int": 2, "wis": 13, "cha": 8 },
+      "description": "A tame void-going ray used as a living mount and light cargo beast. Exotic saddle required."
+    }
+  ]
+}

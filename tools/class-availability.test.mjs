@@ -6,6 +6,7 @@ import {
   raceRequirementMatches,
   isEpicClass,
   isEpicFeat,
+  featTypeMatchesFilter,
   isEpicFeatType,
   isEpicLevelUnlocked,
   isEpicSpell,
@@ -448,5 +449,10 @@ assert.equal(evaluateFeatPrerequisites({
   },
 }).ok, true, "Baaz draconian should satisfy a Draconian race prerequisite");
 assert.equal(raceRequirementMatches("Draconian (Kapak)", "Draconian"), true);
+
+assert.equal(featTypeMatchesFilter("Fighter Bonus Feat, General", "General"), true);
+assert.equal(featTypeMatchesFilter("general", "General"), true);
+assert.equal(featTypeMatchesFilter("Fighter Bonus Feat, General", "Metamagic"), false);
+assert.equal(featTypeMatchesFilter("Epic", "all"), true);
 
 console.log("class availability tests passed");

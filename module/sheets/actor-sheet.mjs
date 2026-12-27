@@ -54,6 +54,15 @@ import {
   getKnownFeatNames,
 } from "../helpers/progression-rules.mjs";
 import { findStackableTargetItem, isActorLootable } from "../helpers/loot.mjs";
+import {
+  canPlaceInContainer,
+  isContainerItem,
+  itemContainerId,
+  organizeContainerInventory,
+  packItemPatch,
+  sortInventoryItems,
+  unpackItemPatch,
+} from "../helpers/containers.mjs";
 import { normalizeActorSheetDropData } from "../helpers/compendium-drag.mjs";
 import { SRD_NPC_SERVICES, buildServiceItemData, isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
 import { isMerchantTradableItem } from "../utils/merchant-trade.mjs";
@@ -90,6 +99,17 @@ import {
   setLaBuyoffPercent,
 } from "../utils/class-xp.mjs";
 import { promptActorPortrait } from "../helpers/actor-portrait.mjs";
+import { RIDE_TASKS } from "../helpers/mount-rules.mjs";
+import {
+  createSrdMountFor,
+  linkMount,
+  linkedMountActor,
+  rollRideTask,
+  setMounted,
+  unlinkMount,
+  vehicleSheetContext,
+} from "../helpers/mount-vehicle-actions.mjs";
+import { SRD_MOUNTS } from "../helpers/srd-mounts-vehicles.mjs";
 
 export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
@@ -110,6 +130,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     this._deityAlignmentFilter = "all";
     this._deitySort = "setting";
     this._deityCustomMode = false;
+    this._inventorySort = "type";
+    this._collapsedContainers = new Set();
   }
 
   /** @override */
@@ -151,6 +173,9 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     if (limited) return "systems/cts-dnd-35/templates/actor/actor-limited-sheet.hbs";
     if (this.actor.type === "trap" || this.actor.type === "object") {
       return "systems/cts-dnd-35/templates/actor/actor-npc-sheet.hbs";
+    }
+    if (this.actor.type === "vehicle") {
+      return "systems/cts-dnd-35/templates/actor/actor-vehicle-sheet.hbs";
     }
     return `systems/cts-dnd-35/templates/actor/actor-${this.actor.type}-sheet.hbs`;
   }
@@ -196,6 +221,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     // Organize items by type
     context.items = this._organizeItems(context);
+    this._prepareInventoryContext(context);
 
     // Resolve each embedded faction against its canonical world Faction item so Gear % / name stay live,
     // and build the one-click add picker excluding already-attached factions.
@@ -450,6 +476,30 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ? "Reopen the Character Wizard to tweak this character before gaining a level"
       : "Open the Character Wizard";
     context.procedures = PROCEDURES;
+    context.rideTasks = RIDE_TASKS;
+    const linkedMount = linkedMountActor(this.actor);
+    context.mountSummary = linkedMount
+      ? {
+          linked: true,
+          name: linkedMount.name,
+          speed: linkedMount.system?.attributes?.speed?.land?.total || 0,
+          hp: linkedMount.system?.attributes?.hp?.value || 0,
+          hpMax: linkedMount.system?.attributes?.hp?.max || 0,
+        }
+      : { linked: false };
+    context.isMountCreature = this.actor.type === "npc";
+    if (this.actor.type === "vehicle") {
+      const vehicleCtx = vehicleSheetContext(this.actor);
+      const kind = vehicleCtx.vehicle.kind;
+      const speed = kind === "void"
+        ? this.actor.system?.attributes?.speed?.fly?.total
+        : kind === "water"
+          ? this.actor.system?.attributes?.speed?.swim?.total
+          : kind === "air"
+            ? this.actor.system?.attributes?.speed?.fly?.total
+            : this.actor.system?.attributes?.speed?.land?.total;
+      context.vehicleSummary = { ...vehicleCtx, speed: speed || 0 };
+    }
 
     context.editable = this.isEditable;
     context.canEditXp = Boolean(this.isEditable && game.user?.isGM);
@@ -505,6 +555,22 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         i.weightTitle = weightQty > 1 ? `${weightQty} × ${weightEach} lb` : `${weightEach} lb`;
       }
       i.isLightSource = Boolean(item.system?.isLightSource);
+      if (["weapon", "armor", "equipment", "consumable"].includes(i.type)) {
+        i.packed = Boolean(itemContainerId(item));
+        i.containerId = itemContainerId(item);
+        i.canPack = !isContainerItem(item);
+        i.showEquip = i.type !== "consumable";
+        if (i.type === "weapon") {
+          i.inventoryMeta = i.system?.derived?.attackLabel || "";
+          i.inventoryMetaTitle = i.system?.derived?.damageFormula || "";
+        } else if (i.type === "armor") {
+          const ac = i.system?.acBonus ? `+${i.system.acBonus} AC` : "";
+          const acp = i.acpMag ? ` · ACP −${i.acpMag}` : "";
+          i.inventoryMeta = `${i.system?.armorType || ""} ${ac}${acp}`.trim();
+        } else {
+          i.inventoryMeta = `x${i.system?.quantity ?? 1}`;
+        }
+      }
 
       switch (i.type) {
         case "weapon": items.weapons.push(i); break;
@@ -559,7 +625,112 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       if (!classFeature) items.sheetFeatures.push(feat);
     }
 
+    const sortBy = this._inventorySort || "type";
+    items.weapons = sortInventoryItems(items.weapons, sortBy === "type" ? "name" : sortBy);
+    items.armor = sortInventoryItems(items.armor, sortBy === "type" ? "name" : sortBy);
+    items.equipment = sortInventoryItems(items.equipment, sortBy === "type" ? "name" : sortBy);
+    items.consumables = sortInventoryItems(items.consumables, sortBy === "type" ? "name" : sortBy);
+
     return items;
+  }
+
+  _prepareInventoryContext(context) {
+    const sortBy = this._inventorySort || "type";
+    context.inventorySort = sortBy;
+    const organized = organizeContainerInventory(this.actor.items);
+    const packed = organized.packedIds;
+    const loose = (row) => !packed.has(String(row._id));
+    context.items.weapons = context.items.weapons.filter(loose);
+    context.items.armor = context.items.armor.filter(loose);
+    context.items.equipment = context.items.equipment.filter((row) => loose(row) && !isContainerItem(row));
+    context.items.consumables = context.items.consumables.filter(loose);
+
+    const byId = new Map();
+    for (const list of [context.items.weapons, context.items.armor, context.items.equipment, context.items.consumables]) {
+      for (const row of list) byId.set(String(row._id), row);
+    }
+    for (const item of this.actor.items) {
+      if (!["weapon", "armor", "equipment", "consumable"].includes(item.type)) continue;
+      if (byId.has(item.id)) continue;
+      const packedRow = item.toObject();
+      packedRow.img = packedRow.img || foundry.documents.BaseItem.DEFAULT_ICON;
+      if (item.system?.derived) {
+        packedRow.system ??= {};
+        packedRow.system.derived = item.system.derived;
+      }
+      const equipped = packedRow.system?.equipped;
+      packedRow.equippedChecked =
+        packedRow.type === "weapon"
+          ? equipped !== false && equipped !== "false"
+          : equipped === true || equipped === "true";
+      packedRow.statusText = statusSummary(item.system).join(", ");
+      if (packedRow.type === "armor") packedRow.acpMag = armorCheckPenaltyBaseMagnitude(item.system);
+      const weightEach = Math.max(0, Number(packedRow.system?.weight) || 0);
+      const rawQty = packedRow.system?.quantity;
+      const weightQty = rawQty == null || rawQty === "" ? 1 : Math.max(0, Math.floor(Number(rawQty) || 0));
+      packedRow.weightEach = weightEach;
+      packedRow.weightQty = weightQty;
+      packedRow.weightTotal = Math.round(weightEach * weightQty * 10) / 10;
+      packedRow.weightLabel = `${packedRow.weightTotal} lb`;
+      packedRow.weightTitle = weightQty > 1 ? `${weightQty} × ${weightEach} lb` : `${weightEach} lb`;
+      packedRow.isLightSource = Boolean(item.system?.isLightSource);
+      packedRow.packed = Boolean(itemContainerId(item));
+      packedRow.containerId = itemContainerId(item);
+      packedRow.canPack = !isContainerItem(item);
+      packedRow.showEquip = packedRow.type !== "consumable";
+      if (packedRow.type === "weapon") {
+        packedRow.inventoryMeta = packedRow.system?.derived?.attackLabel || "";
+        packedRow.inventoryMetaTitle = packedRow.system?.derived?.damageFormula || "";
+      } else if (packedRow.type === "armor") {
+        const ac = packedRow.system?.acBonus ? `+${packedRow.system.acBonus} AC` : "";
+        const acp = packedRow.acpMag ? ` · ACP −${packedRow.acpMag}` : "";
+        packedRow.inventoryMeta = `${packedRow.system?.armorType || ""} ${ac}${acp}`.trim();
+      } else {
+        packedRow.inventoryMeta = `x${packedRow.system?.quantity ?? 1}`;
+      }
+      byId.set(item.id, packedRow);
+    }
+
+    context.inventoryContainers = organized.containers.map((row) => {
+      const item = byId.get(String(row.id)) || row.item;
+      return {
+        id: row.id,
+        item,
+        children: row.children.map((child) => byId.get(String(child.id || child._id))).filter(Boolean),
+        capacityLb: row.capacityLb,
+        weightLb: row.weightLb,
+        capacityLabel: row.capacityLabel,
+        overCapacity: row.overCapacity,
+        collapsed: this._collapsedContainers.has(String(row.id)),
+      };
+    });
+    context.inventoryContainerChoices = organized.containers.map((row) => ({
+      id: row.id,
+      name: row.item?.name || "Container",
+    }));
+    context.inventoryHasContainers = context.inventoryContainerChoices.length > 0;
+  }
+
+  async _placeItemInContainer(item, containerId) {
+    if (!item || !this.isEditable) return false;
+    const id = String(containerId || "").trim();
+    if (!id) {
+      if (itemContainerId(item)) await item.update(unpackItemPatch());
+      return true;
+    }
+    const container = this.actor.items.get(id);
+    if (!container) return false;
+    const organized = organizeContainerInventory(this.actor.items);
+    const row = organized.containers.find((entry) => entry.id === container.id);
+    const alreadyInside = itemContainerId(item) === container.id;
+    const currentWeight = alreadyInside ? Math.max(0, (row?.weightLb ?? 0) - (Number(item.system?.weight) || 0) * Math.max(1, Math.floor(Number(item.system?.quantity) || 1))) : (row?.weightLb ?? 0);
+    const check = canPlaceInContainer(item, container, currentWeight);
+    if (!check.ok) {
+      ui.notifications?.warn(check.reason);
+      return false;
+    }
+    await item.update(packItemPatch(container.id));
+    return true;
   }
 
   _raceTradeRowsForDisplay(actor) {
@@ -718,8 +889,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       );
     }
 
-    const bindDropHighlight = (selector) => {
-      const zone = form?.querySelector(selector);
+    const bindDropHighlightEl = (zone) => {
       if (!zone || zone.dataset.ctsDropHighlightBound) return;
       zone.dataset.ctsDropHighlightBound = "1";
       let dragDepth = 0;
@@ -739,10 +909,14 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       zone.addEventListener("drop", clearHighlight);
       zone.addEventListener("dragend", clearHighlight);
     };
+    const bindDropHighlight = (selector) => {
+      bindDropHighlightEl(form?.querySelector(selector));
+    };
     bindDropHighlight(".cts-status-buffs");
     bindDropHighlight(".cts-factions-column");
     bindDropHighlight(".cts-merchant-stock");
     bindDropHighlight(".cts-inventory-tab");
+    html.find(".cts-container-card").each((_, el) => bindDropHighlightEl(el));
 
     // Rollable ability checks
     html.on("click", ".ability-roll", this._onAbilityRoll.bind(this));
@@ -774,7 +948,44 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const itemId = ev.currentTarget.dataset.itemId;
       const item = this.actor.items.get(itemId);
       if (!item) return;
-      await item.update({ "system.equipped": Boolean(ev.currentTarget.checked) });
+      const equipped = Boolean(ev.currentTarget.checked);
+      const patch = { "system.equipped": equipped };
+      if (equipped && itemContainerId(item)) patch["system.containerId"] = "";
+      await item.update(patch);
+    });
+
+    html.on("change", ".cts-inventory-sort-select", (ev) => {
+      ev.preventDefault();
+      this._inventorySort = String(ev.currentTarget.value || "type");
+      this.render(false);
+    });
+
+    html.on("click", ".cts-container-toggle", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const id = String(ev.currentTarget.dataset.containerId || "");
+      if (!id) return;
+      if (this._collapsedContainers.has(id)) this._collapsedContainers.delete(id);
+      else this._collapsedContainers.add(id);
+      this.render(false);
+    });
+
+    html.on("change", ".cts-inventory-put", async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!this.isEditable) return;
+      const item = this.actor.items.get(ev.currentTarget.dataset.itemId);
+      if (!item) return;
+      await this._placeItemInContainer(item, ev.currentTarget.value);
+    });
+
+    html.on("click", ".cts-inventory-take-out", async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!this.isEditable) return;
+      const item = this.actor.items.get(ev.currentTarget.dataset.itemId);
+      if (!item) return;
+      await item.update(unpackItemPatch());
     });
 
     html.on("click", ".cts-buff-toggle", async (ev) => {
@@ -1643,6 +1854,48 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const max = Math.max(0, Math.floor(Number(this.actor.system.spellcasting?.powerPoints) || 0));
       await this.actor.update({ "system.spellcasting.powerPointsCurrent": max });
     });
+    html.on("click", ".cts-mount-link", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const token = canvas.tokens?.controlled?.find((row) => row.actor && row.actor.id !== this.actor.id);
+      if (!token?.actor) {
+        ui.notifications?.warn("Select the mount token, then click Link.");
+        return;
+      }
+      await linkMount(this.actor, token.actor);
+    });
+    html.on("click", ".cts-mount-create", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const names = SRD_MOUNTS.map((row) => row.name);
+      const pick = names.includes("Warhorse, light") ? "Warhorse, light" : names[0];
+      await createSrdMountFor(this.actor, pick);
+    });
+    html.on("click", ".cts-mount-ride", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      await setMounted(this.actor, !this.actor.system?.details?.mount?.mounted);
+    });
+    html.on("click", ".cts-mount-unlink", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      await unlinkMount(this.actor);
+    });
+    html.on("click", ".cts-ride-roll", async (ev) => {
+      ev.preventDefault();
+      const taskId = html.find(".cts-ride-task").val();
+      await rollRideTask(this.actor, taskId);
+    });
+    html.on("click", ".cts-vehicle-link-draft", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const ids = (canvas.tokens?.controlled ?? []).map((token) => token.actor?.id).filter(Boolean);
+      if (!ids.length) {
+        ui.notifications?.warn("Select the draft animal tokens first.");
+        return;
+      }
+      await this.actor.update({ "system.details.vehicle.draftIds": ids.join(", ") });
+    });
   }
 
   _procedureContext() {
@@ -1860,6 +2113,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const allowed = await this._allowDroppedItemRequirements(droppedItem);
       if (!allowed) return false;
     }
+    let dropContainerId = event?.target instanceof Element
+      ? String(event.target.closest(".cts-container-card")?.dataset?.containerId || "")
+      : "";
+    if (dropContainerId && isContainerItem(droppedItem)) dropContainerId = "";
     if (droppedItem.type === "template" && droppedItem.parent?.id !== this.actor.id) {
       const itemData = droppedItem.toObject();
       delete itemData._id;
@@ -1874,16 +2131,39 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       return created;
     }
     if (this.actor.uuid === droppedItem.parent?.uuid) {
+      if (dropContainerId) {
+        await this._placeItemInContainer(droppedItem, dropContainerId);
+        return true;
+      }
+      if (itemContainerId(droppedItem) && event?.target instanceof Element && event.target.closest(".cts-inventory-tab")) {
+        await droppedItem.update(unpackItemPatch());
+        return true;
+      }
       return this._onSortItem(event, droppedItem.toObject());
     }
     const itemData = droppedItem.toObject();
     delete itemData._id;
+    itemData.system ??= {};
+    if (dropContainerId) itemData.system.containerId = dropContainerId;
+    else itemData.system.containerId = "";
     const existing = findStackableTargetItem(this.actor.items, itemData);
     if (existing) {
       const addQty = Math.max(1, Math.floor(Number(itemData.system?.quantity) || 1));
       const curQty = Math.max(0, Math.floor(Number(existing.system?.quantity) || 0));
       await existing.update({ "system.quantity": curQty + addQty });
+      if (dropContainerId) await this._placeItemInContainer(existing, dropContainerId);
       return [existing];
+    }
+    if (dropContainerId) {
+      const container = this.actor.items.get(dropContainerId);
+      const organized = organizeContainerInventory(this.actor.items);
+      const row = organized.containers.find((entry) => entry.id === dropContainerId);
+      const check = canPlaceInContainer({ ...itemData, id: "dropped" }, container, row?.weightLb ?? 0);
+      if (!check.ok) {
+        ui.notifications?.warn(check.reason);
+        return false;
+      }
+      itemData.system.equipped = false;
     }
     return this.actor.createEmbeddedDocuments("Item", [itemData]);
   }

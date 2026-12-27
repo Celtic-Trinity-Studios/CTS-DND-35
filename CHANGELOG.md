@@ -9,6 +9,15 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.28.0] — 2026-12-26
+
+- The Inventory tab lists backpacks, sacks, pouches, and magic bags as containers. Gear can be dragged onto a bag or put in from the item row, taken out, and sorted by type, name, or weight. A bag of holding, handy haversack, or portable hole does not add the weight of its contents to carried load.
+- Looting a packed bag moves its contents with it. Take all keeps items in the same containers.
+- A rider can link a mount on the Combat tab, ride it, and roll Ride tasks. While mounted, land speed comes from the mount. Mounted melee gets +1 against a smaller unmounted foe. Mount gait sets the ranged penalty, Mounted Archery halves it, a charging lance doubles damage, and Spirited Charge triples it.
+- GM Tools can add SRD horses, ponies, donkeys, mules, riding dogs, saddles, saddlebags, feed, barding, carts, wagons, carriages, sleds, and ships. Carts, wagons, and ships are vehicle actors with cargo, crew, and travel speed. Void hulls and unusual mounts can be imported from the docs folder.
+- Two-Weapon Fighting still applies when the imported feat name uses a space instead of a hyphen. Oversized Two-Weapon Fighting treats a one-handed off-hand weapon as light. Ambidexterity reduces the two-weapon penalty by 2 on each hand.
+- When a 3.5 feat and a 3.0 reprint share a name, Compendium Search and the feat pickers keep the 3.5 copy. The feat type filter still matches imported types such as Fighter Bonus Feat, General. Search no longer stalls on Indexing after a large import that duplicates thousands of names.
+
 ## [0.27.0] — 2026-12-26
 
 - Compendium Search and the Character Wizard work again after a large import. Search no longer loads every pack's full writeups just to compare duplicate names.

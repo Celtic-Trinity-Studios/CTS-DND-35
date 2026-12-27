@@ -4,7 +4,7 @@ import { evaluateFormula, formulaContextFromActor } from "../module/helpers/form
 import { collectItemChangeBonuses, normalizeItemChanges } from "../module/helpers/item-changes.mjs";
 import { displayItemName, isItemIdentified } from "../module/helpers/item-identify.mjs";
 import { spendCharge, defaultChargesForName } from "../module/helpers/item-charges.mjs";
-import { canPlaceInContainer, organizeContainerInventory } from "../module/helpers/containers.mjs";
+import { canPlaceInContainer, isContainerItem, organizeContainerInventory } from "../module/helpers/containers.mjs";
 import { enhancementPriceGp, stackedEnhancementBonus, materialKeyFromName } from "../module/helpers/enhancements-materials.mjs";
 import { chatCardButtonsHtml, parseDamageFromChatHtml, spellResistanceSucceeds } from "../module/helpers/chat-card-actions.mjs";
 import { parseStatblock } from "../module/helpers/statblock-parse.mjs";
@@ -24,7 +24,7 @@ assert.equal(Boolean(systemJson.documentTypes.Actor.object), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.aura), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.enhancement), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.material), true);
-assert.equal(systemJson.version, "0.26.0");
+assert.equal(systemJson.version, "0.28.0");
 
 const ctx = formulaContextFromActor({
   system: {
@@ -60,6 +60,7 @@ const rope = { _id: "rope", type: "equipment", name: "Rope", system: { weight: 1
 const organized = organizeContainerInventory([pack, rope]);
 assert.equal(organized.containers[0].children.length, 1);
 assert.equal(canPlaceInContainer(rope, pack, 0).ok, true);
+assert.equal(isContainerItem({ type: "equipment", name: "Backpack (empty)", system: {} }), true);
 
 assert.equal(enhancementPriceGp(1), 2000);
 assert.equal(enhancementPriceGp(2, { armor: true }), 4000);

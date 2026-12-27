@@ -144,6 +144,7 @@ import {
 } from "./hooks/status-effects.mjs";
 import { registerSceneLighting } from "./hooks/scene-lighting.mjs";
 import { registerTokenLightHooks, registerTokenLightSockets } from "./hooks/token-light.mjs";
+import { registerMountVehicleHooks } from "./hooks/mount-vehicle.mjs";
 import {
   registerCalendarRuntime,
   registerCalendarSettings,
@@ -808,6 +809,7 @@ Hooks.once("init", function () {
   registerMerchantHooks();
   registerSceneLighting();
   registerTokenLightHooks();
+  registerMountVehicleHooks();
   registerCalendarRuntime();
   registerTeleportPadHooks();
   registerItemWizardHooks();
@@ -860,7 +862,7 @@ Hooks.once("init", function () {
   // Register Actor sheet application classes
   foundry.documents.collections.Actors.unregisterSheet("core", foundry.appv1.sheets.ActorSheet);
   foundry.documents.collections.Actors.registerSheet("cts-dnd-35", CTSDND35ActorSheet, {
-    types: ["character", "npc", "trap", "object"],
+    types: ["character", "npc", "trap", "object", "vehicle"],
     makeDefault: true,
     label: "CTSDND35.SheetActorDefault",
   });
@@ -874,7 +876,7 @@ Hooks.once("init", function () {
   });
 
   Hooks.on("preCreateActor", (document, data) => {
-    if (data.type !== "character" && data.type !== "npc" && data.type !== "trap" && data.type !== "object") return;
+    if (data.type !== "character" && data.type !== "npc" && data.type !== "trap" && data.type !== "object" && data.type !== "vehicle") return;
     const patch = {};
     if (foundry.utils.getProperty(data, "prototypeToken.bar1.attribute") === undefined) {
       patch["prototypeToken.bar1.attribute"] = "attributes.hp";

@@ -1,0 +1,11 @@
+{
+  "feats": [
+    {
+      "name": "Ambidexterity",
+      "featType": "General",
+      "prerequisites": "Dex 15",
+      "source": "Player's Handbook 3.0",
+      "description": "<p>You fight equally well with either hand.</p><p><b>Prerequisite:</b> Dex 15.</p><p><b>Benefit:</b> When fighting with two weapons, you gain a +2 bonus on attack rolls with both the primary weapon and the off-hand weapon. This reduces the two-weapon fighting penalty by 2 on each hand. If you have Two-Weapon Fighting and your off-hand weapon is light, or you are treating a one-handed off-hand weapon as light with Oversized Two-Weapon Fighting, the remaining −2/−2 penalty is negated. Improved Two-Weapon Fighting and Greater Two-Weapon Fighting still grant their extra off-hand attacks.</p><p><b>Normal:</b> Fighting with two weapons imposes a penalty on every attack. Two-Weapon Fighting reduces those penalties, and a light off-hand weapon reduces them further.</p><p><b>Special:</b> A fighter may select Ambidexterity as one of his fighter bonus feats.</p>"
+    }
+  ]
+}

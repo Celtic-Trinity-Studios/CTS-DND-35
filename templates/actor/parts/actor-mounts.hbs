@@ -1,0 +1,63 @@
+<section class="cts-panel-block cts-mount-panel">
+  <h3>Mount</h3>
+  <p class="notes">Link a mount actor, then ride it. While mounted, land speed comes from the mount. Ride tasks use the Ride skill, saddle, and bareback rules.</p>
+  <div class="cts-identity-grid">
+    <label>Mount actor id
+      <input type="text" name="system.details.mount.actorId" value="{{system.details.mount.actorId}}" placeholder="Actor id" />
+    </label>
+    <label class="cts-inline-checkbox">Mounted
+      <input type="checkbox" name="system.details.mount.mounted" {{#if system.details.mount.mounted}}checked{{/if}} />
+    </label>
+    <label>Mount gait
+      <select name="system.details.mount.gait">
+        <option value="still" {{#if (cts-eq system.details.mount.gait "still")}}selected{{/if}}>Stand or 5-ft step</option>
+        <option value="moved" {{#if (cts-eq system.details.mount.gait "moved")}}selected{{/if}}>Moved more than 5 ft</option>
+        <option value="run" {{#if (cts-eq system.details.mount.gait "run")}}selected{{/if}}>Running</option>
+      </select>
+    </label>
+    <label class="cts-inline-checkbox">Charging
+      <input type="checkbox" name="system.details.mount.charging" {{#if system.details.mount.charging}}checked{{/if}} />
+    </label>
+    <label class="cts-inline-checkbox">Bareback
+      <input type="checkbox" name="system.details.mount.bareback" {{#if system.details.mount.bareback}}checked{{/if}} />
+    </label>
+    <label class="cts-inline-checkbox">War-trained
+      <input type="checkbox" name="system.details.mount.warTrained" {{#if system.details.mount.warTrained}}checked{{/if}} />
+    </label>
+  </div>
+  {{#if mountSummary.linked}}
+  <p class="notes">Linked mount: <strong>{{mountSummary.name}}</strong> · speed {{mountSummary.speed}} ft · HP {{mountSummary.hp}} / {{mountSummary.hpMax}}</p>
+  {{/if}}
+  {{#if editable}}
+  <div class="flexrow cts-mount-actions" style="gap:8px; flex-wrap:wrap;">
+    <button type="button" class="cts-btn secondary cts-mount-link">Link selected token as mount</button>
+    <button type="button" class="cts-btn secondary cts-mount-create">Create SRD mount</button>
+    <button type="button" class="cts-btn secondary cts-mount-ride">{{#if system.details.mount.mounted}}Dismount{{else}}Mount{{/if}}</button>
+    <button type="button" class="cts-btn secondary cts-mount-unlink">Unlink mount</button>
+    <select class="cts-ride-task">
+      {{#each rideTasks}}
+      <option value="{{this.id}}">{{this.label}} DC {{this.dc}}</option>
+      {{/each}}
+    </select>
+    <button type="button" class="cts-btn secondary cts-ride-roll">Roll Ride</button>
+  </div>
+  {{/if}}
+</section>
+
+{{#if isMountCreature}}
+<section class="cts-panel-block cts-mount-panel">
+  <h3>This creature as a mount</h3>
+  <div class="cts-identity-grid">
+    <label>Rider actor id
+      <input type="text" name="system.details.mount.riderId" value="{{system.details.mount.riderId}}" placeholder="Actor id" />
+    </label>
+    <label class="cts-inline-checkbox">Quadruped carrying
+      <input type="checkbox" name="system.traits.quadruped" {{#if system.traits.quadruped}}checked{{/if}} />
+    </label>
+    <label class="cts-inline-checkbox">War-trained
+      <input type="checkbox" name="system.details.mount.warTrained" {{#if system.details.mount.warTrained}}checked{{/if}} />
+    </label>
+  </div>
+  <p class="notes">Quadruped carrying uses the SRD size multipliers. Equip barding and a saddle on this sheet. Saddlebags work as containers.</p>
+</section>
+{{/if}}

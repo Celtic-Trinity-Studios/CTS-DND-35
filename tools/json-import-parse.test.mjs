@@ -60,6 +60,13 @@ const subtitledVariant = parseImportJson({
 });
 assert.equal(subtitledVariant.documents[0].data.system.variantOf, "Monk");
 
+const vehicles = parseImportJson({
+  vehicles: [{ name: "Test Wagon", type: "vehicle", system: { details: { vehicle: { kind: "land", cargoLb: 2000 } } } }],
+});
+assert.equal(vehicles.errors.length, 0);
+assert.equal(vehicles.documents[0].data.type, "vehicle");
+assert.equal(vehicles.documents[0].data.system.details.vehicle.cargoLb, 2000);
+
 const records = parseImportJson({
   records: [{ kind: "domains", name: "Test Domain", description: "Domain notes.", domainSpells: { 1: "Bless" } }],
 });

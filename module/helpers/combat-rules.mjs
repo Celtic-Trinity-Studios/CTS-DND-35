@@ -9,6 +9,7 @@ import { flurryPenalty, monkUnarmedDamage, weaponSizePenalty } from "./phb-rest.
 import { getSizeLabel, resolveWeaponDamageSizes, scaleDamageFormula } from "./size-rules.mjs";
 import { SRD_CLASS_PROGRESSION } from "./srd-class-progression.mjs";
 import { isFinesseWeapon, metamagicProfile, schoolBonus, weaponChosen } from "./table-combat.mjs";
+import { mountedAttackAdjustments } from "./mount-rules.mjs";
 
 /** Core classes whose compendium rows were imported as BAB medium / all saves low. */
 export const CORE_CLASS_PROGRESSION = {
@@ -345,6 +346,19 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   if (ctx.underwater && !natural && !/pierc/i.test(String(system.damageType || ""))) {
     notes.push("Underwater: half damage unless the attack is piercing");
   }
+  const mountedAdj = mountedAttackAdjustments({
+    mounted: !!ctx.mounted,
+    gait: ctx.mountGait || "still",
+    charging: !!ctx.mountCharging,
+    ranged,
+    weaponName: ctx.itemName,
+    weaponSystem: system,
+    mountedArchery: !!ctx.mountedArchery,
+    spiritedCharge: !!ctx.spiritedCharge,
+  });
+  if (mountedAdj.attack) {
+    notes.push(...mountedAdj.notes.filter((note) => /Mounted/.test(note)));
+  }
   let situational = Math.floor(Number(ctx.situationalAttack) || 0);
   if (!ranged && ctx.flanking) {
     situational += 2;
@@ -391,7 +405,15 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   }
 
   const doubleWeapon = system.double === true || system.double === "true";
-  const twf = ctx.twf || (doubleWeapon ? { primary: 4, off: 4, extra: 0, light: true } : null);
+  let twf = ctx.twf || (doubleWeapon ? { primary: 4, off: 4, extra: 0, light: true } : null);
+  if (twf && !ctx.twf && ctx.ambidexterity) {
+    twf = {
+      ...twf,
+      primary: Math.max(0, twf.primary - 2),
+      off: Math.max(0, twf.off - 2),
+      ambidexterity: true,
+    };
+  }
   if (twf && !natural) {
     if (offHand) {
       const base = full - twf.off + situational;
@@ -399,6 +421,7 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
       if (twf.extra >= 1) attackBonuses.push(base - 5);
       if (twf.extra >= 2) attackBonuses.push(base - 10);
       notes.push(`Off-hand −${twf.off}`);
+      if (twf.ambidexterity) notes.push("Ambidexterity +2");
     } else if (!secondary) {
       attackBonuses = attackBonuses.map((bonus) => bonus - twf.primary + situational);
       notes.push(doubleWeapon ? `Double weapon −${twf.primary}` : `Two-weapon fighting −${twf.primary}`);
@@ -406,6 +429,7 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
         attackBonuses.push(full - twf.off + situational);
         notes.push("Double weapon off-hand end");
       }
+      if (twf.ambidexterity) notes.push("Ambidexterity +2");
     } else {
       attackBonuses = attackBonuses.map((bonus) => bonus + situational);
     }
@@ -415,6 +439,9 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
 
   if (ctx.underwater && !natural && !/pierc/i.test(String(system.damageType || ""))) {
     attackBonuses = attackBonuses.map((bonus) => bonus - 2);
+  }
+  if (mountedAdj.attack) {
+    attackBonuses = attackBonuses.map((bonus) => bonus + mountedAdj.attack);
   }
   if (unarmed && ctx.flurry && ctx.monkLevel) {
     const pen = flurryPenalty(ctx.monkLevel);
@@ -451,6 +478,10 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   let damageFormulaNoSneak = baseFormula;
   if (damageAbility) damageFormulaNoSneak = baseFormula ? `${baseFormula} + ${damageAbility}` : String(damageAbility);
   if (!damageFormulaNoSneak) damageFormulaNoSneak = "0";
+  if (mountedAdj.damageMultiplier > 1 && damageFormulaNoSneak !== "0") {
+    damageFormulaNoSneak = `(${damageFormulaNoSneak})*${mountedAdj.damageMultiplier}`;
+    notes.push(...mountedAdj.notes.filter((note) => /damage/i.test(note)));
+  }
   const sneakNow = ctx.sneakAttack && sneakDice && (!ranged || ctx.pointBlank);
   const sneakDamageFormula = sneakNow ? `${sneakDice}d6` : "";
   const damageFormula = sneakDamageFormula ? `${damageFormulaNoSneak} + ${sneakDamageFormula}` : damageFormulaNoSneak;

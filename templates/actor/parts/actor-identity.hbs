@@ -97,6 +97,9 @@
           </select>
         </label>
         <label>Linked companion <input type="text" name="system.details.companionId" value="{{system.details.companionId}}" placeholder="Actor id" /></label>
+        <label class="cts-inline-checkbox">Quadruped carrying
+          <input type="checkbox" name="system.traits.quadruped" {{#if system.traits.quadruped}}checked{{/if}} />
+        </label>
       </div>
 
       <h4>Senses</h4>

@@ -66,6 +66,7 @@ import {
   getSpellcastingProgression,
   isEpicClass,
   isEpicFeat,
+  featTypeMatchesFilter,
   isEpicFeatType,
   isEpicLevelUnlocked,
   isEpicSpell,
@@ -1449,7 +1450,7 @@ export class LevelUpWizard extends BaseApplication {
     context.featChoices = availabilityFilteredFeats.filter((f) => {
       if (chosenFeatUuids.has(f.uuid)) return false;
       const searchOk = !featSearch || f.name.toLowerCase().includes(featSearch);
-      const typeOk = featTypeFilter === "all" || f.type === featTypeFilter;
+      const typeOk = featTypeMatchesFilter(f.type, featTypeFilter);
       return searchOk && typeOk;
     });
     if (onFeatStep && this.state.activeFeatUuid && !context.featChoices.some((f) => f.uuid === this.state.activeFeatUuid)) {

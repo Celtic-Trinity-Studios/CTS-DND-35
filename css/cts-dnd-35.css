@@ -4344,6 +4344,77 @@ select.cts-actor-group-filter {
   background-color: rgba(201, 168, 76, 0.08);
 }
 
+.cts-inventory-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 4px 0 8px;
+}
+
+.cts-inventory-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #c7b06a;
+  font-size: 11px;
+}
+
+.cts-inventory-sort select,
+.cts-inventory-put {
+  max-width: 9.5rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid #67552a;
+  color: #ead7a5;
+  font-size: 11px;
+}
+
+.cts-inventory-take-out {
+  flex: 0 0 auto;
+  color: #c7b06a;
+}
+
+.cts-container-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.cts-container-card {
+  border: 1px solid #7d6a35;
+  border-radius: 6px;
+  background: rgba(23, 30, 52, 0.55);
+  padding: 4px 6px 6px;
+}
+
+.cts-container-card.is-drag-over {
+  border-color: #c9a84c;
+  box-shadow: 0 0 0 2px rgba(201, 168, 76, 0.35) inset;
+  background-color: rgba(201, 168, 76, 0.08);
+}
+
+.cts-container-card.is-over {
+  border-color: #c0392b;
+}
+
+.cts-container-header {
+  font-weight: 700;
+}
+
+.cts-container-toggle {
+  flex: 0 0 auto;
+  color: #c7b06a;
+  width: 1rem;
+  text-align: center;
+}
+
+.cts-container-contents {
+  margin: 4px 0 0 18px;
+}
+
+.cts-inventory-row.is-packed {
+  opacity: 0.96;
+}
+
 .cts-inventory-tab h3 {
   margin: 10px 0 4px;
   color: #ead7a5;
@@ -11590,16 +11661,22 @@ button.cts-open-changelog {
   height: 32px;
 }
 
-.cts-container-block,
 .cts-trap-object-fields,
 .cts-item-gear-extras {
   margin-top: 0.75rem;
 }
 
-.cts-container-card {
-  border: 1px solid rgba(0, 0, 0, 0.15);
-  padding: 0.4rem 0.5rem;
-  margin-bottom: 0.4rem;
+.cts-mount-panel,
+.cts-vehicle-sheet .cts-identity-grid {
+  margin-top: 0.75rem;
+}
+
+.cts-mount-actions {
+  margin-top: 0.5rem;
+}
+
+.cts-vehicle-sheet .cts-header-subline {
+  gap: 0.6rem;
 }
 
 #cts-dnd-35-gm-tools-sidebar,

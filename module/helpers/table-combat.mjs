@@ -30,6 +30,10 @@ function hasFeat(feats, pattern) {
   return feats.some((feat) => pattern.test(String(feat.name || "").trim()));
 }
 
+function featNameKey(name) {
+  return String(name || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 /**
  * Hit points granted by one feat. The amount comes from the feat's rules text
  * or stored modifiers. A bare Toughness item with no text still grants +3.
@@ -68,9 +72,14 @@ export function analyzeFeats(items = []) {
     weaponFinesse: hasFeat(feats, /^weapon finesse$/i),
     powerAttack: hasFeat(feats, /^power attack$/i),
     combatExpertise: hasFeat(feats, /^combat expertise$/i),
-    twf: hasFeat(feats, /^two-weapon fighting$/i),
-    itwf: hasFeat(feats, /^improved two-weapon fighting$/i),
-    gtwf: hasFeat(feats, /^greater two-weapon fighting$/i),
+    twf: feats.some((feat) => featNameKey(feat.name) === "two weapon fighting"),
+    itwf: feats.some((feat) => featNameKey(feat.name) === "improved two weapon fighting"),
+    gtwf: feats.some((feat) => featNameKey(feat.name) === "greater two weapon fighting"),
+    oversizedTwf: feats.some((feat) => featNameKey(feat.name) === "oversized two weapon fighting"),
+    ambidexterity: feats.some((feat) => {
+      const key = featNameKey(feat.name);
+      return key === "ambidexterity" || key === "ambidextrous";
+    }),
     combatReflexes: hasFeat(feats, /^combat reflexes$/i),
     rapidShot: hasFeat(feats, /^rapid shot$/i),
     spellPenetration: (hasFeat(feats, /^spell penetration$/i) ? 2 : 0) + (hasFeat(feats, /^greater spell penetration$/i) ? 2 : 0),
@@ -87,6 +96,11 @@ export function analyzeFeats(items = []) {
     improvedCritical: choices(feats, /^improved critical\b/i),
     manyshot: hasFeat(feats, /^manyshot$/i),
     pointBlankShot: hasFeat(feats, /^point blank shot$/i),
+    mountedCombat: hasFeat(feats, /^mounted combat$/i),
+    mountedArchery: hasFeat(feats, /^mounted archery$/i),
+    rideByAttack: hasFeat(feats, /^ride-?by attack$/i),
+    spiritedCharge: hasFeat(feats, /^spirited charge$/i),
+    trample: hasFeat(feats, /^trample$/i),
     // Imported character flaws (also match optional "(Flaw)" suffix on custom items)
     flawFeeble: hasFeat(feats, /^feeble(?:\s*\(flaw\))?$/i),
     flawFrail: hasFeat(feats, /^frail(?:\s*\(flaw\))?$/i),
@@ -202,10 +216,16 @@ export function resolveRoundModifiers(combat = {}, feats = {}, bab = 0) {
   };
 }
 
+function offHandCountsAsLight(item, feats = {}) {
+  if (isLightWeapon(item.system, item.name)) return true;
+  if (!feats.oversizedTwf) return false;
+  return !flag(item.system?.twoHanded);
+}
+
 export function resolveTwf(items = [], feats = {}) {
   const offHands = [...items].filter((item) => item.type === "weapon" && flag(item.system?.offHand));
   if (!offHands.length) return null;
-  const light = offHands.every((item) => isLightWeapon(item.system, item.name));
+  const light = offHands.every((item) => offHandCountsAsLight(item, feats));
   let primary;
   let off;
   if (feats.twf) {
@@ -216,7 +236,11 @@ export function resolveTwf(items = [], feats = {}) {
     off = light ? 8 : 10;
   }
   const extra = feats.gtwf ? 2 : feats.itwf ? 1 : 0;
-  return { primary, off, extra, light };
+  if (feats.ambidexterity) {
+    primary = Math.max(0, primary - 2);
+    off = Math.max(0, off - 2);
+  }
+  return { primary, off, extra, light, ambidexterity: Boolean(feats.ambidexterity) };
 }
 
 export function preparationForClass(className, type = "", preparation = "") {

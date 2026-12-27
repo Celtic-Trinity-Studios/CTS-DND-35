@@ -14,6 +14,9 @@ import {
   skillDefinitionForKey,
 } from "../helpers/skill-specialties.mjs";
 import { getAdjustedCarryingLimits, getLoadBandFromWeight } from "../helpers/carrying-capacity.mjs";
+import { normalizeMountState, riderUsesMountSpeed } from "../helpers/mount-rules.mjs";
+import { cargoCapacityLb, draftSpeedFt, normalizeVehicleState, vehicleCargoLoad, voidShipTacticalSpeed } from "../helpers/vehicle-rules.mjs";
+import { inventoryCarriedWeightLb } from "../helpers/containers.mjs";
 import { actorHasDomainSpellSlots, getActorDomains, getSacrificedDomains, resolveDomainData } from "../helpers/domains.mjs";
 import {
   applySpecialClassDefenses,
@@ -208,7 +211,7 @@ export class CTSDND35Actor extends Actor {
     if (this.type === "character" && systemData.details.xpValue != null && Number(systemData.details.level?.xp) === 0) {
       systemData.details.level.xp = Number(systemData.details.xpValue) || 0;
     }
-    if (this.type === "character" || this.type === "npc" || this.type === "trap" || this.type === "object") {
+    if (this.type === "character" || this.type === "npc" || this.type === "trap" || this.type === "object" || this.type === "vehicle") {
       systemData.details.spellCraftingXpPool = Math.max(0, Math.floor(Number(systemData.details.spellCraftingXpPool) || 0));
     }
     if (this.type === "trap") {
@@ -217,8 +220,16 @@ export class CTSDND35Actor extends Actor {
     if (this.type === "object") {
       systemData.details.object ??= { hardness: 5, breakDc: 15 };
     }
-
+    systemData.details.mount = normalizeMountState(systemData.details.mount);
+    if (this.type === "vehicle") {
+      systemData.details.vehicle = normalizeVehicleState(systemData.details.vehicle);
+      systemData.details.object ??= { hardness: systemData.details.vehicle.hardness, breakDc: 15 + systemData.details.vehicle.hardness };
+    }
     systemData.traits ??= {};
+    systemData.traits.quadruped =
+      systemData.traits.quadruped === true ||
+      systemData.traits.quadruped === "true" ||
+      systemData.details.mount.quadruped === true;
     systemData.traits.size ??= "med";
     systemData.traits.reachOverride ??= null;
     systemData.traits.encumbrance ??= "none";
@@ -361,7 +372,7 @@ export class CTSDND35Actor extends Actor {
       }
       this._prepareCharacterData(actorData, systemData);
     }
-    if (actorData.type === "npc" || actorData.type === "trap" || actorData.type === "object") this._prepareNpcData(actorData, systemData);
+    if (actorData.type === "npc" || actorData.type === "trap" || actorData.type === "object" || actorData.type === "vehicle") this._prepareNpcData(actorData, systemData);
 
     const nl = Math.max(0, Math.floor(Number(systemData.attributes?.negativeLevels) || 0));
     systemData.attributes.negativeLevels = nl;
@@ -375,6 +386,7 @@ export class CTSDND35Actor extends Actor {
     this._applyCritFumbleModifiers(systemData);
 
     this._prepareSpeed(systemData);
+    this._applyMountAndVehicleSpeed(systemData);
     this._prepareCombatStats(systemData, nl);
     this._applyRoundModifiers(systemData);
     this._prepareSkills(systemData, nl);
@@ -765,16 +777,7 @@ export class CTSDND35Actor extends Actor {
   }
 
   _inventoryWeightLb() {
-    const types = new Set(["weapon", "armor", "equipment", "consumable"]);
-    let sum = 0;
-    for (const item of this.items) {
-      if (!types.has(item.type)) continue;
-      const wt = Math.max(0, Number(item.system.weight) || 0);
-      const rawQty = item.system.quantity;
-      const qty = rawQty == null || rawQty === "" ? 1 : Math.max(0, Math.floor(Number(rawQty) || 0));
-      sum += wt * qty;
-    }
-    return sum;
+    return inventoryCarriedWeightLb(this.items);
   }
 
   static _normalizeCheckPenaltyMag(raw) {
@@ -860,7 +863,9 @@ export class CTSDND35Actor extends Actor {
   _prepareEncumbrance(systemData) {
     const strScore = systemData.abilities?.str?.effective ?? systemData.abilities?.str?.value ?? 10;
     const sizeKey = systemData.traits?.effectiveSize || systemData.traits?.size || "med";
-    const limits = getAdjustedCarryingLimits(strScore, sizeKey);
+    const limits = getAdjustedCarryingLimits(strScore, sizeKey, {
+      quadruped: systemData.traits?.quadruped === true,
+    });
     const weightLb = this._inventoryWeightLb();
     const weightBand = getLoadBandFromWeight(weightLb, limits);
     const { lowestMaxDex, acpSum, asfSum } = this._equippedArmorDerived();
@@ -1158,6 +1163,50 @@ export class CTSDND35Actor extends Actor {
       ro != null && ro !== "" ? Math.max(0, Number(ro) || 0) : defaultReach;
   }
 
+  _applyMountAndVehicleSpeed(systemData) {
+    if (this.type === "vehicle") {
+      const vehicle = normalizeVehicleState(systemData.details?.vehicle);
+      const cargoWeight = vehicleCargoLoad(this.items);
+      systemData.details.vehicle.cargoWeight = cargoWeight;
+      systemData.details.vehicle.cargoCap = cargoCapacityLb(vehicle);
+      if (vehicle.kind === "void") {
+        const fly = voidShipTacticalSpeed(vehicle);
+        systemData.attributes.speed.fly.base = fly;
+        systemData.attributes.speed.fly.total = fly;
+        systemData.attributes.speed.land.total = 0;
+        systemData.details.vehicle.tacticalFt = fly;
+        systemData.details.vehicle.airEnvelope = Boolean(vehicle.helmOperatorId);
+      } else if (vehicle.kind === "land" && vehicle.draftNeeded) {
+        const ids = String(vehicle.draftIds || "").split(/[,\s]+/).filter(Boolean);
+        const speeds = ids.map((id) => {
+          const draft = typeof game !== "undefined" ? game.actors?.get(id) : null;
+          return Number(draft?.system?.attributes?.speed?.land?.total) || 0;
+        });
+        const drawn = draftSpeedFt(speeds, vehicle.draftNeeded);
+        if (drawn > 0) {
+          systemData.attributes.speed.land.total = drawn;
+          systemData.details.vehicle.tacticalFt = drawn;
+        }
+      } else if (vehicle.tacticalFt) {
+        if (vehicle.kind === "water") systemData.attributes.speed.swim.total = vehicle.tacticalFt;
+        else if (vehicle.kind === "air") systemData.attributes.speed.fly.total = vehicle.tacticalFt;
+        else systemData.attributes.speed.land.total = vehicle.tacticalFt;
+      }
+      return;
+    }
+
+    if (!riderUsesMountSpeed(systemData) || typeof game === "undefined") return;
+    const mountId = systemData.details.mount.actorId;
+    const mount = game.actors?.get(mountId);
+    const mountSpeed = Number(mount?.system?.attributes?.speed?.land?.total) || Number(mount?.system?.attributes?.speed?.land?.base) || 0;
+    if (mountSpeed > 0) {
+      systemData.attributes.speed.land.total = mountSpeed;
+      systemData.attributes.speed.land.fromMount = true;
+    }
+    const fly = Number(mount?.system?.attributes?.speed?.fly?.total) || 0;
+    if (fly > 0) systemData.attributes.speed.fly.total = fly;
+  }
+
   /**
    * Calculate saving throws, initiative, AC, BAB, grapple from items and abilities.
    * @param {number} nl negative levels
@@ -1214,7 +1263,7 @@ export class CTSDND35Actor extends Actor {
     }
 
     const saves = systemData.attributes?.savingThrows ?? {};
-    const isNpc = this.type === "npc" || this.type === "trap" || this.type === "object";
+    const isNpc = this.type === "npc" || this.type === "trap" || this.type === "object" || this.type === "vehicle";
     for (const [key, save] of Object.entries(saves)) {
       const abilityMod = systemData.abilities[save.ability]?.mod || 0;
       save.classBase = classSave[key] || 0;
@@ -1674,6 +1723,11 @@ export class CTSDND35Actor extends Actor {
       monkLevel: this.items.reduce((sum, item) => sum + (item.type === "class" && /^monk\b/i.test(item.name || "") ? Math.floor(Number(item.system?.level) || 0) : 0), 0),
       flurry: !!systemData.attributes.combat?.flurry,
       underwater: !!systemData.attributes.combat?.underwater,
+      mounted: !!systemData.details?.mount?.mounted,
+      mountGait: systemData.details?.mount?.gait || "still",
+      mountCharging: !!systemData.details?.mount?.charging,
+      mountedArchery: !!feats.mountedArchery,
+      spiritedCharge: !!feats.spiritedCharge,
       sizeKey: baseSizeKey,
       sizeSteps,
       powerfulBuild: hasPowerfulBuild({
@@ -1689,6 +1743,7 @@ export class CTSDND35Actor extends Actor {
         !!systemData.attributes.critImmune,
       stackKeenAndImprovedCrit: Boolean(getHouseRules().stackKeenAndImprovedCrit),
       stackAllBonuses: Boolean(getHouseRules().stackAllBonuses),
+      ambidexterity: !!feats.ambidexterity,
       twf: resolveTwf(this.items, feats),
     };
     const summary = (systemData.spellcasting.summary || []).filter((row) => row.key !== "combined");

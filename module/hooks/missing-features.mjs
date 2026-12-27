@@ -9,7 +9,14 @@ import { PartyHudApp } from "../apps/party-hud.mjs";
 import { recoverableAmmo, isAmmoItem } from "../helpers/ammo-recovery.mjs";
 import { movementProvokesAoo, threatenedByTokens } from "../helpers/aoo-provoke.mjs";
 import { auraAppliesTo, normalizeAura, tokenInAura } from "../helpers/aura-rules.mjs";
-import { canPlaceInContainer, isContainerItem, organizeContainerInventory } from "../helpers/containers.mjs";
+import {
+  canPlaceInContainer,
+  containerContents,
+  containerCreatePatch,
+  isContainerItem,
+  organizeContainerInventory,
+  unpackItemPatch,
+} from "../helpers/containers.mjs";
 import { tokenVisionPatch } from "../helpers/detection-modes.mjs";
 import { displayItemName, identifyItemPatch, isItemIdentified } from "../helpers/item-identify.mjs";
 import { itemUsesCharges, spendCharge } from "../helpers/item-charges.mjs";
@@ -163,17 +170,7 @@ function injectActorInventoryExtras(app, html) {
   if (!actor) return;
   const root = html instanceof HTMLElement ? html : html?.[0];
   const inventory = root?.querySelector?.(".cts-inventory-tab");
-  if (!inventory || inventory.querySelector(".cts-container-block")) return;
-  const organized = organizeContainerInventory(actor.items);
-  if (organized.containers.length) {
-    const block = document.createElement("div");
-    block.className = "cts-container-block";
-    block.innerHTML = `<h3>Containers</h3>` + organized.containers.map((row) => {
-      const kids = row.children.map((child) => `<div>${displayItemName(child, { gmSeesAll: true, isGM: game.user?.isGM })}</div>`).join("") || "<p>Empty</p>";
-      return `<div class="cts-container-card"><strong>${row.item.name}</strong> <small>${row.weightLb}/${row.capacityLb || "∞"} lb</small>${kids}</div>`;
-    }).join("");
-    inventory.appendChild(block);
-  }
+  if (!inventory) return;
   root.querySelectorAll(".cts-inventory-row .item-name").forEach((el) => {
     const id = el.closest("[data-item-id]")?.dataset?.itemId;
     const item = actor.items.get(id);
@@ -289,6 +286,23 @@ export function registerMissingFeatureHooks() {
   Hooks.on("ready", () => {
     injectSidebarButtons();
     window.setTimeout(injectSidebarButtons, 800);
+  });
+
+  Hooks.on("createItem", async (item) => {
+    const patch = containerCreatePatch(item);
+    if (!patch) return;
+    if (item.isOwner === false && !game.user?.isGM) return;
+    await item.update(patch);
+  });
+
+  Hooks.on("preDeleteItem", async (item) => {
+    if (!item?.actor || !isContainerItem(item)) return;
+    const children = containerContents(item.actor.items, item.id);
+    if (!children.length) return;
+    await item.actor.updateEmbeddedDocuments(
+      "Item",
+      children.map((child) => ({ _id: child.id, ...unpackItemPatch() })),
+    );
   });
 
   Hooks.on("preCreateItem", (item, data) => {

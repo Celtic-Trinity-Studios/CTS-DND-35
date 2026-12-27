@@ -8,6 +8,8 @@ import { encounterElFromCrs, pickEncounterMonsters } from "../helpers/encounter-
 import { craftQuote } from "../helpers/crafting-rules.mjs";
 import { evaluateFormula, formulaContextFromActor } from "../helpers/formula-eval.mjs";
 import { SRD_FAMILIARS, companionActorData, familiarHp } from "../helpers/companion-rules.mjs";
+import { createSrdMountFor, createSrdVehicle, seedSrdMountsAndVehicles } from "../helpers/mount-vehicle-actions.mjs";
+import { SRD_MOUNTS, SRD_VEHICLES } from "../helpers/srd-mounts-vehicles.mjs";
 import {
   ARMOR_ENHANCEMENTS,
   SPECIAL_MATERIALS,
@@ -116,7 +118,7 @@ export class GmToolsApp extends BaseApplication {
   }
 
   getData() {
-    return { familiars: SRD_FAMILIARS };
+    return { familiars: SRD_FAMILIARS, mounts: SRD_MOUNTS, vehicles: SRD_VEHICLES };
   }
 
   activateListeners(html) {
@@ -194,6 +196,18 @@ export class GmToolsApp extends BaseApplication {
       }));
     });
     root.querySelector("[data-action='seed-extras']")?.addEventListener("click", () => seedWorldExtras());
+    root.querySelector("[data-action='seed-mounts']")?.addEventListener("click", () => seedSrdMountsAndVehicles());
+    root.querySelector("[data-action='create-mount']")?.addEventListener("click", async () => {
+      const rider = canvas.tokens?.controlled?.[0]?.actor || game.user?.character;
+      const name = root.querySelector("[name='srdMount']")?.value;
+      const mount = await createSrdMountFor(rider, name);
+      ui.notifications?.info(`${mount?.name || "Mount"} created.`);
+    });
+    root.querySelector("[data-action='create-vehicle']")?.addEventListener("click", async () => {
+      const name = root.querySelector("[name='srdVehicle']")?.value;
+      const vehicle = await createSrdVehicle(name);
+      ui.notifications?.info(`${vehicle?.name || "Vehicle"} created.`);
+    });
   }
 }
 

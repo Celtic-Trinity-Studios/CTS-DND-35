@@ -58,6 +58,22 @@ export function isEpicFeat(feat) {
 }
 
 /**
+ * Match a feat type filter against imported type strings such as
+ * "Fighter Bonus Feat, General" as well as the plain "General" label.
+ * @param {string} featType
+ * @param {string} filter
+ * @returns {boolean}
+ */
+export function featTypeMatchesFilter(featType, filter) {
+  const want = String(filter || "all").trim().toLowerCase();
+  if (!want || want === "all") return true;
+  const have = String(featType || "").trim().toLowerCase();
+  if (!have) return false;
+  if (have === want) return true;
+  return have.split(/[,/]/).map((part) => part.trim()).includes(want);
+}
+
+/**
  * Return true if a class choice object or Foundry Item document is an epic class or prestige class.
  * @param {object} cls
  * @returns {boolean}

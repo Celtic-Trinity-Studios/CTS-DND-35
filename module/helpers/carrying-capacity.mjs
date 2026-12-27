@@ -74,15 +74,31 @@ export const BIPED_CARRYING_SIZE_MULT = {
   col: 16,
 };
 
+/** Quadruped carrying multiplier by size (SRD “Bigger and Smaller Creatures”). */
+export const QUADRUPED_CARRYING_SIZE_MULT = {
+  fine: 1 / 4,
+  dim: 1 / 2,
+  tiny: 3 / 4,
+  sm: 1,
+  med: 1.5,
+  lg: 3,
+  huge: 6,
+  grg: 12,
+  col: 24,
+};
+
 /**
  * @param {number} str
  * @param {string} sizeKey traits.size
+ * @param {{ quadruped?: boolean }} [options]
  */
-export function getAdjustedCarryingLimits(str, sizeKey) {
-  let mult = BIPED_CARRYING_SIZE_MULT[sizeKey];
+export function getAdjustedCarryingLimits(str, sizeKey, options = {}) {
+  const table = options.quadruped ? QUADRUPED_CARRYING_SIZE_MULT : BIPED_CARRYING_SIZE_MULT;
+  const colossal = options.quadruped ? 24 : 16;
+  let mult = table[sizeKey];
   if (mult === undefined) {
     const idx = getSizeIndex(sizeKey);
-    mult = idx > 8 ? 16 * 2 ** Math.min(idx - 8, 30) : BIPED_CARRYING_SIZE_MULT.med;
+    mult = idx > 8 ? colossal * 2 ** Math.min(idx - 8, 30) : table.med;
   }
   const base = getCarryingLimitsForStrength(str);
   const scale = (n) => Math.max(1, Math.floor(n * mult));
