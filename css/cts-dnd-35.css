@@ -9245,6 +9245,24 @@ button.cts-open-system-help {
   padding: 0 4px;
 }
 
+.cts-feature-active {
+  flex: 0 0 auto;
+  min-width: 1.6rem;
+  text-align: center;
+  font-weight: bold;
+  color: #c9a84c;
+}
+
+.cts-feature-toggle {
+  cursor: pointer;
+  user-select: none;
+  padding: 0 4px;
+}
+
+.cts-feature-toggle:not(.is-on) {
+  color: #9a8b6a;
+}
+
 .cts-spell-auto-box {
   margin: 6px 0;
   padding: 6px 8px;

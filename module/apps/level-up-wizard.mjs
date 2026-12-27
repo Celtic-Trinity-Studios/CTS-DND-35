@@ -130,10 +130,9 @@ import {
   getDomainAllowanceForClass,
   getSacrificedDomains,
   isDomainItem,
-  resolveDomainData,
   sumDomainAllowance,
 } from "../helpers/domains.mjs";
-import { loadDomainChoiceDocuments } from "../helpers/domain-choices.mjs";
+import { domainChoiceFromDocument, hydrateDomainChoice, loadDomainChoiceDocuments } from "../helpers/domain-choices.mjs";
 import {
   groupClassesWithVariants,
   isIncompleteClassVariantShell,
@@ -386,24 +385,43 @@ export class LevelUpWizard extends BaseApplication {
     this._domainsLoaded = true;
     const docs = await loadDomainChoiceDocuments();
     this.domainChoices = docs
-      .map((doc) => {
-        const resolved = resolveDomainData(doc, characterSkillCatalog(this.actor?.system?.skills));
-        return {
-          uuid: doc.uuid,
-          name: doc.name,
-          source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
-          grantedPower: resolved.grantedPower || "",
-          bonusClassSkills: resolved.bonusClassSkills || [],
-          bonusSkillsLabel: (resolved.bonusClassSkills || [])
-            .map((k) => characterSkillCatalog(this.actor?.system?.skills)[k]?.label || k)
-            .join(", "),
-          description: this._descriptionText(doc.system?.description),
-          domainSpellRows: Object.entries(resolved.domainSpells || {})
-            .map(([level, name]) => ({ level, name }))
-            .sort((a, b) => Number(a.level) - Number(b.level))
-        };
-      })
+      .map((doc) => this._mapDomainChoiceDoc(doc))
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  _mapDomainChoiceDoc(doc) {
+    const mapped = domainChoiceFromDocument(doc, characterSkillCatalog(this.actor?.system?.skills));
+    return {
+      ...mapped,
+      source: formatSourceLabel(mapped.source, { uuid: mapped.uuid }),
+      bonusSkillsLabel: (mapped.bonusClassSkills || [])
+        .map((k) => characterSkillCatalog(this.actor?.system?.skills)[k]?.label || k)
+        .join(", "),
+      domainSpellRows: Object.entries(mapped.domainSpells || {})
+        .map(([level, name]) => ({ level, name }))
+        .sort((a, b) => Number(a.level) - Number(b.level))
+    };
+  }
+
+  async _hydrateDomainChoice(uuid) {
+    const choice = this.domainChoices.find((row) => row.uuid === uuid);
+    if (!choice) return null;
+    await hydrateDomainChoice(choice, characterSkillCatalog(this.actor?.system?.skills));
+    choice.bonusSkillsLabel = (choice.bonusClassSkills || [])
+      .map((k) => characterSkillCatalog(this.actor?.system?.skills)[k]?.label || k)
+      .join(", ");
+    choice.domainSpellRows = Object.entries(choice.domainSpells || {})
+      .map(([level, name]) => ({ level, name }))
+      .sort((a, b) => Number(a.level) - Number(b.level));
+    return choice;
+  }
+
+  async _hydrateSelectedDomainChoices() {
+    const uuids = [
+      ...(this.state.selectedDomainUuids || []),
+      ...(this.state.sacrificedDomains || []).map((entry) => entry?.uuid).filter(Boolean),
+    ];
+    await Promise.all(uuids.map((uuid) => this._hydrateDomainChoice(uuid)));
   }
 
   _domainMatchesSearch(domain, query) {
@@ -1167,6 +1185,7 @@ export class LevelUpWizard extends BaseApplication {
     const domainInfo = this._getDomainAllowance();
     if (domainInfo.total > 0 || (this.state.selectedDomainUuids || []).length > 0 || (this.state.unmatchedOwnedDomainNames || []).length > 0 || (this.state.sacrificedDomains || []).length > 0) {
       await this._loadDomainChoices();
+      await this._hydrateSelectedDomainChoices();
     }
     const selectedClassSkills = this._selectedClassSkillKeys();
     const budget = this._skillPointBudget();
@@ -1381,8 +1400,12 @@ export class LevelUpWizard extends BaseApplication {
       sacrificedUuidSet.has(activeDomain.uuid)
       || sacrificedNameSet.has(String(activeDomain.name || "").trim().toLowerCase())
     ));
-    context.activeDomain = activeDomain
-      ? { ...activeDomain, selected: selectedDomainSet.has(activeDomain.uuid), sacrificed: activeSacrificed }
+    if (activeDomain) await this._hydrateDomainChoice(activeDomain.uuid);
+    const hydratedActiveDomain = activeDomain
+      ? this.domainChoices.find((d) => d.uuid === activeDomain.uuid) || activeDomain
+      : null;
+    context.activeDomain = hydratedActiveDomain
+      ? { ...hydratedActiveDomain, selected: selectedDomainSet.has(hydratedActiveDomain.uuid), sacrificed: activeSacrificed }
       : null;
     context.activeDomainUuid = context.activeDomain?.uuid || "";
     context.totalDomainsLoaded = this.domainChoices.length;

@@ -76,8 +76,18 @@
             { "minHd": 10, "value": { "cold": 15 } }
           ]
         },
+        "specialAbilities": [
+          {
+            "name": "Shadow Blend",
+            "featureType": "template",
+            "toggleable": true,
+            "active": false,
+            "concealment": 50,
+            "description": "<p>Shadow Blend (Su): In any light other than full daylight, the creature can disappear into the shadows and gain total concealment. Artificial light, including a light or continual flame spell, does not negate this. A daylight spell does. Turn this ability on or off. While it is on, the creature has 50% concealment.</p>"
+          }
+        ],
         "specialQualities": "Cold resistance 5 + HD (max 15); darkvision 60 ft.; low-light vision; shadow blend; one extra special ability per 4 HD, minimum one; +6 racial Move Silently.",
-        "description": "<p>Inherited template for any corporeal aberration, animal, dragon, fey, giant, humanoid, magical beast, monstrous humanoid, plant, undead, or vermin. The shadow creature keeps the base creature's statistics except as noted. If type changes, do not recalculate Hit Dice, base attack bonus, saves, or skill points.</p><p><strong>Size and Type:</strong> Animals or vermin become magical beasts. Otherwise type is unchanged. On the Material Plane the creature gains the extraplanar subtype and is native to the Plane of Shadow. Size is unchanged.</p><p><strong>Speed:</strong> All speeds become 1.5 times the base creature's speeds.</p><p><strong>Special Qualities:</strong> The creature keeps the base creature's special qualities and also gains:</p><ul><li>Resistance to cold 5 + 1 per Hit Die, maximum 15.</li><li>Darkvision 60 ft.</li><li>Low-light vision.</li><li>Shadow Blend (Su): In any light other than full daylight, the creature can disappear into the shadows and gain total concealment. Artificial light, including a light or continual flame spell, does not negate this. A daylight spell does. Toggle Shadow Blend on or off.</li></ul><p>The creature also gains one extra special ability per 4 Hit Dice, minimum one, chosen from:</p><ul><li>+2 luck bonus on all saving throws.</li><li>Cause fear (Sp) 1/day, caster level 5th, save DC Charisma-based.</li><li>Damage reduction 5/magic.</li><li>Evasion, as the rogue class feature.</li><li>Fast healing 2.</li><li>Mirror image (Sp) 1/day, caster level 5th.</li><li>Plane shift (Sp) 1/day, caster level 15th, to or from the Plane of Shadow only.</li></ul><p>If the base creature already has one of these special qualities, use the better value.</p><p><strong>Skills:</strong> Same as the base creature, plus a +6 racial bonus on Move Silently checks.</p><p><strong>Feats:</strong> Same as the base creature.</p><p><strong>Environment:</strong> Plane of Shadow. <strong>Organization:</strong> Same as the base creature. <strong>Challenge Rating:</strong> Same as the base creature +1. <strong>Treasure:</strong> Same as the base creature. <strong>Alignment:</strong> Usually neutral evil. <strong>Advancement:</strong> Same as the base creature. <strong>Level Adjustment:</strong> Same as base creature +2.</p><p>Applying this template writes subtype, LA, darkvision, low-light vision, cold resistance, and a +6 racial bonus on Move Silently. Set every speed to 1.5 times the old speed. Add Shadow Blend and toggle it. Add one special-ability feature per 4 HD. If the base creature is an animal or vermin, change its type to magical beast.</p>"
+        "description": "<p>Inherited template for any corporeal aberration, animal, dragon, fey, giant, humanoid, magical beast, monstrous humanoid, plant, undead, or vermin. The shadow creature keeps the base creature's statistics except as noted. If type changes, do not recalculate Hit Dice, base attack bonus, saves, or skill points.</p><p><strong>Size and Type:</strong> Animals or vermin become magical beasts. Otherwise type is unchanged. On the Material Plane the creature gains the extraplanar subtype and is native to the Plane of Shadow. Size is unchanged.</p><p><strong>Speed:</strong> All speeds become 1.5 times the base creature's speeds.</p><p><strong>Special Qualities:</strong> The creature keeps the base creature's special qualities and also gains:</p><ul><li>Resistance to cold 5 + 1 per Hit Die, maximum 15.</li><li>Darkvision 60 ft.</li><li>Low-light vision.</li><li>Shadow Blend (Su): In any light other than full daylight, the creature can disappear into the shadows and gain total concealment. Artificial light, including a light or continual flame spell, does not negate this. A daylight spell does. Turn Shadow Blend on or off.</li></ul><p>The creature also gains one extra special ability per 4 Hit Dice, minimum one, chosen from:</p><ul><li>+2 luck bonus on all saving throws.</li><li>Cause fear (Sp) 1/day, caster level 5th, save DC Charisma-based.</li><li>Damage reduction 5/magic.</li><li>Evasion, as the rogue class feature.</li><li>Fast healing 2.</li><li>Mirror image (Sp) 1/day, caster level 5th.</li><li>Plane shift (Sp) 1/day, caster level 15th, to or from the Plane of Shadow only.</li></ul><p>If the base creature already has one of these special qualities, use the better value.</p><p><strong>Skills:</strong> Same as the base creature, plus a +6 racial bonus on Move Silently checks.</p><p><strong>Feats:</strong> Same as the base creature.</p><p><strong>Environment:</strong> Plane of Shadow. <strong>Organization:</strong> Same as the base creature. <strong>Challenge Rating:</strong> Same as the base creature +1. <strong>Treasure:</strong> Same as the base creature. <strong>Alignment:</strong> Usually neutral evil. <strong>Advancement:</strong> Same as the base creature. <strong>Level Adjustment:</strong> Same as base creature +2.</p><p>Applying this template writes subtype, LA, darkvision, low-light vision, cold resistance, and a +6 racial bonus on Move Silently. Set every speed to 1.5 times the old speed. Applying the template adds Shadow Blend as a feature that can be turned on or off. Add one special-ability feature per 4 HD. If the base creature is an animal or vermin, change its type to magical beast.</p>"
       }
     }
   ],
@@ -111,7 +121,10 @@
       "system": {
         "source": "Manual of the Planes",
         "featureType": "template",
-        "description": "<p>Shadow Blend (Su): In any light other than full daylight, the creature can disappear into the shadows and gain total concealment. Artificial light, including a light or continual flame spell, does not negate this. A daylight spell does. Use the Shadow Blend buff to turn this on or off. While it is on, set Combat concealment to 50.</p>"
+        "toggleable": true,
+        "active": false,
+        "concealment": 50,
+        "description": "<p>Shadow Blend (Su): In any light other than full daylight, the creature can disappear into the shadows and gain total concealment. Artificial light, including a light or continual flame spell, does not negate this. A daylight spell does. Turn this ability on or off. While it is on, the creature has 50% concealment.</p>"
       }
     },
     {
@@ -177,17 +190,6 @@
         "source": "Manual of the Planes",
         "featureType": "template",
         "description": "<p>Plane shift (Sp) 1/day. Caster level 15th. To or from the Plane of Shadow only. One shadow creature special ability.</p>"
-      }
-    }
-  ],
-  "buffs": [
-    {
-      "name": "Shadow Blend",
-      "type": "buff",
-      "system": {
-        "description": "<p>Toggle this buff on when shadow blend is active. In any light other than full daylight or a daylight spell, the creature has total concealment. Set Combat concealment to 50 while this is on, and back to 0 when it is off. Artificial light does not turn it off.</p>",
-        "active": false,
-        "modifiers": {}
       }
     }
   ],

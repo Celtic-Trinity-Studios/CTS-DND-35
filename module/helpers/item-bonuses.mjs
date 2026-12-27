@@ -5,6 +5,7 @@
  */
 
 import { CTSDND35 } from "./config.mjs";
+import { featureIsOn } from "./feature-toggles.mjs";
 import { characterSkillCatalog } from "./imported-skills.mjs";
 import { SPECIALTY_KEY_SEP } from "./skill-specialties.mjs";
 
@@ -1118,6 +1119,7 @@ export function collectActorItemBonuses(items = [], systemData = {}) {
 
   for (const item of list) {
     if (!["feat", "feature", "race", "class"].includes(item?.type)) continue;
+    if (item?.type === "feature" && !featureIsOn(item)) continue;
     // Granted racial traits are listed on the sheet. Their always-on numbers
     // already come from the race itself, so counting both would double them.
     if (item?.flags?.["cts-dnd-35"]?.racialTrait === true) continue;

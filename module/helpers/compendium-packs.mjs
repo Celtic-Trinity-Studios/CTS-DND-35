@@ -51,10 +51,18 @@ export const WIZARD_FEATURE_INDEX_FIELDS = [
   "system.classSource",
   "system.spellLevel",
   "system.featureType",
-  "system.description",
 ];
 
-/** Index fields for registering imported races without hydrating every race document. */
+/** Index fields for the template picker list. Adjustments and writeups load on selection. */
+export const WIZARD_TEMPLATE_INDEX_FIELDS = [
+  "system.source",
+  "system.templateKind",
+  "system.levelAdjustment",
+  "system.crAdjustment",
+  "system.crDelta",
+];
+
+/** Index fields for the race picker list. Writeups load when a race is selected. */
 export const WIZARD_RACE_INDEX_FIELDS = [
   "system.source",
   "system.size",
@@ -62,13 +70,7 @@ export const WIZARD_RACE_INDEX_FIELDS = [
   "system.levelAdjustment",
   "system.racialHitDice",
   "system.abilities",
-  "system.description",
-  "system.favoredClass",
-  "system.automaticLanguages",
-  "system.bonusLanguages",
-  "system.modifiers",
-  "system.selection",
-  "flags",
+  "system.variantOf",
 ];
 
 /** Index fields for the starting-gear list. */

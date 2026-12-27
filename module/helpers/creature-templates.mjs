@@ -48,6 +48,29 @@ function toBool(value) {
   return value === true || value === "true" || value === 1 || value === "1";
 }
 
+function normalizeSpecialAbilities(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const row of raw) {
+    if (!row || typeof row !== "object") continue;
+    const name = toStr(row.name, "").trim();
+    if (!name) continue;
+    const concealment = Math.max(0, Math.min(100, toInt(row.concealment ?? row.modifiers?.concealment, 0)));
+    out.push({
+      name,
+      description: typeof row.description === "object" ? toStr(row.description?.value, "") : toStr(row.description, ""),
+      featureType: toStr(row.featureType, "template").trim() || "template",
+      toggleable: toBool(row.toggleable),
+      active: toBool(row.active),
+      concealment,
+      modifiers: row.modifiers && typeof row.modifiers === "object" && !Array.isArray(row.modifiers)
+        ? deepClone(row.modifiers)
+        : {},
+    });
+  }
+  return out;
+}
+
 function toStr(value, fallback = "") {
   return value === null || value === undefined ? fallback : String(value);
 }
@@ -172,6 +195,7 @@ export function normalizeTemplateSystem(raw = {}) {
     senses,
     skills,
     spellLike: Array.isArray(s.spellLike) ? deepClone(s.spellLike) : [],
+    specialAbilities: normalizeSpecialAbilities(s.specialAbilities),
     sr: Math.max(0, toInt(s.sr, 0)),
     srFormula: toStr(s.srFormula, "").trim(),
     srHdBonus: toInt(s.srHdBonus, 0),
@@ -367,6 +391,26 @@ export function templateSpellLikeAbilities(templateItem) {
   if (/^shadow creature$/i.test(String(templateItem?.name || "").trim())) return SHADOW_CREATURE_SPELL_LIKE.map((row) => ({ ...row }));
   return [];
 }
+
+/** Special abilities stored on a template, with a Shadow Creature fallback for older imports. */
+export function templateSpecialAbilities(templateItem) {
+  const tpl = normalizeTemplateSystem(templateItem?.system ?? templateItem);
+  const listed = Array.isArray(tpl.specialAbilities) ? tpl.specialAbilities.filter((row) => row && String(row.name || "").trim()) : [];
+  if (listed.length) return listed;
+  if (/^shadow creature$/i.test(String(templateItem?.name || "").trim())) return SHADOW_CREATURE_SPECIAL_ABILITIES.map((row) => ({ ...row }));
+  return [];
+}
+
+const SHADOW_CREATURE_SPECIAL_ABILITIES = [
+  {
+    name: "Shadow Blend",
+    featureType: "template",
+    toggleable: true,
+    active: false,
+    concealment: 50,
+    description: "<p>Shadow Blend (Su): In any light other than full daylight, the creature can disappear into the shadows and gain total concealment. Artificial light, including a light or continual flame spell, does not negate this. A daylight spell does. Turn this ability on or off on the Features tab. While it is on, the creature has 50% concealment.</p>",
+  },
+];
 
 const SHADOW_CREATURE_SPELL_LIKE = [
   {

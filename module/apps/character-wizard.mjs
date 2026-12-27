@@ -52,11 +52,10 @@ import {
   getBonusDomainsForClass,
   getDomainAllowanceForClass,
   getSacrificedDomains,
-  isDomainItem,
-  resolveDomainData
+  isDomainItem
 } from "../helpers/domains.mjs";
-import { loadDomainChoiceDocuments } from "../helpers/domain-choices.mjs";
-import { raceChoiceMatchesSearch, registerCompendiumRaces } from "../helpers/compendium-races.mjs";
+import { domainChoiceFromDocument, hydrateDomainChoice, loadDomainChoiceDocuments } from "../helpers/domain-choices.mjs";
+import { groupRacesWithAlternates, hydrateRegisteredRace, raceChoiceMatchesSearch, registerCompendiumRaces } from "../helpers/compendium-races.mjs";
 import { racialProfile, syncActorRacialTraits } from "../helpers/racial-traits.mjs";
 import {
   computeStartingGold,
@@ -108,7 +107,6 @@ import {
   classMatchesBookFilter,
   formatSourceLabel,
   getCompendiumItemChoiceDocs,
-  getCompendiumItemDocuments,
   listClassSourceBooks,
   normalizeClassBookFilter,
   WIZARD_CLASS_INDEX_FIELDS,
@@ -116,6 +114,7 @@ import {
   WIZARD_FEATURE_INDEX_FIELDS,
   WIZARD_GEAR_INDEX_FIELDS,
   WIZARD_SPELL_INDEX_FIELDS,
+  WIZARD_TEMPLATE_INDEX_FIELDS,
 } from "../helpers/compendium-packs.mjs";
 import {
   computeFeatSlotBudget,
@@ -334,6 +333,7 @@ export class CharacterWizard extends BaseApplication {
       classTypeFilter: "all",
       classBookFilter: "all",
       expandedClassParents: {},
+      expandedRaceParents: {},
       activeClassUuid: "",
       selectedDomainUuids: [],
       sacrificedDomains: [],
@@ -418,9 +418,10 @@ export class CharacterWizard extends BaseApplication {
     if (!this._basicsLoaded) this._hydrateActorBasics();
     const intro = !this._hydratedFromActor && [5, 1].includes(this.state.step);
     if (!intro) {
-      if (this.state.step === 2 || (!this._hydratedFromActor && this.state.basics.race === "custom")) {
+      if (this.state.step === 2 || (!this._hydratedFromActor && this.state.basics.race === "custom") || this.state.basics.race) {
         await registerCompendiumRaces();
         if (!this._hydratedFromActor && this.state.basics.race === "custom") this._resolveSavedRace();
+        await hydrateRegisteredRace(this.state.basics.race);
       }
       await this._hydrateFromActor();
     }
@@ -491,6 +492,8 @@ export class CharacterWizard extends BaseApplication {
     context.activeRaceLa = Number(currentRace.la) || 0;
     context.activeRaceRhd = Number(currentRace.rhd) || 0;
     context.activeRaceSource = currentRace.source || "";
+    context.activeRaceParentName = currentRace.isVariant ? (currentRace.variantOf || "") : "";
+    context.activeRaceFamily = [];
     context.customRaceAbilityEntries = ["str", "dex", "con", "int", "wis", "cha"].map((k) => ({
       key: k,
       abbr: CTSDND35.abilityAbbreviations[k],
@@ -601,6 +604,7 @@ export class CharacterWizard extends BaseApplication {
       await this._loadFeatChoices();
     }
     context.raceChoices = this._filteredRaceChoices(showUnavailable);
+    context.activeRaceFamily = this._activeRaceFamily(context.raceChoices);
     context.alignmentChoices = this._filteredAlignmentChoices(showUnavailable);
     const activeRaceCheck = this._raceAvailability(currentRace.label || "");
     context.activeRaceAvailable = activeRaceCheck.ok;
@@ -719,6 +723,7 @@ export class CharacterWizard extends BaseApplication {
       : "";
     if (domainInfo.total > 0 || (this.state.selectedDomainUuids || []).length > 0 || (this.state.sacrificedDomains || []).length > 0) {
       await this._loadDomainChoices();
+      await this._hydrateSelectedDomainChoices();
     }
     if (this.state.step === WIZARD_DOMAIN_STEP && domainInfo.total <= 0) {
       this.state.step = 3;
@@ -756,8 +761,12 @@ export class CharacterWizard extends BaseApplication {
       sacrificedUuidSet.has(activeDomain.uuid)
       || sacrificedNameSet.has(String(activeDomain.name || "").trim().toLowerCase())
     ));
-    context.activeDomain = activeDomain
-      ? { ...activeDomain, selected: selectedDomainSet.has(activeDomain.uuid), sacrificed: activeSacrificed }
+    if (activeDomain) await this._hydrateDomainChoice(activeDomain.uuid);
+    const hydratedActiveDomain = activeDomain
+      ? this.domainChoices.find((d) => d.uuid === activeDomain.uuid) || activeDomain
+      : null;
+    context.activeDomain = hydratedActiveDomain
+      ? { ...hydratedActiveDomain, selected: selectedDomainSet.has(hydratedActiveDomain.uuid), sacrificed: activeSacrificed }
       : null;
     context.activeDomainUuid = context.activeDomain?.uuid || "";
     context.totalDomainsLoaded = this.domainChoices.length;
@@ -780,7 +789,7 @@ export class CharacterWizard extends BaseApplication {
       chosenClasses,
       totalLevel: context.totalCharacterLevel || 1
     });
-    this._populateEquipmentContext(context, context.startingGold);
+    await this._populateEquipmentContext(context, context.startingGold);
     context.primaryClassLabel = isLevel0
       ? "Commoner"
       : allowGestalt
@@ -902,11 +911,15 @@ export class CharacterWizard extends BaseApplication {
     const activeTpl = onTemplateStep
       ? (this.templateChoices.find((t) => t.uuid === this.state.activeTemplateUuid) || context.templateChoices[0] || null)
       : null;
-    context.activeTemplate = activeTpl
+    if (activeTpl) await this._hydrateTemplateChoice(activeTpl.uuid);
+    const hydratedActiveTpl = activeTpl
+      ? this.templateChoices.find((t) => t.uuid === activeTpl.uuid) || activeTpl
+      : null;
+    context.activeTemplate = hydratedActiveTpl
       ? {
-          ...activeTpl,
-          badges: formatTemplateSummary(activeTpl.system, { hd: estimatedHd }),
-          selected: selectedTemplateSet.has(activeTpl.uuid)
+          ...hydratedActiveTpl,
+          badges: formatTemplateSummary(hydratedActiveTpl.system, { hd: estimatedHd }),
+          selected: selectedTemplateSet.has(hydratedActiveTpl.uuid)
         }
       : null;
     context.activeTemplateUuid = activeTpl?.uuid || "";
@@ -952,6 +965,10 @@ export class CharacterWizard extends BaseApplication {
     context.activeFlaw = onFeatStep && flawsEnabled
       ? context.flawChoices.find((f) => f.uuid === this.state.activeFlawUuid) ?? null
       : null;
+    if (context.activeFlaw) {
+      const source = await this._hydrateChoiceDescription(this.flawChoices, context.activeFlaw.uuid);
+      context.activeFlaw = { ...context.activeFlaw, description: source?.description || "" };
+    }
     context.flawsEnabled = flawsEnabled;
     context.maxFlaws = maxFlaws;
     context.flawsRemaining = Math.max(0, maxFlaws - this.state.selectedFlawUuids.length);
@@ -1265,7 +1282,7 @@ export class CharacterWizard extends BaseApplication {
     return purchaseSize(this.state.equipmentSize) || this._characterGearSize();
   }
 
-  _populateEquipmentContext(context, startingGold) {
+  async _populateEquipmentContext(context, startingGold) {
     const catalog = this._equipmentCatalogMap();
     const purchases = Array.isArray(this.state.startingPurchases) ? this.state.startingPurchases : [];
     const budgetCp = this._wizardBudgetCp(startingGold);
@@ -1330,6 +1347,11 @@ export class CharacterWizard extends BaseApplication {
       this.state.activeEquipmentUuid = list[0]?.uuid || "";
       this.state.activeEquipmentSize = list[0]?.gearSize || "";
       active = list[0] || null;
+    }
+    if (active?.uuid) {
+      await this._hydrateChoiceDescription(this.equipmentChoices, active.uuid);
+      const hydrated = this.equipmentChoices.find((item) => item.uuid === active.uuid);
+      if (hydrated?.description) active = { ...active, description: hydrated.description };
     }
     const buyQty = clampPurchaseQty(this.state.equipmentBuyQty) || 1;
     const maxQty = active ? maxAffordableQty(active, Math.max(0, budget.remainingCp)) : 0;
@@ -1581,30 +1603,48 @@ export class CharacterWizard extends BaseApplication {
   async _loadTemplateChoices() {
     if (this._templatesLoaded) return;
     this._templatesLoaded = true;
-    const packDocs = await getCompendiumItemDocuments(game.packs, {
+    const packDocs = await getCompendiumItemChoiceDocs(game.packs, {
       itemType: "template",
-      preferredIds: ["cts-dnd-35.srd-templates"]
+      preferredIds: ["cts-dnd-35.srd-templates"],
+      fields: WIZARD_TEMPLATE_INDEX_FIELDS
     });
     const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === "template");
     const docs = mergeChoiceListsWithWorld(packDocs, worldDocs);
     this.templateChoices = docs
-      .map((doc) => {
-        const sys = normalizeTemplateSystem(doc.system);
-        return {
-          uuid: doc.uuid,
-          name: doc.name,
-          img: doc.img || "",
-          source: formatSourceLabel(sys.source || doc.system?.source, { uuid: doc.uuid }),
-          kind: sys.templateKind,
-          kindLabel: TEMPLATE_KINDS[sys.templateKind] || "Inherited",
-          levelAdjustment: sys.levelAdjustment || "",
-          crAdjustment: sys.crAdjustment || (sys.crDelta ? `${sys.crDelta > 0 ? "+" : ""}${sys.crDelta}` : ""),
-          badges: formatTemplateSummary(sys, { hd: 1 }),
-          description: this._descriptionText(sys.description || doc.system?.description),
-          system: sys
-        };
-      })
+      .map((doc) => this._mapTemplateChoiceDoc(doc))
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  _mapTemplateChoiceDoc(doc, { hydrated = false } = {}) {
+    const sys = normalizeTemplateSystem(doc.system);
+    const worldHydrated = hydrated || Boolean(this._descriptionText(sys.description || doc.system?.description) || doc.system?.abilities);
+    return {
+      uuid: doc.uuid,
+      name: doc.name,
+      img: doc.img || "",
+      source: formatSourceLabel(sys.source || doc.system?.source, { uuid: doc.uuid }),
+      kind: sys.templateKind,
+      kindLabel: TEMPLATE_KINDS[sys.templateKind] || "Inherited",
+      levelAdjustment: sys.levelAdjustment || "",
+      crAdjustment: sys.crAdjustment || (sys.crDelta ? `${sys.crDelta > 0 ? "+" : ""}${sys.crDelta}` : ""),
+      badges: worldHydrated ? formatTemplateSummary(sys, { hd: 1 }) : [],
+      description: worldHydrated ? this._descriptionText(sys.description || doc.system?.description) : "",
+      system: sys,
+      hydrated: worldHydrated
+    };
+  }
+
+  async _hydrateTemplateChoice(uuid) {
+    const choice = this.templateChoices.find((row) => row.uuid === uuid);
+    if (!choice || choice.hydrated) return choice || null;
+    try {
+      const doc = await fromUuid(uuid);
+      if (doc) Object.assign(choice, this._mapTemplateChoiceDoc(doc, { hydrated: true }));
+      else choice.hydrated = true;
+    } catch {
+      choice.hydrated = true;
+    }
+    return choice;
   }
 
   async _loadDomainChoices() {
@@ -1612,24 +1652,43 @@ export class CharacterWizard extends BaseApplication {
     this._domainsLoaded = true;
     const docs = await loadDomainChoiceDocuments();
     this.domainChoices = docs
-      .map((doc) => {
-        const resolved = resolveDomainData(doc, characterSkillCatalog());
-        return {
-          uuid: doc.uuid,
-          name: doc.name,
-          source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
-          grantedPower: resolved.grantedPower || "",
-          bonusClassSkills: resolved.bonusClassSkills || [],
-          bonusSkillsLabel: (resolved.bonusClassSkills || [])
-            .map((k) => characterSkillCatalog()[k]?.label || k)
-            .join(", "),
-          description: this._descriptionText(doc.system?.description),
-          domainSpellRows: Object.entries(resolved.domainSpells || {})
-            .map(([level, name]) => ({ level, name }))
-            .sort((a, b) => Number(a.level) - Number(b.level))
-        };
-      })
+      .map((doc) => this._mapDomainChoiceDoc(doc))
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  _mapDomainChoiceDoc(doc) {
+    const mapped = domainChoiceFromDocument(doc, characterSkillCatalog());
+    return {
+      ...mapped,
+      source: formatSourceLabel(mapped.source, { uuid: mapped.uuid }),
+      bonusSkillsLabel: (mapped.bonusClassSkills || [])
+        .map((k) => characterSkillCatalog()[k]?.label || k)
+        .join(", "),
+      domainSpellRows: Object.entries(mapped.domainSpells || {})
+        .map(([level, name]) => ({ level, name }))
+        .sort((a, b) => Number(a.level) - Number(b.level))
+    };
+  }
+
+  async _hydrateDomainChoice(uuid) {
+    const choice = this.domainChoices.find((row) => row.uuid === uuid);
+    if (!choice) return null;
+    await hydrateDomainChoice(choice, characterSkillCatalog());
+    choice.bonusSkillsLabel = (choice.bonusClassSkills || [])
+      .map((k) => characterSkillCatalog()[k]?.label || k)
+      .join(", ");
+    choice.domainSpellRows = Object.entries(choice.domainSpells || {})
+      .map(([level, name]) => ({ level, name }))
+      .sort((a, b) => Number(a.level) - Number(b.level));
+    return choice;
+  }
+
+  async _hydrateSelectedDomainChoices() {
+    const uuids = [
+      ...(this.state.selectedDomainUuids || []),
+      ...(this.state.sacrificedDomains || []).map((entry) => entry?.uuid).filter(Boolean),
+    ];
+    await Promise.all(uuids.map((uuid) => this._hydrateDomainChoice(uuid)));
   }
 
   _domainMatchesSearch(domain, query) {
@@ -2824,6 +2883,8 @@ export class CharacterWizard extends BaseApplication {
           label: race.label,
           tag,
           source: race.source || "",
+          variantOf: race.variantOf || "",
+          isVariant: race.isVariant === true,
           isNonStandard: race.category === "nonstandard",
           isCustom: false,
           selected: key === this.state.basics.race,
@@ -2846,9 +2907,46 @@ export class CharacterWizard extends BaseApplication {
       });
     }
     const visible = showUnavailable ? list : list.filter((race) => race.available || race.selected);
-    const query = String(this.state.raceSearch || "").trim();
-    if (!query) return visible;
-    return visible.filter((race) => race.selected || raceChoiceMatchesSearch(race, query));
+    const selectedKeys = new Set(visible.filter((race) => race.selected).map((race) => race.key));
+    return groupRacesWithAlternates(visible, {
+      searchQuery: this.state.raceSearch || "",
+      expandedParents: this.state.expandedRaceParents || {},
+      activeKey: this.state.basics.race,
+      selectedKeys,
+    });
+  }
+
+  _activeRaceFamily(raceChoices) {
+    const currentKey = this.state.basics.race;
+    if (!currentKey || currentKey === "custom") return [];
+    const current = CTSDND35.races[currentKey];
+    if (!current) return [];
+    const parentName = current.isVariant ? String(current.variantOf || "").trim() : String(current.label || "").trim();
+    if (!parentName) return [];
+    const parentNameKey = parentName.toLowerCase();
+    const flat = [];
+    for (const race of raceChoices || []) {
+      flat.push(race);
+      for (const variant of race.variants || []) flat.push(variant);
+    }
+    const parent = flat.find((race) => !race.isVariant && String(race.label || "").trim().toLowerCase() === parentNameKey)
+      || Object.entries(CTSDND35.races).map(([key, race]) => ({ key, ...race })).find((race) => !race.isVariant && String(race.label || "").trim().toLowerCase() === parentNameKey);
+    const variants = Object.entries(CTSDND35.races)
+      .filter(([, race]) => race?.isVariant && String(race.variantOf || "").trim().toLowerCase() === parentNameKey)
+      .map(([key, race]) => ({ key, label: race.label, available: this._raceAvailability(race.label).ok }))
+      .sort((a, b) => String(a.label || "").localeCompare(String(b.label || "")));
+    if (!parent || !variants.length) return [];
+    const makeMember = (race, isParent) => ({
+      key: race.key,
+      label: isParent ? `Standard ${race.label}` : race.label,
+      isParent,
+      isActive: race.key === currentKey,
+      available: race.available !== false && this._raceAvailability(race.label).ok,
+    });
+    return [
+      makeMember(parent, true),
+      ...variants.map((variant) => makeMember(variant, false)),
+    ];
   }
 
   _filteredAlignmentChoices(showUnavailable) {
@@ -3434,7 +3532,7 @@ export class CharacterWizard extends BaseApplication {
       });
     });
 
-    html.find(".race-choice").click((ev) => {
+    html.find(".race-choice").click(async (ev) => {
       ev.preventDefault();
       const race = ev.currentTarget.dataset.race;
       if (!race) return;
@@ -3449,8 +3547,26 @@ export class CharacterWizard extends BaseApplication {
       if (!CTSDND35.races[race]) return;
       if (CTSDND35.races[race].category === "nonstandard" && !this._allowNonStandardRaces() && this.state.basics.race !== race) return;
       this.state.basics.race = race;
+      const expanded = { ...(this.state.expandedRaceParents || {}) };
+      const parentKey = CTSDND35.races[race].isVariant
+        ? Object.keys(CTSDND35.races).find((key) => String(CTSDND35.races[key]?.label || "").trim().toLowerCase() === String(CTSDND35.races[race].variantOf || "").trim().toLowerCase())
+        : race;
+      if (parentKey) expanded[parentKey] = true;
+      this.state.expandedRaceParents = expanded;
+      await hydrateRegisteredRace(race);
       this.state.basics.size = CTSDND35.races[race].size;
       this.state.bonusLanguages = [];
+      this.render();
+    });
+
+    html.find(".race-variant-toggle").click((ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const key = ev.currentTarget.dataset.parentRace || "";
+      if (!key) return;
+      const expanded = { ...(this.state.expandedRaceParents || {}) };
+      expanded[key] = !expanded[key];
+      this.state.expandedRaceParents = expanded;
       this.render();
     });
 
@@ -4189,6 +4305,7 @@ export class CharacterWizard extends BaseApplication {
     const boughtFeats = isLevel0 ? Math.max(0, Math.floor(Number(this.state.boughtFeats) || 0)) : 0;
     const allowGestalt = !isLevel0 && game.settings.get("cts-dnd-35", "enableGestalt");
     const isCustomRace = basics.race === "custom";
+    if (!isCustomRace) await hydrateRegisteredRace(basics.race);
     const raceDef = this._getActiveRaceDef();
     if (isCustomRace && !String(this.state.customRace?.label || "").trim()) {
       ui.notifications.warn("Enter a name for your custom race before finishing character creation.");

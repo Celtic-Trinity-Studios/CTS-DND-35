@@ -126,7 +126,16 @@ export function createDefaultItemSystem(type) {
     case "feat":
       return { description: "", featType: "General", prerequisites: "", selection: "", modifiers: {} };
     case "feature":
-      return { description: "", featureType: "class", classSource: "", source: "", modifiers: {} };
+      return {
+        description: "",
+        featureType: "class",
+        classSource: "",
+        source: "",
+        modifiers: {},
+        toggleable: false,
+        active: false,
+        concealment: 0,
+      };
     case "buff":
       return {
         description: "",

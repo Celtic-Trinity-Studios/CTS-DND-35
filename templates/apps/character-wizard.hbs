@@ -86,18 +86,50 @@
           <p class="notes">No races match this search.</p>
           {{/unless}}
           {{#each raceChoices as |race|}}
-          <button type="button" class="wizard-choice-button race-choice {{#if race.selected}}active{{/if}}{{#unless race.available}} is-unavailable{{/unless}}{{#if race.isCustom}} is-custom-race{{/if}}" data-race="{{race.key}}">
-            <span>{{race.label}}</span>
-            <span class="class-choice-tags">
-              {{#if race.tag}}<span class="wizard-source-tag">{{race.tag}}</span>{{/if}}
-              {{#unless race.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
-            </span>
-          </button>
+          <div class="class-choice-group">
+            <div class="wizard-choice-button race-choice {{#if race.selected}}active{{/if}}{{#unless race.available}} is-unavailable{{/unless}}{{#if race.isCustom}} is-custom-race{{/if}}" data-race="{{race.key}}">
+              <span>{{race.label}}</span>
+              <span class="class-choice-tags">
+                {{#if race.hasVariants}}
+                <button type="button" class="class-variant-toggle race-variant-toggle" data-parent-race="{{race.key}}" aria-expanded="{{#if race.expanded}}true{{else}}false{{/if}}" title="{{#if race.expanded}}Hide{{else}}Show{{/if}} {{race.variantCount}} alternate race{{#unless (cts-eq race.variantCount 1)}}s{{/unless}}">
+                  {{#if race.expanded}}▾{{else}}▸{{/if}} {{race.variantCount}} {{#if (cts-eq race.variantCount 1)}}alternate{{else}}alternates{{/if}}
+                </button>
+                {{/if}}
+                {{#if race.isOrphanVariant}}<span class="wizard-source-tag" title="Alternate of {{race.variantOf}}">Alternate: {{race.variantOf}}</span>{{/if}}
+                {{#if race.tag}}<span class="wizard-source-tag">{{race.tag}}</span>{{/if}}
+                {{#unless race.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
+              </span>
+            </div>
+            {{#if race.expanded}}
+            <div class="class-variant-children">
+              {{#each race.variants as |alt|}}
+              <div class="wizard-choice-button race-choice class-choice-variant {{#if alt.selected}}active{{/if}}{{#unless alt.available}} is-unavailable{{/unless}}" data-race="{{alt.key}}">
+                <span>{{alt.label}}</span>
+                <span class="class-choice-tags">
+                  <span class="wizard-source-tag" title="Alternate of {{race.label}}">Alternate</span>
+                  {{#if alt.tag}}<span class="wizard-source-tag">{{alt.tag}}</span>{{/if}}
+                  {{#unless alt.available}}<span class="wizard-class-tag wizard-class-tag-locked">Requirements</span>{{/unless}}
+                </span>
+              </div>
+              {{/each}}
+            </div>
+            {{/if}}
+          </div>
           {{/each}}
         </div>
         <div class="wizard-detail-column">
           <h4>{{activeRaceLabel}}</h4>
-          {{#if activeRaceSource}}<div class="wizard-detail-source">Source: {{activeRaceSource}}</div>{{/if}}
+          {{#if activeRaceParentName}}<div class="wizard-detail-source">Alternate of {{activeRaceParentName}}{{#if activeRaceSource}} · {{activeRaceSource}}{{/if}}</div>{{else if activeRaceSource}}<div class="wizard-detail-source">Source: {{activeRaceSource}}</div>{{/if}}
+          {{#if activeRaceFamily.length}}
+          <div class="wizard-subclass-strip" role="group" aria-label="Race and alternate races">
+            <span class="wizard-subclass-strip-label">Alternates:</span>
+            {{#each activeRaceFamily as |fam|}}
+            <button type="button" class="wizard-subclass-pill race-choice{{#if fam.isActive}} active{{/if}}{{#unless fam.available}} is-unavailable{{/unless}}" data-race="{{fam.key}}" title="{{fam.label}}{{#unless fam.available}} (Requirements not met){{/unless}}">
+              {{fam.label}}
+            </button>
+            {{/each}}
+          </div>
+          {{/if}}
           {{#unless activeRaceAvailable}}
           <div class="wizard-class-requirements wizard-class-requirements--unmet">
             <strong>Requirements not met</strong>

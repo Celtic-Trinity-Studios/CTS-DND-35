@@ -4,7 +4,7 @@
  */
 
 import { CTSDND35 } from "./config.mjs";
-import { registerCompendiumRaces } from "./compendium-races.mjs";
+import { hydrateRacesUsedByActors, registerCompendiumRaces } from "./compendium-races.mjs";
 import { registerImportedSkills } from "./imported-skills.mjs";
 import { registerImportedDeities } from "./deities.mjs";
 import { registerImportedSoulmelds } from "./special-classes.mjs";
@@ -14,6 +14,7 @@ export async function registerImportedContent() {
   CTSDND35.importedDeities ??= [];
   CTSDND35.importedSoulmelds ??= { incarnate: [], soulborn: [], totemist: [] };
   const races = await registerCompendiumRaces();
+  if (typeof game !== "undefined") await hydrateRacesUsedByActors(game.actors);
   const skills = await registerImportedSkills();
   const deities = await registerImportedDeities();
   const soulmelds = await registerImportedSoulmelds();

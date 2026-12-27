@@ -14,6 +14,7 @@ import { actorHasDomainSpellSlots, collectDomainSpellRows, getDomainAllowanceFor
 import { getClassFeatureGrants, hydrateClassSystem, normalizeClassSkillKeys } from "./progression-rules.mjs";
 import { resolveClassVariant } from "./srd-variant-classes.mjs";
 import { preparationForClass } from "./table-combat.mjs";
+import { featureIsOn, featureIsToggleable } from "./feature-toggles.mjs";
 import {
   findSoulmeld,
   specialClassKind,
@@ -168,6 +169,8 @@ export function buildClassTabEntries({
         _id: String(feat._id ?? feat.id ?? ""),
         name: String(feat.name || "Feature").trim() || "Feature",
         img: feat.img || "icons/svg/book.svg",
+        toggleable: feat.toggleable === true || featureIsToggleable(feat),
+        featureOn: feat.featureOn === true || (feat.featureOn !== false && featureIsOn(feat)),
       }));
 
     const ownedDomains = domainAllowance > 0

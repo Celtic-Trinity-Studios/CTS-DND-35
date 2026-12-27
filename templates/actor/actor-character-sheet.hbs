@@ -209,6 +209,7 @@
           {{#each items.racialFeatures}}
           <div class="cts-line item" data-item-id="{{this._id}}">
             <span class="item-name item-roll">{{this.name}}</span>
+            {{> "systems/cts-dnd-35/templates/actor/parts/actor-feature-toggle.hbs"}}
             <span class="cts-line-controls">
               {{#if @root.editable}}
               <a class="item-edit" title="Edit racial trait"><i class="fas fa-edit"></i></a>
@@ -227,6 +228,7 @@
           {{#each items.sheetFeatures}}
           <div class="cts-line item" data-item-id="{{this._id}}">
             <span class="item-name item-roll">{{this.name}}</span>
+            {{> "systems/cts-dnd-35/templates/actor/parts/actor-feature-toggle.hbs"}}
             <span class="cts-line-controls">
               {{#if @root.editable}}
               <a class="item-edit" title="Edit feature"><i class="fas fa-edit"></i></a>

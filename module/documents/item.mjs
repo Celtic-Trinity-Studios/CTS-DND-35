@@ -30,6 +30,7 @@ import {
 import { concealmentNote } from "../helpers/lighting.mjs";
 import { resolveItemLightSource } from "../helpers/light-sources.mjs";
 import { normalizeTemplateSystem, parseDrString } from "../helpers/creature-templates.mjs";
+import { featureIsToggleable } from "../helpers/feature-toggles.mjs";
 import { normalizeCustomClassSpells } from "../helpers/spell-list.mjs";
 import {
   invocationSpellItemData,
@@ -142,6 +143,16 @@ export class CTSDND35Item extends Item {
       systemData.modifiers ??= {};
       systemData.modifierTypes ??= {};
       systemData.bonusType ??= "";
+    }
+
+    if (itemData.type === "feature") {
+      systemData.toggleable = featureIsToggleable(itemData);
+      systemData.active = systemData.active === true || systemData.active === "true";
+      const storedConcealment = Number(systemData.concealment ?? systemData.modifiers?.concealment);
+      systemData.concealment = Number.isFinite(storedConcealment) ? Math.max(0, Math.min(100, Math.floor(storedConcealment))) : 0;
+      if (!systemData.concealment && systemData.toggleable && /^shadow blend$/i.test(String(itemData.name || "").trim())) {
+        systemData.concealment = 50;
+      }
     }
 
     if (itemData.type === "template") {

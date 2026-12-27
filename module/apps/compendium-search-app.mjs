@@ -167,6 +167,7 @@ export class CompendiumSearchApp extends BaseApplication {
     _loadingPromise = null;
     _loadError = false;
     invalidateCompendiumPackCache();
+    import("../helpers/compendium-races.mjs").then(({ invalidateRegisteredRaces }) => invalidateRegisteredRaces()).catch(() => {});
     const app = this._instance;
     if (refresh && app?.rendered) {
       app._ensureIndexLoaded();

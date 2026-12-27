@@ -240,6 +240,21 @@
         <label>Special Qualities</label>
         <textarea name="system.specialQualities" rows="2" placeholder="Summary of extra special attacks &amp; qualities">{{system.specialQualities}}</textarea>
       </div>
+      <h4>Granted Special Abilities</h4>
+      {{#if templateSpecialAbilityRows.length}}
+      <ol class="cts-tpl-special-abilities">
+        {{#each templateSpecialAbilityRows}}
+        <li>
+          <strong>{{this.name}}</strong>
+          {{#if this.toggleable}}<span class="notes"> — can be turned on or off</span>{{/if}}
+          {{#if this.concealment}}<span class="notes"> — {{this.concealment}}% concealment while on</span>{{/if}}
+        </li>
+        {{/each}}
+      </ol>
+      <p class="notes">Applying this template adds these as feature items. Toggleable abilities store on/off in <code>system.active</code>.</p>
+      {{else}}
+      <p class="notes">No granted special abilities. Import <code>system.specialAbilities</code> to add them.</p>
+      {{/if}}
       <p class="notes">Drag this template onto any Character or NPC sheet to preview and apply its adjustments. Applied values can be reverted at any time.</p>
     </div>
   </section>

@@ -9,6 +9,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.32.0] — 2026-12-27
+
+- The Character Wizard race list nests alternate races under the parent, the same way variant classes nest. Moon Elf and Wood Elf appear under Elf. Drow nests under Elf, duergar under Dwarf, and svirfneblin under Gnome.
+- Race and domain pickers list names first. The writeup, granted power, and domain spells load when you select that entry.
+- A feature can be marked as an ability that turns on or off. The Status tab and Features tab show On or Off. While the ability is on, its concealment applies, and its stored bonuses count.
+- Applying Shadow Creature adds Shadow Blend as a feature that starts off. Turning it on gives 50% concealment. Opening the sheet on a character that already has the template also adds Shadow Blend if it is missing. Re-import `docs/import-shadow-creature.json` to pick up the updated Shadow Blend feature.
+
 ## [0.31.0] — 2026-12-26
 
 - An applied creature template adds its skill bonuses while it remains on the character. The template sheet lists those bonuses. Shadow Creature grants +6 Move Silently.

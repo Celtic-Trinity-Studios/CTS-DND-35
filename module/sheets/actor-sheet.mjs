@@ -74,7 +74,7 @@ import { postManeuverChat } from "../helpers/combat-maneuvers.mjs";
 import { syncActorRacialTraits } from "../helpers/racial-traits.mjs";
 import { syncActorClassGrants } from "../helpers/class-grants.mjs";
 import { grantClassStartingGear } from "../helpers/class-starting-gear.mjs";
-import { registerCompendiumRaces } from "../helpers/compendium-races.mjs";
+import { hydrateRegisteredRace, registerCompendiumRaces } from "../helpers/compendium-races.mjs";
 import { canConvertActorType, promptConvertActorType } from "../helpers/actor-type.mjs";
 import { LEVEL_UP_STATUS_KEY } from "../helpers/status-effects.mjs";
 import {
@@ -85,7 +85,8 @@ import {
 } from "../helpers/skill-specialties.mjs";
 import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
-import { promptApplyTemplate, promptDeleteTemplate, repairActorTemplateLevelAdjustment, revertTemplateFromActor } from "../utils/apply-template.mjs";
+import { promptApplyTemplate, promptDeleteTemplate, repairActorTemplateLevelAdjustment, revertTemplateFromActor, grantAppliedTemplateSpellLikeAbilities } from "../utils/apply-template.mjs";
+import { featureIsOn, featureIsToggleable } from "../helpers/feature-toggles.mjs";
 import { buildClassXpTable, buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
@@ -187,12 +188,15 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     if (this.actor?.isOwner || game.user?.isGM) {
       try {
         await repairActorTemplateLevelAdjustment(this.actor);
+        const granted = await grantAppliedTemplateSpellLikeAbilities(this.actor);
+        if (granted?.length) this.actor.prepareData();
       } catch (err) {
         console.warn("CTS 3.5e SRD | Unable to repair template level adjustment.", err);
       }
       if (this.actor.type === "character") {
         try {
           await registerCompendiumRaces();
+          await hydrateRegisteredRace(this.actor.system?.details?.race);
           await syncActorRacialTraits(this.actor);
           await syncActorClassGrants(this.actor);
           await grantClassStartingGear(this.actor);
@@ -221,6 +225,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     // Organize items by type
     context.items = this._organizeItems(context);
+    context.toggleableFeatures = (context.items.features || []).filter((row) => row.toggleable);
     this._prepareInventoryContext(context);
 
     // Resolve each embedded faction against its canonical world Faction item so Gear % / name stay live,
@@ -584,6 +589,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         case "faction": items.factions.push(i); break;
         case "template": items.templates.push(i); break;
         case "feature":
+          i.toggleable = featureIsToggleable(item);
+          i.featureOn = featureIsOn(item);
           if (isDomainItem(i)) {
             i.domainData = resolveDomainData(i, characterSkillCatalog(this.actor.system?.skills));
             items.domains.push(i);
@@ -996,6 +1003,19 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       if (!item || item.type !== "buff") return;
       const cur = item.system?.active === true || item.system?.active === "true";
       await item.update({ "system.active": !cur });
+    });
+
+    html.on("click", ".cts-feature-toggle", async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!this.isEditable) return;
+      const li = $(ev.currentTarget).closest(".item");
+      const item = this.actor.items.get(li.data("item-id"));
+      if (!item || item.type !== "feature" || !featureIsToggleable(item)) return;
+      await item.update({
+        "system.toggleable": true,
+        "system.active": !featureIsOn(item),
+      });
     });
 
     // Rollable item

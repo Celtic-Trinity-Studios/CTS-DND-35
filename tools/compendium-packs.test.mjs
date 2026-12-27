@@ -26,7 +26,10 @@ import {
   UNKNOWN_CLASS_SOURCE_BOOK,
   WIZARD_CLASS_INDEX_FIELDS,
   WIZARD_FEAT_INDEX_FIELDS,
+  WIZARD_FEATURE_INDEX_FIELDS,
+  WIZARD_RACE_INDEX_FIELDS,
   WIZARD_SPELL_INDEX_FIELDS,
+  WIZARD_TEMPLATE_INDEX_FIELDS,
 } from "../module/helpers/compendium-packs.mjs";
 
 function makePack({ collection, type = "Item", packageType = "system", packageName = "cts-dnd-35", system = "cts-dnd-35", visible = true, label = "", docs = [] }) {
@@ -765,6 +768,9 @@ test("wizard feat and spell lists skip writeup hydration after a large import", 
   assert.equal(WIZARD_FEAT_INDEX_FIELDS.includes("system.description"), false);
   assert.equal(WIZARD_SPELL_INDEX_FIELDS.includes("system.description"), false);
   assert.equal(WIZARD_CLASS_INDEX_FIELDS.includes("system.description"), false);
+  assert.equal(WIZARD_RACE_INDEX_FIELDS.includes("system.description"), false);
+  assert.equal(WIZARD_FEATURE_INDEX_FIELDS.includes("system.description"), false);
+  assert.equal(WIZARD_TEMPLATE_INDEX_FIELDS.includes("system.description"), false);
 
   const srdDocs = [];
   const importedDocs = [];

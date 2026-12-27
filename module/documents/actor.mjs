@@ -75,6 +75,7 @@ import {
   turningProfile,
 } from "../helpers/table-combat.mjs";
 import { collectActorItemBonuses } from "../helpers/item-bonuses.mjs";
+import { concealmentFromActiveFeatures } from "../helpers/feature-toggles.mjs";
 import { templateSkillBonuses } from "../helpers/creature-templates.mjs";
 import { applyItemChangeBonuses, collectItemChangeBonuses } from "../helpers/item-changes.mjs";
 
@@ -328,7 +329,10 @@ export class CTSDND35Actor extends Actor {
         systemData.attributes.energy.vulnerable[key] === true ||
         systemData.attributes.energy.vulnerable[key] === "true";
     }
-    combat.concealment = Math.max(0, Math.floor(Number(combat.concealment) || 0));
+    const storedConcealment = this._source?.system?.attributes?.combat?.concealment ?? combat.concealment;
+    combat.concealmentBase = Math.max(0, Math.floor(Number(storedConcealment) || 0));
+    combat.concealmentFromFeatures = concealmentFromActiveFeatures(this.items);
+    combat.concealment = Math.max(combat.concealmentBase, combat.concealmentFromFeatures);
     systemData.attributes.turning ??= {};
     systemData.attributes.turning.expended ??= 0;
 

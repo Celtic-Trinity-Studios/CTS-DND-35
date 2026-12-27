@@ -53,6 +53,23 @@
   </div>
 </section>
 
+{{#if toggleableFeatures.length}}
+<section class="cts-panel-block cts-status-abilities">
+  <h3><i class="fas fa-toggle-on"></i> Special abilities</h3>
+  <p class="cts-tab-hint">These abilities are stored on the feature. Click On or Off to use the same <code>system.active</code> flag the feature sheet saves.</p>
+  {{#each toggleableFeatures}}
+  <div class="cts-line item" data-item-id="{{this._id}}">
+    <img class="item-img" src="{{this.img}}" alt="" />
+    <span class="item-name item-roll flex-grow">{{this.name}}</span>
+    {{> "systems/cts-dnd-35/templates/actor/parts/actor-feature-toggle.hbs"}}
+    <span class="cts-line-controls">
+      <a class="item-edit" title="Edit"><i class="fas fa-edit"></i></a>
+    </span>
+  </div>
+  {{/each}}
+</section>
+{{/if}}
+
 <section class="cts-panel-block cts-status-buffs">
   <h3><i class="fas fa-bolt"></i> Buffs &amp; effects (items)</h3>
   <p class="cts-tab-hint cts-status-buffs-hint">Drag <strong>Buff</strong> or <strong>Spell</strong> items (from Compendium Search, compendia, or Items) directly onto this box to add them as active buffs. Dropping a spell anywhere else on the sheet adds it to the actor's <strong>Spells</strong> list.</p>

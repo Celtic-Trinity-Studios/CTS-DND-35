@@ -2,7 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { CTSDND35 } from "../module/helpers/config.mjs";
-import { raceChoiceMatchesSearch } from "../module/helpers/compendium-races.mjs";
+import {
+  annotateRaceParents,
+  groupRacesWithAlternates,
+  inferRaceParent,
+  raceChoiceMatchesSearch,
+  raceDefinitionFromDocument,
+  registerRaceDocuments,
+} from "../module/helpers/compendium-races.mjs";
 import {
   detectSpellTouchAttack,
   parseSpellRangeFt,
@@ -71,4 +78,71 @@ test("raceChoiceMatchesSearch filters wizard race rows by label, source, and tag
   assert.equal(raceChoiceMatchesSearch(halfGiant, "xph"), true);
   assert.equal(raceChoiceMatchesSearch(halfGiant, "la +1"), true);
   assert.equal(raceChoiceMatchesSearch(halfGiant, "elf"), false);
+});
+
+test("alternate races nest under their parent the same way variant classes do", () => {
+  const parents = new Map([
+    ["elf", "Elf"],
+    ["half-elf", "Half-Elf"],
+    ["dwarf", "Dwarf"],
+    ["half-orc", "Half-Orc"],
+    ["orc", "Orc"],
+  ]);
+  assert.equal(inferRaceParent("Moon Elf", parents), "Elf");
+  assert.equal(inferRaceParent("Wood Elf", parents), "Elf");
+  assert.equal(inferRaceParent("Half-Elf", parents), "");
+  assert.equal(inferRaceParent("Half-moon elf", parents), "Half-Elf");
+  assert.equal(inferRaceParent("Drow", parents), "Elf");
+  assert.equal(inferRaceParent("Gold Dwarf", parents), "Dwarf");
+  assert.equal(inferRaceParent("Scablands Half-Orc", parents), "Half-Orc");
+
+  const grouped = groupRacesWithAlternates([
+    { key: "elf", label: "Elf", isVariant: false, variantOf: "" },
+    { key: "pack-moon-elf", label: "Moon Elf", isVariant: true, variantOf: "Elf" },
+    { key: "pack-wood-elf", label: "Wood Elf", isVariant: true, variantOf: "Elf" },
+    { key: "dwarf", label: "Dwarf", isVariant: false, variantOf: "" },
+  ]);
+  assert.deepEqual(grouped.map((row) => row.label), ["Elf", "Dwarf"]);
+  const elf = grouped.find((row) => row.label === "Elf");
+  assert.equal(elf.hasVariants, true);
+  assert.deepEqual(elf.variants.map((row) => row.label), ["Moon Elf", "Wood Elf"]);
+
+  const searched = groupRacesWithAlternates([
+    { key: "elf", label: "Elf", isVariant: false, variantOf: "" },
+    { key: "pack-moon-elf", label: "Moon Elf", isVariant: true, variantOf: "Elf" },
+    { key: "dwarf", label: "Dwarf", isVariant: false, variantOf: "" },
+  ], { searchQuery: "moon" });
+  assert.deepEqual(searched.map((row) => row.label), ["Elf"]);
+  assert.equal(searched[0].expanded, true);
+});
+
+test("a race list stub stays unloaded until the writeup is registered", () => {
+  const stub = raceDefinitionFromDocument({
+    name: "Moon Elf",
+    type: "race",
+    uuid: "pack.moon",
+    system: { size: "med", speed: 30, description: "<p>+2 Dexterity. Racial Traits</p>", abilities: {} },
+  }, { listOnly: true });
+  assert.equal(stub.description, "");
+  assert.equal(stub.hydrated, false);
+  assert.equal(stub.abilities.dex, undefined);
+
+  const before = { ...CTSDND35.races };
+  try {
+    registerRaceDocuments([{
+      name: "Moon Elf",
+      type: "race",
+      uuid: "pack.moon",
+      system: { size: "med", speed: 30, abilities: { dex: 2 } },
+    }], { listOnly: true });
+    annotateRaceParents();
+    const registered = Object.values(CTSDND35.races).find((race) => race.label === "Moon Elf");
+    assert.equal(registered.variantOf, "Elf");
+    assert.equal(registered.hydrated, false);
+  } finally {
+    for (const key of Object.keys(CTSDND35.races)) {
+      if (!(key in before)) delete CTSDND35.races[key];
+    }
+    annotateRaceParents();
+  }
 });

@@ -41,6 +41,7 @@ import {
   FLY_MANEUVERABILITIES,
   TEMPLATE_KINDS,
   normalizeTemplateSystem,
+  templateSpecialAbilities,
 } from "../helpers/creature-templates.mjs";
 import { promptApplyTemplate, revertTemplateFromActor } from "../utils/apply-template.mjs";
 import {
@@ -201,6 +202,7 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
         label: skillCatalog[key]?.label || CTSDND35.skills?.[key]?.label || key,
         amount,
       }));
+      context.templateSpecialAbilityRows = templateSpecialAbilities(this.item);
       context.isEmbeddedTemplate = Boolean(this.item.parent?.documentName === "Actor");
       context.parentActorName = this.item.parent?.name || "";
     } else if (this.item.type === "faction") {
@@ -283,6 +285,15 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
 
   /** @override */
   async _updateObject(event, formData) {
+    if (this.item.type === "feature") {
+      for (const key of ["system.toggleable", "system.active"]) {
+        if (!foundry.utils.hasProperty(formData, key) && !(key in formData)) continue;
+        const raw = foundry.utils.getProperty(formData, key) ?? formData[key];
+        const flag = raw === true || raw === "true";
+        formData[key] = flag;
+        foundry.utils.setProperty(formData, key, flag);
+      }
+    }
     if (this.item.type === "equipment" || this.item.type === "weapon") {
       const enabled = foundry.utils.getProperty(formData, "system.lightSource.enabled")
         ?? formData["system.lightSource.enabled"];

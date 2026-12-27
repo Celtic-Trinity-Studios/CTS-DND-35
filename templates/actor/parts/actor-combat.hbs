@@ -233,7 +233,10 @@
   </div>
   <div class="form-group">
     <label>Concealment %</label>
-    <input type="number" name="system.attributes.combat.concealment" value="{{system.attributes.combat.concealment}}" min="0" max="100" step="1" title="20 or 50. The attack chat rolls 1d100." />
+    <input type="number" name="system.attributes.combat.concealment" value="{{system.attributes.combat.concealmentBase}}" min="0" max="100" step="1" title="20 or 50. The attack chat rolls 1d100." />
+    {{#if system.attributes.combat.concealmentFromFeatures}}
+    <span class="notes" title="From a special ability that is turned on">Ability {{system.attributes.combat.concealment}}%</span>
+    {{/if}}
   </div>
   <div class="form-group">
     <label>Cast defensively</label>

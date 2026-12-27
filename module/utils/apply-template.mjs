@@ -7,6 +7,7 @@ import {
   buildTemplateApplication,
   buildTemplateRevert,
   normalizeTemplateSystem,
+  templateSpecialAbilities,
   templateSpellLikeAbilities,
 } from "../helpers/creature-templates.mjs";
 import { xpRequiredForCurve } from "../helpers/house-rules.mjs";
@@ -51,6 +52,7 @@ export async function applyTemplateToActor(actor, templateItem, { rename = true,
   if (applyStats) {
     await raiseCharacterXpToEclFloor(actor, templateItem);
     await grantTemplateSpellLikeAbilities(actor, templateItem);
+    await grantTemplateSpecialAbilities(actor, templateItem);
   }
 
   const msg = changes.length
@@ -149,6 +151,23 @@ export async function repairAllCharacterTemplateLevelAdjustments() {
   }
 }
 
+const templateGrantLocks = new WeakMap();
+
+async function withTemplateGrantLock(actor, work) {
+  const previous = templateGrantLocks.get(actor) ?? Promise.resolve();
+  let release = () => {};
+  const current = new Promise((resolve) => {
+    release = resolve;
+  });
+  templateGrantLocks.set(actor, previous.then(() => current));
+  await previous;
+  try {
+    return await work();
+  } finally {
+    release();
+  }
+}
+
 function templateSpellLikeEntries(templateItem) {
   return templateSpellLikeAbilities(templateItem);
 }
@@ -189,18 +208,20 @@ function spellLikeItemData(entry, templateItem) {
  */
 export async function grantTemplateSpellLikeAbilities(actor, templateItem) {
   if (!actor || !templateItem) return [];
-  const entries = templateSpellLikeEntries(templateItem);
-  if (!entries.length) return [];
-  const owned = new Set(
-    [...(actor.items ?? [])]
-      .filter((item) => item.type === "spell")
-      .map((item) => String(item.name || "").trim().toLowerCase()),
-  );
-  const create = entries
-    .filter((entry) => !owned.has(String(entry.name || "").trim().toLowerCase()))
-    .map((entry) => spellLikeItemData(entry, templateItem));
-  if (!create.length) return [];
-  return actor.createEmbeddedDocuments("Item", create);
+  return withTemplateGrantLock(actor, async () => {
+    const entries = templateSpellLikeEntries(templateItem);
+    if (!entries.length) return [];
+    const owned = new Set(
+      [...(actor.items ?? [])]
+        .filter((item) => item.type === "spell")
+        .map((item) => String(item.name || "").trim().toLowerCase()),
+    );
+    const create = entries
+      .filter((entry) => !owned.has(String(entry.name || "").trim().toLowerCase()))
+      .map((entry) => spellLikeItemData(entry, templateItem));
+    if (!create.length) return [];
+    return actor.createEmbeddedDocuments("Item", create);
+  });
 }
 
 /**
@@ -215,6 +236,70 @@ export async function grantAppliedTemplateSpellLikeAbilities(actor) {
     const applied = item.system?.applied === true || item.system?.applied === "true";
     if (!applied) continue;
     created.push(...(await grantTemplateSpellLikeAbilities(actor, item)));
+    created.push(...(await grantTemplateSpecialAbilities(actor, item)));
+  }
+  return created;
+}
+
+function specialAbilityItemData(entry, templateItem) {
+  const name = String(entry.name || "").trim();
+  const toggleable = entry.toggleable === true || entry.toggleable === "true";
+  return {
+    name,
+    type: "feature",
+    img: "icons/svg/aura.svg",
+    system: {
+      description: String(entry.description || ""),
+      featureType: String(entry.featureType || "template"),
+      classSource: templateItem?.name || "",
+      source: String(templateItem?.system?.source || ""),
+      toggleable,
+      active: toggleable ? (entry.active === true || entry.active === "true") : false,
+      concealment: Math.max(0, Math.min(100, Math.floor(Number(entry.concealment) || 0))),
+      modifiers: entry.modifiers && typeof entry.modifiers === "object" ? { ...entry.modifiers } : {},
+    },
+    flags: {
+      "cts-dnd-35": {
+        templateSource: templateItem?.id || "",
+        templateName: templateItem?.name || "",
+        templateSpecialAbility: true,
+      },
+    },
+  };
+}
+
+/**
+ * Put an applied template's special abilities on the actor as feature items.
+ * Toggleable abilities keep `system.active` so the sheet can turn them on and off.
+ * @param {Actor} actor
+ * @param {Item} templateItem
+ */
+export async function grantTemplateSpecialAbilities(actor, templateItem) {
+  if (!actor || !templateItem) return [];
+  return withTemplateGrantLock(actor, async () => {
+    const entries = templateSpecialAbilities(templateItem);
+    if (!entries.length) return [];
+    const owned = new Set(
+      [...(actor.items ?? [])]
+        .filter((item) => item.type === "feature")
+        .map((item) => String(item.name || "").trim().toLowerCase()),
+    );
+    const create = entries
+      .filter((entry) => !owned.has(String(entry.name || "").trim().toLowerCase()))
+      .map((entry) => specialAbilityItemData(entry, templateItem));
+    if (!create.length) return [];
+    return actor.createEmbeddedDocuments("Item", create);
+  });
+}
+
+export async function grantAppliedTemplateSpecialAbilities(actor) {
+  if (!actor?.isOwner && !game.user?.isGM) return [];
+  const created = [];
+  for (const item of actor.items ?? []) {
+    if (item?.type !== "template") continue;
+    const applied = item.system?.applied === true || item.system?.applied === "true";
+    if (!applied) continue;
+    created.push(...(await grantTemplateSpecialAbilities(actor, item)));
   }
   return created;
 }
@@ -222,6 +307,13 @@ export async function grantAppliedTemplateSpellLikeAbilities(actor) {
 async function removeTemplateSpellLikeAbilities(actor, templateItem) {
   const ids = [...(actor.items ?? [])]
     .filter((item) => item.type === "spell" && item.flags?.["cts-dnd-35"]?.templateSource === templateItem.id)
+    .map((item) => item.id);
+  if (ids.length) await actor.deleteEmbeddedDocuments("Item", ids);
+}
+
+async function removeTemplateSpecialAbilities(actor, templateItem) {
+  const ids = [...(actor.items ?? [])]
+    .filter((item) => item.type === "feature" && item.flags?.["cts-dnd-35"]?.templateSource === templateItem.id && item.flags?.["cts-dnd-35"]?.templateSpecialAbility === true)
     .map((item) => item.id);
   if (ids.length) await actor.deleteEmbeddedDocuments("Item", ids);
 }
@@ -241,12 +333,18 @@ export async function revertTemplateFromActor(actor, templateItem) {
   const actorData = typeof actor.toObject === "function" ? actor.toObject() : actor;
   const { updates, changes } = buildTemplateRevert(actorData, templateItem);
 
+  // Clear applied first so an open sheet cannot grant the abilities again
+  // while the snapshot is being restored.
+  await templateItem.update({
+    "system.applied": false,
+    "system.snapshot": templateItem.system?.snapshot ?? null,
+  });
   if (Object.keys(updates).length) {
     await actor.update(updates);
   }
   await removeTemplateSpellLikeAbilities(actor, templateItem);
+  await removeTemplateSpecialAbilities(actor, templateItem);
   await templateItem.update({
-    "system.applied": false,
     "system.snapshot": null,
   });
 
@@ -296,6 +394,7 @@ export async function promptApplyTemplate(actor, templateItem) {
       </div>
       <h4>Planned Changes</h4>
       ${changeItems}
+      ${templateSpecialAbilities(templateItem).length ? `<p class="notes">Also grants: ${templateSpecialAbilities(templateItem).map((row) => escapeHtml(row.name) + (row.toggleable ? " (can be turned on or off)" : "")).join(", ")}.</p>` : ""}
       ${warningItems}
       <p class="notes">Previous values are saved on the template item so you can revert later.</p>
     </form>

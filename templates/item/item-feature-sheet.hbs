@@ -30,6 +30,26 @@
         <label>Source</label>
         <input type="text" name="system.source" value="{{system.source}}" />
       </div>
+      <div class="form-group">
+        <label>Can be turned on or off</label>
+        <select name="system.toggleable">
+          <option value="false" {{#unless system.toggleable}}selected{{/unless}}>Always on</option>
+          <option value="true" {{#if system.toggleable}}selected{{/if}}>Can be turned on or off</option>
+        </select>
+      </div>
+      {{#if system.toggleable}}
+      <div class="form-group">
+        <label>Currently</label>
+        <select name="system.active">
+          <option value="false" {{#unless system.active}}selected{{/unless}}>Off</option>
+          <option value="true" {{#if system.active}}selected{{/if}}>On</option>
+        </select>
+      </div>
+      {{/if}}
+      <div class="form-group">
+        <label>Concealment while on (%)</label>
+        <input type="number" name="system.concealment" value="{{system.concealment}}" min="0" max="100" step="1" title="Used while this ability is on. Shadow Blend is 50." />
+      </div>
       {{#if isDomainFeature}}
       <div class="cts-domain-details" style="margin-top:10px; padding-top:8px; border-top:1px solid var(--cts-border, #444);">
         <h4><i class="fas fa-sun"></i> Cleric Domain Details</h4>

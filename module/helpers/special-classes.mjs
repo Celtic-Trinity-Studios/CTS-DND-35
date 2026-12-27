@@ -316,6 +316,7 @@ export function parseInvocationLabel(name) {
 export function isInvocationFeature(item) {
   if (!item) return false;
   if (parseInvocationLabel(item.name)) return true;
+  if (String(item.system?.featureType || item.featureType || "").trim().toLowerCase() === "invocation") return true;
   const blob = `${item.name || ""} ${item.system?.classSource || ""} ${item.system?.description || ""}`;
   return /\binvocation\b/i.test(blob) && /\b(least|lesser|greater|dark)\b/i.test(blob);
 }
