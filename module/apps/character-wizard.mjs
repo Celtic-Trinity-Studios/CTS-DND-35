@@ -921,6 +921,7 @@ export class CharacterWizard extends BaseApplication {
       })
       .filter(Boolean);
     const active = onFeatStep ? context.featChoices.find((f) => f.uuid === this.state.activeFeatUuid) : null;
+    if (active) await this._hydrateChoiceDescription(this.featChoices, active.uuid);
     context.activeFeat = active ?? null;
 
     const baseSpeed = Number(currentRace.speed) || 30;
@@ -1054,6 +1055,10 @@ export class CharacterWizard extends BaseApplication {
         this.spellChoices.find((s) => s.uuid === this.state.activeSpellUuid) ||
         null
       : null;
+    if (context.activeSpell) {
+      await this._hydrateChoiceDescription(this.spellChoices, context.activeSpell.uuid);
+      context.activeSpell = this.spellChoices.find((s) => s.uuid === context.activeSpell.uuid) || context.activeSpell;
+    }
     context.selectedSpells = this.state.selectedSpellUuids
       .map((uuid) => allowedSpellMap.get(uuid) || this.spellChoices.find((s) => s.uuid === uuid))
       .filter(Boolean);
@@ -1399,6 +1404,18 @@ export class CharacterWizard extends BaseApplication {
     if (typeof value === "string") return value;
     if (!value || typeof value !== "object") return "";
     return String(value.value ?? value.content ?? value.html ?? value.text ?? "");
+  }
+
+  async _hydrateChoiceDescription(list, uuid) {
+    const choice = (list || []).find((row) => row?.uuid === uuid);
+    if (!choice || choice.description) return choice || null;
+    try {
+      const doc = await fromUuid(uuid);
+      choice.description = this._descriptionText(doc?.system?.description);
+    } catch {
+      choice.description = "";
+    }
+    return choice;
   }
 
   _spellcastingTypeFromChoiceDoc(doc) {

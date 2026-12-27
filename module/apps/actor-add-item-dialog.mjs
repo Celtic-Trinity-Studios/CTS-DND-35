@@ -3,7 +3,14 @@
  * Requirement failures are shown; the GM can still add the item.
  */
 
-import { getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
+import {
+  getCompendiumItemChoiceDocs,
+  getCompendiumItemDocuments,
+  WIZARD_CLASS_INDEX_FIELDS,
+  WIZARD_FEAT_INDEX_FIELDS,
+  WIZARD_FEATURE_INDEX_FIELDS,
+  WIZARD_SPELL_INDEX_FIELDS,
+} from "../helpers/compendium-packs.mjs";
 import {
   appendMissingClassWeapons,
   buildClassWeaponItem,
@@ -105,11 +112,26 @@ export class ActorAddItemDialog extends BaseApplication {
     const cfg = KIND_CONFIG[this.kind];
     const docs = [];
     const seen = new Set();
+    const choiceFields = this.kind === "feat" || this.kind === "flaw"
+      ? WIZARD_FEAT_INDEX_FIELDS
+      : this.kind === "class"
+        ? WIZARD_CLASS_INDEX_FIELDS
+        : this.kind === "spell"
+          ? WIZARD_SPELL_INDEX_FIELDS
+          : this.kind === "feature" || this.kind === "domain"
+            ? WIZARD_FEATURE_INDEX_FIELDS
+            : [];
     for (const itemType of cfg.itemTypes) {
-      const packDocs = await getCompendiumItemDocuments(game.packs, {
-        itemType,
-        preferredIds: cfg.preferredIds,
-      });
+      const packDocs = this.kind === "gear"
+        ? await getCompendiumItemDocuments(game.packs, {
+          itemType,
+          preferredIds: cfg.preferredIds,
+        })
+        : await getCompendiumItemChoiceDocs(game.packs, {
+          itemType,
+          preferredIds: cfg.preferredIds,
+          fields: choiceFields,
+        });
       const worldDocs = Array.from(game.items ?? []).filter((doc) => doc.type === itemType);
       for (const doc of [...packDocs, ...worldDocs]) {
         const key = `${doc.type}:${String(doc.name || "").trim().toLowerCase()}`;

@@ -162,6 +162,11 @@ export class CompendiumSearchApp extends BaseApplication {
     _loadingPromise = null;
     _loadError = false;
     invalidateCompendiumPackCache();
+    const app = this._instance;
+    if (app?.rendered) {
+      app._renderLoading();
+      app._ensureIndexLoaded();
+    }
   }
 
   static async loadIndex({ force = false } = {}) {
@@ -389,10 +394,24 @@ export class CompendiumSearchApp extends BaseApplication {
       this._updateResults();
     } else {
       this._renderLoading();
-      CompendiumSearchApp.loadIndex().then(() => {
-        if (this.rendered) this._updateResults();
-      });
+      this._ensureIndexLoaded();
     }
+  }
+
+  _ensureIndexLoaded() {
+    const gen = _loadGeneration;
+    CompendiumSearchApp.loadIndex().then(() => {
+      if (!this.rendered) return;
+      if (!_cachedIndex && !_loadError) {
+        if (gen !== _loadGeneration) this._ensureIndexLoaded();
+        else {
+          _loadError = true;
+          this._updateResults();
+        }
+        return;
+      }
+      this._updateResults();
+    });
   }
 
   async close(options) {

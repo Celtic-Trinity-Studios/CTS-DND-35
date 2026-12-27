@@ -24,6 +24,8 @@ import {
   normalizeClassBookFilter,
   UNKNOWN_CLASS_SOURCE_BOOK,
   WIZARD_CLASS_INDEX_FIELDS,
+  WIZARD_FEAT_INDEX_FIELDS,
+  WIZARD_SPELL_INDEX_FIELDS,
 } from "../module/helpers/compendium-packs.mjs";
 
 function makePack({ collection, type = "Item", packageType = "system", packageName = "cts-dnd-35", system = "cts-dnd-35", visible = true, label = "", docs = [] }) {
@@ -745,4 +747,71 @@ test("a 3.5 feat copy wins over a 3.0 reprint of the same name", async () => {
     { type: "feat", system: { source: "Epic Level Handbook", description: "<p>3.0</p>" } },
     { type: "feat", system: { source: "Player's Handbook v.3.5", description: "<p>3.5</p>" } },
   ).system.source, "Player's Handbook v.3.5");
+});
+
+test("wizard feat and spell lists skip writeup hydration after a large import", async () => {
+  assert.equal(WIZARD_FEAT_INDEX_FIELDS.includes("system.description"), false);
+  assert.equal(WIZARD_SPELL_INDEX_FIELDS.includes("system.description"), false);
+
+  const srdDocs = [];
+  const importedDocs = [];
+  for (let i = 0; i < 120; i++) {
+    srdDocs.push({
+      _id: `srd-feat-${i}`,
+      name: `Feat ${i}`,
+      type: "feat",
+      uuid: `srd-feat-${i}`,
+      system: { source: "SRD 3.5 Feats", featType: "general", description: `<p>SRD feat ${i}.</p>`, prerequisites: "None" },
+    });
+    importedDocs.push({
+      _id: `imp-feat-${i}`,
+      name: `Feat ${i}`,
+      type: "feat",
+      uuid: `imp-feat-${i}`,
+      system: { source: "Player's Handbook v.3.5", featType: "Fighter Bonus Feat, General", description: `<p>Imported feat ${i}.</p>`, prerequisites: "None" },
+    });
+  }
+  importedDocs.push({
+    _id: "ic-35",
+    name: "Improved Critical",
+    type: "feat",
+    uuid: "ic-35",
+    system: {
+      source: "Player's Handbook v.3.5",
+      featType: "Fighter Bonus Feat, General",
+      description: "<p>Improved Critical.</p>",
+      prerequisites: "base attack bonus +8, Proficient with weapon",
+    },
+  });
+  importedDocs.push({
+    _id: "itwf-35",
+    name: "Improved Two-Weapon Fighting",
+    type: "feat",
+    uuid: "itwf-35",
+    system: {
+      source: "Player's Handbook v.3.5",
+      featType: "Fighter Bonus Feat, General",
+      description: "<p>Improved Two-Weapon Fighting.</p>",
+      prerequisites: "DEX 17, base attack bonus +6",
+    },
+  });
+
+  const srdFeats = makePack({ collection: "cts-dnd-35.srd-feats", docs: srdDocs });
+  const importedFeats = makePack({
+    collection: "world.cts-35e-item-feat",
+    packageType: "world",
+    packageName: "world",
+    docs: importedDocs,
+  });
+
+  const rows = await getCompendiumItemChoiceDocs([importedFeats, srdFeats], {
+    itemType: "feat",
+    preferredIds: ["cts-dnd-35.srd-feats"],
+    fields: WIZARD_FEAT_INDEX_FIELDS,
+  });
+  assert.equal(importedFeats.getDocumentsCalls, 0);
+  assert.equal(srdFeats.getDocumentsCalls, 0);
+  assert.equal(rows.find((row) => row.name === "Improved Critical")?.uuid, "ic-35");
+  assert.equal(rows.find((row) => row.name === "Improved Two-Weapon Fighting")?.uuid, "itwf-35");
+  assert.equal(rows.find((row) => row.name === "Feat 0")?.system?.source, "Player's Handbook v.3.5");
 });

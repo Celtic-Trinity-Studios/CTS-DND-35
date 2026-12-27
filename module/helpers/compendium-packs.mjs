@@ -22,7 +22,6 @@ export const WIZARD_CLASS_INDEX_FIELDS = [
   "system.classType",
   "system.isVariant",
   "system.variantOf",
-  "system.description",
   "system.startingGold",
   "system.skillRanksPerLevel",
   "system.classSkills",
@@ -30,13 +29,13 @@ export const WIZARD_CLASS_INDEX_FIELDS = [
   "system.requirements",
   "system.spellcasting.domainSlots",
   "system.spellcasting.type",
+  "system.description",
 ];
 
 /** Index fields for feat / flaw pickers. */
 export const WIZARD_FEAT_INDEX_FIELDS = [
   "system.source",
   "system.featType",
-  "system.description",
   "system.prerequisites",
 ];
 
@@ -45,16 +44,15 @@ export const WIZARD_SPELL_INDEX_FIELDS = [
   "system.source",
   "system.spellLevel",
   "system.classLevels",
-  "system.description",
 ];
 
 /** Index fields used to detect warlock-style invocation features without hydrating every feature. */
 export const WIZARD_FEATURE_INDEX_FIELDS = [
   "system.source",
-  "system.description",
   "system.classSource",
   "system.spellLevel",
   "system.featureType",
+  "system.description",
 ];
 
 function carryClassVariantLink(winner, rows) {
@@ -328,6 +326,20 @@ function indexFieldsKey(fields) {
   return [...new Set((fields || []).filter(Boolean))].sort().join(",");
 }
 
+const PACK_INDEX_TIMEOUT_MS = 120000;
+const RULES_TEXT_COLLISION_LIMIT = 200;
+
+function withPackIndexTimeout(promise, pack) {
+  let timer = 0;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const id = packCollectionId(pack) || "unknown";
+      reject(new Error(`Timed out indexing ${id}`));
+    }, PACK_INDEX_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 async function getCachedPackIndex(pack, fields) {
   if (!pack || typeof pack.getIndex !== "function") return [];
   let cached = packIndexCache.get(pack);
@@ -337,7 +349,10 @@ async function getCachedPackIndex(pack, fields) {
   }
   const key = indexFieldsKey(fields);
   if (!cached.byKey.has(key)) {
-    const pending = Promise.resolve(pack.getIndex({ fields: [...new Set(fields)] }))
+    const pending = withPackIndexTimeout(
+      Promise.resolve(pack.getIndex({ fields: [...new Set(fields)] })),
+      pack
+    )
       .then((index) => index ?? [])
       .catch((err) => {
         cached.byKey.delete(key);
@@ -605,7 +620,11 @@ export async function getCompendiumItemIndex(
   for (const rows of candidates.values()) {
     if (rows.length > 1) collisions.push(...rows);
   }
-  if (collisions.length) await attachRulesText(collisions);
+  // A full import duplicates thousands of names. Hydrating every collision
+  // leaves the Character Wizard and feat pickers waiting on document loads.
+  if (collisions.length && collisions.length <= RULES_TEXT_COLLISION_LIMIT) {
+    await attachRulesText(collisions);
+  }
 
   for (const rows of candidates.values()) {
     let winner = null;
@@ -1083,7 +1102,7 @@ export async function getCompendiumSearchIndex(
   // document just to compare writeups leaves search stuck on "Indexing".
   // Pack order already prefers the imported copy; only compare writeups when
   // the collision set is small enough to load quickly.
-  if (needRules.length && needRules.length <= 200) await attachRulesText(needRules);
+  if (needRules.length && needRules.length <= RULES_TEXT_COLLISION_LIMIT) await attachRulesText(needRules);
 
   const results = [];
   for (const rows of candidates.values()) {

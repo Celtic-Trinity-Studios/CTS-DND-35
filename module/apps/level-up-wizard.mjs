@@ -258,6 +258,18 @@ export class LevelUpWizard extends BaseApplication {
     return String(value.value ?? value.content ?? value.html ?? value.text ?? "");
   }
 
+  async _hydrateChoiceDescription(list, uuid) {
+    const choice = (list || []).find((row) => row?.uuid === uuid);
+    if (!choice || choice.description) return choice || null;
+    try {
+      const doc = await fromUuid(uuid);
+      choice.description = this._descriptionText(doc?.system?.description);
+    } catch {
+      choice.description = "";
+    }
+    return choice;
+  }
+
   async _enrichHtml(value) {
     const text = String(value || "");
     if (!text) return "";
@@ -1273,6 +1285,7 @@ export class LevelUpWizard extends BaseApplication {
     const activeClassRaw = allClassChoices.find((c) => c.uuid === previewUuid) || null;
     context.classListActiveUuid = previewUuid || "";
     if (activeClassRaw) {
+      await this._hydrateChoiceDescription(this.classChoices, activeClassRaw.uuid);
       context.activeClass = { ...activeClassRaw, description: await this._enrichHtml(activeClassRaw.description) };
       const trainingBlocked = activeClassRaw.available === false && activeClassRaw.baseAvailable !== false;
       context.activeClassIsAvailable = Boolean(activeClassRaw.available || (this._gmOverrideActive() && !trainingBlocked));
@@ -1459,6 +1472,7 @@ export class LevelUpWizard extends BaseApplication {
     const activeFeatRaw = onFeatStep
       ? context.featChoices.find((f) => f.uuid === this.state.activeFeatUuid) || null
       : null;
+    if (activeFeatRaw) await this._hydrateChoiceDescription(this.featChoices, activeFeatRaw.uuid);
     context.activeFeat = activeFeatRaw
       ? { ...activeFeatRaw, description: await this._enrichHtml(activeFeatRaw.description) }
       : null;
@@ -1655,6 +1669,7 @@ export class LevelUpWizard extends BaseApplication {
         this.spellChoices.find((s) => s.uuid === this.state.activeSpellUuid) ||
         null
       : null;
+    if (activeSpellRaw) await this._hydrateChoiceDescription(this.spellChoices, activeSpellRaw.uuid);
     context.activeSpell = activeSpellRaw
       ? { ...activeSpellRaw, description: await this._enrichHtml(activeSpellRaw.description) }
       : null;

@@ -9,6 +9,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.29.0] — 2026-12-26
+
+- After a large import, the Character Wizard, Level-up Wizard, and Add Item lists open without loading every feat, spell, or class writeup. Clicking an entry still shows its writeup.
+- Compendium Search starts indexing again if a previous load was interrupted. A pack that never finishes indexing no longer leaves Search stuck.
+
 ## [0.28.0] — 2026-12-26
 
 - The Inventory tab lists backpacks, sacks, pouches, and magic bags as containers. Gear can be dragged onto a bag or put in from the item row, taken out, and sorted by type, name, or weight. A bag of holding, handy haversack, or portable hole does not add the weight of its contents to carried load.

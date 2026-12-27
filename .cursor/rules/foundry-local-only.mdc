@@ -20,21 +20,29 @@ When the user explicitly asks to publish / push live:
 1. Bump the version by **0.1** on the minor number (`0.15.0` → `0.16.0` → `0.17.0`).
 2. Add one newest-first `CHANGELOG.md` section covering all unpublished player-facing work.
 3. Commit, `git push origin main`, then `git tag v{version}` and `git push origin v{version}`.
-4. End the reply with a Foundry website paste block. Use the new version, the versioned manifest URL (`releases/download/v{version}/system.json`), minimum `14`, verified from `system.json`, and the GitHub release notes URL (`releases/tag/v{version}`). The Changelog field is that URL, not the note text. Label each field so it can be copied on its own:
+4. End the reply with the Foundry website fields. Use the new version, the versioned manifest URL (`releases/download/v{version}/system.json`), minimum `14`, verified from `system.json`, and the GitHub release notes URL (`releases/tag/v{version}`). The Changelog field is that URL, not the note text. Put each value in its own fenced code block so it can be copied on its own. Do not put the label inside the code block:
 
+**Version**
 ```
-Version
 0.20.0
+```
 
-Manifest URL
+**Manifest URL**
+```
 https://github.com/Celtic-Trinity-Studios/CTS-DND-35/releases/download/v0.20.0/system.json
+```
 
-Minimum Core
+**Minimum Core**
+```
 14
+```
 
-Verified
+**Verified**
+```
 14.360
+```
 
-Changelog
+**Changelog**
+```
 https://github.com/Celtic-Trinity-Studios/CTS-DND-35/releases/tag/v0.20.0
 ```
