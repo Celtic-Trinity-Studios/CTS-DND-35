@@ -24,7 +24,7 @@ assert.equal(Boolean(systemJson.documentTypes.Actor.object), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.aura), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.enhancement), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.material), true);
-assert.equal(systemJson.version, "0.29.1");
+assert.equal(systemJson.version, "0.30.0");
 
 const ctx = formulaContextFromActor({
   system: {

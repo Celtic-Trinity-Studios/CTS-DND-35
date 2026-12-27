@@ -692,7 +692,7 @@
             {{#each featChoices as |feat|}}
             <div class="feat-choice wizard-choice-button {{#if (cts-eq feat.uuid ../state.activeFeatUuid)}}active{{/if}}" data-uuid="{{feat.uuid}}">
               <strong>{{feat.name}}</strong>
-              <span class="notes"> — {{feat.type}}</span>
+              <span class="notes"> — {{feat.featType}}</span>
               {{#if feat.source}}<span class="wizard-source-tag">{{feat.source}}</span>{{/if}}
               {{#if ../showUnavailableOptions}}
               {{#unless feat.prereqOk}}
@@ -755,7 +755,7 @@
             {{#each flawChoices as |flaw|}}
             <div class="flaw-choice wizard-choice-button {{#if (cts-eq flaw.uuid ../state.activeFlawUuid)}}active{{/if}}{{#unless flaw.eligible}} is-unavailable{{/unless}}" data-uuid="{{flaw.uuid}}">
               <strong>{{flaw.name}}</strong>
-              <span class="notes"> — {{flaw.type}}</span>
+              <span class="notes"> — {{flaw.featType}}</span>
               {{#if ../showUnavailableOptions}}
               {{#unless flaw.eligible}}
               <div class="notes" style="color:#c94c4c;">Requirement not met: {{flaw.ineligibleReason}}</div>

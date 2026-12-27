@@ -9,6 +9,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.30.0] — 2026-12-26
+
+- The Character Wizard opens on abilities and identity without waiting for compendium packs. Feat lists again show the feat type, and searching for two weapon finds Two-Weapon Fighting.
+- Character creation uses the same general-feat progression as level-up. A fighter can take the Two-Weapon Fighting chain, and Improved Critical still asks for a weapon. Filling every feat slot shows a warning instead of silently ignoring the click.
+- Compendium Search shows matches as packs finish indexing and keeps the list scroll position. Hit point, movement, and other ordinary actor updates no longer restart the search index.
+
 ## [0.29.1] — 2026-12-26
 
 ## [0.29.0] — 2026-12-26

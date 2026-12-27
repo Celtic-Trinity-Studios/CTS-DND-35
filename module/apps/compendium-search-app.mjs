@@ -50,6 +50,11 @@ let _loadingPromise = null;
 let _loadGeneration = 0;
 let _loadError = false;
 
+function withWorldEntries(entries) {
+  const items = appendWorldSearchEntries(entries, game.items ?? [], "Item");
+  return collapseWeaponEquipmentDuplicates(appendWorldSearchEntries(items, game.actors ?? [], "Actor"));
+}
+
 function localize(key, fallback) {
   try {
     const v = game.i18n?.localize?.(key);
@@ -156,23 +161,22 @@ export class CompendiumSearchApp extends BaseApplication {
     return localize("CTSDND35.CompendiumSearch.Title", "Compendium Search");
   }
 
-  static invalidateCache() {
+  static invalidateCache({ refresh = true } = {}) {
     _loadGeneration += 1;
     _cachedIndex = null;
     _loadingPromise = null;
     _loadError = false;
     invalidateCompendiumPackCache();
     const app = this._instance;
-    if (app?.rendered) {
-      app._renderLoading();
+    if (refresh && app?.rendered) {
       app._ensureIndexLoaded();
     }
   }
 
   static async loadIndex({ force = false } = {}) {
-    if (force) this.invalidateCache();
-    if (_cachedIndex) return _cachedIndex;
+    if (force) this.invalidateCache({ refresh: false });
     if (_loadingPromise) return _loadingPromise;
+    if (_cachedIndex) return _cachedIndex;
 
     const gen = _loadGeneration;
     _loadError = false;
@@ -181,12 +185,14 @@ export class CompendiumSearchApp extends BaseApplication {
       includeWorld: true,
       worldItems: game.items ?? [],
       worldActors: game.actors ?? [],
+      onProgress: (entries) => {
+        if (gen !== _loadGeneration) return;
+        _cachedIndex = withWorldEntries(entries);
+        const app = this._instance;
+        if (app?.rendered) app._updateResults({ preserveScroll: true });
+      },
     })
-      .then((entries) => {
-        const withWorldItems = appendWorldSearchEntries(entries, game.items ?? [], "Item");
-        const withWorldActors = appendWorldSearchEntries(withWorldItems, game.actors ?? [], "Actor");
-        return collapseWeaponEquipmentDuplicates(withWorldActors);
-      })
+      .then(withWorldEntries)
       .then((entries) => {
         if (gen === _loadGeneration) _cachedIndex = entries;
         return entries;
@@ -390,27 +396,16 @@ export class CompendiumSearchApp extends BaseApplication {
     this._toggleClearButton();
     this._focusInput(Boolean(this.query));
 
-    if (_cachedIndex) {
-      this._updateResults();
-    } else {
-      this._renderLoading();
-      this._ensureIndexLoaded();
-    }
+    if (_cachedIndex) this._updateResults();
+    else this._renderLoading();
+    if (!_cachedIndex || _loadingPromise) this._ensureIndexLoaded();
   }
 
   _ensureIndexLoaded() {
     const gen = _loadGeneration;
-    CompendiumSearchApp.loadIndex().then(() => {
-      if (!this.rendered) return;
-      if (!_cachedIndex && !_loadError) {
-        if (gen !== _loadGeneration) this._ensureIndexLoaded();
-        else {
-          _loadError = true;
-          this._updateResults();
-        }
-        return;
-      }
-      this._updateResults();
+    return CompendiumSearchApp.loadIndex().then(() => {
+      if (!this.rendered || gen !== _loadGeneration) return;
+      this._updateResults({ preserveScroll: true });
     });
   }
 
@@ -478,7 +473,7 @@ export class CompendiumSearchApp extends BaseApplication {
     if (statusEl) statusEl.textContent = "";
   }
 
-  _updateResults() {
+  _updateResults({ preserveScroll = false } = {}) {
     const listEl = this._rootEl?.querySelector(".cts-cs-results");
     const statusEl = this._rootEl?.querySelector(".cts-cs-status");
     if (!listEl) return;
@@ -493,6 +488,7 @@ export class CompendiumSearchApp extends BaseApplication {
       return;
     }
 
+    const progress = _loadingPromise ? " · Updating index…" : "";
     const trimmed = this.query.trim();
     if (!trimmed && !this.category) {
       listEl.innerHTML = `<li class="cts-cs-empty">${escapeHtml(
@@ -502,7 +498,7 @@ export class CompendiumSearchApp extends BaseApplication {
         )
       )}</li>`;
       if (statusEl) {
-        statusEl.textContent = `${_cachedIndex.length.toLocaleString()} entries indexed`;
+        statusEl.textContent = `${_cachedIndex.length.toLocaleString()} entries indexed${progress}`;
       }
       return;
     }
@@ -514,6 +510,7 @@ export class CompendiumSearchApp extends BaseApplication {
       limit: RESULT_LIMIT,
     });
 
+    const scrollTop = preserveScroll ? listEl.scrollTop : 0;
     if (!items.length) {
       listEl.innerHTML = `<li class="cts-cs-empty">${escapeHtml(
         localize("CTSDND35.CompendiumSearch.NoResults", "No matching entries found.")
@@ -536,7 +533,7 @@ export class CompendiumSearchApp extends BaseApplication {
           );
         })
         .join("");
-      listEl.scrollTop = 0;
+      listEl.scrollTop = scrollTop;
     }
 
     if (statusEl) {
@@ -545,6 +542,7 @@ export class CompendiumSearchApp extends BaseApplication {
       } else {
         statusEl.textContent = `${total.toLocaleString()} ${total === 1 ? "match" : "matches"}`;
       }
+      statusEl.textContent += progress;
     }
   }
 }

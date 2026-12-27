@@ -356,16 +356,16 @@ function indexFieldsKey(fields) {
   return [...new Set((fields || []).filter(Boolean))].sort().join(",");
 }
 
-const PACK_INDEX_TIMEOUT_MS = 120000;
+const PACK_INDEX_TIMEOUT_MS = 15000;
 const RULES_TEXT_COLLISION_LIMIT = 200;
 
-function withPackIndexTimeout(promise, pack) {
+function withPackIndexTimeout(promise, pack, timeoutMs = PACK_INDEX_TIMEOUT_MS) {
   let timer = 0;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => {
       const id = packCollectionId(pack) || "unknown";
       reject(new Error(`Timed out indexing ${id}`));
-    }, PACK_INDEX_TIMEOUT_MS);
+    }, timeoutMs);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
@@ -412,30 +412,32 @@ function mergeRulesText(entry, rulesEntry) {
   };
 }
 
-const RULES_TEXT_BATCH = 100;
+const DOCUMENT_BATCH = 100;
 
-async function loadRulesDocuments(pack, ids) {
-  const idList = [...(ids || [])].filter(Boolean);
-  if (!pack || !idList.length) return [];
-  if (typeof pack.getDocuments === "function") {
-    const docs = [];
-    for (let i = 0; i < idList.length; i += RULES_TEXT_BATCH) {
-      const chunk = idList.slice(i, i + RULES_TEXT_BATCH);
+// Use Foundry's multi-ID query for large catalogs. One socket request per
+// feature at ready can queue thousands of requests ahead of a wizard render.
+async function loadDocumentsById(pack, ids) {
+  const idList = [...ids].filter(Boolean);
+  const docs = [];
+  for (let i = 0; i < idList.length; i += DOCUMENT_BATCH) {
+    const chunk = idList.slice(i, i + DOCUMENT_BATCH);
+    if (typeof pack.getDocuments === "function" && (chunk.length > 4 || !pack.getDocument)) {
       try {
         const loaded = await pack.getDocuments({ _id__in: chunk });
-        docs.push(...(loaded || []));
-      } catch {
-        /* try the next batch, then fall back to single documents */
+        const byId = new Map(loaded.map((doc) => [doc.id || doc._id, doc]));
+        for (const id of chunk) if (byId.has(id)) docs.push(byId.get(id));
+        continue;
+      } catch (err) {
+        console.warn(`CTS 3.5e SRD | Failed to load a batch from ${packCollectionId(pack)}.`, err);
       }
     }
-    if (docs.length) return docs;
-  }
-  if (typeof pack.getDocument !== "function") return [];
-  const docs = [];
-  for (let i = 0; i < idList.length; i += RULES_TEXT_BATCH) {
-    const chunk = idList.slice(i, i + RULES_TEXT_BATCH);
-    const loaded = await Promise.all(chunk.map((id) => pack.getDocument(id).catch(() => null)));
-    docs.push(...loaded.filter(Boolean));
+    if (typeof pack.getDocument !== "function") continue;
+    for (let j = 0; j < chunk.length; j += 8) {
+      const loaded = await Promise.all(chunk.slice(j, j + 8).map(async (id) => {
+        try { return await pack.getDocument(id); } catch { return null; }
+      }));
+      docs.push(...loaded.filter(Boolean));
+    }
   }
   return docs;
 }
@@ -455,7 +457,8 @@ async function attachRulesText(rows, idKey = "entry") {
   await Promise.all([...idsByPack.entries()].map(async ([pack, ids]) => {
     const map = new Map();
     try {
-      for (const doc of await loadRulesDocuments(pack, ids)) {
+      // Comparing duplicate writeups is optional. Never block a picker on it.
+      for (const doc of await withPackIndexTimeout(loadDocumentsById(pack, ids), pack, 1000)) {
         const id = doc?.id || doc?._id;
         if (id) map.set(id, doc);
       }
@@ -474,21 +477,19 @@ async function attachRulesText(rows, idKey = "entry") {
   }
 }
 
+function residentIndex(pack) {
+  // Foundry provides the basic name/type index with the world data.
+  const index = pack.index;
+  return (index?.size ?? index?.length) ? index : null;
+}
+
 async function packMayContainItemType(pack, wantType) {
   if (!wantType) return true;
-  if (!pack || typeof pack.getIndex !== "function") return true;
-  try {
-    const index = await getCachedPackIndex(pack, ["name", "type"]);
-    let sawType = false;
-    for (const entry of index ?? []) {
-      if (!entry?.type) return true;
-      sawType = true;
-      if (entry.type === wantType) return true;
-    }
-    return !sawType;
-  } catch {
-    return true;
+  const index = residentIndex(pack) ?? await getCachedPackIndex(pack, ["name", "type"]);
+  for (const entry of index.values()) {
+    if (!entry?.type || entry.type === wantType) return true;
   }
+  return false;
 }
 
 function packCollectionId(pack) {
@@ -702,38 +703,15 @@ export async function getCompendiumItemChoiceDocs(
 }
 
 async function loadPackWinnerDocuments(pack, ids, wantType) {
-  if (!pack) return [];
-  const idList = [...(ids || [])].filter(Boolean);
-  if (typeof pack.getDocument === "function" && idList.length) {
-    try {
-      const docs = await Promise.all(idList.map((id) => pack.getDocument(id).catch(() => null)));
-      return docs.filter((doc) => {
-        if (!doc) return false;
-        if (wantType && doc.type !== wantType) return false;
-        return true;
-      });
-    } catch {
-      /* fall through to getDocuments */
-    }
-  }
-  if (typeof pack.getDocuments !== "function") return [];
-  try {
-    const loaded = await (wantType ? pack.getDocuments({ type: wantType }) : pack.getDocuments());
-    return (loaded ?? []).filter((doc) => {
-      if (wantType && doc?.type !== wantType) return false;
-      const id = doc.id || doc._id;
-      return !idList.length || !id || ids.has(id);
-    });
-  } catch {
-    return [];
-  }
+  const docs = await loadDocumentsById(pack, ids);
+  return wantType ? docs.filter((doc) => doc.type === wantType) : docs;
 }
 
 /**
  * Load and deduplicate full Item documents of `itemType` across all matching packs.
  * Checks each pack's index first so unrelated packs (e.g. thousands of features
  * or equipment items) are never hydrated when searching for a specific type.
- * Winner IDs are fetched individually via `getDocument` when available.
+ * Large sets of winner IDs are fetched in batches, preserving index order.
  *
  * @param {Iterable|Map|Array} packs
  * @param {object} [options]
@@ -1100,6 +1078,7 @@ const DEFAULT_SEARCH_INDEX_FIELDS = [
  * @param {string[]} [options.fields]
  * @param {Iterable<object>} [options.worldItems]
  * @param {Iterable<object>} [options.worldActors]
+ * @param {(entries: object[]) => void} [options.onProgress] Searchable snapshots during slow loads.
  * @returns {Promise<Array<object>>}
  */
 export async function getCompendiumSearchIndex(
@@ -1112,6 +1091,7 @@ export async function getCompendiumSearchIndex(
     fields = DEFAULT_SEARCH_INDEX_FIELDS,
     worldItems = [],
     worldActors = [],
+    onProgress,
   } = {}
 ) {
   const ordered = getSystemCompendiumPacks(packs, {
@@ -1121,25 +1101,46 @@ export async function getCompendiumSearchIndex(
     includeWorld,
   });
 
-  const settled = await Promise.allSettled(
-    ordered.map(async (pack) => {
-      if (typeof pack.getIndex !== "function") return { pack, index: [] };
-      const index = await getCachedPackIndex(pack, fields);
-      return { pack, index: index ?? [] };
-    })
-  );
+  // Keep pack priority independent of network completion order. Coalesce
+  // bursts of responses, and avoid building two lists on a fast connection.
+  const loaded = ordered.map((pack) => ({ pack, index: residentIndex(pack) ?? [] }));
+  let previewTimer;
+  function schedulePreview(delay) {
+    if (!onProgress || previewTimer) return;
+    previewTimer = setTimeout(() => {
+      previewTimer = null;
+      onProgress(searchResults(searchCandidates(loaded)));
+    }, delay);
+  }
+  schedulePreview(60);
+  try {
+    await Promise.all(loaded.map(async (row) => {
+      if (typeof row.pack.getIndex !== "function") return;
+      try {
+        row.index = await getCachedPackIndex(row.pack, fields);
+        schedulePreview(350);
+      } catch (err) {
+        // Keep the basic index searchable if a pack cannot provide extra fields.
+        console.warn(`CTS 3.5e SRD | Unable to index ${packCollectionId(row.pack)}.`, err);
+      }
+    }));
+    const candidates = searchCandidates(loaded);
+    await compareSearchDuplicates(candidates, worldItems, worldActors);
+    return searchResults(candidates);
+  } finally {
+    clearTimeout(previewTimer);
+  }
+}
 
+function searchCandidates(loaded) {
   const candidates = new Map();
-
-  for (const outcome of settled) {
-    if (outcome.status !== "fulfilled") continue;
-    const { pack, index } = outcome.value;
+  for (const { pack, index } of loaded) {
     const packId = packCollectionId(pack);
     const documentName = getPackDocumentName(pack) || "Item";
     const packLabel = String(pack.metadata?.label || pack.title || packId);
     const packageType = String(pack.metadata?.packageType || "").toLowerCase();
 
-    for (const entry of index) {
+    for (const entry of index.values()) {
       const name = String(entry?.name || "").trim();
       const nameKey = normalizeNameKey(name);
       if (!nameKey) continue;
@@ -1165,6 +1166,10 @@ export async function getCompendiumSearchIndex(
     }
   }
 
+  return candidates;
+}
+
+async function compareSearchDuplicates(candidates, worldItems, worldActors) {
   const worldKeys = new Set();
   for (const doc of worldItems || []) {
     const nameKey = normalizeNameKey(doc?.name);
@@ -1184,7 +1189,9 @@ export async function getCompendiumSearchIndex(
   // Pack order already prefers the imported copy; only compare writeups when
   // the collision set is small enough to load quickly.
   if (needRules.length && needRules.length <= RULES_TEXT_COLLISION_LIMIT) await attachRulesText(needRules);
+}
 
+function searchResults(candidates) {
   const results = [];
   for (const rows of candidates.values()) {
     let winner = null;

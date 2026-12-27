@@ -430,7 +430,7 @@
               {{#each featChoices as |feat|}}
               <div class="feat-choice wizard-choice-button {{#if (cts-eq feat.uuid ../state.activeFeatUuid)}}active{{/if}}" data-uuid="{{feat.uuid}}">
                 <strong>{{feat.name}}</strong>
-                <span class="notes"> — {{feat.type}}</span>
+                <span class="notes"> — {{feat.featType}}</span>
                 {{#if feat.source}}<span class="wizard-source-tag">{{feat.source}}</span>{{/if}}
                 {{#if ../showUnavailableOptions}}
                 {{#unless feat.prereqOk}}

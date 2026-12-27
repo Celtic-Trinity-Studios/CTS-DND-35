@@ -295,6 +295,14 @@ export function isGeneralFeatLevel(level, progression = "every3") {
   return lvl % 3 === 0;
 }
 
+/** Level 1 is already included in the starting feat budget. */
+export function additionalGeneralFeats(level, progression = "every3") {
+  const lvl = Math.floor(Number(level));
+  if (!Number.isFinite(lvl) || lvl < 2) return 0;
+  if (progression === "odd") return Math.floor((lvl - 1) / 2);
+  return Math.floor(lvl / (progression === "every2" ? 2 : 3));
+}
+
 /**
  * Compute the Hit Die roll formula for leveling up under a house rule.
  * @param {string|number} hitDie  e.g. "d8" or 8

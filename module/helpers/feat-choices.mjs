@@ -37,6 +37,10 @@ export function baseFeatName(name) {
   return String(name || "").replace(/\s*\([^)]*\)\s*$/, "").trim();
 }
 
+export function featSearchKey(text) {
+  return String(text || "").toLowerCase().replace(/[\s\p{Dash_Punctuation}]+/gu, " ").trim();
+}
+
 export function parenFeatChoice(name) {
   const match = String(name || "").match(/\(([^)]+)\)\s*$/);
   return match ? match[1].trim() : "";
@@ -178,7 +182,7 @@ export function featChoiceOptions({ feat, actor = null, items = null, pending = 
   }
 
   const already = recordedFeatChoices(
-    owned.filter((item) => item !== feat && item?.id !== feat?.id),
+    owned.filter((item) => item !== feat && (!feat?.id || item?.id !== feat.id)),
     new RegExp(`^${baseFeatName(feat?.name || feat).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
   );
   return options.filter((option) => !already.some((choice) => choiceMatches(option, choice)));

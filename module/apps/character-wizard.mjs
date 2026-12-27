@@ -43,6 +43,7 @@ import {
   featChoiceOptions,
   featDisplayName,
   featNeedsChoice,
+  featSearchKey,
   isRepeatableChoiceFeat,
 } from "../helpers/feat-choices.mjs";
 import {
@@ -99,6 +100,7 @@ import { TEMPLATE_KINDS, formatTemplateSummary, normalizeTemplateSystem } from "
 import { applyTemplateToActor, raiseCharacterXpToEclFloor, revertTemplateFromActor } from "../utils/apply-template.mjs";
 import { templateLevelAdjustmentDelta } from "../utils/class-xp.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
+import { additionalGeneralFeats } from "../helpers/house-rules.mjs";
 import { promptActorPortrait } from "../helpers/actor-portrait.mjs";
 import { createEmptyGridState, getGridLine, getLineSum, getLineValues, gridHasUnrerolledLowFaces } from "../helpers/ability-grid.mjs";
 import { AbilityGridApp } from "./ability-grid-app.mjs";
@@ -411,15 +413,24 @@ export class CharacterWizard extends BaseApplication {
 
   async getData() {
     this._clearWizardRenderCaches();
-    await registerCompendiumRaces();
-    await this._hydrateFromActor();
+    // Abilities and identity only need the actor. In particular, opening the
+    // window must not depend on a socket response from any compendium.
+    if (!this._basicsLoaded) this._hydrateActorBasics();
+    const intro = !this._hydratedFromActor && [5, 1].includes(this.state.step);
+    if (!intro) {
+      if (this.state.step === 2 || (!this._hydratedFromActor && this.state.basics.race === "custom")) {
+        await registerCompendiumRaces();
+        if (!this._hydratedFromActor && this.state.basics.race === "custom") this._resolveSavedRace();
+      }
+      await this._hydrateFromActor();
+    }
     if (this.state.step === 6 || (this.state.selectedTemplateUuids || []).length) {
       await this._loadTemplateChoices();
     }
     if (this.state.step === 9 || this.state.selectedSpellUuids.length) {
       await this._loadSpellChoices();
     }
-    if (this.state.step === 10 || (this.state.startingPurchases || []).length) {
+    if (this.state.step === 10 || (!intro && this.state.startingPurchases.length)) {
       await this._loadEquipmentChoices();
     }
     const context = super.getData() ?? {};
@@ -568,8 +579,18 @@ export class CharacterWizard extends BaseApplication {
       });
     }
 
+    if (intro) {
+      context.selectedClassesList = this.actor.items.filter((i) => i.type === "class")
+        .map((i) => ({ name: i.name, level: i.system?.level || 1 }));
+      context.primaryClassLabel = context.selectedClassesList[0]?.name;
+      context.secondaryClassLabel = context.selectedClassesList[1]?.name;
+      context.selectedTemplates = this.actor.items.filter((i) => i.type === "template");
+      context.wizardSummaryChips = this._buildWizardSummaryChips(context, allowGestalt);
+      return context;
+    }
+
     const intMod = Math.floor(((context.finalAbilities.int || 10) - 10) / 2);
-    await this._loadClassChoices();
+    if (this.state.step === 3 || isLevel0) await this._loadClassChoices();
     await this._ensureHydratedClassSystems(this._classUuidsNeedingFullSystem(allowGestalt));
     if (
       (this.state.selectedFeatUuids || []).length
@@ -610,15 +631,13 @@ export class CharacterWizard extends BaseApplication {
       : this.classChoices.filter((c) => !isEpicClass(c));
     const rawClassTypeFilter = this.state.classTypeFilter || "all";
     context.classTypeFilter = ["all", "base", "prestige"].includes(rawClassTypeFilter) ? rawClassTypeFilter : "all";
-    const classListForBooks = this._classChoicesMatchingListFilters();
-    context.classBookChoices = listClassSourceBooks(classListForBooks);
-    this.state.classBookFilter = normalizeClassBookFilter(this.state.classBookFilter, context.classBookChoices);
-    context.classBookFilter = this.state.classBookFilter;
-    context.classChoicesForSelect = this._filteredClassesList();
-    const selectableClassChoices = visibleBaseClasses
-      .map((c) => ({ c, check: this._isClassAvailable(c) }))
-      .filter(({ check }) => showUnavailable || check.ok)
-      .map(({ c }) => c);
+    context.classChoicesForSelect = [];
+    if (context.isStep3) {
+      context.classBookChoices = listClassSourceBooks(this._classChoicesMatchingListFilters());
+      this.state.classBookFilter = normalizeClassBookFilter(this.state.classBookFilter, context.classBookChoices);
+      context.classBookFilter = this.state.classBookFilter;
+      context.classChoicesForSelect = this._filteredClassesList();
+    }
     const keepClassUuid = (uuid) => {
       const choice = visibleBaseClasses.find((c) => c.uuid === uuid);
       if (!choice) return false;
@@ -828,14 +847,6 @@ export class CharacterWizard extends BaseApplication {
       return getClassFeatureGrants(cls?.system, 0, entry.level || 0);
     });
 
-    if (
-      (this.state.selectedFeatUuids || []).length
-      || (this.state.selectedFlawUuids || []).length
-      || this.state.step === 7
-      || this.state.step === 8
-    ) {
-      await this._loadFeatChoices();
-    }
     const maxFlaws = normalizeMaxFlaws(game.settings.get("cts-dnd-35", "maxFlawsPerCharacter"));
     const flawsEnabled = maxFlaws > 0;
     if (!flawsEnabled) {
@@ -910,7 +921,7 @@ export class CharacterWizard extends BaseApplication {
     }
     context.showUnavailableOptions = showUnavailable;
     context.featTypes = onFeatStep
-      ? Array.from(new Set(visibleBaseFeats.map((f) => f.type).filter(Boolean))).sort()
+      ? Array.from(new Set(visibleBaseFeats.map((f) => f.featType).filter(Boolean))).sort()
       : [];
     context.selectedFeats = this.state.selectedFeatUuids
       .map((uuid, index) => {
@@ -921,7 +932,10 @@ export class CharacterWizard extends BaseApplication {
       })
       .filter(Boolean);
     const active = onFeatStep ? context.featChoices.find((f) => f.uuid === this.state.activeFeatUuid) : null;
-    if (active) await this._hydrateChoiceDescription(this.featChoices, active.uuid);
+    if (active) {
+      const source = await this._hydrateChoiceDescription(this.featChoices, active.uuid);
+      active.description = source?.description || "";
+    }
     context.activeFeat = active ?? null;
 
     const baseSpeed = Number(currentRace.speed) || 30;
@@ -954,7 +968,11 @@ export class CharacterWizard extends BaseApplication {
       flawCount: this.state.selectedFlawUuids.length,
       maxFlaws
     });
-    context.featSlots = featBudget.total + level0BoughtFeats;
+    const { classLevelXp, featProgression } = getHouseRules();
+    const levelFeats = classLevelXp && !allowGestalt
+      ? chosenClasses.reduce((sum, cls) => sum + additionalGeneralFeats(cls.level, featProgression), 0)
+      : additionalGeneralFeats(this._getTotalCharacterLevel(allowGestalt), featProgression);
+    context.featSlots = featBudget.total + levelFeats + level0BoughtFeats;
     context.flawBonusFeats = featBudget.flawBonus;
     this.state.featSlots = context.featSlots;
     context.featsRemaining = context.featSlots - this.state.selectedFeatUuids.length;
@@ -1160,16 +1178,18 @@ export class CharacterWizard extends BaseApplication {
       value: skPri != null ? `${skRem}/${skPri}` : "—",
       step: 7
     });
-    const featTaken = this.state.selectedFeatUuids?.length ?? 0;
+    const savedFeats = !this._hydratedFromActor ? this.actor.items.filter((i) => i.type === "feat") : null;
+    const featTaken = savedFeats ? savedFeats.filter((i) => !isFlawItem(i)).length : this.state.selectedFeatUuids.length;
     const featCap = context.featSlots ?? 0;
-    const flawTaken = this.state.selectedFlawUuids?.length ?? 0;
+    const flawTaken = savedFeats ? savedFeats.length - featTaken : this.state.selectedFlawUuids.length;
     const featSummary = featCap ? `${featTaken}/${featCap}` : `${featTaken}`;
     chips.push({
       label: "Feats",
       value: flawTaken > 0 ? `${featSummary} · ${flawTaken}F` : featSummary,
       step: 8
     });
-    const spellTaken = this.state.selectedSpellUuids?.length ?? 0;
+    const spellTaken = this._hydratedFromActor ? this.state.selectedSpellUuids.length
+      : this.actor.items.filter((i) => i.type === "spell").length;
     const spellCap = context.spellPickCap ?? 0;
     chips.push({
       label: context.infusionOnly ? "Infusions" : "Spells",
@@ -1513,13 +1533,14 @@ export class CharacterWizard extends BaseApplication {
         name: doc.name,
         source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
         rawSource: doc.system?.source || "",
-        type: doc.system?.featType || "General",
+        type: "feat",
+        featType: doc.system?.featType || "General",
         description: this._descriptionText(doc.system?.description),
         prerequisites: doc.system?.prerequisites || ""
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
-    this.flawChoices = mapped.filter((entry) => isFlawType(entry.type));
-    this.featChoices = mapped.filter((entry) => !isFlawType(entry.type));
+    this.flawChoices = mapped.filter((entry) => isFlawType(entry.featType));
+    this.featChoices = mapped.filter((entry) => !isFlawType(entry.featType));
     const catalogFlawKeys = new Set(this.flawChoices.map((entry) => normalizeFlawName(entry.name)).filter(Boolean));
     for (const item of this.actor?.items ?? []) {
       if (!isFlawItem(item)) continue;
@@ -1531,7 +1552,8 @@ export class CharacterWizard extends BaseApplication {
         name: item.name,
         source: formatSourceLabel(item.system?.source, { uuid: item.uuid }),
         rawSource: item.system?.source || "",
-        type: item.system?.featType || "flaw",
+        type: "feat",
+        featType: item.system?.featType || "flaw",
         description: this._descriptionText(item.system?.description),
         prerequisites: item.system?.prerequisites || ""
       });
@@ -1761,7 +1783,7 @@ export class CharacterWizard extends BaseApplication {
     const catalogFeatNames = new Set(
       [...this.featChoices, ...this.flawChoices].flatMap((f) => {
         const name = String(f.name || "").trim().toLowerCase();
-        const flawKey = isFlawType(f.type) ? normalizeFlawName(f.name) : "";
+        const flawKey = isFlawType(f.featType) ? normalizeFlawName(f.name) : "";
         return [name, flawKey].filter(Boolean);
       })
     );
@@ -2196,12 +2218,7 @@ export class CharacterWizard extends BaseApplication {
     return "custom";
   }
 
-  async _hydrateFromActor() {
-    if (this._hydratedFromActor) return;
-
-    await this._loadClassChoices();
-    await this._loadFeatChoices();
-
+  _hydrateActorBasics() {
     const actorSystem = this.actor.system || {};
     const savedLevel0 = Boolean(
       this.actor.getFlag?.("cts-dnd-35", "level0Origin") &&
@@ -2243,7 +2260,7 @@ export class CharacterWizard extends BaseApplication {
     }
     const raceKey = this._getRaceKeyFromActor();
     if (raceKey === "custom") {
-      const savedMods = actorSystem.details?.customRaceAbilities || {};
+      const savedMods = actorSystem.details?.appliedRaceAbilities ?? actorSystem.details?.customRaceAbilities ?? {};
       this.state.customRace = {
         label: String(actorSystem.details?.race || "").trim(),
         size: CTSDND35.sizes[actorSystem.traits?.size] ? actorSystem.traits.size : "med",
@@ -2287,13 +2304,41 @@ export class CharacterWizard extends BaseApplication {
       this.state.abilities[key] = hasSavedRace ? num - (Number(subtractMods[key]) || 0) : num;
     }
 
-    const classItems = savedLevel0
+    this._basicsLoaded = true;
+  }
+
+  _resolveSavedRace() {
+    const key = this._getRaceKeyFromActor();
+    if (key === "custom") return;
+    const race = CTSDND35.races[key];
+    // Legacy characters may predate the saved adjustment breakdown. Preserve
+    // edits made on Abilities while their imported race was not yet registered.
+    if (!this.actor.system?.details?.appliedRaceAbilities && !race?.abilitiesFromText) {
+      for (const ability of Object.keys(this.state.abilities)) {
+        const value = this.actor.system?.abilities?.[ability]?.value;
+        if (value == null || value === "") continue;
+        this.state.abilities[ability] += (Number(this.state.customRace.abilities[ability]) || 0)
+          - (Number(race?.abilities?.[ability]) || 0);
+      }
+    }
+    this.state.basics.race = key;
+  }
+
+  async _hydrateFromActor() {
+    if (this._hydratedFromActor) return;
+    const actorSystem = this.actor.system || {};
+    const classItems = this.state.level0Mode
       ? []
       : this.actor.items
           .filter((i) => i.type === "class")
           .map((i) => ({ name: i.name, level: Number(i.system?.level) || 1 }))
           .sort((a, b) => b.level - a.level);
 
+    const actorFeats = this.actor.items.filter((i) => i.type === "feat");
+    await Promise.all([
+      classItems.length ? this._loadClassChoices() : null,
+      actorFeats.length ? this._loadFeatChoices() : null,
+    ]);
     const matchClassUuid = (name) => {
       const hit = this.classChoices.find((c) => c.name.toLowerCase() === (name || "").toLowerCase());
       return hit?.uuid || "";
@@ -2330,7 +2375,6 @@ export class CharacterWizard extends BaseApplication {
     this.state.masterLinguistLanguages = savedLanguages.masterLinguist;
     this.state.literacyBought = savedLanguages.literacyBought;
 
-    const actorFeats = this.actor.items.filter((i) => i.type === "feat");
     const selectedFeats = [];
     const selectedFlaws = [];
     const matchIn = (list, feat, { flaws = false } = {}) => {
@@ -3048,14 +3092,14 @@ export class CharacterWizard extends BaseApplication {
       knownFeatNames,
       allFeatNames: this._allFeatNames ??= this.featChoices.map((f) => f.name),
       featName: feat?.name,
-      featType: feat?.type,
+      featType: feat?.featType,
       actor: projected.actor,
       skillCatalog: characterSkillCatalog()
     });
   }
 
   _filteredFeatsList(finalAbilities, knownFeatNames, showUnavailable) {
-    const featSearch = this.state.featSearch.trim().toLowerCase();
+    const featSearch = featSearchKey(this.state.featSearch);
     const epicUnlocked = this._epicContentVisible();
     const baseFeats = epicUnlocked
       ? this.featChoices
@@ -3066,8 +3110,8 @@ export class CharacterWizard extends BaseApplication {
       if (selectedFeatSet.has(feat.uuid) && !isRepeatableChoiceFeat(feat.name)) return false;
       if (isRepeatableChoiceFeat(feat.name) && selectedFeatSet.has(feat.uuid)
         && !featChoiceOptions({ feat, actor: this.actor, pending: pendingChoices }).length) return false;
-      const searchOk = !featSearch || feat.name.toLowerCase().includes(featSearch);
-      const typeOk = featTypeMatchesFilter(feat.type, this.state.featTypeFilter);
+      const searchOk = !featSearch || featSearchKey(feat.name).includes(featSearch);
+      const typeOk = featTypeMatchesFilter(feat.featType, this.state.featTypeFilter);
       return searchOk && typeOk;
     });
     list = list.map((feat) => {
@@ -3214,7 +3258,10 @@ export class CharacterWizard extends BaseApplication {
       }
     }
     const slotLimit = Math.max(1, Number(this.state.featSlots) || 1);
-    if (this.state.selectedFeatUuids.length >= slotLimit) return;
+    if (this.state.selectedFeatUuids.length >= slotLimit) {
+      ui.notifications.warn(`All ${slotLimit} feat slots are filled. Remove a feat before adding another.`);
+      return;
+    }
     let choice = "";
     if (feat && featNeedsChoice(feat)) {
       choice = await chooseFeatOption({
@@ -4463,7 +4510,7 @@ export class CharacterWizard extends BaseApplication {
       const featMeta = this.featChoices.find((f) => f.uuid === uuid);
       if (featMeta) {
         const check = this._evaluateWizardFeatPrerequisites(featMeta, finalAbilities);
-        if (!check.ok) continue;
+        if (!check.ok && !this._gmOverrideActive()) continue;
       }
       const featData = featDoc.toObject();
       applyFeatChoiceToData(featData, this.state.selectedFeatChoices?.[index] || "");

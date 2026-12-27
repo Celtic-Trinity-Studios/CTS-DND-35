@@ -246,18 +246,23 @@ export function registerCompendiumSearchHooks() {
   });
 
   let invalidateTimer = 0;
-  const invalidateIfIndexed = (doc) => {
-    if (!doc) return;
+  const invalidateIfIndexed = (doc, changes) => {
+    // Embedded items aren't search entries. Ordinary HP, movement and other
+    // actor changes must not restart every pack request in an open search.
+    if (!doc || doc.isEmbedded) return;
+    if (changes && !Object.keys(foundry.utils.flattenObject(changes)).some((key) =>
+      /^(?:name|img|type|ownership|folder|system\.(?:source|spellLevel|featType|featureType|equipmentType|classType|isVariant|variantOf|description|details\.(?:cr|challengeRating|biography)))(?:\.|$)/.test(key.replaceAll("-=", ""))
+    )) return;
     clearTimeout(invalidateTimer);
     invalidateTimer = setTimeout(() => CompendiumSearchApp.invalidateCache(), 250);
   };
-  Hooks.on("createItem", invalidateIfIndexed);
+  Hooks.on("createItem", (doc) => invalidateIfIndexed(doc));
   Hooks.on("updateItem", invalidateIfIndexed);
-  Hooks.on("deleteItem", invalidateIfIndexed);
-  Hooks.on("createActor", invalidateIfIndexed);
+  Hooks.on("deleteItem", (doc) => invalidateIfIndexed(doc));
+  Hooks.on("createActor", (doc) => invalidateIfIndexed(doc));
   Hooks.on("updateActor", invalidateIfIndexed);
-  Hooks.on("deleteActor", invalidateIfIndexed);
-  Hooks.on("updateCompendium", () => CompendiumSearchApp.invalidateCache());
+  Hooks.on("deleteActor", (doc) => invalidateIfIndexed(doc));
+  Hooks.on("updateCompendium", (pack) => invalidateIfIndexed(pack));
   Hooks.on("ctsDnd35CompendiumChanged", () => {
     CompendiumSearchApp.invalidateCache();
     refreshCompendiumDirectory();

@@ -35,6 +35,7 @@ import {
   chooseFeatOption,
   featDisplayName,
   featNeedsChoice,
+  featSearchKey,
   isRepeatableChoiceFeat,
 } from "../helpers/feat-choices.mjs";
 import {
@@ -336,7 +337,8 @@ export class LevelUpWizard extends BaseApplication {
       name: doc.name,
       source: formatSourceLabel(doc.system?.source, { uuid: doc.uuid }),
       rawSource: doc.system?.source || "",
-      type: doc.system?.featType || "General",
+      type: "feat",
+      featType: doc.system?.featType || "General",
       description: this._descriptionText(doc.system?.description),
       prerequisites: doc.system?.prerequisites || ""
     })).sort((a, b) => a.name.localeCompare(b.name));
@@ -899,7 +901,7 @@ export class LevelUpWizard extends BaseApplication {
       knownFeatNames: this._getCurrentFeatNames(),
       allFeatNames: this._allFeatNames ??= this.featChoices.map((f) => f.name),
       featName: feat.name,
-      featType: feat.type,
+      featType: feat.featType,
       actor: this.actor,
       skillCatalog: characterSkillCatalog(this.actor?.system?.skills)
     });
@@ -1061,7 +1063,7 @@ export class LevelUpWizard extends BaseApplication {
 
     const context = super.getData() ?? {};
     const showUnavailable = this._showUnavailableOptions();
-    const featSearch = this.state.featSearch.toLowerCase().trim();
+    const featSearch = featSearchKey(this.state.featSearch);
     const nextLevel = this._nextLevel();
 
     const hr = getHouseRules();
@@ -1453,7 +1455,7 @@ export class LevelUpWizard extends BaseApplication {
       ? allFeatChoices.filter((f) => showUnavailable || f.prereqOk)
       : [];
     context.featTypes = onFeatStep
-      ? Array.from(new Set(availabilityFilteredFeats.map((f) => f.type).filter(Boolean))).sort()
+      ? Array.from(new Set(availabilityFilteredFeats.map((f) => f.featType).filter(Boolean))).sort()
       : [];
     const featTypeFilter = this.state.featTypeFilter || "all";
     const chosenFeatUuids = new Set([
@@ -1462,8 +1464,8 @@ export class LevelUpWizard extends BaseApplication {
     ].filter(Boolean));
     context.featChoices = availabilityFilteredFeats.filter((f) => {
       if (chosenFeatUuids.has(f.uuid)) return false;
-      const searchOk = !featSearch || f.name.toLowerCase().includes(featSearch);
-      const typeOk = featTypeMatchesFilter(f.type, featTypeFilter);
+      const searchOk = !featSearch || featSearchKey(f.name).includes(featSearch);
+      const typeOk = featTypeMatchesFilter(f.featType, featTypeFilter);
       return searchOk && typeOk;
     });
     if (onFeatStep && this.state.activeFeatUuid && !context.featChoices.some((f) => f.uuid === this.state.activeFeatUuid)) {
@@ -1472,9 +1474,9 @@ export class LevelUpWizard extends BaseApplication {
     const activeFeatRaw = onFeatStep
       ? context.featChoices.find((f) => f.uuid === this.state.activeFeatUuid) || null
       : null;
-    if (activeFeatRaw) await this._hydrateChoiceDescription(this.featChoices, activeFeatRaw.uuid);
+    const activeFeatSource = activeFeatRaw && await this._hydrateChoiceDescription(this.featChoices, activeFeatRaw.uuid);
     context.activeFeat = activeFeatRaw
-      ? { ...activeFeatRaw, description: await this._enrichHtml(activeFeatRaw.description) }
+      ? { ...activeFeatRaw, description: await this._enrichHtml(activeFeatSource?.description) }
       : null;
     context.selectedFeats = [
       ...(this.state.selectedFeatUuid
