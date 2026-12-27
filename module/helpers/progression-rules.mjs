@@ -74,6 +74,25 @@ export function featTypeMatchesFilter(featType, filter) {
 }
 
 /**
+ * Turn imported feat type strings such as "Fighter Bonus Feat, General"
+ * into the separate labels shown in the feat type filter.
+ * @param {Iterable<string>} featTypes
+ * @returns {string[]}
+ */
+export function featTypeFilterOptions(featTypes) {
+  const labels = new Map();
+  for (const raw of featTypes || []) {
+    for (const part of String(raw || "").split(/[,/]/)) {
+      const label = part.trim();
+      if (!label) continue;
+      const key = label.toLowerCase();
+      if (!labels.has(key)) labels.set(key, label);
+    }
+  }
+  return [...labels.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+}
+
+/**
  * Return true if a class choice object or Foundry Item document is an epic class or prestige class.
  * @param {object} cls
  * @returns {boolean}

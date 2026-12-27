@@ -21,7 +21,7 @@
       <button type="button" class="step-indicator {{#if isStep6}}active{{/if}}" data-step="6">Templates</button>
       <button type="button" class="step-indicator {{#if isStep7}}active{{/if}}" data-step="7">Skills</button>
       <button type="button" class="step-indicator {{#if isStep8}}active{{/if}}" data-step="8">Feats</button>
-      <button type="button" class="step-indicator {{#if isStep9}}active{{/if}}" data-step="9">Spells</button>
+      <button type="button" class="step-indicator {{#if isStep9}}active{{/if}}" data-step="9">{{#if spellStepLabel}}{{spellStepLabel}}{{else}}Spells{{/if}}</button>
       <button type="button" class="step-indicator {{#if isStep10}}active{{/if}}" data-step="10">Equipment</button>
       <div class="wizard-nav-spacer"></div>
       {{> "systems/cts-dnd-35/templates/apps/wizard-gm-override.hbs"}}
@@ -681,7 +681,9 @@
             <button type="button" class="set-feat-tab{{#if isFeatTabFlaws}} active{{/if}}" data-feat-tab="flaws">Flaws ({{selectedFlaws.length}}/{{maxFlaws}})</button>
           </div>
           {{/if}}
+          {{#if isFeatTabFlaws}}
           {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
+          {{/if}}
         </div>
       </div>
 
@@ -690,7 +692,7 @@
         {{#if featsOverspent}}
         <span style="color:#c94c4c;">Too many feats selected ({{selectedFeats.length}} / {{featSlots}}). Remove a feat{{#if isLevel0}}, buy an extra feat,{{/if}} or take an optional flaw.</span>
         {{else if featsRemaining}}
-        Choose feats. Remaining: <strong>{{featsRemaining}}</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}{{#if domainTradeFeatSlots}} (includes +{{domainTradeFeatSlots}} from domains given up){{/if}}{{#if level0BoughtFeats}} (includes +{{level0BoughtFeats}} bought with stat points){{/if}}.
+        Choose feats. Remaining: <strong>{{featsRemaining}}</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}{{#if domainTradeFeatSlots}} (includes +{{domainTradeFeatSlots}} from domains given up){{/if}}{{#if level0BoughtFeats}} (includes +{{level0BoughtFeats}} bought with stat points){{/if}}. The full list is shown so you can plan. A feat can be added only when its prerequisites are met.
         {{else}}
         No more feats may be added. Remaining: <strong>0</strong> / {{featSlots}}{{#if flawBonusFeats}} (includes +{{flawBonusFeats}} from flaws){{/if}}{{#if level0BoughtFeats}} (includes +{{level0BoughtFeats}} bought with stat points){{/if}}.
         {{/if}}
@@ -726,11 +728,9 @@
               <strong>{{feat.name}}</strong>
               <span class="notes"> — {{feat.featType}}</span>
               {{#if feat.source}}<span class="wizard-source-tag">{{feat.source}}</span>{{/if}}
-              {{#if ../showUnavailableOptions}}
               {{#unless feat.prereqOk}}
               <div class="notes" style="color:#c94c4c;">Prereq not met: {{feat.prereqReason}}</div>
               {{/unless}}
-              {{/if}}
             </div>
             {{/each}}
           </div>
@@ -833,7 +833,7 @@
 
       {{#if isStep9}}
       <div class="wizard-step-head">
-        <h3>{{#if infusionOnly}}Infusions{{else}}Starting Spells{{/if}}</h3>
+        <h3>{{#if maneuverOnly}}Maneuvers and Stances{{else if infusionOnly}}Infusions{{else}}Starting Spells{{/if}}</h3>
         {{#unless isLevel0}}
         {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
         {{/unless}}
@@ -842,6 +842,8 @@
       <div class="wizard-level0-banner">
         <p style="margin:0;"><strong>Zero to Hero (Level 0):</strong> Commoners do not begin with spellcasting. Continue to <strong>Equipment</strong> to spend starting gold on gear. You will pick starting spells when advancing for free to a spellcasting class at Level 1.</p>
       </div>
+      {{else if maneuverOnly}}
+      {{> "systems/cts-dnd-35/templates/apps/wizard-maneuver-step.hbs"}}
       {{else}}
       {{#if isSpontaneousCaster}}
       <p class="notes">Known picks: <strong>{{spellPickCount}}</strong> / {{spellPickCap}}</p>
@@ -987,6 +989,7 @@
           {{/unless}}
         </div>
       </div>
+      {{> "systems/cts-dnd-35/templates/apps/wizard-maneuver-step.hbs"}}
       {{/if}}
       {{/if}}
 

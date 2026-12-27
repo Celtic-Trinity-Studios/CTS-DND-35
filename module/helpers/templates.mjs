@@ -31,6 +31,8 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs",
     "systems/cts-dnd-35/templates/apps/wizard-gm-override.hbs",
     "systems/cts-dnd-35/templates/apps/actor-add-item-dialog.hbs",
+    "systems/cts-dnd-35/templates/apps/martial-maneuver-picker.hbs",
+    "systems/cts-dnd-35/templates/apps/wizard-maneuver-step.hbs",
     "systems/cts-dnd-35/templates/apps/wizard-domain-step.hbs",
     "systems/cts-dnd-35/templates/apps/wizard-languages.hbs",
     "systems/cts-dnd-35/templates/apps/deity-picker.hbs",

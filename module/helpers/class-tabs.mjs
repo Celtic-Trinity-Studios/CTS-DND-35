@@ -20,6 +20,7 @@ import {
   specialClassKind,
   soulmeldSaveDc,
 } from "./special-classes.mjs";
+import { martialAdeptProgression } from "./martial-maneuvers.mjs";
 
 const BAB_RATE_LABELS = {
   high: "High (1/lvl)",
@@ -534,9 +535,13 @@ function buildClassSpecialPanel({ kind, name, level, spellcasting, specialClasse
       const source = String(item?.system?.source || "").toLowerCase();
       const nameKey = String(item?.name || "").trim();
       if (!nameKey) continue;
+      const featureType = String(item?.system?.featureType || "").trim().toLowerCase();
       const looksMartial = source.includes("tome of battle")
+        || featureType === "maneuver"
+        || featureType === "stance"
         || /\b(strike|boost|counter|stance|maneuver)\b/i.test(nameKey)
-        || adept.maneuversKnown.map((n) => String(n).toLowerCase()).includes(nameKey.toLowerCase());
+        || adept.maneuversKnown.map((n) => String(n).toLowerCase()).includes(nameKey.toLowerCase())
+        || adept.stancesKnown.map((n) => String(n).toLowerCase()).includes(nameKey.toLowerCase());
       if (!looksMartial) continue;
       const key = nameKey.toLowerCase();
       if (seen.has(key)) continue;
@@ -554,8 +559,12 @@ function buildClassSpecialPanel({ kind, name, level, spellcasting, specialClasse
       martialAdept: {
         ...adept,
         owned,
-        knownCount: owned.length,
+        knownCount: owned.filter((row) => !row.stance).length,
+        stanceCount: owned.filter((row) => row.stance).length,
         readiedCount: owned.filter((row) => row.readied).length,
+        knownCap: martialAdeptProgression(kind, adept.level).known,
+        stanceCap: martialAdeptProgression(kind, adept.level).stances,
+        readiedCap: martialAdeptProgression(kind, adept.level).readied,
       },
     };
   }

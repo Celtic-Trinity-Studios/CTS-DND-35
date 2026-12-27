@@ -75,6 +75,70 @@ function toStr(value, fallback = "") {
   return value === null || value === undefined ? fallback : String(value);
 }
 
+function plainTemplateText(value) {
+  return toStr(value, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function isBlankLevelAdjustment(value) {
+  const text = toStr(value, "").trim().toLowerCase();
+  return !text || text === "—" || text === "-" || text === "–" || text === "-." || text === "none" || text === "n/a";
+}
+
+export function parseLevelAdjustmentDelta(text) {
+  const raw = plainTemplateText(text);
+  if (isBlankLevelAdjustment(raw)) return 0;
+  const match = raw.match(/\+(\d+)/);
+  return match ? Math.max(0, Math.floor(Number(match[1]) || 0)) : 0;
+}
+
+function cleanExtractedLevelAdjustment(value) {
+  let text = plainTemplateText(value).replace(/\.$/, "").trim();
+  if (isBlankLevelAdjustment(text)) return "";
+  if (text.length > 160) text = text.slice(0, 160).trim();
+  if (!/(\+\d|same as|as the base|ECL)/i.test(text)) return "";
+  return text;
+}
+
+export function extractLevelAdjustmentFromText(value) {
+  const plain = plainTemplateText(value);
+  if (!plain) return "";
+  const patterns = [
+    /Level Adjustment\s*:\s*(.+?)(?=\s+(?:Challenge Rating|CR\s*:|Climate\/Terrain|Organization|Treasure|Alignment|Advancement|ECL\s*:|Sample |$))/i,
+    /\bLA\s*:\s*(.+?)(?=\s+(?:Type change|CR\s*:|$))/i,
+    /level adjustment of\s+(\+\d+(?:\s*\(or\s*\+\d+[^)]*\))?)/i,
+    /level adjustment is\s+(\+\d+)/i,
+    /\bECL\s*:\s*(\+\d+)/i,
+  ];
+  for (const pattern of patterns) {
+    const match = plain.match(pattern);
+    if (!match) continue;
+    const cleaned = cleanExtractedLevelAdjustment(match[1]);
+    if (!cleaned) continue;
+    return pattern.source.includes("ECL") ? `ECL ${cleaned}` : cleaned;
+  }
+  return "";
+}
+
+export function resolveTemplateLevelAdjustment(system = {}) {
+  const stored = toStr(system.levelAdjustment, "").trim();
+  const storedDelta = Math.max(0, toInt(system.levelAdjustmentDelta, 0));
+  let text = isBlankLevelAdjustment(stored) ? "" : stored;
+  if (text && text.length > 120) {
+    const shorter = extractLevelAdjustmentFromText(`Level Adjustment: ${text}`);
+    if (shorter && shorter.length < text.length && /\+\d/.test(shorter)) text = shorter;
+  }
+  if (!text) text = extractLevelAdjustmentFromText(system.description);
+  const parsed = parseLevelAdjustmentDelta(text);
+  return {
+    levelAdjustment: text,
+    levelAdjustmentDelta: storedDelta || parsed,
+  };
+}
+
 function deepClone(value) {
   if (value === null || value === undefined || typeof value !== "object") return value;
   return JSON.parse(JSON.stringify(value));
@@ -177,8 +241,7 @@ export function normalizeTemplateSystem(raw = {}) {
     crAdjustment: toStr(s.crAdjustment, "").trim(),
     crDelta: toInt(s.crDelta, 0),
     crMin: Math.max(0, toInt(s.crMin, 0)),
-    levelAdjustment: toStr(s.levelAdjustment, "").trim(),
-    levelAdjustmentDelta: toInt(s.levelAdjustmentDelta, 0),
+    ...resolveTemplateLevelAdjustment(s),
     creatureType: toStr(s.creatureType, "").trim(),
     creatureSubtype: toStr(s.creatureSubtype, "").trim(),
     sizeSteps: toInt(s.sizeSteps, 0),

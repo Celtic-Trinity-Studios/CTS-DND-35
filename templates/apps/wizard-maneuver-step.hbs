@@ -1,0 +1,94 @@
+{{#if showManeuverPicker}}
+<div class="wizard-maneuver-picker" style="margin-top:{{#if maneuverOnly}}0{{else}}16px{{/if}};">
+  {{#unless maneuverOnly}}
+  <div class="wizard-step-head"><h3>Maneuvers and Stances</h3></div>
+  {{/unless}}
+  <p class="notes">
+    Maneuvers known: <strong>{{maneuverPickCount}}</strong> / {{maneuverPickCap}}.
+    Stances known: <strong>{{stancePickCount}}</strong> / {{stancePickCap}}.
+    Highest maneuver level: <strong>{{maneuverMaxLevel}}</strong>.
+  </p>
+  {{#if maneuverEmpty}}
+  <p class="notes">No imported maneuvers or stances are available. Import Tome of Battle features, then choose them here.</p>
+  {{else}}
+  <div class="wizard-split">
+    <div class="wizard-detail-column" style="flex: 1 1 42%; min-width:0;">
+      <div class="form-group">
+        <label>Search</label>
+        <input type="text" data-prop="maneuverSearch" value="{{state.maneuverSearch}}" placeholder="Search maneuvers and stances" />
+      </div>
+      <div class="wizard-spell-controls">
+        <div class="form-group">
+          <label>Discipline</label>
+          <select data-prop="maneuverDisciplineFilter">
+            <option value="all" {{#if (cts-eq state.maneuverDisciplineFilter "all")}}selected{{/if}}>All Disciplines</option>
+            {{#each maneuverDisciplineOptions}}
+            <option value="{{this}}" {{#if (cts-eq this ../state.maneuverDisciplineFilter)}}selected{{/if}}>{{this}}</option>
+            {{/each}}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Level</label>
+          <select data-prop="maneuverLevelFilter">
+            <option value="all" {{#if (cts-eq state.maneuverLevelFilter "all")}}selected{{/if}}>All Levels</option>
+            {{#each maneuverLevelOptions}}
+            <option value="{{this}}" {{#if (cts-eq this ../state.maneuverLevelFilter)}}selected{{/if}}>{{this}}</option>
+            {{/each}}
+          </select>
+        </div>
+      </div>
+      <div class="wizard-scroll-list">
+        {{#if availableManeuvers.length}}
+          {{#each availableManeuvers as |maneuver|}}
+          <div class="maneuver-choice wizard-choice-button {{#if (cts-eq maneuver.uuid ../state.activeManeuverUuid)}}active{{/if}}{{#unless maneuver.available}} is-unavailable{{/unless}}" data-uuid="{{maneuver.uuid}}">
+            <span>
+              <strong>{{maneuver.name}}</strong>
+              <span class="notes"> ({{maneuver.discipline}} {{maneuver.level}}{{#if maneuver.stance}}, Stance{{/if}})</span>
+            </span>
+            {{#unless maneuver.available}}<span class="wizard-class-tag wizard-class-tag-locked">Unavailable</span>{{/unless}}
+          </div>
+          {{/each}}
+        {{else}}
+          <p class="notes" style="padding:8px;">No maneuvers match this filter.</p>
+        {{/if}}
+      </div>
+    </div>
+    <div class="wizard-detail-column" style="flex: 1 1 58%; min-width:0;">
+      <h4>{{#if activeManeuver}}{{activeManeuver.name}}{{else}}Select a maneuver or stance{{/if}}</h4>
+      {{#if activeManeuver}}
+      <div class="wizard-detail-source">{{activeManeuver.discipline}} {{activeManeuver.level}}{{#if activeManeuver.source}} · {{activeManeuver.source}}{{/if}}</div>
+      {{/if}}
+      <div class="wizard-detail-body">
+        {{#if activeManeuver}}
+        {{{activeManeuver.description}}}
+        {{#unless activeManeuver.available}}
+        <hr />
+        <p class="notes" style="color:#c94c4c; margin:0;">{{activeManeuver.unavailableReason}}</p>
+        {{/unless}}
+        {{else}}
+        <p class="notes">Choose a maneuver or stance from the list.</p>
+        {{/if}}
+      </div>
+      <div class="wizard-inline-actions" style="margin-top:8px;">
+        <button type="button" class="cts-btn add-maneuver">Add</button>
+      </div>
+      <div class="wizard-selected-spells" style="margin-top:12px;">
+        <strong>Selected Maneuvers and Stances</strong>
+        <div class="wizard-selected-spell-list">
+        {{#if selectedManeuvers.length}}
+          {{#each selectedManeuvers as |maneuver|}}
+          <div class="flexrow" style="align-items:center; margin-top:4px;">
+            <span style="flex:1;">{{maneuver.name}}{{#if maneuver.stance}} (Stance){{/if}}</span>
+            <button type="button" class="remove-maneuver cts-btn secondary" data-uuid="{{maneuver.uuid}}">Remove</button>
+          </div>
+          {{/each}}
+        {{else}}
+          <p class="notes" style="margin:6px 0 0;">No maneuvers or stances selected.</p>
+        {{/if}}
+        </div>
+      </div>
+    </div>
+  </div>
+  {{/if}}
+</div>
+{{/if}}

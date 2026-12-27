@@ -133,7 +133,19 @@ test("Fighter can select the Two-Weapon chain and choose a weapon for Improved C
   wizard.state.selectedClasses = [{ uuid: "pack.0", level: 1 }];
   wizard.state.step = 8;
   wizard.state.featTypeFilter = "General";
-  assert.deepEqual((await wizard.getData()).featChoices.map((f) => f.name), ["Two-Weapon Fighting"]);
+  const atOne = await wizard.getData();
+  assert.deepEqual(atOne.featChoices.map((f) => f.name), [
+    "Greater Two-Weapon Fighting",
+    "Improved Critical",
+    "Improved Two-Weapon Fighting",
+    "Two-Weapon Fighting",
+  ]);
+  assert.equal(atOne.featChoices.find((f) => f.name === "Two-Weapon Fighting").prereqOk, true);
+  assert.equal(atOne.featChoices.find((f) => f.name === "Improved Critical").prereqOk, false);
+  await wizard._addFeat("pack.4");
+  assert.deepEqual(wizard.state.selectedFeatUuids, []);
+  assert.match(warnings.at(-1) || "", /Improved Critical requirements not met/);
+  warnings.length = 0;
   await wizard._addFeat("pack.1");
   wizard.state.selectedClasses[0].level = 6;
   wizard.state.featSearch = "improved two weapon";
@@ -144,11 +156,11 @@ test("Fighter can select the Two-Weapon chain and choose a weapon for Improved C
   wizard.state.activeFeatUuid = "pack.4";
   const atEight = await wizard.getData();
   assert.equal(atEight.activeFeat.description, "Rules for Improved Critical");
-  assert.equal(atEight.featChoices.some((f) => f.uuid === "pack.3"), false);
+  assert.equal(atEight.featChoices.find((f) => f.uuid === "pack.3")?.prereqOk, false);
   wizard.state.selectedClasses[0].level = 11;
   const atEleven = await wizard.getData();
   assert.equal(atEleven.featSlots, 5);
-  assert.ok(atEleven.featChoices.some((f) => f.uuid === "pack.3"));
+  assert.equal(atEleven.featChoices.find((f) => f.uuid === "pack.3")?.prereqOk, true);
   await wizard._addFeat("pack.3");
   await wizard.getData();
   await wizard._addFeat("pack.4");
@@ -162,4 +174,45 @@ test("Fighter can select the Two-Weapon chain and choose a weapon for Improved C
   const levelUp = new LevelUpWizard(actor());
   await levelUp._loadFeatChoices();
   assert.equal(await levelUp._choiceForFeat(levelUp.featChoices.find((f) => f.uuid === "pack.4")), "Rapier");
+});
+
+test("level-up lists Improved Critical when the gained fighter level reaches BAB +8", async () => {
+  const featType = "Fighter Bonus Feat, General";
+  const index = [
+    ["Fighter", ""],
+    ["Improved Critical", "base attack bonus +8, Proficient with weapon"],
+    ["Greater Two-Weapon Fighting", "DEX 19, base attack bonus +11"],
+  ].map(([name, prerequisites], i) => ({
+    name, type: i ? "feat" : "class", uuid: `pack.${i}`, _id: String(i),
+    system: i ? { featType, prerequisites } : { bab: "high", classType: "base" },
+  }));
+  game.packs = [pack(index)];
+  globalThis.fromUuid = async (uuid) => {
+    const doc = index.find((entry) => entry.uuid === uuid);
+    return doc ? { ...doc, system: { ...doc.system, description: `Rules for ${doc.name}` } } : null;
+  };
+  const fighter = {
+    name: "Leveler", type: "character",
+    items: [{ type: "class", name: "Fighter", system: { level: 7, bab: "high" } }],
+    system: {
+      details: { level: { value: 7 }, race: "Human" },
+      abilities: { dex: { value: 19 }, str: { value: 16 }, con: { value: 14 }, int: { value: 10 }, wis: { value: 10 }, cha: { value: 10 } },
+      attributes: { bab: { total: 7 } },
+    },
+  };
+  fighter.items.find = (fn) => Array.prototype.find.call(fighter.items, fn);
+  fighter.items.filter = (fn) => Array.prototype.filter.call(fighter.items, fn);
+  fighter.items.some = (fn) => Array.prototype.some.call(fighter.items, fn);
+  const levelUp = new LevelUpWizard(fighter);
+  await levelUp._loadClassChoices();
+  levelUp.state.selectedClassUuid = "pack.0";
+  levelUp.state.step = "feats";
+  levelUp.state.showUnavailable = false;
+  const available = await levelUp.getData();
+  assert.equal(available.featChoices.some((feat) => feat.name === "Improved Critical"), true);
+  assert.equal(available.featChoices.some((feat) => feat.name === "Greater Two-Weapon Fighting"), false);
+  assert.ok(available.featTypes.includes("General"));
+  assert.equal(available.featTypes.includes("Fighter Bonus Feat, General"), false);
+  levelUp.state.featSearch = "improved critical";
+  assert.deepEqual((await levelUp.getData()).featChoices.map((feat) => feat.name), ["Improved Critical"]);
 });

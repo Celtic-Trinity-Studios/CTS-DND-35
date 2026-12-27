@@ -11693,6 +11693,16 @@ button.cts-open-changelog {
   margin-top: 0.5rem;
 }
 
+.cts-maneuver-writeup {
+  max-height: 280px;
+  overflow: auto;
+  margin: 8px 0;
+}
+
+.wizard-maneuver-picker {
+  margin-top: 12px;
+}
+
 .cts-vehicle-sheet .cts-header-subline {
   gap: 0.6rem;
 }

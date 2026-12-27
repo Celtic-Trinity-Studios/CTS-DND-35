@@ -7,6 +7,7 @@ import {
   isEpicClass,
   isEpicFeat,
   featTypeMatchesFilter,
+  featTypeFilterOptions,
   isEpicFeatType,
   isEpicLevelUnlocked,
   isEpicSpell,
@@ -454,5 +455,9 @@ assert.equal(featTypeMatchesFilter("Fighter Bonus Feat, General", "General"), tr
 assert.equal(featTypeMatchesFilter("general", "General"), true);
 assert.equal(featTypeMatchesFilter("Fighter Bonus Feat, General", "Metamagic"), false);
 assert.equal(featTypeMatchesFilter("Epic", "all"), true);
+assert.deepEqual(
+  featTypeFilterOptions(["Fighter Bonus Feat, General", "general", "Epic", "General"]),
+  ["Epic", "Fighter Bonus Feat", "General"]
+);
 
 console.log("class availability tests passed");

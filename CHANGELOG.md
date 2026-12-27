@@ -9,6 +9,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.33.0] — 2026-12-27
+
+- Crusader, swordsage, and warblade pick maneuvers and stances in the Character Wizard and Level-up Wizard from imported Tome of Battle features. The class tab shows how many are known, readied, and stances against the class limits, and Choose Maneuvers and Stances opens the same picker.
+- The feat type filter lists Fighter Bonus Feat and General as separate choices when an imported feat uses both. The feat list always shows a feat whose prerequisites are not met, with the reason, so you can plan. Level-up lists Improved Critical when the gained fighter level reaches base attack bonus +8.
+- A creature template reads its level adjustment from the stored field, the writeup, or an ECL line when the field is blank. Applying that template then adds the numeric LA. The template sheet shows the LA delta.
+- Fortitude, Reflex, and Will still add Constitution, Dexterity, and Wisdom when a save has no ability stored.
+
 ## [0.32.0] — 2026-12-27
 
 - The Character Wizard race list nests alternate races under the parent, the same way variant classes nest. Moon Elf and Wood Elf appear under Elf. Drow nests under Elf, duergar under Dwarf, and svirfneblin under Gnome.

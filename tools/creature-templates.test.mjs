@@ -7,9 +7,12 @@ import {
   estimateActorHitDice,
   formatCrValue,
   formatTemplateSummary,
+  extractLevelAdjustmentFromText,
   normalizeTemplateSystem,
   parseCrValue,
   parseDrString,
+  parseLevelAdjustmentDelta,
+  resolveTemplateLevelAdjustment,
   templateSkillBonuses,
   templateSpellLikeAbilities,
 } from "../module/helpers/creature-templates.mjs";
@@ -183,6 +186,33 @@ test("Skeleton uses suffix naming, sets Wis/Cha, and clears Con/Int", () => {
   assert.equal(res.updates["system.abilities.int.value"], 0);
   assert.equal(res.updates["system.abilities.wis.value"], 10);
   assert.equal(res.updates["system.abilities.cha.value"], 1);
+});
+
+test("Template LA is read from the field, description, or ECL line", () => {
+  assert.equal(parseLevelAdjustmentDelta("+3 (or +2 for afflicted lycanthropes)"), 3);
+  assert.equal(extractLevelAdjustmentFromText("The template allows for a level adjustment of +3 (or +2 for afflicted lycanthropes)."), "+3 (or +2 for afflicted lycanthropes)");
+  assert.equal(extractLevelAdjustmentFromText("Advancement: Same as the base creature ECL: +4"), "ECL +4");
+  const werebear = resolveTemplateLevelAdjustment({
+    levelAdjustment: "—",
+    levelAdjustmentDelta: 0,
+    description: "<p>Type: unknown. CR: —. LA: —. Type change: —.</p><p>The template allows for a level adjustment of +3 (or +2 for afflicted lycanthropes).</p>",
+  });
+  assert.equal(werebear.levelAdjustment, "+3 (or +2 for afflicted lycanthropes)");
+  assert.equal(werebear.levelAdjustmentDelta, 3);
+  const mummy = normalizeTemplateSystem({
+    levelAdjustment: "",
+    description: "<p>Challenge Rating: Same as the base creature +2</p><p>ECL: +4</p>",
+  });
+  assert.equal(mummy.levelAdjustment, "ECL +4");
+  assert.equal(mummy.levelAdjustmentDelta, 4);
+  const halfDragon = SRD_CREATURE_TEMPLATES.find((t) => t.name === "Half-Dragon");
+  const applied = buildTemplateApplication(makeGoblin(), halfDragon);
+  assert.equal(applied.updates["system.details.levelAdjustment"], 3);
+  const textOnly = buildTemplateApplication(makeGoblin(), {
+    name: "Werebear",
+    system: { levelAdjustment: "+3 (or +2 for afflicted lycanthropes)", levelAdjustmentDelta: 0 },
+  });
+  assert.equal(textOnly.updates["system.details.levelAdjustment"], 3);
 });
 
 test("All SRD_CREATURE_TEMPLATES normalize cleanly with unique names and descriptions", () => {

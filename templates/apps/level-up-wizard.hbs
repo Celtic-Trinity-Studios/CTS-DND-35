@@ -36,7 +36,7 @@
       <span class="wizard-summary-chip-value">{{featSummaryLabel}}</span>
     </button>
     <button type="button" class="wizard-summary-chip{{#if isStep4}} active{{/if}}" data-step="spells" title="Go to Spells">
-      <span class="wizard-summary-chip-label">{{#if isInfusionCaster}}Infusions{{else}}Spells{{/if}}</span>
+      <span class="wizard-summary-chip-label">{{#if spellStepLabel}}{{spellStepLabel}}{{else if isInfusionCaster}}Infusions{{else}}Spells{{/if}}</span>
       <span class="wizard-summary-chip-value">{{spellSummaryValue}}</span>
     </button>
   </div>
@@ -52,7 +52,7 @@
       {{/if}}
       <button type="button" class="step-indicator {{#if isStep2}}active{{/if}}" data-step="skills">Skills</button>
       <button type="button" class="step-indicator {{#if isStep3}}active{{/if}}" data-step="feats">Feats</button>
-      <button type="button" class="step-indicator {{#if isStep4}}active{{/if}}" data-step="spells">Spells</button>
+      <button type="button" class="step-indicator {{#if isStep4}}active{{/if}}" data-step="spells">{{#if spellStepLabel}}{{spellStepLabel}}{{else}}Spells{{/if}}</button>
       <div class="wizard-nav-spacer"></div>
       {{> "systems/cts-dnd-35/templates/apps/wizard-gm-override.hbs"}}
       <button type="button" class="cts-btn secondary cancel-levelup">Cancel</button>
@@ -483,10 +483,12 @@
 
       {{#if isStep4}}
       <div class="wizard-step-head">
-        <h3>{{#if isInfusionCaster}}Infusions{{else}}Spells{{/if}}</h3>
+        <h3>{{#if maneuverOnly}}Maneuvers and Stances{{else if isInfusionCaster}}Infusions{{else}}Spells{{/if}}</h3>
         {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
       </div>
-      {{#if spellcastingPreview}}
+      {{#if maneuverOnly}}
+      {{> "systems/cts-dnd-35/templates/apps/wizard-maneuver-step.hbs"}}
+      {{else if spellcastingPreview}}
       <p class="notes">
         Caster progression allows spells up to level <strong>{{maxSpellLevel}}</strong>.
         {{#if isSpontaneousCaster}}Known picks: <strong>{{spellPickCount}}</strong> / {{spellPickCap}}.{{/if}}
@@ -515,6 +517,7 @@
       {{else}}
       <p class="notes">Select a class first to view available spells.</p>
       {{/if}}
+      {{#unless maneuverOnly}}
       <div class="wizard-split">
         <div class="wizard-detail-column" style="flex: 1 1 42%; min-width:0;">
           <div class="form-group">
@@ -633,6 +636,10 @@
           {{/unless}}
         </div>
       </div>
+      {{/unless}}
+      {{#unless maneuverOnly}}
+      {{> "systems/cts-dnd-35/templates/apps/wizard-maneuver-step.hbs"}}
+      {{/unless}}
       {{/if}}
     </section>
   </div>

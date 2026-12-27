@@ -422,11 +422,17 @@
 
     {{#if this.special.martialAdept}}
     <div class="cts-special-grid">
-      <div class="cts-stat-box"><span>Known</span><strong>{{this.special.martialAdept.knownCount}}</strong></div>
-      <div class="cts-stat-box"><span>Readied</span><strong>{{this.special.martialAdept.readiedCount}}</strong></div>
+      <div class="cts-stat-box"><span>Maneuvers</span><strong>{{this.special.martialAdept.knownCount}} / {{this.special.martialAdept.knownCap}}</strong></div>
+      <div class="cts-stat-box"><span>Stances</span><strong>{{this.special.martialAdept.stanceCount}} / {{this.special.martialAdept.stanceCap}}</strong></div>
+      <div class="cts-stat-box"><span>Readied</span><strong>{{this.special.martialAdept.readiedCount}} / {{this.special.martialAdept.readiedCap}}</strong></div>
       <div class="cts-stat-box"><span>Level</span><strong>{{this.special.martialAdept.level}}</strong></div>
     </div>
-    <p class="cts-tab-hint">Drag maneuvers and stances from the Hero Lab features pack onto this sheet. Ready the ones available for the current encounter.</p>
+    <p class="cts-tab-hint">Choose maneuvers and stances from imported Tome of Battle features. Ready the ones available for the current encounter.</p>
+    {{#if @root.editable}}
+    <div class="cts-special-actions">
+      <button type="button" class="cts-btn secondary cts-maneuver-choose" data-class-id="{{this.id}}">Choose Maneuvers and Stances</button>
+    </div>
+    {{/if}}
     {{#if this.special.martialAdept.owned.length}}
     <div class="cts-soulmeld-list">
       {{#each this.special.martialAdept.owned}}
@@ -441,7 +447,7 @@
       {{/each}}
     </div>
     {{else}}
-    <p class="cts-tab-hint">No maneuvers are on this character yet.</p>
+    <p class="cts-tab-hint">No maneuvers or stances are on this character yet.</p>
     {{/if}}
     {{/if}}
 

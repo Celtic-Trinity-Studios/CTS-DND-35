@@ -21,6 +21,7 @@ import {
 import { CharacterWizard } from "../apps/character-wizard.mjs";
 import { canOpenCharacterWizard } from "../helpers/character-wizard-access.mjs";
 import { ActorAddItemDialog, confirmGmOverride } from "../apps/actor-add-item-dialog.mjs";
+import { MartialManeuverPicker } from "../apps/martial-maneuver-picker.mjs";
 import { evaluateActorItemRequirements } from "../helpers/requirement-override.mjs";
 import { LevelUpWizard } from "../apps/level-up-wizard.mjs";
 import { CombatWindow } from "../apps/combat-window.mjs";
@@ -38,6 +39,7 @@ import {
   infusionItemData,
   specialClassKind,
 } from "../helpers/special-classes.mjs";
+import { storedSpecialClass } from "../helpers/martial-maneuvers.mjs";
 import { grantArtificerInfusions } from "../helpers/artificer-infusions.mjs";
 import { armorCheckPenaltyBaseMagnitude, statusSummary } from "../helpers/item-status.mjs";
 import { postWarlockBlastChat, resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
@@ -1628,13 +1630,21 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       if (updates.length) await this.actor.updateEmbeddedDocuments("Item", updates);
     });
 
+    html.on("click", ".cts-maneuver-choose", (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const classId = String(ev.currentTarget.dataset.classId || "").trim();
+      const classItem = this.actor.items.get(classId);
+      if (!classItem) return;
+      MartialManeuverPicker.open(this.actor, classItem);
+    });
     html.on("click", ".cts-maneuver-ready", async (ev) => {
       ev.preventDefault();
       if (!this.isEditable) return;
       const kind = String(ev.currentTarget.dataset.kind || "").trim();
       const name = String(ev.currentTarget.dataset.name || "").trim();
       if (!kind || !name) return;
-      const stored = this.actor.system.specialClasses?.[kind] || {};
+      const stored = storedSpecialClass(this.actor, kind);
       const readied = Array.isArray(stored.maneuversReadied) ? [...stored.maneuversReadied] : [];
       const key = name.toLowerCase();
       const index = readied.findIndex((row) => String(row).toLowerCase() === key);

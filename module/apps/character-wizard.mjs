@@ -145,6 +145,7 @@ import {
   normalizeClassRequirements,
   isEpicFeat,
   featTypeMatchesFilter,
+  featTypeFilterOptions,
   isEpicFeatType,
   isEpicLevelUnlocked,
   isEpicSpell,
@@ -179,6 +180,12 @@ import {
   warlockInvocationsKnown,
   warlockMaxInvocationLevel,
 } from "../helpers/special-classes.mjs";
+import {
+  addMartialManeuversToActor,
+  annotateManeuverChoices,
+  loadMartialManeuverChoices,
+  maneuverAllowedForAdept,
+} from "../helpers/martial-maneuvers.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 import {
   LEVEL0_COMMONER_CLASS_SKILLS,
@@ -274,6 +281,7 @@ export class CharacterWizard extends BaseApplication {
     this.featChoices = [];
     this.flawChoices = [];
     this.spellChoices = [];
+    this.maneuverChoices = [];
     this.equipmentChoices = [];
     this._equipmentLoaded = false;
     this.classChoices = [];
@@ -387,7 +395,12 @@ export class CharacterWizard extends BaseApplication {
       activeSpellUuid: "",
       spellPickCap: 0,
       spellPickCapsByLevel: {},
-      spellLevelCollapsed: {}
+      spellLevelCollapsed: {},
+      selectedManeuverUuids: [],
+      activeManeuverUuid: "",
+      maneuverSearch: "",
+      maneuverDisciplineFilter: "all",
+      maneuverLevelFilter: "all"
     };
   }
 
@@ -430,6 +443,9 @@ export class CharacterWizard extends BaseApplication {
     }
     if (this.state.step === 9 || this.state.selectedSpellUuids.length) {
       await this._loadSpellChoices();
+    }
+    if (this.state.step === 9 || (this.state.selectedManeuverUuids || []).length) {
+      await this._loadManeuverChoices();
     }
     if (this.state.step === 10 || (!intro && this.state.startingPurchases.length)) {
       await this._loadEquipmentChoices();
@@ -926,7 +942,7 @@ export class CharacterWizard extends BaseApplication {
 
     const onFeatStep = this.state.step === 8;
     context.featChoices = onFeatStep
-      ? this._filteredFeatsList(context.finalAbilities, knownFeatNames, showUnavailable)
+      ? this._filteredFeatsList(context.finalAbilities, knownFeatNames)
       : [];
     if (onFeatStep) {
       const visibleFeatUuids = new Set(context.featChoices.map((f) => f.uuid));
@@ -934,7 +950,7 @@ export class CharacterWizard extends BaseApplication {
     }
     context.showUnavailableOptions = showUnavailable;
     context.featTypes = onFeatStep
-      ? Array.from(new Set(visibleBaseFeats.map((f) => f.featType).filter(Boolean))).sort()
+      ? featTypeFilterOptions(visibleBaseFeats.map((f) => f.featType))
       : [];
     context.selectedFeats = this.state.selectedFeatUuids
       .map((uuid, index) => {
@@ -1132,9 +1148,58 @@ export class CharacterWizard extends BaseApplication {
       if (context.spellPickCountByLevel[lvl] === undefined) context.spellPickCountByLevel[lvl] = 0;
     }
 
+    if (onSpellStep && this.state.activeManeuverUuid) {
+      await this._hydrateChoiceDescription(this.maneuverChoices, this.state.activeManeuverUuid);
+    }
+    this._applyManeuverPickerContext(context, chosenClasses, allowGestalt, onSpellStep);
+
     context.wizardSummaryChips = this._buildWizardSummaryChips(context, allowGestalt);
 
     return context;
+  }
+
+  _martialAdeptRows(chosenClasses = []) {
+    const rows = [];
+    for (const entry of chosenClasses || []) {
+      const cls = this.classChoices.find((choice) => choice.uuid === entry.uuid);
+      const kind = specialClassKind(cls?.name);
+      if (kind !== "crusader" && kind !== "swordsage" && kind !== "warblade") continue;
+      rows.push({ kind, name: cls.name, level: entry.level, uuid: entry.uuid });
+    }
+    return rows;
+  }
+
+  async _loadManeuverChoices() {
+    if (this.maneuverChoices.length) return;
+    this.maneuverChoices = await loadMartialManeuverChoices();
+  }
+
+  _applyManeuverPickerContext(context, chosenClasses, allowGestalt, onSpellStep) {
+    const adeptRows = this._martialAdeptRows(chosenClasses);
+    context.showManeuverPicker = adeptRows.length > 0;
+    context.maneuverOnly = context.showManeuverPicker && !(context.spellPickCap > 0 || context.isPreparedCaster || context.isInfusionCaster || context.knowsAllClassSpells);
+    context.spellStepLabel = context.maneuverOnly ? "Maneuvers" : (context.infusionOnly ? "Infusions" : "Spells");
+    if (!context.showManeuverPicker) {
+      context.availableManeuvers = [];
+      context.selectedManeuvers = [];
+      return;
+    }
+    const picker = annotateManeuverChoices(this.maneuverChoices, {
+      adeptRows,
+      selectedUuids: this.state.selectedManeuverUuids || [],
+      search: this.state.maneuverSearch,
+      disciplineFilter: this.state.maneuverDisciplineFilter,
+      levelFilter: this.state.maneuverLevelFilter,
+      gmOverride: this._gmOverrideActive(),
+    });
+    Object.assign(context, picker);
+    const active = (this.maneuverChoices || []).find((row) => row.uuid === this.state.activeManeuverUuid) || null;
+    context.activeManeuver = active
+      ? { ...active, ...(picker.availableManeuvers.find((row) => row.uuid === active.uuid) || {}) }
+      : null;
+    if (onSpellStep && context.activeManeuver && !context.activeManeuver.description) {
+      // Description is filled after getData returns; hydrate below in the caller if needed.
+    }
   }
 
   _buildWizardSummaryChips(context, allowGestalt) {
@@ -1209,8 +1274,10 @@ export class CharacterWizard extends BaseApplication {
       : this.actor.items.filter((i) => i.type === "spell").length;
     const spellCap = context.spellPickCap ?? 0;
     chips.push({
-      label: context.infusionOnly ? "Infusions" : "Spells",
-      value: context.infusionOnly ? "All" : spellCap > 0 ? `${spellTaken}/${spellCap}` : spellTaken ? `${spellTaken}` : "—",
+      label: context.spellStepLabel || (context.infusionOnly ? "Infusions" : "Spells"),
+      value: context.maneuverOnly
+        ? `${(this.state.selectedManeuverUuids || []).length}`
+        : context.infusionOnly ? "All" : spellCap > 0 ? `${spellTaken}/${spellCap}` : spellTaken ? `${spellTaken}` : "—",
       step: 9
     });
     const bought = (this.state.startingPurchases || []).reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
@@ -2163,6 +2230,26 @@ export class CharacterWizard extends BaseApplication {
       });
     }
     this.spellChoices = [...spellRows, ...invocationRows].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  _addManeuver(uuid) {
+    if (!uuid || (this.state.selectedManeuverUuids || []).includes(uuid)) return;
+    const choice = this.maneuverChoices.find((row) => row.uuid === uuid);
+    if (!choice) return;
+    const adeptRows = this._martialAdeptRows(this._getChosenClasses());
+    const picker = annotateManeuverChoices(this.maneuverChoices, {
+      adeptRows,
+      selectedUuids: this.state.selectedManeuverUuids || [],
+      gmOverride: this._gmOverrideActive(),
+    });
+    const annotated = picker.availableManeuvers.find((row) => row.uuid === uuid)
+      || { ...choice, available: false, unavailableReason: "Not eligible for the chosen class." };
+    if (!annotated.available && !this._gmOverrideActive()) {
+      this._warnUnmetRequirement(choice.name, [annotated.unavailableReason || "Not eligible for the chosen class"]);
+      return;
+    }
+    this.state.selectedManeuverUuids = [...(this.state.selectedManeuverUuids || []), uuid];
+    this.render();
   }
 
   _spellClassLevelMap(spell) {
@@ -3196,7 +3283,7 @@ export class CharacterWizard extends BaseApplication {
     });
   }
 
-  _filteredFeatsList(finalAbilities, knownFeatNames, showUnavailable) {
+  _filteredFeatsList(finalAbilities, knownFeatNames) {
     const featSearch = featSearchKey(this.state.featSearch);
     const epicUnlocked = this._epicContentVisible();
     const baseFeats = epicUnlocked
@@ -3204,20 +3291,17 @@ export class CharacterWizard extends BaseApplication {
       : this.featChoices.filter((feat) => !isEpicFeat(feat));
     const selectedFeatSet = new Set(this.state.selectedFeatUuids || []);
     const pendingChoices = this._pendingFeatChoiceItems();
-    let list = baseFeats.filter((feat) => {
+    return baseFeats.filter((feat) => {
       if (selectedFeatSet.has(feat.uuid) && !isRepeatableChoiceFeat(feat.name)) return false;
       if (isRepeatableChoiceFeat(feat.name) && selectedFeatSet.has(feat.uuid)
         && !featChoiceOptions({ feat, actor: this.actor, pending: pendingChoices }).length) return false;
       const searchOk = !featSearch || featSearchKey(feat.name).includes(featSearch);
       const typeOk = featTypeMatchesFilter(feat.featType, this.state.featTypeFilter);
       return searchOk && typeOk;
-    });
-    list = list.map((feat) => {
+    }).map((feat) => {
       const check = this._evaluateWizardFeatPrerequisites(feat, finalAbilities, knownFeatNames);
       return { ...feat, prereqOk: check.ok, prereqReason: check.reasons.join("; ") };
     });
-    if (!showUnavailable) list = list.filter((feat) => feat.prereqOk);
-    return list;
   }
 
   _checkFlawEligibility(flaw, finalAbilities, baseSpeed, knownFeatNames) {
@@ -3274,6 +3358,7 @@ export class CharacterWizard extends BaseApplication {
     }
     if (this.state.classes.primary !== uuid) {
       this.state.selectedSpellUuids = [];
+      this.state.selectedManeuverUuids = [];
     }
     if (this.state.classes.secondary === uuid) {
       this.state.classes.secondary = "";
@@ -3689,6 +3774,7 @@ export class CharacterWizard extends BaseApplication {
       const uuid = ev.currentTarget.dataset.uuid;
       this.state.selectedClasses = (this.state.selectedClasses || []).filter((c) => c.uuid !== uuid);
       this.state.selectedSpellUuids = [];
+      this.state.selectedManeuverUuids = [];
       this._syncPrimaryFromSelected();
       const maxDomains = this._getDomainAllowance().total;
       if ((this.state.selectedDomainUuids || []).length > maxDomains) {
@@ -3933,6 +4019,49 @@ export class CharacterWizard extends BaseApplication {
       this._addSpell(this.state.activeSpellUuid);
     });
 
+    html.find(".maneuver-choice").click(async (ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const wasActive = this.state.activeManeuverUuid === uuid;
+      this.state.activeManeuverUuid = uuid;
+      if (this._isDoubleClick("maneuver", uuid)) {
+        this._addManeuver(uuid);
+        return;
+      }
+      if (!wasActive) this.render();
+    });
+
+    html.find(".add-maneuver").click((ev) => {
+      ev.preventDefault();
+      this._addManeuver(this.state.activeManeuverUuid);
+    });
+
+    html.find(".remove-maneuver").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid;
+      this.state.selectedManeuverUuids = (this.state.selectedManeuverUuids || []).filter((u) => u !== uuid);
+      this.render();
+    });
+
+    const bindLiveSearch = (prop, apply) => {
+      html.find(`input[data-prop='${prop}']`).on("input", (ev) => {
+        const el = ev.currentTarget;
+        apply(el.value);
+        const start = el.selectionStart;
+        const end = el.selectionEnd;
+        Promise.resolve(this.render()).then(() => {
+          const next = this.element?.find?.(`input[data-prop='${prop}']`)?.[0];
+          if (!next) return;
+          next.focus();
+          if (typeof next.setSelectionRange === "function" && start != null && end != null) {
+            next.setSelectionRange(start, end);
+          }
+        });
+      });
+    };
+    bindLiveSearch("featSearch", (value) => { this.state.featSearch = value; });
+    bindLiveSearch("flawSearch", (value) => { this.state.flawSearch = value; });
+
     // Input syncing
     html.find("input, select").change(ev => {
       const el = ev.currentTarget;
@@ -4042,6 +4171,12 @@ export class CharacterWizard extends BaseApplication {
           this.state.spellLevelFilter = el.value;
         } else if (prop === "spellClassFilter") {
           this.state.spellClassFilter = el.value;
+        } else if (prop === "maneuverSearch") {
+          this.state.maneuverSearch = el.value;
+        } else if (prop === "maneuverDisciplineFilter") {
+          this.state.maneuverDisciplineFilter = el.value || "all";
+        } else if (prop === "maneuverLevelFilter") {
+          this.state.maneuverLevelFilter = el.value || "all";
         } else if (prop.startsWith("skills.")) {
           const [, which, key] = prop.split(".");
           this.state.skillRanks[which][key] = normalizeSkillRanks(el.value);
@@ -4687,6 +4822,26 @@ export class CharacterWizard extends BaseApplication {
         existingSpellNames.add(spellDoc.name.toLowerCase());
       }
       if (spellItems.length) await this.actor.createEmbeddedDocuments("Item", spellItems);
+    }
+    if ((this.state.selectedManeuverUuids || []).length) {
+      await this._loadManeuverChoices();
+      const adeptRows = this._martialAdeptRows(this._getChosenClasses(!isLevel0 && game.settings.get("cts-dnd-35", "enableGestalt")));
+      const selected = (this.state.selectedManeuverUuids || [])
+        .map((uuid) => this.maneuverChoices.find((row) => row.uuid === uuid))
+        .filter(Boolean);
+      const remaining = [...selected];
+      for (const adept of adeptRows) {
+        const forClass = [];
+        for (let i = remaining.length - 1; i >= 0; i -= 1) {
+          const allowed = maneuverAllowedForAdept(remaining[i], adept.kind, adept.level, {
+            allowAnyDiscipline: this._gmOverrideActive(),
+          });
+          if (!allowed.ok && !this._gmOverrideActive()) continue;
+          forClass.push(remaining[i]);
+          remaining.splice(i, 1);
+        }
+        await addMartialManeuversToActor(this.actor, forClass, { kind: adept.kind, level: adept.level });
+      }
     }
     await this._grantArtificerInfusions();
     await syncActorClassGrants(this.actor);

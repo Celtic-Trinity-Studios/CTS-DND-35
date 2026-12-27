@@ -68,6 +68,7 @@ import {
   isEpicClass,
   isEpicFeat,
   featTypeMatchesFilter,
+  featTypeFilterOptions,
   isEpicFeatType,
   isEpicLevelUnlocked,
   isEpicSpell,
@@ -102,6 +103,13 @@ import {
   warlockInvocationPickGain,
   warlockMaxInvocationLevel,
 } from "../helpers/special-classes.mjs";
+import {
+  addMartialManeuversToActor,
+  annotateManeuverChoices,
+  loadMartialManeuverChoices,
+  maneuverAllowedForAdept,
+  ownedMartialManeuverNames,
+} from "../helpers/martial-maneuvers.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 import { CHARACTER_WIZARD_FLAG, nextCharacterWizardFlagAfterLevelUp } from "../helpers/character-wizard-access.mjs";
 import {
@@ -112,6 +120,7 @@ import {
   monsterXpForCr,
 } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
+import { resolveClassCombatProgression } from "../helpers/combat-rules.mjs";
 import {
   ABILITY_KEYS,
   getLevel0AbilityPointsForLevel,
@@ -151,6 +160,7 @@ export class LevelUpWizard extends BaseApplication {
     this.classSkillMap = {};
     this.featChoices = [];
     this.spellChoices = [];
+    this.maneuverChoices = [];
     this.domainChoices = [];
     this._domainsLoaded = false;
     this._domainsHydrated = false;
@@ -194,7 +204,12 @@ export class LevelUpWizard extends BaseApplication {
       spellGroupCollapsed: {},
       activeSpellUuid: "",
       selectedSpellUuids: [],
-      spellPickCapsByLevel: {}
+      spellPickCapsByLevel: {},
+      selectedManeuverUuids: [],
+      activeManeuverUuid: "",
+      maneuverSearch: "",
+      maneuverDisciplineFilter: "all",
+      maneuverLevelFilter: "all"
     };
   }
 
@@ -378,6 +393,11 @@ export class LevelUpWizard extends BaseApplication {
       });
     }
     this.spellChoices = [...spellRows, ...invocationRows].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async _loadManeuverChoices() {
+    if (this.maneuverChoices.length) return;
+    this.maneuverChoices = await loadMartialManeuverChoices();
   }
 
   async _loadDomainChoices() {
@@ -907,6 +927,60 @@ export class LevelUpWizard extends BaseApplication {
     return result;
   }
 
+  _classBabValue(className, system, level) {
+    const progression = resolveClassCombatProgression(className, system || {});
+    const hr = getHouseRules();
+    const fractional = Boolean(this.actor.system?.details?.fractional) || Boolean(hr.fractionalBabSaves);
+    const lvl = Math.max(0, Math.floor(Number(level) || 0));
+    if (lvl <= 0) return 0;
+    if (fractional) {
+      if (progression.bab === "high") return lvl;
+      if (progression.bab === "low") return lvl / 2;
+      return (lvl * 3) / 4;
+    }
+    const table = CTSDND35.babProgression[progression.bab] || CTSDND35.babProgression.med;
+    return table[Math.min(lvl, 20) - 1] || 0;
+  }
+
+  /** Base attack bonus after the class level this wizard is about to grant. */
+  _projectedBab() {
+    const selected = this._selectedClass();
+    if (!selected) return Math.floor(Number(this.actor.system?.attributes?.bab?.total) || 0);
+    const hr = getHouseRules();
+    const fractional = Boolean(this.actor.system?.details?.fractional) || Boolean(hr.fractionalBabSaves);
+    const gestalt = Boolean(this.actor.system?.details?.gestalt) || Boolean(hr.gestaltCampaign);
+    const selectedName = String(selected.name || "").trim().toLowerCase();
+    let total = 0;
+    let best = 0;
+    let matched = false;
+    for (const cls of this.actor.items.filter((item) => item.type === "class")) {
+      const name = String(cls.name || "");
+      const gaining = name.trim().toLowerCase() === selectedName;
+      if (gaining) matched = true;
+      const level = Math.floor(Number(cls.system?.level) || 0) + (gaining ? 1 : 0);
+      const value = this._classBabValue(name, cls.system, level);
+      total += value;
+      best = Math.max(best, fractional ? Math.floor(value) : value);
+    }
+    if (!matched) {
+      const value = this._classBabValue(selected.name, selected.system, 1);
+      total += value;
+      best = Math.max(best, fractional ? Math.floor(value) : value);
+    }
+    if (fractional) total = Math.floor(total);
+    if (gestalt) total = best;
+    const racialHd = Math.max(0, Math.floor(Number(this.actor.system?.details?.racialHd) || 0));
+    if (racialHd) {
+      const racialProg = this.actor.system?.details?.racialBab === "high" || this.actor.system?.details?.racialBab === "low"
+        ? this.actor.system.details.racialBab
+        : "med";
+      const racialTable = CTSDND35.babProgression[racialProg] || CTSDND35.babProgression.med;
+      total += racialTable[Math.min(racialHd, 20) - 1] || 0;
+    }
+    total += Math.floor(Number(this.actor.system?.attributes?.bab?.effectBonus) || 0);
+    return total;
+  }
+
   _evaluateFeatPrerequisites(feat) {
     const projectedAbilities = Object.fromEntries(
       ABILITY_KEYS.map((k) => [k, { value: this._projectedAbilityScore(k) }])
@@ -914,7 +988,7 @@ export class LevelUpWizard extends BaseApplication {
     return evaluateFeatPrerequisites({
       prereqText: feat.prerequisites,
       abilities: projectedAbilities,
-      bab: this.actor.system?.attributes?.bab?.total,
+      bab: this._projectedBab(),
       totalLevel: this._nextLevel(),
       knownFeatNames: this._getCurrentFeatNames(),
       allFeatNames: this._allFeatNames ??= this.featChoices.map((f) => f.name),
@@ -1077,6 +1151,9 @@ export class LevelUpWizard extends BaseApplication {
     }
     if (this.state.step === "spells" || (this.state.selectedSpellUuids || []).length) {
       await this._loadSpellChoices();
+    }
+    if (this.state.step === "spells" || (this.state.selectedManeuverUuids || []).length) {
+      await this._loadManeuverChoices();
     }
 
     const context = super.getData() ?? {};
@@ -1478,7 +1555,7 @@ export class LevelUpWizard extends BaseApplication {
       ? allFeatChoices.filter((f) => showUnavailable || f.prereqOk)
       : [];
     context.featTypes = onFeatStep
-      ? Array.from(new Set(availabilityFilteredFeats.map((f) => f.featType).filter(Boolean))).sort()
+      ? featTypeFilterOptions(availabilityFilteredFeats.map((f) => f.featType))
       : [];
     const featTypeFilter = this.state.featTypeFilter || "all";
     const chosenFeatUuids = new Set([
@@ -1701,7 +1778,45 @@ export class LevelUpWizard extends BaseApplication {
     context.selectedSpells = this.state.selectedSpellUuids
       .map((uuid) => annotatedByUuid.get(uuid) || this.spellChoices.find((s) => s.uuid === uuid))
       .filter(Boolean);
+    await this._applyManeuverPickerContext(context, classDoc);
     return context;
+  }
+
+  async _applyManeuverPickerContext(context, classDoc) {
+    const kind = specialClassKind(classDoc?.name || context.selectedClassName);
+    const martial = kind === "crusader" || kind === "swordsage" || kind === "warblade";
+    context.showManeuverPicker = martial;
+    context.maneuverOnly = martial && !context.spellcastingPreview;
+    context.spellStepLabel = context.maneuverOnly ? "Maneuvers" : (context.isInfusionCaster ? "Infusions" : "Spells");
+    if (!martial) {
+      context.availableManeuvers = [];
+      context.selectedManeuvers = [];
+      return;
+    }
+    if (this.state.activeManeuverUuid) {
+      await this._hydrateChoiceDescription(this.maneuverChoices, this.state.activeManeuverUuid);
+    }
+    const picker = annotateManeuverChoices(this.maneuverChoices, {
+      adeptRows: [{ kind, name: classDoc?.name, level: this._classLevelAfterGain() }],
+      ownedNames: ownedMartialManeuverNames(this.actor),
+      selectedUuids: this.state.selectedManeuverUuids || [],
+      search: this.state.maneuverSearch,
+      disciplineFilter: this.state.maneuverDisciplineFilter,
+      levelFilter: this.state.maneuverLevelFilter,
+      gmOverride: this._gmOverrideActive(),
+    });
+    Object.assign(context, picker);
+    const active = (this.maneuverChoices || []).find((row) => row.uuid === this.state.activeManeuverUuid) || null;
+    context.activeManeuver = active
+      ? {
+        ...active,
+        ...(picker.availableManeuvers.find((row) => row.uuid === active.uuid) || {}),
+        description: await this._enrichHtml(active.description),
+      }
+      : null;
+    if (context.maneuverOnly) {
+      context.spellSummaryValue = `${(this.state.selectedManeuverUuids || []).length}`;
+    }
   }
 
   _isDoubleClick(kind, key) {
@@ -1754,6 +1869,8 @@ export class LevelUpWizard extends BaseApplication {
       this.state.spellLevelFilter = "all";
       this.state.spellClassFilter = "all";
       this.state.spellGroupCollapsed = {};
+      this.state.selectedManeuverUuids = [];
+      this.state.activeManeuverUuid = "";
     }
     this.state.selectedClassUuid = uuid;
     this.render();
@@ -1898,6 +2015,27 @@ export class LevelUpWizard extends BaseApplication {
     this.render();
   }
 
+  _addManeuver(uuid) {
+    if (!uuid || (this.state.selectedManeuverUuids || []).includes(uuid)) return;
+    const choice = this.maneuverChoices.find((row) => row.uuid === uuid);
+    if (!choice) return;
+    const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
+    const kind = specialClassKind(cls?.name);
+    const picker = annotateManeuverChoices(this.maneuverChoices, {
+      adeptRows: [{ kind, name: cls?.name, level: this._classLevelAfterGain() }],
+      ownedNames: ownedMartialManeuverNames(this.actor),
+      selectedUuids: this.state.selectedManeuverUuids || [],
+      gmOverride: this._gmOverrideActive(),
+    });
+    const annotated = picker.availableManeuvers.find((row) => row.uuid === uuid);
+    if (!annotated?.available && !this._gmOverrideActive()) {
+      this._warnUnmetRequirement(choice.name, [annotated?.unavailableReason || "Not eligible for this class"]);
+      return;
+    }
+    this.state.selectedManeuverUuids = [...(this.state.selectedManeuverUuids || []), uuid];
+    this.render();
+  }
+
   activateListeners(html) {
     super.activateListeners(html);
 
@@ -1934,6 +2072,21 @@ export class LevelUpWizard extends BaseApplication {
       this.render();
     });
 
+    html.find("input[data-prop='featSearch']").on("input", (ev) => {
+      const el = ev.currentTarget;
+      this.state.featSearch = el.value;
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      Promise.resolve(this.render()).then(() => {
+        const next = this.element?.find?.("input[data-prop='featSearch']")?.[0];
+        if (!next) return;
+        next.focus();
+        if (typeof next.setSelectionRange === "function" && start != null && end != null) {
+          next.setSelectionRange(start, end);
+        }
+      });
+    });
+
     html.find("input, select").change((ev) => {
       const el = ev.currentTarget;
       const prop = el.dataset.prop;
@@ -1951,6 +2104,9 @@ export class LevelUpWizard extends BaseApplication {
       else if (prop === "spellSort") this.state.spellSort = el.value;
       else if (prop === "spellLevelFilter") this.state.spellLevelFilter = el.value;
       else if (prop === "spellClassFilter") this.state.spellClassFilter = el.value;
+      else if (prop === "maneuverSearch") this.state.maneuverSearch = el.value;
+      else if (prop === "maneuverDisciplineFilter") this.state.maneuverDisciplineFilter = el.value || "all";
+      else if (prop === "maneuverLevelFilter") this.state.maneuverLevelFilter = el.value || "all";
       this.render();
     });
 
@@ -2230,6 +2386,30 @@ export class LevelUpWizard extends BaseApplication {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid;
       this.state.selectedSpellUuids = this.state.selectedSpellUuids.filter((u) => u !== uuid);
+      this.render();
+    });
+
+    html.find(".maneuver-choice").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const wasActive = this.state.activeManeuverUuid === uuid;
+      this.state.activeManeuverUuid = uuid;
+      if (this._isDoubleClick("maneuver", uuid)) {
+        this._addManeuver(uuid);
+        return;
+      }
+      if (!wasActive) this.render();
+    });
+
+    html.find(".add-maneuver").click((ev) => {
+      ev.preventDefault();
+      this._addManeuver(this.state.activeManeuverUuid);
+    });
+
+    html.find(".remove-maneuver").click((ev) => {
+      ev.preventDefault();
+      const uuid = ev.currentTarget.dataset.uuid;
+      this.state.selectedManeuverUuids = (this.state.selectedManeuverUuids || []).filter((u) => u !== uuid);
       this.render();
     });
   }
@@ -2577,6 +2757,14 @@ export class LevelUpWizard extends BaseApplication {
         }
         await this.actor.createEmbeddedDocuments("Item", [spellData]);
       }
+    }
+    if ((this.state.selectedManeuverUuids || []).length) {
+      await this._loadManeuverChoices();
+      const kind = specialClassKind(classDoc?.name);
+      const selected = (this.state.selectedManeuverUuids || [])
+        .map((uuid) => this.maneuverChoices.find((row) => row.uuid === uuid))
+        .filter((choice) => choice && (this._gmOverrideActive() || maneuverAllowedForAdept(choice, kind, this._classLevelAfterGain()).ok));
+      await addMartialManeuversToActor(this.actor, selected, { kind, level: this._classLevelAfterGain() });
     }
     await this._loadSpellChoices();
     await this._grantArtificerInfusions(classDoc);

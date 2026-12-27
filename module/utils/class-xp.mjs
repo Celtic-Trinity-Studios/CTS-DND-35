@@ -15,6 +15,7 @@ import {
   xpToReachNextLevelForCurve,
 } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "./house-rules.mjs";
+import { resolveTemplateLevelAdjustment } from "../helpers/creature-templates.mjs";
 
 export const CHARACTER_XP_SPLIT_ID = "__character__";
 
@@ -61,10 +62,7 @@ function templateSnapshotRecordedLevelAdjustment(item) {
 }
 
 export function templateLevelAdjustmentDelta(item) {
-  const delta = Math.max(0, Math.floor(Number(item?.system?.levelAdjustmentDelta) || 0));
-  if (delta) return delta;
-  const match = String(item?.system?.levelAdjustment || "").match(/\+(\d+)/);
-  return match ? Math.max(0, Math.floor(Number(match[1]) || 0)) : 0;
+  return resolveTemplateLevelAdjustment(item?.system || {}).levelAdjustmentDelta;
 }
 
 /**

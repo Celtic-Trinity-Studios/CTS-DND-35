@@ -79,6 +79,9 @@ import { concealmentFromActiveFeatures } from "../helpers/feature-toggles.mjs";
 import { templateSkillBonuses } from "../helpers/creature-templates.mjs";
 import { applyItemChangeBonuses, collectItemChangeBonuses } from "../helpers/item-changes.mjs";
 
+/** 3.5e saving throws always key off these abilities unless a sheet stores an override. */
+const SAVE_ABILITY_KEYS = { fort: "con", ref: "dex", will: "wis" };
+
 export class CTSDND35Actor extends Actor {
 
   /**
@@ -143,11 +146,15 @@ export class CTSDND35Actor extends Actor {
     systemData.attributes.speed.swim ??= { base: 0, total: 0 };
     systemData.attributes.speed.climb ??= { base: 0, total: 0 };
     systemData.attributes.speed.burrow ??= { base: 0, total: 0 };
-    systemData.attributes.savingThrows ??= {
-      fort: { base: 0, ability: "con", bonus: 0, effectBonus: 0, total: 0 },
-      ref: { base: 0, ability: "dex", bonus: 0, effectBonus: 0, total: 0 },
-      will: { base: 0, ability: "wis", bonus: 0, effectBonus: 0, total: 0 },
-    };
+    systemData.attributes.savingThrows ??= {};
+    for (const [key, ability] of Object.entries(SAVE_ABILITY_KEYS)) {
+      const save = (systemData.attributes.savingThrows[key] ??= {});
+      save.base ??= 0;
+      save.bonus ??= 0;
+      save.effectBonus ??= 0;
+      save.total ??= 0;
+      if (!save.ability) save.ability = ability;
+    }
 
     systemData.details ??= {};
     systemData.details.level ??= { value: 0, xp: 0, xpNext: 0 };
@@ -1282,7 +1289,8 @@ export class CTSDND35Actor extends Actor {
     const saves = systemData.attributes?.savingThrows ?? {};
     const isNpc = this.type === "npc" || this.type === "trap" || this.type === "object" || this.type === "vehicle";
     for (const [key, save] of Object.entries(saves)) {
-      const abilityMod = systemData.abilities[save.ability]?.mod || 0;
+      const abilityKey = save.ability || SAVE_ABILITY_KEYS[key] || "";
+      const abilityMod = Math.floor(Number(systemData.abilities[abilityKey]?.mod) || 0);
       save.classBase = classSave[key] || 0;
       save.baseFromClasses = anyClassSave;
       const racialBase = isNpc ? Math.floor(Number(save.base) || 0) : 0;

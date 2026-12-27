@@ -1,0 +1,36 @@
+<form class="cts-dnd-35 cts-actor-add-item-form" autocomplete="off" onsubmit="event.preventDefault();">
+  <p class="notes">
+    {{className}} {{classLevel}}: maneuvers {{ownedManeuverCount}} / {{maneuverCap}},
+    stances {{ownedStanceCount}} / {{stanceCap}}.
+    Highest maneuver level {{maxLevel}}.
+  </p>
+  <div class="form-group">
+    <label>Search</label>
+    <input type="text" class="cts-maneuver-search" value="{{search}}" placeholder="Search maneuvers and stances" />
+  </div>
+  <div class="cts-add-item-split">
+    <div class="cts-add-item-list">
+      {{#each choices}}
+      <button type="button" class="cts-add-item-choice{{#if (cts-eq this.uuid ../active.uuid)}} active{{/if}}{{#unless this.ok}} is-unmet{{/unless}}" data-uuid="{{this.uuid}}">
+        <strong>{{this.name}}</strong>
+        <span class="notes">{{this.discipline}} {{this.level}}{{#if this.stance}} · Stance{{/if}}</span>
+      </button>
+      {{else}}
+      <p class="notes">{{emptyLabel}}</p>
+      {{/each}}
+    </div>
+    <div class="cts-add-item-detail">
+      {{#if active}}
+      <h3>{{active.name}}</h3>
+      <p class="notes">{{active.discipline}} {{active.level}}{{#if active.stance}} · Stance{{/if}}</p>
+      {{#unless active.ok}}
+      <p class="cts-add-item-unmet">{{active.reason}}</p>
+      {{/unless}}
+      <div class="cts-maneuver-writeup">{{{active.description}}}</div>
+      <button type="button" class="cts-btn cts-maneuver-confirm" {{#unless active.ok}}disabled{{/unless}}><i class="fas fa-plus"></i> Add</button>
+      {{else}}
+      <p class="notes">Select a maneuver or stance to add.</p>
+      {{/if}}
+    </div>
+  </div>
+</form>
