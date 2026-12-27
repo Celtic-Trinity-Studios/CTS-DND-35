@@ -112,6 +112,7 @@ import {
   WIZARD_CLASS_INDEX_FIELDS,
   WIZARD_FEAT_INDEX_FIELDS,
   WIZARD_FEATURE_INDEX_FIELDS,
+  WIZARD_GEAR_INDEX_FIELDS,
   WIZARD_SPELL_INDEX_FIELDS,
 } from "../helpers/compendium-packs.mjs";
 import {
@@ -568,7 +569,6 @@ export class CharacterWizard extends BaseApplication {
     }
 
     const intMod = Math.floor(((context.finalAbilities.int || 10) - 10) / 2);
-    await registerCompendiumRaces();
     await this._loadClassChoices();
     await this._ensureHydratedClassSystems(this._classUuidsNeedingFullSystem(allowGestalt));
     if (
@@ -1931,9 +1931,10 @@ export class CharacterWizard extends BaseApplication {
     if (this._equipmentLoaded) return;
     this._equipmentLoaded = true;
     const packGroups = await Promise.all(
-      STARTING_GEAR_TYPES.map((itemType) => getCompendiumItemDocuments(game.packs, {
+      STARTING_GEAR_TYPES.map((itemType) => getCompendiumItemChoiceDocs(game.packs, {
         itemType,
-        preferredIds: ["cts-dnd-35.srd-equipment", "cts-dnd-35.srd-items"]
+        preferredIds: ["cts-dnd-35.srd-equipment", "cts-dnd-35.srd-items"],
+        fields: WIZARD_GEAR_INDEX_FIELDS,
       }))
     );
     const mapped = [];

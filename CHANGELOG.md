@@ -9,6 +9,8 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.29.1] — 2026-12-26
+
 ## [0.29.0] — 2026-12-26
 
 - After a large import, the Character Wizard, Level-up Wizard, and Add Item lists open without loading every feat, spell, or class writeup. Clicking an entry still shows its writeup.

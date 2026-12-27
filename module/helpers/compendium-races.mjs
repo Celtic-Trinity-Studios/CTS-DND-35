@@ -5,7 +5,7 @@
  */
 
 import { CTSDND35 } from "./config.mjs";
-import { getAllCompendiumItemDocuments } from "./compendium-packs.mjs";
+import { getAllCompendiumItemChoiceDocs, WIZARD_RACE_INDEX_FIELDS } from "./compendium-packs.mjs";
 import { bonusesFromItem, compactBonuses } from "./item-bonuses.mjs";
 import { parseFavoredClass, racialAbilityAdjustments } from "./racial-traits.mjs";
 
@@ -195,8 +195,17 @@ async function loadInactiveCompanionRaceDocuments() {
         try {
           const pack = game.packs?.get(collectionId);
           if (!pack) continue;
-          const loaded = await pack.getDocuments({ type: "race" });
-          docs.push(...(loaded || []));
+          const index = await pack.getIndex({ fields: [...WIZARD_RACE_INDEX_FIELDS] });
+          for (const entry of index ?? []) {
+            if (entry?.type && entry.type !== "race") continue;
+            docs.push({
+              uuid: entry.uuid || `Compendium.${collectionId}.Item.${entry._id}`,
+              name: entry.name,
+              type: "race",
+              flags: entry.flags || {},
+              system: entry.system || {},
+            });
+          }
         } catch (err) {
           console.warn(`CTS 3.5e SRD | Unable to read race pack ${collectionId}.`, err);
         }
@@ -216,7 +225,10 @@ async function loadInactiveCompanionRaceDocuments() {
  * @returns {Promise<number>}
  */
 export async function registerCompendiumRaces() {
-  const packDocs = await getAllCompendiumItemDocuments(game.packs, { itemType: "race" });
+  const packDocs = await getAllCompendiumItemChoiceDocs(game.packs, {
+    itemType: "race",
+    fields: WIZARD_RACE_INDEX_FIELDS,
+  });
   const worldDocs = Array.from(game.items ?? []).filter((doc) => doc?.type === "race");
   // Register every copy so a later race document can fill gaps, such as ability
   // adjustments that one import left blank.

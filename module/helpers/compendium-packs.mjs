@@ -29,7 +29,6 @@ export const WIZARD_CLASS_INDEX_FIELDS = [
   "system.requirements",
   "system.spellcasting.domainSlots",
   "system.spellcasting.type",
-  "system.description",
 ];
 
 /** Index fields for feat / flaw pickers. */
@@ -53,6 +52,37 @@ export const WIZARD_FEATURE_INDEX_FIELDS = [
   "system.spellLevel",
   "system.featureType",
   "system.description",
+];
+
+/** Index fields for registering imported races without hydrating every race document. */
+export const WIZARD_RACE_INDEX_FIELDS = [
+  "system.source",
+  "system.size",
+  "system.speed",
+  "system.levelAdjustment",
+  "system.racialHitDice",
+  "system.abilities",
+  "system.description",
+  "system.favoredClass",
+  "system.automaticLanguages",
+  "system.bonusLanguages",
+  "system.modifiers",
+  "system.selection",
+  "flags",
+];
+
+/** Index fields for the starting-gear list. */
+export const WIZARD_GEAR_INDEX_FIELDS = [
+  "system.source",
+  "system.price",
+  "system.weight",
+  "system.equipmentType",
+  "system.weaponSize",
+  "system.damageSize",
+  "system.damageType",
+  "system.damageFormula",
+  "system.damage",
+  "system.size",
 ];
 
 function carryClassVariantLink(winner, rows) {
@@ -790,6 +820,57 @@ export async function getCompendiumItemDocuments(
  * @param {boolean} [options.includeWorld]
  * @returns {Promise<Array>}
  */
+/**
+ * Index stubs for every matching Item copy. Duplicate names are kept so a later
+ * pack can fill mechanics an earlier import left blank. Does not hydrate documents.
+ *
+ * @param {Iterable|Map|Array} packs
+ * @param {object} [options]
+ * @param {string} [options.itemType]
+ * @param {string} [options.systemId]
+ * @param {boolean} [options.includeWorld]
+ * @param {string[]} [options.fields]
+ * @returns {Promise<Array<{ uuid: string, id: string, name: string, type: string, img: string, flags: object, system: object }>>}
+ */
+export async function getAllCompendiumItemChoiceDocs(
+  packs,
+  { itemType = "", systemId = DEFAULT_SYSTEM_ID, includeWorld = true, fields = [] } = {}
+) {
+  const wantType = String(itemType || "").trim();
+  const ordered = getSystemItemPacks(packs, { systemId, includeWorld });
+  const indexFields = [...new Set(["name", "type", "img", ...(fields || [])])];
+  const docs = [];
+
+  const loaded = await Promise.all(ordered.map(async (pack) => {
+    if (typeof pack.getIndex !== "function") return { pack, index: [] };
+    try {
+      if (!(await packMayContainItemType(pack, wantType))) return { pack, index: [] };
+      return { pack, index: await getCachedPackIndex(pack, indexFields) };
+    } catch {
+      return { pack, index: [] };
+    }
+  }));
+
+  for (const { pack, index } of loaded) {
+    const collection = packCollectionId(pack);
+    for (const entry of index ?? []) {
+      if (wantType && entry?.type && entry.type !== wantType) continue;
+      const id = String(entry?._id || entry?.id || "");
+      const uuid = entry.uuid || (collection && id ? `Compendium.${collection}.Item.${id}` : "");
+      docs.push({
+        uuid,
+        id,
+        name: String(entry?.name || ""),
+        type: String(entry?.type || wantType || ""),
+        img: String(entry?.img || ""),
+        flags: entry?.flags && typeof entry.flags === "object" ? entry.flags : {},
+        system: entry?.system && typeof entry.system === "object" ? entry.system : {},
+      });
+    }
+  }
+  return docs;
+}
+
 export async function getAllCompendiumItemDocuments(
   packs,
   { itemType, systemId = DEFAULT_SYSTEM_ID, includeWorld = true } = {}

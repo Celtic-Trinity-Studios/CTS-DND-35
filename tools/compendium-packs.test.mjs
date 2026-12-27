@@ -12,6 +12,7 @@ import {
   getCompendiumItemChoiceDocs,
   getCompendiumItemDocuments,
   getAllCompendiumItemDocuments,
+  getAllCompendiumItemChoiceDocs,
   getCompendiumSearchIndex,
   appendWorldSearchEntries,
   collapseWeaponEquipmentDuplicates,
@@ -239,6 +240,17 @@ test("getAllCompendiumItemDocuments keeps every race copy so a later pack can fi
   const all = await getAllCompendiumItemDocuments([worldRaces, heroLabRaces], { itemType: "race" });
   assert.equal(collapsed.length, 1);
   assert.deepEqual(all.map((doc) => doc.uuid).sort(), ["u-goliath-hl", "u-goliath-world"]);
+
+  const worldLoads = worldRaces.getDocumentsCalls;
+  const heroLabLoads = heroLabRaces.getDocumentsCalls;
+  const indexed = await getAllCompendiumItemChoiceDocs([worldRaces, heroLabRaces], {
+    itemType: "race",
+    fields: ["system.description", "system.abilities"],
+  });
+  assert.equal(worldRaces.getDocumentsCalls, worldLoads);
+  assert.equal(heroLabRaces.getDocumentsCalls, heroLabLoads);
+  assert.deepEqual(indexed.map((doc) => doc.uuid).sort(), ["u-goliath-hl", "u-goliath-world"]);
+  assert.equal(indexed.find((doc) => doc.uuid === "u-goliath-hl").system.abilities.str, 4);
 });
 
 test("getCompendiumItemChoiceDocs returns index stubs without getDocuments", async () => {
@@ -752,6 +764,7 @@ test("a 3.5 feat copy wins over a 3.0 reprint of the same name", async () => {
 test("wizard feat and spell lists skip writeup hydration after a large import", async () => {
   assert.equal(WIZARD_FEAT_INDEX_FIELDS.includes("system.description"), false);
   assert.equal(WIZARD_SPELL_INDEX_FIELDS.includes("system.description"), false);
+  assert.equal(WIZARD_CLASS_INDEX_FIELDS.includes("system.description"), false);
 
   const srdDocs = [];
   const importedDocs = [];
