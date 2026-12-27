@@ -217,6 +217,20 @@
         </div>
       </div>
 
+      <h4>Skill Bonuses</h4>
+      {{#if templateSkillRows.length}}
+      <div class="cts-tpl-grid">
+        {{#each templateSkillRows}}
+        <div class="form-group">
+          <label>{{this.label}}</label>
+          <input type="number" name="system.skills.{{this.key}}" value="{{this.amount}}" step="1" />
+        </div>
+        {{/each}}
+      </div>
+      {{else}}
+      <p class="notes">No skill bonuses. Import or edit <code>system.skills</code> to add them, for example Move Silently +6.</p>
+      {{/if}}
+
       <h4>Traits &amp; Notes</h4>
       <div class="form-group">
         <label>Bonus Feats</label>

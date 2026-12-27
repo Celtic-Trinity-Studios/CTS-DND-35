@@ -75,6 +75,7 @@ import {
   turningProfile,
 } from "../helpers/table-combat.mjs";
 import { collectActorItemBonuses } from "../helpers/item-bonuses.mjs";
+import { templateSkillBonuses } from "../helpers/creature-templates.mjs";
 import { applyItemChangeBonuses, collectItemChangeBonuses } from "../helpers/item-changes.mjs";
 
 export class CTSDND35Actor extends Actor {
@@ -599,6 +600,18 @@ export class CTSDND35Actor extends Actor {
       applySkill(key, Math.trunc(Number(amount) || 0));
       if (!String(key).includes("--")) {
         for (const spec of listSkillSpecialties(systemData.skills, key)) applySkill(spec.key, Math.trunc(Number(amount) || 0));
+      }
+    }
+    for (const item of this.items) {
+      if (item?.type !== "template") continue;
+      const applied = item.system?.applied === true || item.system?.applied === "true";
+      if (!applied) continue;
+      for (const [key, amount] of Object.entries(templateSkillBonuses(item))) {
+        const bonus = Math.trunc(Number(amount) || 0);
+        applySkill(key, bonus);
+        if (!String(key).includes("--")) {
+          for (const spec of listSkillSpecialties(systemData.skills, key)) applySkill(spec.key, bonus);
+        }
       }
     }
     const applyAbilitySkills = (ability, amount) => {
@@ -1629,6 +1642,28 @@ export class CTSDND35Actor extends Actor {
         casterLevel: Math.max(...summary.map((row) => row.casterLevel || 0)),
         preparation: "prepared",
         perDay: [...byLevel.values()],
+      });
+    }
+    const spellLikeSpells = [...this.items].filter((item) => {
+      if (item?.type !== "spell") return false;
+      const casterClass = String(item.system?.casterClass || "").trim().toLowerCase();
+      return casterClass === "spell-like" || item.flags?.["cts-dnd-35"]?.spellLike === true;
+    });
+    if (spellLikeSpells.length) {
+      const abilityMod = systemData.abilities?.cha?.mod || 0;
+      summary.push({
+        key: "spell-like",
+        className: "Spell-like",
+        type: "spell-like",
+        ability: "cha",
+        abilityMod,
+        casterLevel: 1,
+        preparation: "prepared",
+        atWill: false,
+        hasDomainSlots: false,
+        domainExpended: {},
+        domainPerDay: [],
+        perDay: [],
       });
     }
     systemData.spellcasting.summary = summary;

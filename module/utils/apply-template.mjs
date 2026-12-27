@@ -7,6 +7,7 @@ import {
   buildTemplateApplication,
   buildTemplateRevert,
   normalizeTemplateSystem,
+  templateSpellLikeAbilities,
 } from "../helpers/creature-templates.mjs";
 import { xpRequiredForCurve } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "./house-rules.mjs";
@@ -49,6 +50,7 @@ export async function applyTemplateToActor(actor, templateItem, { rename = true,
 
   if (applyStats) {
     await raiseCharacterXpToEclFloor(actor, templateItem);
+    await grantTemplateSpellLikeAbilities(actor, templateItem);
   }
 
   const msg = changes.length
@@ -140,10 +142,88 @@ export async function repairAllCharacterTemplateLevelAdjustments() {
     if (actor.type !== "character" && actor.type !== "npc") continue;
     try {
       await repairActorTemplateLevelAdjustment(actor);
+      await grantAppliedTemplateSpellLikeAbilities(actor);
     } catch (err) {
       console.warn(`CTS 3.5e SRD | Unable to repair template LA on ${actor.name}:`, err);
     }
   }
+}
+
+function templateSpellLikeEntries(templateItem) {
+  return templateSpellLikeAbilities(templateItem);
+}
+
+function spellLikeItemData(entry, templateItem) {
+  const name = String(entry.name || "").trim();
+  return {
+    name,
+    type: "spell",
+    img: "icons/svg/book.svg",
+    system: {
+      description: String(entry.description || ""),
+      spellLevel: Math.max(0, Math.floor(Number(entry.spellLevel) || 0)),
+      school: String(entry.school || ""),
+      casterClass: "Spell-like",
+      casterLevel: Math.max(0, Math.floor(Number(entry.casterLevel) || 0)),
+      classLevels: templateItem?.name || "Spell-like",
+      castingTime: String(entry.castingTime || "1 standard action"),
+      range: { value: String(entry.range || "") },
+      save: { ability: String(entry.save || "none"), dc: null, half: false },
+      spellResistance: entry.spellResistance === true,
+      prepared: 1,
+    },
+    flags: {
+      "cts-dnd-35": {
+        spellLike: true,
+        templateSource: templateItem?.id || "",
+        templateName: templateItem?.name || "",
+      },
+    },
+  };
+}
+
+/**
+ * Put an applied template's spell-like abilities on the actor so the cast window can list them.
+ * @param {Actor} actor
+ * @param {Item} templateItem
+ */
+export async function grantTemplateSpellLikeAbilities(actor, templateItem) {
+  if (!actor || !templateItem) return [];
+  const entries = templateSpellLikeEntries(templateItem);
+  if (!entries.length) return [];
+  const owned = new Set(
+    [...(actor.items ?? [])]
+      .filter((item) => item.type === "spell")
+      .map((item) => String(item.name || "").trim().toLowerCase()),
+  );
+  const create = entries
+    .filter((entry) => !owned.has(String(entry.name || "").trim().toLowerCase()))
+    .map((entry) => spellLikeItemData(entry, templateItem));
+  if (!create.length) return [];
+  return actor.createEmbeddedDocuments("Item", create);
+}
+
+/**
+ * Grant spell-like abilities for every applied template already on the actor.
+ * @param {Actor} actor
+ */
+export async function grantAppliedTemplateSpellLikeAbilities(actor) {
+  if (!actor?.isOwner && !game.user?.isGM) return [];
+  const created = [];
+  for (const item of actor.items ?? []) {
+    if (item?.type !== "template") continue;
+    const applied = item.system?.applied === true || item.system?.applied === "true";
+    if (!applied) continue;
+    created.push(...(await grantTemplateSpellLikeAbilities(actor, item)));
+  }
+  return created;
+}
+
+async function removeTemplateSpellLikeAbilities(actor, templateItem) {
+  const ids = [...(actor.items ?? [])]
+    .filter((item) => item.type === "spell" && item.flags?.["cts-dnd-35"]?.templateSource === templateItem.id)
+    .map((item) => item.id);
+  if (ids.length) await actor.deleteEmbeddedDocuments("Item", ids);
 }
 
 /**
@@ -164,6 +244,7 @@ export async function revertTemplateFromActor(actor, templateItem) {
   if (Object.keys(updates).length) {
     await actor.update(updates);
   }
+  await removeTemplateSpellLikeAbilities(actor, templateItem);
   await templateItem.update({
     "system.applied": false,
     "system.snapshot": null,

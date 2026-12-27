@@ -1,0 +1,247 @@
+{
+  "templates": [
+    {
+      "name": "Shadow Creature",
+      "type": "template",
+      "img": "icons/svg/upgrade.svg",
+      "system": {
+        "source": "Manual of the Planes / Lords of Madness",
+        "templateKind": "inherited",
+        "namePrefix": "",
+        "nameSuffix": "",
+        "crAdjustment": "Same as the base creature +1",
+        "crDelta": 1,
+        "levelAdjustment": "Same as base creature +2",
+        "levelAdjustmentDelta": 2,
+        "creatureType": "",
+        "creatureSubtype": "Extraplanar",
+        "alignment": "Usually neutral evil",
+        "bonusFeats": "Same as the base creature",
+        "senses": {
+          "darkvision": 60,
+          "lowLightVision": true
+        },
+        "skills": {
+          "mov": 6
+        },
+        "spellLike": [
+          {
+            "name": "Cause Fear (Shadow Creature)",
+            "spellLevel": 1,
+            "school": "Necromancy",
+            "casterLevel": 5,
+            "castingTime": "1 standard action",
+            "range": "Close (25 ft. + 5 ft./2 levels)",
+            "save": "will",
+            "spellResistance": true,
+            "description": "<p>Spell-like ability. 1/day. Caster level 5th. Save DC is Charisma-based. As cause fear.</p>"
+          },
+          {
+            "name": "Mirror Image (Shadow Creature)",
+            "spellLevel": 2,
+            "school": "Illusion",
+            "casterLevel": 5,
+            "castingTime": "1 standard action",
+            "range": "Personal",
+            "save": "none",
+            "spellResistance": false,
+            "description": "<p>Spell-like ability. 1/day. Caster level 5th. As mirror image.</p>"
+          },
+          {
+            "name": "Plane Shift (Shadow Creature)",
+            "spellLevel": 5,
+            "school": "Conjuration",
+            "casterLevel": 15,
+            "castingTime": "1 standard action",
+            "range": "Touch",
+            "save": "will",
+            "spellResistance": true,
+            "description": "<p>Spell-like ability. 1/day. Caster level 15th. As plane shift, to or from the Plane of Shadow only.</p>"
+          }
+        ],
+        "energy": {
+          "resist": { "cold": 0 }
+        },
+        "hdScaling": {
+          "resistByHd": [
+            { "minHd": 1, "maxHd": 1, "value": { "cold": 6 } },
+            { "minHd": 2, "maxHd": 2, "value": { "cold": 7 } },
+            { "minHd": 3, "maxHd": 3, "value": { "cold": 8 } },
+            { "minHd": 4, "maxHd": 4, "value": { "cold": 9 } },
+            { "minHd": 5, "maxHd": 5, "value": { "cold": 10 } },
+            { "minHd": 6, "maxHd": 6, "value": { "cold": 11 } },
+            { "minHd": 7, "maxHd": 7, "value": { "cold": 12 } },
+            { "minHd": 8, "maxHd": 8, "value": { "cold": 13 } },
+            { "minHd": 9, "maxHd": 9, "value": { "cold": 14 } },
+            { "minHd": 10, "value": { "cold": 15 } }
+          ]
+        },
+        "specialQualities": "Cold resistance 5 + HD (max 15); darkvision 60 ft.; low-light vision; shadow blend; one extra special ability per 4 HD, minimum one; +6 racial Move Silently.",
+        "description": "<p>Inherited template for any corporeal aberration, animal, dragon, fey, giant, humanoid, magical beast, monstrous humanoid, plant, undead, or vermin. The shadow creature keeps the base creature's statistics except as noted. If type changes, do not recalculate Hit Dice, base attack bonus, saves, or skill points.</p><p><strong>Size and Type:</strong> Animals or vermin become magical beasts. Otherwise type is unchanged. On the Material Plane the creature gains the extraplanar subtype and is native to the Plane of Shadow. Size is unchanged.</p><p><strong>Speed:</strong> All speeds become 1.5 times the base creature's speeds.</p><p><strong>Special Qualities:</strong> The creature keeps the base creature's special qualities and also gains:</p><ul><li>Resistance to cold 5 + 1 per Hit Die, maximum 15.</li><li>Darkvision 60 ft.</li><li>Low-light vision.</li><li>Shadow Blend (Su): In any light other than full daylight, the creature can disappear into the shadows and gain total concealment. Artificial light, including a light or continual flame spell, does not negate this. A daylight spell does. Toggle Shadow Blend on or off.</li></ul><p>The creature also gains one extra special ability per 4 Hit Dice, minimum one, chosen from:</p><ul><li>+2 luck bonus on all saving throws.</li><li>Cause fear (Sp) 1/day, caster level 5th, save DC Charisma-based.</li><li>Damage reduction 5/magic.</li><li>Evasion, as the rogue class feature.</li><li>Fast healing 2.</li><li>Mirror image (Sp) 1/day, caster level 5th.</li><li>Plane shift (Sp) 1/day, caster level 15th, to or from the Plane of Shadow only.</li></ul><p>If the base creature already has one of these special qualities, use the better value.</p><p><strong>Skills:</strong> Same as the base creature, plus a +6 racial bonus on Move Silently checks.</p><p><strong>Feats:</strong> Same as the base creature.</p><p><strong>Environment:</strong> Plane of Shadow. <strong>Organization:</strong> Same as the base creature. <strong>Challenge Rating:</strong> Same as the base creature +1. <strong>Treasure:</strong> Same as the base creature. <strong>Alignment:</strong> Usually neutral evil. <strong>Advancement:</strong> Same as the base creature. <strong>Level Adjustment:</strong> Same as base creature +2.</p><p>Applying this template writes subtype, LA, darkvision, low-light vision, cold resistance, and a +6 racial bonus on Move Silently. Set every speed to 1.5 times the old speed. Add Shadow Blend and toggle it. Add one special-ability feature per 4 HD. If the base creature is an animal or vermin, change its type to magical beast.</p>"
+      }
+    }
+  ],
+  "features": [
+    {
+      "name": "Shadow Creature Traits",
+      "type": "feature",
+      "system": {
+        "source": "Manual of the Planes",
+        "featureType": "template",
+        "description": "<p>The creature gains darkvision 60 ft. and low-light vision. The creature gains a +6 racial bonus on Move Silently checks. Resistance to cold 5 + 1 per Hit Die, maximum 15. Native to the Plane of Shadow.</p>",
+        "modifiers": {
+          "darkvision": 60,
+          "lowLight": true,
+          "skills": { "mov": 6 }
+        }
+      }
+    },
+    {
+      "name": "Shadow Creature Speed",
+      "type": "feature",
+      "system": {
+        "source": "Manual of the Planes",
+        "featureType": "template",
+        "description": "<p>All speeds become 1.5 times the base creature's speeds: land, fly, swim, climb, and burrow. Round down to the nearest 5 feet. Set the new speeds on the sheet.</p>"
+      }
+    },
+    {
+      "name": "Shadow Blend",
+      "type": "feature",
+      "system": {
+        "source": "Manual of the Planes",
+        "featureType": "template",
+        "description": "<p>Shadow Blend (Su): In any light other than full daylight, the creature can disappear into the shadows and gain total concealment. Artificial light, including a light or continual flame spell, does not negate this. A daylight spell does. Use the Shadow Blend buff to turn this on or off. While it is on, set Combat concealment to 50.</p>"
+      }
+    },
+    {
+      "name": "Shadow Creature Fast Healing 2",
+      "type": "feature",
+      "system": {
+        "source": "Manual of the Planes",
+        "featureType": "template",
+        "description": "<p>Fast healing 2. One shadow creature special ability. The creature gains one of these abilities per 4 Hit Dice, minimum one. If the base creature already has fast healing, use the better value.</p>"
+      }
+    },
+    {
+      "name": "Shadow Creature Luck Saves",
+      "type": "feature",
+      "system": {
+        "source": "Manual of the Planes",
+        "featureType": "template",
+        "description": "<p>+2 luck bonus on all saving throws. One shadow creature special ability. If the base creature already has a luck bonus on saves, use the better value.</p>",
+        "modifiers": { "fort": 2, "ref": 2, "will": 2 }
+      }
+    },
+    {
+      "name": "Shadow Creature Damage Reduction",
+      "type": "feature",
+      "system": {
+        "source": "Manual of the Planes",
+        "featureType": "template",
+        "description": "<p>Damage reduction 5/magic. One shadow creature special ability. If the base creature already has damage reduction, use the better value.</p>",
+        "modifiers": { "dr": 5, "drBypass": "magic" }
+      }
+    },
+    {
+      "name": "Shadow Creature Evasion",
+      "type": "feature",
+      "system": {
+        "source": "Manual of the Planes",
+        "featureType": "template",
+        "description": "<p>Evasion, as the rogue class feature. On a successful Reflex save for half damage, the creature takes no damage. Evasion works only in light or no armor. A helpless creature does not gain the benefit. One shadow creature special ability. If the base creature already has evasion, use the better value.</p>"
+      }
+    },
+    {
+      "name": "Shadow Creature Cause Fear",
+      "type": "feature",
+      "system": {
+        "source": "Manual of the Planes",
+        "featureType": "template",
+        "description": "<p>Cause fear (Sp) 1/day. Caster level 5th. Save DC is Charisma-based: 10 + 1 + Charisma modifier. One shadow creature special ability.</p>"
+      }
+    },
+    {
+      "name": "Shadow Creature Mirror Image",
+      "type": "feature",
+      "system": {
+        "source": "Manual of the Planes",
+        "featureType": "template",
+        "description": "<p>Mirror image (Sp) 1/day. Caster level 5th. One shadow creature special ability.</p>"
+      }
+    },
+    {
+      "name": "Shadow Creature Plane Shift",
+      "type": "feature",
+      "system": {
+        "source": "Manual of the Planes",
+        "featureType": "template",
+        "description": "<p>Plane shift (Sp) 1/day. Caster level 15th. To or from the Plane of Shadow only. One shadow creature special ability.</p>"
+      }
+    }
+  ],
+  "buffs": [
+    {
+      "name": "Shadow Blend",
+      "type": "buff",
+      "system": {
+        "description": "<p>Toggle this buff on when shadow blend is active. In any light other than full daylight or a daylight spell, the creature has total concealment. Set Combat concealment to 50 while this is on, and back to 0 when it is off. Artificial light does not turn it off.</p>",
+        "active": false,
+        "modifiers": {}
+      }
+    }
+  ],
+  "spells": [
+    {
+      "name": "Cause Fear (Shadow Creature)",
+      "type": "spell",
+      "system": {
+        "description": "<p>Spell-like ability. 1/day. Caster level 5th. Save DC is Charisma-based: 10 + 1 + Charisma modifier. As cause fear. One living creature with 5 or fewer HD. Will partial. Spell resistance yes. Range close. Duration 1d4 rounds, or 1 round on a successful save.</p>",
+        "spellLevel": 1,
+        "school": "Necromancy",
+        "casterClass": "Spell-like",
+        "casterLevel": 5,
+        "classLevels": "Shadow Creature",
+        "castingTime": "1 standard action",
+        "range": { "value": "Close (25 ft. + 5 ft./2 levels)" },
+        "save": { "ability": "will", "dc": null, "half": false },
+        "spellResistance": true,
+        "prepared": 1
+      }
+    },
+    {
+      "name": "Mirror Image (Shadow Creature)",
+      "type": "spell",
+      "system": {
+        "description": "<p>Spell-like ability. 1/day. Caster level 5th. As mirror image. Personal. Duration 1 min./level. Creates 1d4 images plus one image per three caster levels, maximum eight. Spell resistance no.</p>",
+        "spellLevel": 2,
+        "school": "Illusion",
+        "casterClass": "Spell-like",
+        "casterLevel": 5,
+        "classLevels": "Shadow Creature",
+        "castingTime": "1 standard action",
+        "range": { "value": "Personal" },
+        "save": { "ability": "none", "dc": null, "half": false },
+        "spellResistance": false,
+        "prepared": 1
+      }
+    },
+    {
+      "name": "Plane Shift (Shadow Creature)",
+      "type": "spell",
+      "system": {
+        "description": "<p>Spell-like ability. 1/day. Caster level 15th. As plane shift, except travel is to or from the Plane of Shadow only. Touch. Instantaneous. Will negates. Spell resistance yes.</p>",
+        "spellLevel": 5,
+        "school": "Conjuration",
+        "casterClass": "Spell-like",
+        "casterLevel": 15,
+        "classLevels": "Shadow Creature",
+        "castingTime": "1 standard action",
+        "range": { "value": "Touch" },
+        "save": { "ability": "will", "dc": null, "half": false },
+        "spellResistance": true,
+        "prepared": 1
+      }
+    }
+  ]
+}

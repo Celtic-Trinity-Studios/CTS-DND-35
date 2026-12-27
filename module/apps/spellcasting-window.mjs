@@ -264,6 +264,12 @@ export class SpellcastingWindow extends BaseApplication {
     }
 
     app.render(true, { focus });
+    import("../utils/apply-template.mjs").then(async ({ grantAppliedTemplateSpellLikeAbilities }) => {
+      const created = await grantAppliedTemplateSpellLikeAbilities(resolvedActor);
+      if (created?.length) app.render(true);
+    }).catch((err) => {
+      console.warn("CTS 3.5e SRD | Could not add template spell-like abilities.", err);
+    });
     return app;
   }
 

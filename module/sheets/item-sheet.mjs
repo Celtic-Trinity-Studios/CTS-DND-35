@@ -195,6 +195,12 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
         immune: tpl.energy.immune[key],
         vulnerable: tpl.energy.vulnerable[key],
       }));
+      const skillCatalog = characterSkillCatalog();
+      context.templateSkillRows = Object.entries(tpl.skills || {}).map(([key, amount]) => ({
+        key,
+        label: skillCatalog[key]?.label || CTSDND35.skills?.[key]?.label || key,
+        amount,
+      }));
       context.isEmbeddedTemplate = Boolean(this.item.parent?.documentName === "Actor");
       context.parentActorName = this.item.parent?.name || "";
     } else if (this.item.type === "faction") {

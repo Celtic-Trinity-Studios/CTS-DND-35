@@ -9,6 +9,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.31.0] — 2026-12-26
+
+- An applied creature template adds its skill bonuses while it remains on the character. The template sheet lists those bonuses. Shadow Creature grants +6 Move Silently.
+- Applying a template that lists spell-like abilities puts those abilities on the character. They appear in the Spellcasting window and use the listed caster level. Removing the template removes those abilities. Opening Spellcasting on a character that already has the template also adds any missing abilities.
+- Shadow Creature can be imported from `docs/import-shadow-creature.json`.
+
 ## [0.30.0] — 2026-12-26
 
 - The Character Wizard opens on abilities and identity without waiting for compendium packs. Feat lists again show the feat type, and searching for two weapon finds Two-Weapon Fighting.

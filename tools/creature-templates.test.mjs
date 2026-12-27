@@ -10,6 +10,8 @@ import {
   normalizeTemplateSystem,
   parseCrValue,
   parseDrString,
+  templateSkillBonuses,
+  templateSpellLikeAbilities,
 } from "../module/helpers/creature-templates.mjs";
 import { SRD_CREATURE_TEMPLATES } from "../module/helpers/srd-templates.mjs";
 import {
@@ -195,6 +197,28 @@ test("All SRD_CREATURE_TEMPLATES normalize cleanly with unique names and descrip
     assert.ok(norm.description.length > 50, `Missing description for ${tpl.name}`);
     assert.ok(formatTemplateSummary(norm).length > 0, `Empty summary for ${tpl.name}`);
   }
+});
+
+test("Template skill bonuses are listed on apply and kept on the template", () => {
+  const goblin = makeGoblin();
+  goblin.system.skills = { mov: { ranks: 4, misc: 1 } };
+  const shadow = {
+    name: "Shadow Creature",
+    system: {
+      skills: { mov: 6 },
+      senses: { darkvision: 60, lowLightVision: true },
+    },
+  };
+  const res = buildTemplateApplication(goblin, shadow);
+  assert.equal(res.updates["system.skills.mov.misc"], undefined);
+  assert.ok(res.changes.some((line) => /Move Silently: \+6/.test(line)));
+  assert.equal(normalizeTemplateSystem(shadow.system).skills.mov, 6);
+  assert.equal(templateSkillBonuses(shadow).mov, 6);
+  assert.equal(templateSkillBonuses({
+    name: "Shadow Creature",
+    system: { description: "<p>The creature gains a +6 racial bonus on Move Silently checks.</p>" },
+  }).mov, 6);
+  assert.equal(templateSpellLikeAbilities({ name: "Shadow Creature", system: {} }).length, 3);
 });
 
 test("Compendium search includes template category", () => {

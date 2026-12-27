@@ -587,9 +587,11 @@ export function buildSpellDerived(spellSystem = {}, summary = [], actorSystem = 
   const forbidden = String(actorSystem.spellcasting?.forbiddenSchools || "").toLowerCase();
   const school = String(spellSystem.school || "").toLowerCase();
   const forbiddenHit = !!school && forbidden.split(/[,/]/).some((part) => part.trim() && school.includes(part.trim()));
+  const spellLikeCaster = want === "spell-like" || String(caster?.type || "").toLowerCase() === "spell-like";
+  const listedCasterLevel = spellLikeCaster ? Math.max(0, Math.floor(Number(spellSystem.casterLevel) || 0)) : 0;
   return {
     dc: caster || (override != null && override !== "") ? dc : null,
-    casterLevel: Math.max(0, (Number(caster?.casterLevel) || 0) - negativeLevels),
+    casterLevel: Math.max(0, (listedCasterLevel || Number(caster?.casterLevel) || 0) - negativeLevels),
     className: caster?.className || "",
     classKey: caster?.key || "",
     ability: caster?.ability || "",
@@ -661,7 +663,7 @@ export function getPreparedSpellAllowance({ spell, allSpells = [], summary = [] 
   if (!row && rows.length === 1) {
     row = rows[0];
   }
-  if (!row || row.preparation !== "prepared") {
+  if (!row || row.preparation !== "prepared" || row.key === "spell-like" || String(row.type || "").toLowerCase() === "spell-like") {
     return {
       enforced: false,
       classKey: "",

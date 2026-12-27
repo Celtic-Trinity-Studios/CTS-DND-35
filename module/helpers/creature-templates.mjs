@@ -5,6 +5,8 @@
  * imported by compendium pack builders (`packLocal.js` and companion modules).
  */
 
+import { CTSDND35 } from "./config.mjs";
+import { parseBonusText } from "./item-bonuses.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel } from "./size-rules.mjs";
 
 export const ABILITY_KEYS = ["str", "dex", "con", "int", "wis", "cha"];
@@ -114,6 +116,15 @@ export function normalizeTemplateSystem(raw = {}) {
     scent: toBool(s.senses?.scent),
   };
 
+  const skills = {};
+  if (s.skills && typeof s.skills === "object" && !Array.isArray(s.skills)) {
+    for (const [key, value] of Object.entries(s.skills)) {
+      const skillKey = toStr(key, "").trim();
+      const amount = toInt(value, 0);
+      if (skillKey && amount) skills[skillKey] = amount;
+    }
+  }
+
   const dr = [];
   if (Array.isArray(s.dr)) {
     for (const row of s.dr) {
@@ -159,6 +170,8 @@ export function normalizeTemplateSystem(raw = {}) {
     saves,
     speed,
     senses,
+    skills,
+    spellLike: Array.isArray(s.spellLike) ? deepClone(s.spellLike) : [],
     sr: Math.max(0, toInt(s.sr, 0)),
     srFormula: toStr(s.srFormula, "").trim(),
     srHdBonus: toInt(s.srHdBonus, 0),
@@ -330,6 +343,67 @@ export function resolveHdTierValue(tiers, hd) {
  * @param {number} [options.hd]
  * @returns {string[]}
  */
+/**
+ * Skill bonuses granted by a template. Explicit `system.skills` wins.
+ * If that object is empty, skill bonuses are read from the template text.
+ *
+ * @param {object} templateItem
+ * @returns {Record<string, number>}
+ */
+export function templateSkillBonuses(templateItem) {
+  const tpl = normalizeTemplateSystem(templateItem?.system ?? templateItem);
+  if (Object.keys(tpl.skills).length) return { ...tpl.skills };
+  const parsed = parseBonusText(`${tpl.description}\n${tpl.specialQualities}`);
+  if (Object.keys(parsed.skills || {}).length) return { ...parsed.skills };
+  if (/^shadow creature$/i.test(String(templateItem?.name || "").trim())) return { mov: 6 };
+  return {};
+}
+
+/** Spell-like abilities stored on a template, with a Shadow Creature fallback for older imports. */
+export function templateSpellLikeAbilities(templateItem) {
+  const tpl = normalizeTemplateSystem(templateItem?.system ?? templateItem);
+  const listed = Array.isArray(tpl.spellLike) ? tpl.spellLike.filter((row) => row && String(row.name || "").trim()) : [];
+  if (listed.length) return listed;
+  if (/^shadow creature$/i.test(String(templateItem?.name || "").trim())) return SHADOW_CREATURE_SPELL_LIKE.map((row) => ({ ...row }));
+  return [];
+}
+
+const SHADOW_CREATURE_SPELL_LIKE = [
+  {
+    name: "Cause Fear (Shadow Creature)",
+    spellLevel: 1,
+    school: "Necromancy",
+    casterLevel: 5,
+    castingTime: "1 standard action",
+    range: "Close (25 ft. + 5 ft./2 levels)",
+    save: "will",
+    spellResistance: true,
+    description: "<p>Spell-like ability. 1/day. Caster level 5th. Save DC is Charisma-based. As cause fear.</p>",
+  },
+  {
+    name: "Mirror Image (Shadow Creature)",
+    spellLevel: 2,
+    school: "Illusion",
+    casterLevel: 5,
+    castingTime: "1 standard action",
+    range: "Personal",
+    save: "none",
+    spellResistance: false,
+    description: "<p>Spell-like ability. 1/day. Caster level 5th. As mirror image.</p>",
+  },
+  {
+    name: "Plane Shift (Shadow Creature)",
+    spellLevel: 5,
+    school: "Conjuration",
+    casterLevel: 15,
+    castingTime: "1 standard action",
+    range: "Touch",
+    save: "will",
+    spellResistance: true,
+    description: "<p>Spell-like ability. 1/day. Caster level 15th. As plane shift, to or from the Plane of Shadow only.</p>",
+  },
+];
+
 export function formatTemplateSummary(templateSystem, { hd = 1 } = {}) {
   const tpl = normalizeTemplateSystem(templateSystem);
   const parts = [];
@@ -346,6 +420,10 @@ export function formatTemplateSummary(templateSystem, { hd = 1 } = {}) {
   const drList = resolveEffectiveDr(tpl, hd);
   if (drList.length) parts.push(`DR ${drList.map((d) => `${d.amount}/${d.bypass || "—"}`).join(", ")}`);
   if (tpl.senses.darkvision) parts.push(`DV ${tpl.senses.darkvision} ft`);
+  for (const [key, amount] of Object.entries(tpl.skills || {})) {
+    const label = CTSDND35.skills?.[key]?.label || key;
+    parts.push(`${label} ${amount > 0 ? "+" : ""}${amount}`);
+  }
   return parts;
 }
 
@@ -572,6 +650,13 @@ export function buildTemplateApplication(actorData, templateItem, { rename = tru
     if (nextNa !== prevNa) {
       record("system.attributes.ac.naturalArmor", nextNa, `Natural Armor: +${prevNa} → +${nextNa}`);
     }
+  }
+
+  // Skill bonuses stay on the applied template and are added while it remains applied.
+  for (const [key, amount] of Object.entries(templateSkillBonuses(templateItem))) {
+    if (!amount) continue;
+    const label = CTSDND35.skills?.[key]?.label || key;
+    changes.push(`${label}: ${amount > 0 ? "+" : ""}${amount}`);
   }
 
   // Saving throw bonuses
