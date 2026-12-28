@@ -6,6 +6,7 @@ import {
   getPadBoundsPx,
   getPadCenterPx,
   getPadDisplayLabel,
+  getPadGridSize,
   getPadStatusColor,
   getTeleportCooldownKey,
   hexCssToNumber,
@@ -15,6 +16,8 @@ import {
   isTokenCenterOnPad,
   normalizeTeleportPad,
   normalizeTeleportPadList,
+  padRectFromSquares,
+  padsUseRelativeArrival,
   pairPadsPatch,
   recordCooldown,
   resolveDestinationElevation,
@@ -45,6 +48,8 @@ import {
   assert.equal(def.gx, 0);
   assert.equal(def.gy, 0);
   assert.equal(def.size, 1);
+  assert.equal(def.gw, 1);
+  assert.equal(def.gh, 1);
   assert.equal(def.trigger, "auto");
   assert.equal(def.oneWay, false);
   assert.equal(def.locked, false);
@@ -71,7 +76,17 @@ import {
   assert.equal(custom.name, "Stairs Up");
   assert.equal(custom.gx, 4);
   assert.equal(custom.gy, -3);
-  assert.equal(custom.size, 6);
+  assert.equal(custom.size, 20);
+  assert.equal(custom.gw, 20);
+  assert.equal(custom.gh, 20);
+
+  const rect = normalizeTeleportPad({ id: "r1", gx: 1, gy: 2, gw: 3, gh: 1 });
+  assert.equal(rect.gw, 3);
+  assert.equal(rect.gh, 1);
+  assert.equal(rect.size, 3);
+  assert.deepEqual(getPadGridSize({ size: 2 }), { gw: 2, gh: 2 });
+  assert.deepEqual(padRectFromSquares({ gx: 4, gy: 5 }, { gx: 6, gy: 5 }), { gx: 4, gy: 5, gw: 3, gh: 1, size: 3 });
+  assert.deepEqual(padRectFromSquares({ gx: 6, gy: 7 }, { gx: 5, gy: 5 }), { gx: 5, gy: 5, gw: 2, gh: 3, size: 3 });
   assert.equal(custom.trigger, "both");
   // targetSceneId clears if targetPadId is blank
   assert.equal(custom.targetSceneId, "");
@@ -93,6 +108,10 @@ import {
 {
   const pad = normalizeTeleportPad({ id: "p1", gx: 2, gy: 3, size: 2 });
   assert.deepEqual(getPadBoundsPx(pad, 100), { x: 200, y: 300, width: 200, height: 200 });
+  const hall = normalizeTeleportPad({ id: "hall", gx: 2, gy: 3, gw: 1, gh: 3 });
+  assert.deepEqual(getPadBoundsPx(hall, 100), { x: 200, y: 300, width: 100, height: 300 });
+  assert.equal(isPointInPad(250, 550, hall, 100), true);
+  assert.equal(isPointInPad(350, 350, hall, 100), false);
   assert.deepEqual(getPadCenterPx(pad, 100), { x: 300, y: 400 });
 
   assert.equal(isPointInPad(200, 300, pad, 100), true);
@@ -125,6 +144,68 @@ import {
   // Large (2x2) token centered on a 2x2 pad
   const large = { width: 2, height: 2 };
   assert.deepEqual(computeDestinationTokenPosition(large, pad2, 100), { x: 1000, y: 1000 });
+}
+
+// --- Same-size relative arrival ---
+{
+  const source = normalizeTeleportPad({ id: "s", gx: 2, gy: 3, size: 3, targetSceneId: "s1", targetPadId: "d" });
+  const dest = normalizeTeleportPad({ id: "d", gx: 10, gy: 8, size: 3 });
+  assert.equal(padsUseRelativeArrival(source, dest), true);
+  assert.equal(padsUseRelativeArrival(source, normalizeTeleportPad({ id: "d2", size: 2 })), false);
+
+  // Entering the northwest square of a 3x3 pad arrives on the matching dest square.
+  const nw = { x: 200, y: 300, width: 1, height: 1 };
+  assert.deepEqual(
+    computeDestinationTokenPosition(nw, dest, 100, { sourcePad: source, sourceGridSize: 100 }),
+    { x: 1000, y: 800 },
+  );
+
+  // Entering the southeast square keeps that same relative square.
+  const se = { x: 400, y: 500, width: 1, height: 1 };
+  assert.deepEqual(
+    computeDestinationTokenPosition(se, dest, 100, { sourcePad: source, sourceGridSize: 100 }),
+    { x: 1200, y: 1000 },
+  );
+
+  // A token that is not standing on the source pad still arrives at the dest center.
+  const elsewhere = { x: 0, y: 0, width: 1, height: 1 };
+  assert.deepEqual(
+    computeDestinationTokenPosition(elsewhere, dest, 100, { sourcePad: source, sourceGridSize: 100 }),
+    computeDestinationTokenPosition(elsewhere, dest, 100),
+  );
+
+  // Different pad sizes keep the old centered arrival.
+  const smallDest = normalizeTeleportPad({ id: "d3", gx: 10, gy: 8, size: 1 });
+  assert.deepEqual(
+    computeDestinationTokenPosition(se, smallDest, 100, { sourcePad: source, sourceGridSize: 100 }),
+    { x: 1000, y: 800 },
+  );
+
+  // Different scene grid sizes scale the relative offset in squares.
+  assert.deepEqual(
+    computeDestinationTokenPosition(se, dest, 50, { sourcePad: source, sourceGridSize: 100 }),
+    { x: 600, y: 500 },
+  );
+
+  // Same-size 2x2 pads keep a 2x2 token's top-left offset.
+  const src2 = normalizeTeleportPad({ id: "s2", gx: 0, gy: 0, size: 2 });
+  const dst2 = normalizeTeleportPad({ id: "d4", gx: 4, gy: 4, size: 2 });
+  const largeOnPad = { x: 0, y: 0, width: 2, height: 2 };
+  assert.deepEqual(
+    computeDestinationTokenPosition(largeOnPad, dst2, 100, { sourcePad: src2 }),
+    { x: 400, y: 400 },
+  );
+
+  // Same 1x3 hallway pads keep the entered square, including the far end.
+  const srcHall = normalizeTeleportPad({ id: "sh", gx: 1, gy: 1, gw: 1, gh: 3 });
+  const dstHall = normalizeTeleportPad({ id: "dh", gx: 8, gy: 4, gw: 1, gh: 3 });
+  assert.equal(padsUseRelativeArrival(srcHall, dstHall), true);
+  assert.equal(padsUseRelativeArrival(srcHall, normalizeTeleportPad({ id: "wide", gw: 3, gh: 1 })), false);
+  const hallEnd = { x: 100, y: 300, width: 1, height: 1 };
+  assert.deepEqual(
+    computeDestinationTokenPosition(hallEnd, dstHall, 100, { sourcePad: srcHall }),
+    { x: 800, y: 600 },
+  );
 }
 
 // --- Status colors & labels ---

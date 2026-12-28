@@ -3,6 +3,7 @@
   <p class="cts-hint-block">
     {{languageSummary.automaticHint}}
     Bonus languages from Intelligence: {{languageSummary.bonusSlots}}.
+    Any language can be chosen, except secret languages such as Druidic.
     Speak Language ranks each add one language.
     {{#if languageSummary.hasMasterLinguist}}Master Linguist adds one language for each level from {{languageSummary.masterLinguistTakenLevel}} onward ({{languageSummary.masterSlots}} slot{{#unless (cts-eq languageSummary.masterSlots 1)}}s{{/unless}}).{{/if}}
     {{#if languageSummary.literate}}This character can read and write every language spoken.{{else}}This character is illiterate and cannot read or write.{{/if}}

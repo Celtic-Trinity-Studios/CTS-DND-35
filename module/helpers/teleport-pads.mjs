@@ -9,6 +9,8 @@ export const TELEPORT_SOCKET_NAME = "system.cts-dnd-35";
 export const TELEPORT_COOLDOWN_MS = 1500;
 
 export const TELEPORT_TRIGGERS = Object.freeze(["auto", "click", "both"]);
+export const PAD_MIN_SQUARES = 1;
+export const PAD_MAX_SQUARES = 20;
 
 export const DEFAULT_PAD_COLORS = Object.freeze({
   crossScene: "#38bdf8",
@@ -60,13 +62,18 @@ export function normalizeTeleportPad(raw = {}, { fallbackId = "" } = {}) {
   const trigger = TELEPORT_TRIGGERS.includes(triggerRaw) ? triggerRaw : "auto";
   const targetSceneId = String(src.targetSceneId || "").trim();
   const targetPadId = targetSceneId ? String(src.targetPadId || "").trim() : "";
+  const fallbackSize = clampInt(src.size, PAD_MIN_SQUARES, PAD_MAX_SQUARES, 1);
+  const gw = clampInt(src.gw ?? fallbackSize, PAD_MIN_SQUARES, PAD_MAX_SQUARES, fallbackSize);
+  const gh = clampInt(src.gh ?? fallbackSize, PAD_MIN_SQUARES, PAD_MAX_SQUARES, fallbackSize);
 
   return {
     id,
     name: String(src.name || "Teleport Pad").trim() || "Teleport Pad",
     gx: clampInt(src.gx, -100000, 100000, 0),
     gy: clampInt(src.gy, -100000, 100000, 0),
-    size: clampInt(src.size, 1, 6, 1),
+    gw,
+    gh,
+    size: Math.max(gw, gh),
     levelId: String(src.levelId || "").trim(),
     targetSceneId: targetPadId ? targetSceneId : "",
     targetPadId,
@@ -98,16 +105,47 @@ export function normalizeTeleportPadList(rawList) {
 }
 
 /**
+ * Return a pad's width and height in grid squares.
+ * Legacy square pads stored only `size`; rectangular pads store `gw`/`gh`.
+ */
+export function getPadGridSize(pad) {
+  const fallbackSize = clampInt(pad?.size, PAD_MIN_SQUARES, PAD_MAX_SQUARES, 1);
+  return {
+    gw: clampInt(pad?.gw ?? fallbackSize, PAD_MIN_SQUARES, PAD_MAX_SQUARES, fallbackSize),
+    gh: clampInt(pad?.gh ?? fallbackSize, PAD_MIN_SQUARES, PAD_MAX_SQUARES, fallbackSize),
+  };
+}
+
+/**
+ * Build a grid-aligned pad rectangle from two corner squares, including
+ * drags that run right-to-left or bottom-to-top.
+ */
+export function padRectFromSquares(startSq, endSq, maxSquares = PAD_MAX_SQUARES) {
+  const ax = Math.floor(Number(startSq?.gx) || 0);
+  const ay = Math.floor(Number(startSq?.gy) || 0);
+  const bx = Math.floor(Number(endSq?.gx ?? startSq?.gx) || 0);
+  const by = Math.floor(Number(endSq?.gy ?? startSq?.gy) || 0);
+  const max = clampInt(maxSquares, PAD_MIN_SQUARES, PAD_MAX_SQUARES, PAD_MAX_SQUARES);
+  const rawW = Math.abs(bx - ax) + 1;
+  const rawH = Math.abs(by - ay) + 1;
+  const gw = Math.min(max, rawW);
+  const gh = Math.min(max, rawH);
+  const gx = rawW > max ? (bx >= ax ? ax : ax - max + 1) : Math.min(ax, bx);
+  const gy = rawH > max ? (by >= ay ? ay : ay - max + 1) : Math.min(ay, by);
+  return { gx, gy, gw, gh, size: Math.max(gw, gh) };
+}
+
+/**
  * Return the pixel bounding box of a pad on a square grid.
  */
 export function getPadBoundsPx(pad, gridSize = 100) {
   const gs = Math.max(10, Number(gridSize) || 100);
-  const size = clampInt(pad?.size, 1, 6, 1);
+  const { gw, gh } = getPadGridSize(pad);
   return {
     x: Number(pad?.gx || 0) * gs,
     y: Number(pad?.gy || 0) * gs,
-    width: size * gs,
-    height: size * gs,
+    width: gw * gs,
+    height: gh * gs,
   };
 }
 
@@ -158,69 +196,125 @@ export function isTokenCenterOnPad(tokenDoc, pad, gridSize = 100, overrides = {}
 }
 
 /**
+ * Return true when linked pads have the same width and height, so arrival can
+ * keep the token's position relative to the pad it entered.
+ */
+export function padsUseRelativeArrival(sourcePad, destPad) {
+  if (!sourcePad || !destPad) return false;
+  const source = getPadGridSize(sourcePad);
+  const dest = getPadGridSize(destPad);
+  return source.gw === dest.gw && source.gh === dest.gh;
+}
+
+function snapTokenCoord(value, gridSize, snap) {
+  if (snap) return Math.round(value / gridSize) * gridSize;
+  return Math.round(value);
+}
+
+function applyArrivalFanOut(targetX, targetY, destPad, destGridSize, slotIndex) {
+  const idx = Math.max(0, Math.floor(Number(slotIndex) || 0));
+  if (idx <= 0) return { x: targetX, y: targetY };
+
+  const gs = destGridSize;
+  const { gw, gh } = getPadGridSize(destPad);
+  if (gw > 1 || gh > 1) {
+    // Fill interior grid squares of the pad first before spiraling outward.
+    const interior = [];
+    for (let dy = 0; dy < gh; dy++) {
+      for (let dx = 0; dx < gw; dx++) {
+        interior.push({ dx, dy });
+      }
+    }
+    const cell = interior[idx % interior.length];
+    return {
+      x: (Number(destPad?.gx || 0) + cell.dx) * gs,
+      y: (Number(destPad?.gy || 0) + cell.dy) * gs,
+    };
+  }
+
+  // Deterministic ring offsets around the 1x1 pad (E, S, W, N, NE, SE, SW, NW).
+  const offsets = [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+    [1, 1],
+    [-1, 1],
+    [-1, -1],
+    [1, -1],
+  ];
+  const [ox, oy] = offsets[idx % offsets.length];
+  const ring = Math.floor(idx / offsets.length) + (idx >= offsets.length ? 1 : 0);
+  const scale = Math.max(1, ring);
+  return {
+    x: targetX + ox * gs * scale,
+    y: targetY + oy * gs * scale,
+  };
+}
+
+/**
  * Compute the top-left `{ x, y }` coordinates for placing `tokenDoc` onto `destPad`.
- * Supports multi-token teleport offsets via `slotIndex` so simultaneous arrivals fan out cleanly.
+ * When `sourcePad` is the same size and the token is standing on it, the token
+ * keeps the same relative square / offset on the destination pad.
+ * Otherwise tokens arrive at the destination center, and simultaneous arrivals
+ * fan out via `slotIndex`.
  */
 export function computeDestinationTokenPosition(
   tokenDoc,
   destPad,
   destGridSize = 100,
-  { snap = true, slotIndex = 0 } = {},
+  {
+    snap = true,
+    slotIndex = 0,
+    sourcePad = null,
+    sourceGridSize = destGridSize,
+    xOverride,
+    yOverride,
+  } = {},
 ) {
   const gs = Math.max(10, Number(destGridSize) || 100);
-  const w = Math.max(0.5, Number(tokenDoc?.width) || 1);
-  const h = Math.max(0.5, Number(tokenDoc?.height) || w);
-  const tokenW = w * gs;
-  const tokenH = h * gs;
-  const padSize = clampInt(destPad?.size, 1, 6, 1);
-  const center = getPadCenterPx(destPad, gs);
-
-  let targetX = center.x - tokenW / 2;
-  let targetY = center.y - tokenH / 2;
-
+  const sourceGs = Math.max(10, Number(sourceGridSize) || gs);
+  const tokenX = Number(xOverride !== undefined ? xOverride : tokenDoc?.x ?? 0);
+  const tokenY = Number(yOverride !== undefined ? yOverride : tokenDoc?.y ?? 0);
   const idx = Math.max(0, Math.floor(Number(slotIndex) || 0));
-  if (idx > 0) {
-    if (padSize > 1) {
-      // Fill interior grid squares of the pad first before spiraling outward.
-      const interior = [];
-      for (let dy = 0; dy < padSize; dy++) {
-        for (let dx = 0; dx < padSize; dx++) {
-          interior.push({ dx, dy });
-        }
-      }
-      const cell = interior[idx % interior.length];
-      targetX = (destPad.gx + cell.dx) * gs;
-      targetY = (destPad.gy + cell.dy) * gs;
-    } else {
-      // Deterministic ring offsets around the 1x1 pad (E, S, W, N, NE, SE, SW, NW).
-      const offsets = [
-        [0, 0],
-        [1, 0],
-        [0, 1],
-        [-1, 0],
-        [0, -1],
-        [1, 1],
-        [-1, 1],
-        [-1, -1],
-        [1, -1],
-      ];
-      const [ox, oy] = offsets[idx % offsets.length];
-      const ring = Math.floor(idx / offsets.length) + (idx >= offsets.length ? 1 : 0);
-      const scale = Math.max(1, ring);
-      targetX += ox * gs * scale;
-      targetY += oy * gs * scale;
+
+  const useRelative = padsUseRelativeArrival(sourcePad, destPad)
+    && isTokenCenterOnPad(tokenDoc, sourcePad, sourceGs, { xOverride: tokenX, yOverride: tokenY });
+
+  let targetX;
+  let targetY;
+  if (useRelative) {
+    const srcBounds = getPadBoundsPx(sourcePad, sourceGs);
+    const dstBounds = getPadBoundsPx(destPad, gs);
+    const scaleX = srcBounds.width ? dstBounds.width / srcBounds.width : 1;
+    const scaleY = srcBounds.height ? dstBounds.height / srcBounds.height : 1;
+    targetX = dstBounds.x + (tokenX - srcBounds.x) * scaleX;
+    targetY = dstBounds.y + (tokenY - srcBounds.y) * scaleY;
+    // 1x1 pads still fan extra simultaneous arrivals so a group does not stack.
+    const destSize = getPadGridSize(destPad);
+    if (idx > 0 && destSize.gw <= 1 && destSize.gh <= 1) {
+      const fanned = applyArrivalFanOut(targetX, targetY, destPad, gs, idx);
+      targetX = fanned.x;
+      targetY = fanned.y;
     }
-  }
-
-  if (snap) {
-    targetX = Math.round(targetX / gs) * gs;
-    targetY = Math.round(targetY / gs) * gs;
   } else {
-    targetX = Math.round(targetX);
-    targetY = Math.round(targetY);
+    const w = Math.max(0.5, Number(tokenDoc?.width) || 1);
+    const h = Math.max(0.5, Number(tokenDoc?.height) || w);
+    const tokenW = w * gs;
+    const tokenH = h * gs;
+    const center = getPadCenterPx(destPad, gs);
+    targetX = center.x - tokenW / 2;
+    targetY = center.y - tokenH / 2;
+    const fanned = applyArrivalFanOut(targetX, targetY, destPad, gs, idx);
+    targetX = fanned.x;
+    targetY = fanned.y;
   }
 
-  return { x: targetX, y: targetY };
+  return {
+    x: snapTokenCoord(targetX, gs, snap),
+    y: snapTokenCoord(targetY, gs, snap),
+  };
 }
 
 /**

@@ -9,6 +9,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.34.0] — 2026-12-28
+
+- Bonus languages can be any language except secret languages such as Druidic. A dwarf, catfolk, or other race with a listed bonus-language set can still pick Elven or another language outside that list. The Character Wizard, Level-up Wizard, and character sheet language lists use that same rule.
+- Teleport pads are drawn by dragging on the map, so a pad can be a rectangle such as 1×3, 2×2, or 1×2, up to 20 squares on a side. The pad list and edit dialog show width and height. Older square pads keep their size.
+- Linked pads with the same width and height keep the square the token entered. Pads of different sizes still arrive at the destination center.
+
 ## [0.33.0] — 2026-12-27
 
 - Crusader, swordsage, and warblade pick maneuvers and stances in the Character Wizard and Level-up Wizard from imported Tome of Battle features. The class tab shows how many are known, readied, and stances against the class limits, and Choose Maneuvers and Stances opens the same picker.

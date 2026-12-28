@@ -104,15 +104,20 @@ export async function openTeleportPadEditDialog(sceneId, padId) {
             <option value="both" ${pad.trigger === "both" ? "selected" : ""}>Both (step-on &amp; click)</option>
           </select>
         </div>
-        <div class="cts-tp-edit-row">
-          <div class="cts-tp-edit-field">
-            <label for="cts-tp-size">Size (squares)</label>
-            <input id="cts-tp-size" type="number" name="size" min="1" max="6" step="1" value="${pad.size}" />
-          </div>
-          <div class="cts-tp-edit-field">
-            <label for="cts-tp-color">Color (optional)</label>
-            <input id="cts-tp-color" type="text" name="color" placeholder="auto" value="${escapeHtml(pad.color)}" />
-          </div>
+        <div class="cts-tp-edit-field">
+          <label for="cts-tp-color">Color (optional)</label>
+          <input id="cts-tp-color" type="text" name="color" placeholder="auto" value="${escapeHtml(pad.color)}" />
+        </div>
+      </div>
+
+      <div class="cts-tp-edit-row">
+        <div class="cts-tp-edit-field">
+          <label for="cts-tp-gw">Width (squares)</label>
+          <input id="cts-tp-gw" type="number" name="gw" min="1" max="20" step="1" value="${pad.gw || pad.size || 1}" title="Linked pads of the same width and height keep the square you enter." />
+        </div>
+        <div class="cts-tp-edit-field">
+          <label for="cts-tp-gh">Height (squares)</label>
+          <input id="cts-tp-gh" type="number" name="gh" min="1" max="20" step="1" value="${pad.gh || pad.size || 1}" title="Linked pads of the same width and height keep the square you enter." />
         </div>
       </div>
 
@@ -125,6 +130,7 @@ export async function openTeleportPadEditDialog(sceneId, padId) {
         <label><input type="checkbox" name="locked" ${pad.locked ? "checked" : ""} /> Locked</label>
         <label><input type="checkbox" name="hidden" ${pad.hidden ? "checked" : ""} /> Hidden from players</label>
       </div>
+      <p class="cts-tp-edit-hint">Linked pads with the same width and height keep the square you enter. Different sizes arrive at the destination center.</p>
     </div>
   `;
 
@@ -159,7 +165,8 @@ export async function openTeleportPadEditDialog(sceneId, padId) {
               targetSceneId: val('select[name="targetSceneId"]'),
               targetPadId: val('select[name="targetPadId"]'),
               trigger: val('select[name="trigger"]'),
-              size: Number(val('input[name="size"]')) || 1,
+              gw: Number(val('input[name="gw"]')) || 1,
+              gh: Number(val('input[name="gh"]')) || 1,
               color: val('input[name="color"]'),
               oneWay,
               confirm: chk('input[name="confirm"]'),
@@ -251,7 +258,7 @@ export class TeleportPadsApp extends BaseApplication {
         const statusInfo = getPadStatusColor(pad, scene.id);
         rows.push({
           ...pad,
-          sizeLabel: pad.size > 1 ? `${pad.size}×${pad.size}` : "",
+          sizeLabel: `${pad.gw || pad.size || 1}×${pad.gh || pad.size || 1}`,
           triggerLabel: TRIGGER_LABELS[pad.trigger] || "Step-on",
           statusColor: statusInfo.css,
           statusLabel: STATUS_LABELS[statusInfo.status] || "",

@@ -42,7 +42,8 @@ assert.equal(speakLanguageRankCap(1, false), 2);
 
 const dwarfBonus = bonusLanguageOptions({ raceKey: "dwarf", classNames: ["Fighter"], known: ["Common", "Dwarven"] });
 assert.equal(dwarfBonus.includes("Giant"), true);
-assert.equal(dwarfBonus.includes("Elven"), false);
+assert.equal(dwarfBonus.includes("Elven"), true);
+assert.equal(dwarfBonus.includes("Druidic"), false);
 
 const humanWizardBonus = bonusLanguageOptions({ raceKey: "human", classNames: ["Wizard"], known: ["Common"] });
 assert.equal(humanWizardBonus.includes("Draconic"), true);
@@ -75,6 +76,65 @@ const step = buildLanguageStepContext({
 assert.equal(step.bonusSlots, 2);
 assert.equal(languageSelectionError(step), "");
 assert.match(languageSelectionError({ ...step, bonusFilled: 1 }), /bonus language/);
+
+CTSDND35.races.catfolk = {
+  label: "Catfolk",
+  automaticLanguages: "Common, Feline",
+  bonusLanguages: "Draconic, Gnoll, Halfling, Sylvan",
+};
+const catfolkBonus = bonusLanguageOptions({
+  raceKey: "catfolk",
+  classNames: ["Warblade"],
+  known: ["Common", "Feline"],
+});
+assert.equal(catfolkBonus.includes("Elven"), true);
+assert.equal(catfolkBonus.includes("Draconic"), true);
+const catfolkStep = buildLanguageStepContext({
+  raceKey: "catfolk",
+  classNames: ["Warblade"],
+  intScore: 20,
+  bonusPicks: ["Draconic", "Gnoll", "Halfling", "Sylvan", "Elven"],
+});
+assert.equal(catfolkStep.bonusSlots, 5);
+assert.equal(catfolkStep.bonusRows.length, 5);
+assert.equal(catfolkStep.bonusRows[0].options.some((option) => option.name === "Abyssal"), true);
+assert.equal(languageSelectionError(catfolkStep), "");
+const catfolkSheet = buildActorLanguageSheet({
+  actor: {
+    system: {
+      details: {
+        race: "Catfolk",
+        level: { value: 1 },
+        languages: "Common, Feline, Draconic, Gnoll, Halfling, Sylvan, Elven",
+        languageBuild: {
+          bonus: ["Draconic", "Gnoll", "Halfling", "Sylvan", "Elven"],
+          learned: [],
+          masterLinguist: [],
+          extra: [],
+        },
+        literate: true,
+      },
+      abilities: { int: { value: 20, effective: 20 } },
+      skills: { spl: { ranks: 0 } },
+    },
+    items: [{ type: "class", name: "Warblade" }],
+  },
+  canEdit: true,
+  isGM: false,
+});
+assert.equal(catfolkSheet.bonusSlots, 5);
+assert.equal(catfolkSheet.bonusRows.length, 5);
+assert.equal(catfolkSheet.openSlots, 0);
+delete CTSDND35.races.catfolk;
+
+const humanHighInt = buildLanguageStepContext({
+  raceKey: "human",
+  classNames: ["Warblade"],
+  intScore: 20,
+  bonusPicks: ["Elven", "Dwarven", "Giant", "Gnome", "Goblin"],
+});
+assert.equal(humanHighInt.bonusSlots, 5);
+assert.equal(languageSelectionError(humanHighInt), "");
 
 const actor = {
   system: { details: { languages: "Common, Draconic" } },

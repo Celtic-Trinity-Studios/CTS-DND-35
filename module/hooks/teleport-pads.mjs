@@ -6,11 +6,14 @@
  * TOKEN_DELETE permissions when crossing between scenes:
  *
  * - Pads are stored on each Scene at `flags["cts-dnd-35"].teleportPads`.
- * - Two-click pairing works within the same scene or across different scenes
- *   (place Pad A, switch scenes if desired, click to place Pad B).
+ * - Two-draw pairing works within the same scene or across different scenes
+ *   (drag Pad A, switch scenes if desired, drag Pad B).
  * - Supports `auto` (step-on), `click` (click badge), and `both` activation modes,
  *   plus optional confirmation prompt, one-way links, lock/hide toggles,
- *   multi-square pads (1x1..6x6), grid snapping, and automatic player scene pull.
+ *   drawable rectangular pads (1x1 up to 20x20, including 1x3 and 2x2),
+ *   grid snapping, and automatic player scene pull.
+ * - Same-size linked pads keep the token's entry square on arrival; mismatched
+ *   sizes still land at the destination center.
  * - Cross-scene teleportation runs on the active GM client (directly on
  *   `updateToken` or via the `system.cts-dnd-35` socket bridge for click/confirm)
  *   and updates any active Combatant pointing at the moved token.
@@ -27,6 +30,7 @@ import {
   getPadBoundsPx,
   getPadCenterPx,
   getPadDisplayLabel,
+  getPadGridSize,
   getPadStatusColor,
   getTeleportCooldownKey,
   hexCssToNumber,
@@ -36,6 +40,7 @@ import {
   isTokenCenterOnPad,
   normalizeTeleportPad,
   normalizeTeleportPadList,
+  padRectFromSquares,
   pairPadsPatch,
   recordCooldown,
   resolveDestinationElevation,
@@ -53,7 +58,7 @@ const PREVIEW_NAME = "cts-teleport-pad-preview";
 const recentTeleports = new Map();
 const pendingRequests = new Map();
 
-/** @type {{ sceneId: string, padId: string, sceneName: string, padName: string } | null} */
+/** @type {{ sceneId: string, padId: string, sceneName: string, padName: string, gw?: number, gh?: number } | null} */
 let pendingPair = null;
 
 /** @type {"pair" | "single" | null} */
@@ -466,11 +471,23 @@ async function applyLocalFocus({ sceneId, levelId = "", tokenId, x, y, pullScene
   }
 }
 
+function findLinkedSourcePad(sourceScene, tokenDoc, destScene, destPad) {
+  if (!sourceScene || !tokenDoc || !destScene || !destPad) return null;
+  const gridSize = getGridSize(sourceScene);
+  return getTeleportPads(sourceScene).find((pad) => (
+    pad.targetSceneId === destScene.id
+    && pad.targetPadId === destPad.id
+    && isTokenCenterOnPad(tokenDoc, pad, gridSize)
+  )) || null;
+}
+
 async function executeTeleportAsGm({
   sourceScene,
   tokenDocs,
   destScene,
   destPad,
+  sourcePad = null,
+  positionOverrides = null,
   pullUsers = true,
   triggeringUserId = "",
   followGm = false,
@@ -482,6 +499,7 @@ async function executeTeleportAsGm({
 
   const now = Date.now();
   const destGridSize = getGridSize(destScene);
+  const sourceGridSize = getGridSize(sourceScene);
   const destLevel = resolveSceneLevel(destScene, destPad.levelId);
   const sameScene = sourceScene.id === destScene.id;
   const eligible = [];
@@ -499,9 +517,21 @@ async function executeTeleportAsGm({
   const movedTokens = [];
   for (let i = 0; i < eligible.length; i++) {
     const tokenDoc = eligible[i];
+    const override = positionOverrides?.[tokenDoc.id] || {};
+    const tokenForPad = {
+      x: override.x !== undefined ? override.x : tokenDoc.x,
+      y: override.y !== undefined ? override.y : tokenDoc.y,
+      width: tokenDoc.width,
+      height: tokenDoc.height,
+    };
+    const tokenSourcePad = sourcePad || findLinkedSourcePad(sourceScene, tokenForPad, destScene, destPad);
     const destPos = computeDestinationTokenPosition(tokenDoc, destPad, destGridSize, {
       snap: destPad.snap !== false,
       slotIndex: i,
+      sourcePad: tokenSourcePad,
+      sourceGridSize,
+      xOverride: override.x,
+      yOverride: override.y,
     });
     const destElevation = destLevel.level
       ? resolveDestinationElevation(tokenDoc.elevation, destLevel.level)
@@ -595,11 +625,15 @@ export async function teleportTokenToPad(tokens, targetSceneId, targetPadId, opt
   if (!destPad) return { ok: false, error: "Destination pad not found." };
 
   if (game.user?.isGM) {
+    const sourcePad = options.sourcePadId
+      ? getTeleportPads(sourceScene).find((p) => p.id === options.sourcePadId) || null
+      : null;
     return executeTeleportAsGm({
       sourceScene,
       tokenDocs: list,
       destScene,
       destPad,
+      sourcePad,
       pullUsers: options.pullUsers !== undefined ? Boolean(options.pullUsers) : true,
       triggeringUserId: options.triggeringUserId || game.user.id,
       followGm: Boolean(options.followGm),
@@ -662,6 +696,7 @@ async function activatePadClick(scene, pad) {
       tokenDocs: controlled,
       destScene: dest.scene,
       destPad: dest.pad,
+      sourcePad: pad,
       pullUsers: pad.pullUsers,
       triggeringUserId: game.user.id,
       followGm: true,
@@ -794,6 +829,7 @@ export function registerTeleportPadSockets() {
       tokenDocs,
       destScene: dest.scene,
       destPad: dest.pad,
+      sourcePad: pad,
       pullUsers: pad ? pad.pullUsers : true,
       triggeringUserId: sender.id,
       followGm: false,
@@ -991,6 +1027,12 @@ function removePickerHud() {
   }
 }
 
+function pendingPairSizeLabel() {
+  if (!pendingPair) return "";
+  const { gw, gh } = getPadGridSize(pendingPair);
+  return `${gw}×${gh}`;
+}
+
 function updatePickerHud() {
   removePickerHud();
   if (!activePlacementMode && !pendingPair) return;
@@ -999,11 +1041,11 @@ function updatePickerHud() {
   hud.className = "cts-tp-picker-hud";
   let text = "";
   if (pendingPair) {
-    text = `Pairing from <strong>${escapeHtml(pendingPair.sceneName)}: ${escapeHtml(pendingPair.padName)}</strong> — click a square here (or switch scenes) to place its partner.`;
+    text = `Pairing from <strong>${escapeHtml(pendingPair.sceneName)}: ${escapeHtml(pendingPair.padName)}</strong> (${pendingPairSizeLabel()}) — drag to draw its partner here or on another scene. Matching sizes keep the square you enter.`;
   } else if (activePlacementMode === "pair") {
-    text = "Click a square to place the first teleport pad.";
+    text = "Drag to draw the first teleport pad. A click places 1×1.";
   } else {
-    text = "Click a square to place a single teleport pad.";
+    text = "Drag to draw a teleport pad. A click places 1×1.";
   }
   hud.innerHTML = `<i class="fa-solid fa-link"></i><span>${text}</span><button type="button">Cancel (Esc)</button>`;
   hud.querySelector("button")?.addEventListener("click", (ev) => {
@@ -1054,15 +1096,21 @@ function attachPickerToCanvas() {
   view.style.cursor = "crosshair";
 
   let lastSq = null;
+  let dragStart = null;
+  let dragCurrent = null;
+  let committing = false;
 
-  const redraw = (sq) => {
-    if (!preview || !sq) return;
-    clearContainer(preview);
-    const colorHex = pendingPair
+  const previewColor = () => (
+    pendingPair
       ? (pendingPair.sceneId === scene.id ? hexCssToNumber("#a78bfa") : hexCssToNumber("#38bdf8"))
-      : hexCssToNumber("#38bdf8");
-    preview.addChild(drawPadGraphic({ gx: sq.gx, gy: sq.gy, size: 1 }, gridSize, {
-      colorHex,
+      : hexCssToNumber("#38bdf8")
+  );
+
+  const redraw = (rect) => {
+    if (!preview || !rect) return;
+    clearContainer(preview);
+    preview.addChild(drawPadGraphic(rect, gridSize, {
+      colorHex: previewColor(),
       alpha: 0.9,
       isPreview: true,
     }));
@@ -1073,12 +1121,13 @@ function attachPickerToCanvas() {
     return { gx: Math.floor(pt.x / gridSize), gy: Math.floor(pt.y / gridSize) };
   };
 
+  const currentRect = () => padRectFromSquares(dragStart || lastSq, dragCurrent || lastSq);
+
   const onMove = (ev) => {
     const sq = sqFromEvent(ev);
-    if (!lastSq || lastSq.gx !== sq.gx || lastSq.gy !== sq.gy) {
-      lastSq = sq;
-      redraw(sq);
-    }
+    lastSq = sq;
+    if (dragStart) dragCurrent = sq;
+    redraw(currentRect());
   };
 
   const suppressNextContextMenu = () => {
@@ -1090,7 +1139,65 @@ function attachPickerToCanvas() {
     setTimeout(() => window.removeEventListener("contextmenu", suppress, true), 250);
   };
 
-  const onDown = async (ev) => {
+  const commitDrawnPad = async (rect) => {
+    if (!rect || committing) return;
+    committing = true;
+    try {
+      if (pendingPair) {
+        const source = { ...pendingPair };
+        const isCross = source.sceneId !== scene.id;
+        const newPad = await createTeleportPad(scene, {
+          name: isCross ? `To ${source.sceneName}` : `${source.padName} B`,
+          ...rect,
+        });
+        if (newPad) {
+          if (isCross && /^Pad \d+$/i.test(source.padName)) {
+            const srcScene = game.scenes?.get?.(source.sceneId);
+            if (srcScene) await updateTeleportPad(srcScene, source.padId, { name: `To ${scene.name}` });
+          }
+          await pairTeleportPads(source.sceneId, source.padId, scene.id, newPad.id, { oneWay: false });
+          ui.notifications?.info(
+            game.i18n.format("CTSDND35.TeleportPads.PairedNotice", {
+              from: `${source.sceneName}: ${source.padName}`,
+              to: `${scene.name}: ${newPad.name}`,
+            }),
+          );
+        }
+        cancelTeleportPadPlacement();
+        return;
+      }
+
+      if (activePlacementMode === "single") {
+        const pad = await createTeleportPad(scene, rect);
+        if (pad) {
+          ui.notifications?.info(`Placed teleport pad "${pad.name}" (${pad.gw}×${pad.gh}).`);
+        }
+        cancelTeleportPadPlacement();
+        return;
+      }
+
+      const firstPad = await createTeleportPad(scene, rect);
+      if (!firstPad) {
+        cancelTeleportPadPlacement();
+        return;
+      }
+      pendingPair = {
+        sceneId: scene.id,
+        padId: firstPad.id,
+        sceneName: scene.name,
+        padName: firstPad.name,
+        gw: firstPad.gw,
+        gh: firstPad.gh,
+      };
+      updatePickerHud();
+      renderTeleportPads(scene);
+      notifyChanged();
+    } finally {
+      committing = false;
+    }
+  };
+
+  const onDown = (ev) => {
     if (ev.button === 2) {
       ev.preventDefault();
       ev.stopPropagation();
@@ -1098,61 +1205,24 @@ function attachPickerToCanvas() {
       cancelTeleportPadPlacement();
       return;
     }
-    if (ev.button !== 0) return;
+    if (ev.button !== 0 || committing) return;
     ev.preventDefault();
     ev.stopPropagation();
-    const sq = sqFromEvent(ev);
+    dragStart = sqFromEvent(ev);
+    dragCurrent = dragStart;
+    lastSq = dragStart;
+    redraw(currentRect());
+  };
 
-    if (pendingPair) {
-      const source = { ...pendingPair };
-      const isCross = source.sceneId !== scene.id;
-      const newPad = await createTeleportPad(scene, {
-        name: isCross ? `To ${source.sceneName}` : `${source.padName} B`,
-        gx: sq.gx,
-        gy: sq.gy,
-      });
-      if (newPad) {
-        // Also give the first pad a helpful label when it still has a generic "Pad N" name on cross-scene pair.
-        if (isCross && /^Pad \d+$/i.test(source.padName)) {
-          const srcScene = game.scenes?.get?.(source.sceneId);
-          if (srcScene) await updateTeleportPad(srcScene, source.padId, { name: `To ${scene.name}` });
-        }
-        await pairTeleportPads(source.sceneId, source.padId, scene.id, newPad.id, { oneWay: false });
-        ui.notifications?.info(
-          game.i18n.format("CTSDND35.TeleportPads.PairedNotice", {
-            from: `${source.sceneName}: ${source.padName}`,
-            to: `${scene.name}: ${newPad.name}`,
-          }),
-        );
-      }
-      cancelTeleportPadPlacement();
-      return;
-    }
-
-    if (activePlacementMode === "single") {
-      const pad = await createTeleportPad(scene, { gx: sq.gx, gy: sq.gy });
-      if (pad) {
-        ui.notifications?.info(`Placed teleport pad "${pad.name}".`);
-      }
-      cancelTeleportPadPlacement();
-      return;
-    }
-
-    // First click of "pair" mode.
-    const firstPad = await createTeleportPad(scene, { gx: sq.gx, gy: sq.gy });
-    if (!firstPad) {
-      cancelTeleportPadPlacement();
-      return;
-    }
-    pendingPair = {
-      sceneId: scene.id,
-      padId: firstPad.id,
-      sceneName: scene.name,
-      padName: firstPad.name,
-    };
-    updatePickerHud();
-    renderTeleportPads(scene);
-    notifyChanged();
+  const onUp = async (ev) => {
+    if (ev.button !== 0 || !dragStart || committing) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    dragCurrent = sqFromEvent(ev);
+    const rect = currentRect();
+    dragStart = null;
+    dragCurrent = null;
+    await commitDrawnPad(rect);
   };
 
   const onKeyDown = (ev) => {
@@ -1164,11 +1234,13 @@ function attachPickerToCanvas() {
 
   view.addEventListener("pointermove", onMove, true);
   view.addEventListener("pointerdown", onDown, true);
+  window.addEventListener("pointerup", onUp, true);
   window.addEventListener("keydown", onKeyDown, true);
 
   detachPickerListeners = () => {
     view.removeEventListener("pointermove", onMove, true);
     view.removeEventListener("pointerdown", onDown, true);
+    window.removeEventListener("pointerup", onUp, true);
     window.removeEventListener("keydown", onKeyDown, true);
     view.style.cursor = prevCursor;
   };
@@ -1178,7 +1250,7 @@ function attachPickerToCanvas() {
  * Begin interactive teleport pad placement on the canvas.
  * @param {object} [opts]
  * @param {"pair" | "single"} [opts.mode="pair"]
- * @param {{ sceneId: string, padId: string, sceneName?: string, padName?: string }} [opts.fromPad]
+ * @param {{ sceneId: string, padId: string, sceneName?: string, padName?: string, gw?: number, gh?: number }} [opts.fromPad]
  */
 export function startPlaceTeleportPad({ mode = "pair", fromPad = null } = {}) {
   if (!game.user?.isGM) return;
@@ -1190,11 +1262,14 @@ export function startPlaceTeleportPad({ mode = "pair", fromPad = null } = {}) {
   if (fromPad?.sceneId && fromPad?.padId) {
     const srcScene = game.scenes?.get?.(fromPad.sceneId);
     const srcPad = getTeleportPads(srcScene).find((p) => p.id === fromPad.padId);
+    const size = getPadGridSize(srcPad || fromPad);
     pendingPair = {
       sceneId: fromPad.sceneId,
       padId: fromPad.padId,
       sceneName: fromPad.sceneName || srcScene?.name || "Scene",
       padName: fromPad.padName || srcPad?.name || "Pad",
+      gw: size.gw,
+      gh: size.gh,
     };
     activePlacementMode = "pair";
   } else {
@@ -1403,6 +1478,13 @@ async function handleTokenUpdate(tokenDoc, changes, options, userId) {
             tokenDocs: [tokenDoc],
             destScene: dest.scene,
             destPad: dest.pad,
+            sourcePad: pad,
+            positionOverrides: {
+              [tokenDoc.id]: {
+                x: changes.x !== undefined ? changes.x : tokenDoc.x,
+                y: changes.y !== undefined ? changes.y : tokenDoc.y,
+              },
+            },
             pullUsers: pad.pullUsers,
             triggeringUserId: userId || game.user.id,
             followGm: false,
@@ -1418,6 +1500,13 @@ async function handleTokenUpdate(tokenDoc, changes, options, userId) {
       tokenDocs: [tokenDoc],
       destScene: dest.scene,
       destPad: dest.pad,
+      sourcePad: pad,
+      positionOverrides: {
+        [tokenDoc.id]: {
+          x: changes.x !== undefined ? changes.x : tokenDoc.x,
+          y: changes.y !== undefined ? changes.y : tokenDoc.y,
+        },
+      },
       pullUsers: pad.pullUsers,
       triggeringUserId: userId || "",
       followGm: false,
@@ -1444,7 +1533,7 @@ export function registerTeleportPadHooks() {
     const tools = {
       placePair: {
         name: "placePair",
-        title: "Place & Pair Teleport Pad (click Pad A, then Pad B on this or another scene)",
+        title: "Draw & Pair Teleport Pad (drag Pad A, then drag Pad B on this or another scene)",
         icon: "fa-solid fa-link",
         button: true,
         order: 0,
@@ -1452,7 +1541,7 @@ export function registerTeleportPadHooks() {
       },
       placeSingle: {
         name: "placeSingle",
-        title: "Place Single Teleport Pad",
+        title: "Draw Single Teleport Pad",
         icon: "fa-solid fa-plus",
         button: true,
         order: 1,

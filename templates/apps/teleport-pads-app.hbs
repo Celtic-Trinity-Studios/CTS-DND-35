@@ -1,10 +1,10 @@
 <div class="cts-tp-root">
   <div class="cts-tp-toolbar">
-    <button type="button" class="cts-btn" data-action="place-pair" title="Click on the map to place Pad A, then click again (same scene or another scene) to place and link Pad B.">
-      <i class="fa-solid fa-link"></i> Place &amp; Pair
+    <button type="button" class="cts-btn" data-action="place-pair" title="Drag on the map to draw Pad A, then drag again (same scene or another scene) to draw and link Pad B.">
+      <i class="fa-solid fa-link"></i> Draw &amp; Pair
     </button>
-    <button type="button" class="cts-btn secondary" data-action="place-single" title="Click on the map to place a single unlinked teleport pad.">
-      <i class="fa-solid fa-plus"></i> Place Single
+    <button type="button" class="cts-btn secondary" data-action="place-single" title="Drag on the map to draw a single unlinked teleport pad.">
+      <i class="fa-solid fa-plus"></i> Draw Single
     </button>
     <input
       type="search"
@@ -19,7 +19,7 @@
   <div class="cts-tp-pending-bar">
     <span>
       <i class="fa-solid fa-link"></i>
-      Pairing from <strong>{{pendingPair.sceneName}}: {{pendingPair.padName}}</strong> — click any square on this scene or switch to another scene and click to finish.
+      Pairing from <strong>{{pendingPair.sceneName}}: {{pendingPair.padName}}</strong> — drag to draw its partner on this scene or switch to another scene and drag to finish.
     </span>
     <button type="button" class="cts-btn secondary" data-action="cancel-pair">Cancel</button>
   </div>
@@ -78,12 +78,12 @@
     {{else}}
       <div class="cts-tp-empty">
         <i class="fa-solid fa-stairs" style="font-size: 22px; margin-bottom: 6px; display: block;"></i>
-        No teleport pads found. Click <strong>Place &amp; Pair</strong> to create a linked pair on this map or across two maps.
+        No teleport pads found. Click <strong>Draw &amp; Pair</strong>, then drag on the map to draw a pad of any size such as 1×3, 2×2, or 1×2. Matching linked pads keep the square you enter.
       </div>
     {{/if}}
   </div>
 
   <div class="cts-tp-hint-footer">
-    <strong>Canvas shortcuts (GM):</strong> Left-click a pad (no token selected) to follow it · Double-click to edit · Right-click to lock/unlock · Alt+Right-click to hide/show.
+    <strong>Canvas shortcuts (GM):</strong> Left-click a pad (no token selected) to follow it · Double-click to edit · Right-click to lock/unlock · Alt+Right-click to hide/show · While drawing, drag to set width and height. Matching linked pads keep the square you enter.
   </div>
 </div>

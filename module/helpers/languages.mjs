@@ -232,14 +232,11 @@ export function languageCatalog() {
 }
 
 export function bonusLanguageOptions({ raceKey, classNames, known = [] } = {}) {
-  const racial = racialLanguageProfile(raceKey);
-  const classRules = classLanguageRules(classNames);
-  const knownKeys = new Set(uniqueLanguages(known).map(languageKey));
-  const any = (racial.bonus || []).some((name) => languageKey(name) === languageKey(ANY_BONUS_LANGUAGE));
-  const pool = any
-    ? languageCatalog().filter((name) => !isSecretLanguage(name))
-    : uniqueLanguages([...(racial.bonus || []), ...classRules.bonus]);
-  return pool.filter((name) => !knownKeys.has(languageKey(name)));
+  const automatic = automaticLanguagesFor({ raceKey, classNames });
+  return speakLanguageOptions({
+    known,
+    grantedSecret: automatic.filter((name) => isSecretLanguage(name)),
+  });
 }
 
 export function speakLanguageOptions({ known = [], grantedSecret = [] } = {}) {
@@ -679,7 +676,6 @@ export function buildLanguageStepContext({
   bonusSlots = null,
 } = {}) {
   const automatic = automaticLanguagesFor({ raceKey, classNames });
-  const classRules = classLanguageRules(classNames);
   const slots = bonusSlots == null ? bonusLanguageSlots(intScore) : Math.max(0, Math.floor(Number(bonusSlots) || 0));
   const bonus = resizeLanguagePicks(bonusPicks, slots);
   const learned = resizeLanguagePicks(learnedPicks, learnedSlots);
@@ -691,7 +687,6 @@ export function buildLanguageStepContext({
     automatic,
     automaticLabel: formatLanguageList(automatic) || "Common",
     automaticHint: raceLanguageSummary(raceKey),
-    classBonusLabel: formatLanguageList(classRules.bonus),
     bonusSlots: slots,
     bonusFilled: filledLanguagePicks(bonus).length,
     bonusRows: languagePickRows(
@@ -772,8 +767,5 @@ export function languageSelectionError(step, { requireBonus = true, requireLearn
 export function raceLanguageSummary(raceKeyOrLabel) {
   const profile = racialLanguageProfile(raceKeyOrLabel);
   const automatic = formatLanguageList(profile.automatic) || "Common";
-  const bonus = (profile.bonus || []).some((name) => languageKey(name) === languageKey(ANY_BONUS_LANGUAGE))
-    ? "Any (except secret languages such as Druidic)"
-    : formatLanguageList(profile.bonus) || "None";
-  return `Automatic languages: ${automatic}. Bonus languages: ${bonus}.`;
+  return `Automatic languages: ${automatic}. Bonus languages: Any (except secret languages such as Druidic).`;
 }
