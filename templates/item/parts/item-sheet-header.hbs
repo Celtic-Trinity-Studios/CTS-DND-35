@@ -1,0 +1,11 @@
+<header class="cts-item-header">
+  <img class="cts-item-portrait profile-img" src="{{item.img}}" data-edit="img" title="{{item.name}}" alt="{{item.name}}" />
+  <div class="cts-item-identity">
+    <input class="cts-item-name" name="name" type="text" value="{{item.name}}" placeholder="Item name" />
+    <div class="cts-item-chips">
+      {{#each itemSheetChips}}
+      <span class="cts-item-chip {{this.kind}}">{{this.label}}</span>
+      {{/each}}
+    </div>
+  </div>
+</header>

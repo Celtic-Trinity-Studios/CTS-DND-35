@@ -9,6 +9,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.37.0] — 2026-12-29
+
+- Item sheets open with the item portrait, name, and type chips. Description sits beside quantity, weight, and price. Weapons, armor, and equipment also show Equipped and Identified there. The other item details stay on the Details tab.
+
 ## [0.36.0] — 2026-12-29
 
 - Breath weapons are used from the Cast screen. Breathe aims the cone or line outward from the creature, then every creature in that area is hit automatically, the same way Fireball hits its area. Each target rolls the listed save, and a successful save halves energy damage. Character and NPC sheets have a Cast button, and the combat bar Cast button stays available for a creature that has a breath weapon. A half-dragon breath with no shape yet asks for a 30-ft cone or a 60-ft line.

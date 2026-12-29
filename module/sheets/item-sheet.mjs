@@ -59,8 +59,8 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
   static get defaultOptions() {
     return foundry.utils.mergeObject(super.defaultOptions, {
       classes: ["cts-dnd-35", "sheet", "item"],
-      width: 520,
-      height: 520,
+      width: 720,
+      height: 640,
       scrollY: [".sheet-body", ".tab", ".window-content"],
       dragDrop: [{ dropSelector: ".cts-class-spell-dropzone" }],
       tabs: [
@@ -118,7 +118,7 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
 
     context.config = CTSDND35;
     if (["weapon", "armor", "equipment", "consumable"].includes(this.item.type)) {
-      context.identifiedChecked = isItemIdentified(this.item, { gmSeesAll: true, isGM: game.user?.isGM });
+      context.identifiedChecked = isItemIdentified(this.item);
       const changes = normalizeItemChanges(this.item.system?.changes);
       context.itemChanges = changes.length ? changes : [{ key: "ac", formula: "" }];
       context.changeTargets = CHANGE_TARGETS;
@@ -129,7 +129,10 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
         ? storedCap
         : (context.containerChecked ? containerCapacityLb(this.item) : 0);
       context.system.charges ??= { value: 0, max: 0 };
+      context.showItemEquipped = ["weapon", "armor", "equipment"].includes(this.item.type);
+      context.itemEquippedChecked = this._itemEquippedChecked(this.item);
     }
+    context.itemSheetChips = this._itemSheetChips(context);
 
     if (itemCanHaveStatuses(this.item.type)) {
       context.itemStatusPresets = ITEM_STATUS_PRESETS;
@@ -253,6 +256,101 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     return context;
   }
 
+  _assignSubmittedCheckbox(formData, key) {
+    const raw = foundry.utils.getProperty(formData, key) ?? formData[key];
+    formData[key] = raw === true || raw === "true" || raw === "on";
+  }
+
+  _itemEquippedChecked(item) {
+    const equipped = item?.system?.equipped;
+    if (item?.type === "weapon") return equipped !== false && equipped !== "false";
+    return equipped === true || equipped === "true";
+  }
+
+  _itemSheetChips(context) {
+    const type = String(this.item.type || "");
+    const sys = context.system ?? this.item.system ?? {};
+    const chips = [{ label: this._itemTypeLabel(type), kind: "is-type" }];
+    const push = (label, kind = "is-sub") => {
+      const text = String(label || "").trim();
+      if (text) chips.push({ label: text, kind });
+    };
+
+    if (type === "weapon") {
+      push(CTSDND35.weaponTypes?.[sys.weaponType] || sys.weaponType);
+      push(this._weaponModeLabel(sys.weaponSubtype));
+      if (sys.twoHanded === true || sys.twoHanded === "true") push("Two-handed");
+      else if (sys.light === true || sys.light === "true") push("Light");
+      else if (!["ranged", "rangedTouch"].includes(String(sys.weaponSubtype || ""))) push("One-handed");
+      const enhancement = Math.floor(Number(sys.enhancement) || 0);
+      if (enhancement > 0) push(`+${enhancement}`, "is-magic");
+    } else if (type === "armor") {
+      push(CTSDND35.armorTypes?.[sys.armorType] || sys.armorType);
+      if (sys.slot) push(sys.slot);
+      const enhancement = Math.floor(Number(sys.enhancement) || 0);
+      if (enhancement > 0) push(`+${enhancement}`, "is-magic");
+    } else if (type === "equipment") {
+      push(sys.equipmentType || "Standard");
+      if (sys.slot) push(sys.slot);
+    } else if (type === "consumable") {
+      push(sys.consumableType || "consumable");
+    } else if (type === "spell") {
+      push(`Level ${Math.max(0, Math.floor(Number(sys.spellLevel) || 0))}`);
+      push(sys.school);
+    } else if (type === "feat") {
+      push(sys.featType);
+    } else if (type === "feature") {
+      push(sys.featureType);
+    } else if (type === "class") {
+      push(`Level ${Math.max(0, Math.floor(Number(sys.level) || 0))}`);
+    } else if (type === "buff") {
+      push(sys.active === true || sys.active === "true" ? "Active" : "Inactive", sys.active === true || sys.active === "true" ? "is-on" : "is-off");
+    }
+
+    if (["weapon", "armor", "equipment"].includes(type) && this.item.parent) {
+      const equipped = this._itemEquippedChecked(this.item);
+      push(equipped ? "Equipped" : "Carried", equipped ? "is-on" : "is-off");
+    }
+    if (["weapon", "armor", "equipment", "consumable"].includes(type) && context.identifiedChecked === false) {
+      push("Unidentified", "is-warn");
+    }
+    return chips;
+  }
+
+  _itemTypeLabel(type) {
+    const labels = {
+      weapon: "Weapon",
+      armor: "Armor",
+      equipment: "Equipment",
+      consumable: "Consumable",
+      feat: "Feat",
+      feature: "Feature",
+      spell: "Spell",
+      class: "Class",
+      race: "Race",
+      template: "Template",
+      buff: "Buff",
+      attack: "Attack",
+      faction: "Faction",
+      skill: "Skill",
+      aura: "Aura",
+      enhancement: "Enhancement",
+      material: "Material",
+    };
+    return labels[type] || type;
+  }
+
+  _weaponModeLabel(mode) {
+    const labels = {
+      melee: "Melee",
+      ranged: "Ranged",
+      touch: "Touch",
+      rangedTouch: "Ranged touch",
+      thrown: "Thrown",
+    };
+    return labels[mode] || mode || "Melee";
+  }
+
   /**
    * Show the size dropdown and damage that belong to this weapon.
    * A weapon missing its own damage is filled from the matching weapon in the game.
@@ -289,17 +387,21 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       for (const key of ["system.toggleable", "system.active"]) {
         if (!foundry.utils.hasProperty(formData, key) && !(key in formData)) continue;
         const raw = foundry.utils.getProperty(formData, key) ?? formData[key];
-        const flag = raw === true || raw === "true";
-        formData[key] = flag;
-        foundry.utils.setProperty(formData, key, flag);
+        formData[key] = raw === true || raw === "true" || raw === "on";
       }
     }
     if (this.item.type === "equipment" || this.item.type === "weapon") {
       const enabled = foundry.utils.getProperty(formData, "system.lightSource.enabled")
         ?? formData["system.lightSource.enabled"];
-      const flag = enabled === true || enabled === "true" || enabled === "on";
-      formData["system.lightSource.enabled"] = flag;
-      foundry.utils.setProperty(formData, "system.lightSource.enabled", flag);
+      formData["system.lightSource.enabled"] = enabled === true || enabled === "true" || enabled === "on";
+    }
+    if (["weapon", "armor", "equipment", "consumable"].includes(this.item.type)) {
+      this._assignSubmittedCheckbox(formData, "system.identified");
+      if (["weapon", "armor", "equipment"].includes(this.item.type)) {
+        this._assignSubmittedCheckbox(formData, "system.equipped");
+      }
+      if (this.item.type === "equipment") this._assignSubmittedCheckbox(formData, "system.container");
+      if (this.item.type === "armor") this._assignSubmittedCheckbox(formData, "system.barding");
     }
     if (this.item.type === "weapon" && foundry.utils.hasProperty(formData, "system.weaponSize")) {
       const nextSize = String(foundry.utils.getProperty(formData, "system.weaponSize") ?? "");

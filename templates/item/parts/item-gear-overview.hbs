@@ -1,0 +1,36 @@
+<div class="cts-item-overview">
+  <aside class="cts-item-ledger">
+    <h3>Item</h3>
+    <label class="cts-item-ledger-row">
+      <span>{{localize "CTSDND35.Quantity"}}</span>
+      <input type="number" name="system.quantity" value="{{system.quantity}}" step="1" min="0" />
+    </label>
+    <label class="cts-item-ledger-row">
+      <span>{{localize "CTSDND35.Weight"}}</span>
+      <input type="number" name="system.weight" value="{{system.weight}}" step="0.1" min="0" />
+    </label>
+    <label class="cts-item-ledger-row">
+      <span>Price (gp)</span>
+      <input type="number" name="system.price" value="{{system.price}}" step="any" min="0" />
+    </label>
+    {{#if showItemEquipped}}
+    <label class="cts-item-ledger-check">
+      <input type="checkbox" name="system.equipped" {{#if itemEquippedChecked}}checked{{/if}} />
+      <span>Equipped</span>
+    </label>
+    {{/if}}
+    <label class="cts-item-ledger-check">
+      <input type="checkbox" name="system.identified" {{#if identifiedChecked}}checked{{/if}} />
+      <span>{{localize "CTSDND35.ItemIdentified"}}</span>
+    </label>
+  </aside>
+  <div class="cts-item-writeup">
+    <div class="cts-item-writeup-head">
+      <h3>Description</h3>
+      {{#unless identifiedChecked}}
+      <span class="cts-item-unidentified">Unidentified</span>
+      {{/unless}}
+    </div>
+    {{editor enrichedDescription target="system.description" button=true editable=editable}}
+  </div>
+</div>

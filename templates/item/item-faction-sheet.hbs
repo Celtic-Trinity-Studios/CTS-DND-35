@@ -1,20 +1,13 @@
-<form class="{{cssClass}}" autocomplete="off">
-  <header class="sheet-header">
-    <img class="profile-img" src="{{item.img}}" data-edit="img" title="{{item.name}}" height="48" width="48" />
-    <div class="header-fields">
-      <input class="char-name flex-grow" name="name" type="text" value="{{item.name}}" />
-      <span class="stat-label" style="text-transform: uppercase">Faction</span>
-    </div>
-  </header>
-  <nav class="sheet-tabs tabs" data-group="primary">
-    <a class="item" data-tab="description"><i class="fas fa-book"></i> Description</a>
-    <a class="item" data-tab="details"><i class="fas fa-percent"></i> Trade</a>
-    <a class="item" data-tab="members"><i class="fas fa-users"></i> Members{{#if factionMembers.length}} ({{factionMembers.length}}){{/if}}</a>
+<form class="{{cssClass}} cts-item-sheet" autocomplete="off">
+  {{> "systems/cts-dnd-35/templates/item/parts/item-sheet-header.hbs"}}
+  <nav class="sheet-tabs cts-item-tabs tabs" data-group="primary">
+    <a class="item" data-tab="description">Description</a>
+    <a class="item" data-tab="details">Trade</a>
+    <a class="item" data-tab="members">Members{{#if factionMembers.length}} ({{factionMembers.length}}){{/if}}</a>
   </nav>
-  <section class="sheet-body">
+  <section class="sheet-body cts-item-body">
     <div class="tab" data-group="primary" data-tab="description">
-      <h3>Description</h3>
-      {{editor enrichedDescription target="system.description" button=true editable=editable}}
+      {{> "systems/cts-dnd-35/templates/item/parts/item-description-pane.hbs"}}
     </div>
     <div class="tab" data-group="primary" data-tab="details">
       <div class="form-group">

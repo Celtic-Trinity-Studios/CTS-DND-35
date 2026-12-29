@@ -1,7 +1,6 @@
 <div class="cts-item-gear-extras">
   <h4>{{localize "CTSDND35.ItemGearExtras"}}</h4>
   <div class="flexrow" style="gap:8px;flex-wrap:wrap;">
-    <label><input type="checkbox" name="system.identified" {{#if identifiedChecked}}checked{{/if}} /> {{localize "CTSDND35.ItemIdentified"}}</label>
     <label>{{localize "CTSDND35.ItemCharges"}} <input type="number" name="system.charges.value" value="{{system.charges.value}}" min="0" /></label>
     <label>{{localize "CTSDND35.ItemChargesMax"}} <input type="number" name="system.charges.max" value="{{system.charges.max}}" min="0" /></label>
     {{#if showContainerFields}}

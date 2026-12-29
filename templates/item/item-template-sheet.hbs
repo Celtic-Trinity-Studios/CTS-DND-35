@@ -1,39 +1,46 @@
-<form class="{{cssClass}} cts-template-sheet" autocomplete="off">
-  <header class="sheet-header">
-    <img class="profile-img" src="{{item.img}}" data-edit="img" title="{{item.name}}" height="48" width="48" />
-    <div class="header-fields">
-      <input class="char-name flex-grow" name="name" type="text" value="{{item.name}}" />
-      <div class="flexrow" style="align-items:center;gap:6px;">
-        <span class="stat-label" style="text-transform:uppercase;">Template</span>
+<form class="{{cssClass}} cts-item-sheet cts-template-sheet" autocomplete="off">
+  <header class="cts-item-header">
+    <img class="cts-item-portrait profile-img" src="{{item.img}}" data-edit="img" title="{{item.name}}" alt="{{item.name}}" />
+    <div class="cts-item-identity">
+      <input class="cts-item-name" name="name" type="text" value="{{item.name}}" placeholder="Item name" />
+      <div class="cts-item-chips">
+        {{#each itemSheetChips}}
+        <span class="cts-item-chip {{this.kind}}">{{this.label}}</span>
+        {{/each}}
         {{#if isEmbeddedTemplate}}
           {{#if system.applied}}
-            <span class="cts-tpl-badge is-applied">Applied</span>
-            {{#if editable}}
-            <button type="button" class="cts-btn secondary cts-tpl-revert-btn" style="padding:2px 8px;font-size:11px;">
-              <i class="fas fa-rotate-left"></i> Revert
-            </button>
-            {{/if}}
-          {{else}}
-            {{#if editable}}
-            <button type="button" class="cts-btn cts-tpl-apply-btn" style="padding:2px 8px;font-size:11px;">
-              <i class="fas fa-wand-magic-sparkles"></i> Apply to {{parentActorName}}
-            </button>
-            {{/if}}
+            <span class="cts-item-chip is-on">Applied</span>
           {{/if}}
         {{/if}}
       </div>
+      {{#if isEmbeddedTemplate}}
+      <div class="cts-item-header-actions">
+        {{#if system.applied}}
+          {{#if editable}}
+          <button type="button" class="cts-btn secondary cts-tpl-revert-btn">
+            <i class="fas fa-rotate-left"></i> Revert
+          </button>
+          {{/if}}
+        {{else}}
+          {{#if editable}}
+          <button type="button" class="cts-btn cts-tpl-apply-btn">
+            <i class="fas fa-wand-magic-sparkles"></i> Apply to {{parentActorName}}
+          </button>
+          {{/if}}
+        {{/if}}
+      </div>
+      {{/if}}
     </div>
   </header>
 
-  <nav class="sheet-tabs tabs" data-group="primary">
-    <a class="item" data-tab="description"><i class="fas fa-book"></i> Description</a>
-    <a class="item" data-tab="details"><i class="fas fa-cog"></i> Details</a>
+  <nav class="sheet-tabs cts-item-tabs tabs" data-group="primary">
+    <a class="item" data-tab="description">Description</a>
+    <a class="item" data-tab="details">Details</a>
   </nav>
 
-  <section class="sheet-body">
+  <section class="sheet-body cts-item-body">
     <div class="tab" data-group="primary" data-tab="description">
-      <h3>Description</h3>
-      {{editor enrichedDescription target="system.description" button=true editable=editable}}
+      {{> "systems/cts-dnd-35/templates/item/parts/item-description-pane.hbs"}}
     </div>
 
     <div class="tab" data-group="primary" data-tab="details">

@@ -1,20 +1,22 @@
-<form class="{{cssClass}}" autocomplete="off">
-  <header class="sheet-header">
-    <img class="profile-img" src="{{item.img}}" data-edit="img" title="{{item.name}}" height="48" width="48" />
-    <div class="header-fields">
-      <input class="char-name flex-grow" name="name" type="text" value="{{item.name}}" />
-      <span class="stat-label">ENHANCEMENT</span>
+<form class="{{cssClass}} cts-item-sheet" autocomplete="off">
+  {{> "systems/cts-dnd-35/templates/item/parts/item-sheet-header.hbs"}}
+  <nav class="sheet-tabs cts-item-tabs tabs" data-group="primary">
+    <a class="item" data-tab="description">Description</a>
+    <a class="item" data-tab="details">Details</a>
+  </nav>
+  <section class="sheet-body cts-item-body">
+    <div class="tab" data-group="primary" data-tab="description">
+      {{> "systems/cts-dnd-35/templates/item/parts/item-description-pane.hbs"}}
     </div>
-  </header>
-  <section class="sheet-body">
-    <div class="form-group"><label>Bonus</label><input type="number" name="system.bonus" value="{{system.bonus}}" min="1" max="10" /></div>
-    <div class="form-group"><label>Slot</label>
-      <select name="system.slot">
-        <option value="weapon" {{#if (cts-eq system.slot "weapon")}}selected{{/if}}>Weapon</option>
-        <option value="armor" {{#if (cts-eq system.slot "armor")}}selected{{/if}}>Armor</option>
-      </select>
+    <div class="tab" data-group="primary" data-tab="details">
+      <div class="form-group"><label>Bonus</label><input type="number" name="system.bonus" value="{{system.bonus}}" min="1" max="10" /></div>
+      <div class="form-group"><label>Slot</label>
+        <select name="system.slot">
+          <option value="weapon" {{#if (cts-eq system.slot "weapon")}}selected{{/if}}>Weapon</option>
+          <option value="armor" {{#if (cts-eq system.slot "armor")}}selected{{/if}}>Armor</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Extra damage</label><input type="text" name="system.extraDamage" value="{{system.extraDamage}}" /></div>
     </div>
-    <div class="form-group"><label>Extra damage</label><input type="text" name="system.extraDamage" value="{{system.extraDamage}}" /></div>
-    {{editor enrichedDescription target="system.description" button=true editable=editable}}
   </section>
 </form>

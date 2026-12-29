@@ -1,19 +1,12 @@
-<form class="{{cssClass}}" autocomplete="off">
-  <header class="sheet-header">
-    <img class="profile-img" src="{{item.img}}" data-edit="img" title="{{item.name}}" height="48" width="48" />
-    <div class="header-fields">
-      <input class="char-name flex-grow" name="name" type="text" value="{{item.name}}" />
-      <span class="stat-label" style="text-transform:uppercase;">{{item.type}}</span>
-    </div>
-  </header>
-  <nav class="sheet-tabs tabs" data-group="primary">
-    <a class="item" data-tab="description"><i class="fas fa-book"></i> Description</a>
-    <a class="item" data-tab="details"><i class="fas fa-cog"></i> Details</a>
+<form class="{{cssClass}} cts-item-sheet" autocomplete="off">
+  {{> "systems/cts-dnd-35/templates/item/parts/item-sheet-header.hbs"}}
+  <nav class="sheet-tabs cts-item-tabs tabs" data-group="primary">
+    <a class="item" data-tab="description">Description</a>
+    <a class="item" data-tab="details">Details</a>
   </nav>
-  <section class="sheet-body">
+  <section class="sheet-body cts-item-body">
     <div class="tab" data-group="primary" data-tab="description">
-      <h3>Description</h3>
-      {{editor enrichedDescription target="system.description" button=true editable=editable}}
+      {{> "systems/cts-dnd-35/templates/item/parts/item-gear-overview.hbs"}}
     </div>
     <div class="tab" data-group="primary" data-tab="details">
       {{#if derived.attackLabel}}
@@ -137,16 +130,6 @@
         <label><select name="system.offHand"><option value="false" {{#unless system.offHand}}selected{{/unless}}>Primary</option><option value="true" {{#if system.offHand}}selected{{/if}}>Off-hand (½ Str, one attack)</option></select></label>
         <label><select name="system.secondary"><option value="false" {{#unless system.secondary}}selected{{/unless}}>Primary natural</option><option value="true" {{#if system.secondary}}selected{{/if}}>Secondary natural (−5, ½ Str)</option></select></label>
         <label><select name="system.light"><option value="" {{#unless system.light}}selected{{/unless}}>Light: guess from name</option><option value="true" {{#if (cts-eq system.light "true")}}selected{{/if}}>Light</option><option value="false" {{#if (cts-eq system.light "false")}}selected{{/if}}>Not light</option></select></label>
-      </div>
-      <div class="flexrow" style="gap:8px;">
-        <div class="form-group flex-grow">
-          <label>{{localize "CTSDND35.Weight"}} (lb)</label>
-          <input type="number" name="system.weight" value="{{system.weight}}" step="0.1" min="0" />
-        </div>
-        <div class="form-group flex-grow">
-          <label>{{localize "CTSDND35.Quantity"}}</label>
-          <input type="number" name="system.quantity" value="{{system.quantity}}" step="1" min="0" />
-        </div>
       </div>
       <p class="notes">Click the weapon name on the character sheet to roll each iterative attack, a confirmation roll on a threat, and damage. Compendium weapons that only store damage in <code>damage.parts</code> still roll. Set Damage here to override that formula. Two-weapon fighting penalties go in Attack misc.</p>
       {{> "systems/cts-dnd-35/templates/item/parts/item-light-source.hbs"}}
