@@ -123,14 +123,14 @@ function parseArea(text) {
   const blob = String(text || "");
   const cube = blob.match(/(\d+)\s*(?:-|\s*)foot cube/i);
   if (cube) return { shape: "cube", size: firstInt(cube[1]) };
-  const shaped = blob.match(/(\d+)\s*(?:ft\.?|feet|-foot)\s+(cone|line|cloud)/i)
+  const shaped = blob.match(/(\d+)\s*-?\s*(?:ft\.?|feet|-foot)\s+(cone|line|cloud)/i)
     || blob.match(/(\d+)\s*(?:-|\s*)foot\s+(cone|line|cloud)/i);
   if (shaped) return { shape: shaped[2].toLowerCase(), size: firstInt(shaped[1]) };
   const coneFeet = blob.match(/\bcone\b[^.]{0,40}?(\d+)\s*(?:ft\.?|feet)/i);
   if (coneFeet) return { shape: "cone", size: firstInt(coneFeet[1]) };
   const long = blob.match(/(\d+)\s*feet long/i);
   if (long) return { shape: /\bcone\b/i.test(blob) ? "cone" : "line", size: firstInt(long[1]) };
-  const bare = blob.match(/(\d+)\s*(?:ft\.?|feet)\b/i);
+  const bare = blob.match(/(\d+)\s*-?\s*(?:ft\.?|feet)\b/i);
   if (/\bcone\b/i.test(blob)) return { shape: "cone", size: bare ? firstInt(bare[1]) : 0 };
   if (/\bline\b/i.test(blob)) return { shape: "line", size: bare ? firstInt(bare[1]) : 0 };
   if (/\bcloud\b/i.test(blob)) return { shape: "cloud", size: bare ? firstInt(bare[1]) : 0 };
@@ -357,8 +357,13 @@ const BREATH_GAS_CONDITIONS = {
 
 /** Area descriptor in the same shape the spellcasting window uses for cones and lines. */
 export function breathWeaponArea(item) {
-  const shape = String(item?.system?.breath?.shape || "").trim().toLowerCase();
-  const size = Math.max(0, Math.floor(Number(item?.system?.breath?.size || item?.system?.range) || 0));
+  let shape = String(item?.system?.breath?.shape || "").trim().toLowerCase();
+  let size = Math.max(0, Math.floor(Number(item?.system?.breath?.size || item?.system?.range) || 0));
+  if (!shape || !size) {
+    const parsed = parseArea(`${item?.system?.description || ""} ${item?.name || ""}`);
+    shape = shape || parsed.shape;
+    size = size || parsed.size;
+  }
   if (!shape || !size) return null;
   if (shape === "cone") {
     return {
@@ -487,7 +492,9 @@ function breathNeedsRepair(item, spec) {
   const dcMissing = spec.saveDc != null && (item.system?.save?.dc == null || item.system?.save?.dc === "");
   const typeMissing = spec.damageType && !String(item.system?.damageType || "").trim();
   const flagMissing = item.system?.breathWeapon !== true && item.system?.breathWeapon !== "true";
-  return Boolean(damageMissing || dcMissing || typeMissing || flagMissing);
+  const shapeMissing = spec.shape && !String(item.system?.breath?.shape || "").trim();
+  const sizeMissing = spec.size && !Math.floor(Number(item.system?.breath?.size || 0));
+  return Boolean(damageMissing || dcMissing || typeMissing || flagMissing || shapeMissing || sizeMissing);
 }
 
 export function breathWeaponRepairPlan(actor, specs) {

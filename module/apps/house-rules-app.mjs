@@ -223,6 +223,9 @@ export class HouseRulesApp extends foundry.appv1.api.FormApplication {
       maxFlaws: Number(formData.maxFlaws ?? 2),
       ignoreAlignmentRestrictions: Boolean(formData.ignoreAlignmentRestrictions),
       ignoreItemCreationXp: Boolean(formData.ignoreItemCreationXp),
+      itemWeightPercent: formData.itemWeightPercent === "" || formData.itemWeightPercent == null
+        ? 100
+        : Number(formData.itemWeightPercent),
 
       levelUpHpRule: String(formData.levelUpHpRule || "standard"),
       deathThreshold: String(formData.deathThreshold || "neg10"),

@@ -71,7 +71,7 @@ CTS-DND-35/
 
 Written references (also bundled under `systems/cts-dnd-35/docs/` in the release zip):
 
-- **[docs/HOUSE-RULES.md](docs/HOUSE-RULES.md)** — Complete House Rules Wiki (all 40 settings, presets, deep-dive guides, and XP/CR tables). Also searchable in-game via **House Rules → Wiki**, **Settings → Help and Documentation → House Rules Wiki**, or `game.ctsdnd35.openHouseRulesWiki()`.
+- **[docs/HOUSE-RULES.md](docs/HOUSE-RULES.md)** — Complete House Rules Wiki (all 42 settings, presets, deep-dive guides, and XP/CR tables). Also searchable in-game via **House Rules → Wiki**, **Settings → Help and Documentation → House Rules Wiki**, or `game.ctsdnd35.openHouseRulesWiki()`.
 - **[docs/WORLD-FEATURES.md](docs/WORLD-FEATURES.md)** — World-facing features including merchants, coins, and trade rules.
 - **[CHANGELOG.md](CHANGELOG.md)** — Update log for every release.
 

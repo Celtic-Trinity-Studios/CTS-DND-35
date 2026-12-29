@@ -1,14 +1,58 @@
-<div class="cts-party-hud">
-  {{#each members}}
-  <div class="cts-party-hud-row">
-    <img src="{{this.img}}" alt="" />
-    <div>
-      <strong>{{this.name}}</strong>
-      <span>HP {{this.hp}}/{{this.hpMax}}</span>
-      <span>AC {{this.ac}}</span>
-    </div>
-  </div>
+{{#if visible}}
+<div class="cts-party-window{{#if collapsed}} is-collapsed{{/if}}" role="complementary" aria-label="{{localize 'CTSDND35.PartyHud.Title'}}">
+  {{#if collapsed}}
+    <button type="button" class="cts-pw-pill" data-pw-action="expand" title="{{localize 'CTSDND35.PartyHud.ExpandHint'}}">
+      <i class="fas fa-users"></i>
+      <span>{{localize "CTSDND35.PartyHud.Title"}}</span>
+      <span class="cts-pw-count">{{memberCount}}</span>
+      <i class="fas fa-chevron-up cts-pw-pill-caret"></i>
+    </button>
   {{else}}
-  <p>No party characters found.</p>
-  {{/each}}
+    <header class="cts-pw-head">
+      <span class="cts-pw-title">
+        <i class="fas fa-users"></i>
+        {{localize "CTSDND35.PartyHud.Title"}}
+      </span>
+      <button type="button" class="cts-pw-icon-btn" data-pw-action="collapse" title="{{localize 'CTSDND35.PartyHud.CollapseHint'}}">
+        <i class="fas fa-chevron-down"></i>
+      </button>
+      <button type="button" class="cts-pw-icon-btn" data-pw-action="hide" title="{{localize 'CTSDND35.PartyHud.HideHint'}}">
+        <i class="fas fa-times"></i>
+      </button>
+    </header>
+    <div class="cts-pw-list">
+      {{#each members}}
+        <div class="cts-pw-row{{#if this.hpLow}} is-low{{/if}}">
+          <button type="button" class="cts-pw-member" data-pw-action="open-sheet" data-actor-id="{{this.id}}" title="{{localize 'CTSDND35.PartyHud.OpenSheetHint'}}">
+            <img class="cts-pw-portrait" src="{{this.img}}" alt="" />
+            <span class="cts-pw-meta">
+              <span class="cts-pw-name">{{this.name}}</span>
+              <span class="cts-pw-hp-track" title="{{this.healthLabel}} {{this.hpLabel}}">
+                <span class="cts-pw-hp-fill {{this.healthClass}}" style="width: {{this.hpPct}}%;"></span>
+                <span class="cts-pw-hp-text">{{this.hpLabel}}</span>
+              </span>
+              <span class="cts-pw-sub">
+                <span>AC {{this.ac}}</span>
+                {{#if this.hasConditions}}
+                  <span class="cts-pw-conds">
+                    {{#each this.conditions}}
+                      <img src="{{this.img}}" alt="{{this.label}}" title="{{this.label}}" />
+                    {{/each}}
+                  </span>
+                {{/if}}
+              </span>
+            </span>
+          </button>
+          {{#if this.hasToken}}
+            <button type="button" class="cts-pw-icon-btn cts-pw-center" data-pw-action="center-token" data-actor-id="{{this.id}}" data-token-id="{{this.tokenId}}" title="{{localize 'CTSDND35.PartyHud.CenterTokenHint'}}">
+              <i class="fas fa-location-crosshairs"></i>
+            </button>
+          {{/if}}
+        </div>
+      {{else}}
+        <p class="cts-pw-empty">{{localize "CTSDND35.PartyHud.Empty"}}</p>
+      {{/each}}
+    </div>
+  {{/if}}
 </div>
+{{/if}}

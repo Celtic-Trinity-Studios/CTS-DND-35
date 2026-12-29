@@ -5,7 +5,7 @@
  */
 
 import { GmToolsApp } from "../apps/gm-tools-app.mjs";
-import { PartyHudApp } from "../apps/party-hud.mjs";
+import { PartyHudApp, PartyWindow } from "../apps/party-hud.mjs";
 import { recoverableAmmo, isAmmoItem } from "../helpers/ammo-recovery.mjs";
 import {
   movementIgnoresAoo,
@@ -27,6 +27,7 @@ import { tokenVisionPatch } from "../helpers/detection-modes.mjs";
 import { displayItemName, identifyItemPatch, isItemIdentified } from "../helpers/item-identify.mjs";
 import { itemUsesCharges, spendCharge } from "../helpers/item-charges.mjs";
 import { parsePoisonText } from "../helpers/poison-track.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 import { registerChatCardActionHooks } from "./chat-card-actions.mjs";
 
 const FLAG_SCOPE = "cts-dnd-35";
@@ -274,9 +275,11 @@ function injectSidebarButtons() {
     partyBtn.id = "cts-dnd-35-party-hud-sidebar";
     partyBtn.className = anchor.className || "button";
     partyBtn.innerHTML = `<i class="fas fa-users"></i> <span>Party</span>`;
+    partyBtn.title = game.i18n?.localize?.("CTSDND35.PartyHud.ToggleHint") || "Show or hide the party window";
     partyBtn.addEventListener("click", (ev) => {
       ev.preventDefault();
-      PartyHudApp.open();
+      if (PartyWindow.hidden || PartyWindow.collapsed) PartyWindow.show();
+      else PartyWindow.hide();
     });
     (document.querySelector("#cts-dnd-35-gm-tools-sidebar") || anchor).insertAdjacentElement("afterend", partyBtn);
   }
@@ -398,9 +401,10 @@ export function registerMissingFeatureHooks() {
   game.ctsdnd35.identifyItem = async (item, identified = true) => item?.update?.(identifyItemPatch(identified));
   game.ctsdnd35.useConsumable = (item) => handleConsumableUse(item);
   game.ctsdnd35.placeInContainer = async (item, container) => {
-    const organized = organizeContainerInventory(item.actor?.items ?? []);
+    const weightPercent = getHouseRules().itemWeightPercent;
+    const organized = organizeContainerInventory(item.actor?.items ?? [], weightPercent);
     const row = organized.containers.find((entry) => entry.id === container.id);
-    const check = canPlaceInContainer(item, container, row?.weightLb ?? 0);
+    const check = canPlaceInContainer(item, container, row?.weightLb ?? 0, weightPercent);
     if (!check.ok) {
       ui.notifications?.warn(check.reason);
       return false;

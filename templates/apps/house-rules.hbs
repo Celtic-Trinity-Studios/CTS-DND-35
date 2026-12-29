@@ -385,6 +385,16 @@
         </div>
       </label>
 
+      <h3 class="cts-hr-section">Equipment &amp; Encumbrance</h3>
+
+      <div class="cts-hr-row cts-hr-row--select {{#if diff.itemWeightPercent}}is-modified{{/if}}">
+        <div class="cts-hr-row-text">
+          <strong>Item weight percentage</strong>
+          <span>Carried load, container capacity, and vehicle cargo use this percentage of each item's listed weight. 100% is the 3.5e SRD default. 0% makes gear weightless for load. Item sheets still show the listed weight.</span>
+        </div>
+        <input type="number" name="itemWeightPercent" value="{{rules.itemWeightPercent}}" min="0" max="100" step="1" {{#if readOnly}}disabled{{/if}} />
+      </div>
+
       <h3 class="cts-hr-section">Skills</h3>
 
       <label class="cts-hr-row {{#if diff.crossClassCost1}}is-modified{{/if}}">

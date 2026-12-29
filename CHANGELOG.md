@@ -9,6 +9,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.38.0] — 2026-12-29
+
+- House Rules can set item weight from 0% to 100%. Carried load, inventory weights, container capacity, and vehicle cargo use that percentage of each item's listed weight. 100% is the default. Item sheets still show the listed weight.
+- The party window sits in the bottom left above the player list and shows party portraits, HP, AC, and conditions. You can collapse it, hide it, open a sheet, or center the camera on a token. The Settings Party button shows or hides it.
+- Opening a monster sheet or the Cast screen restores missing breath weapons and spells from the matching SRD monster or the actor writeup. Breath weapons written as 100-ft. lines and cones are recognized.
+
 ## [0.37.0] — 2026-12-29
 
 - Item sheets open with the item portrait, name, and type chips. Description sits beside quantity, weight, and price. Weapons, armor, and equipment also show Equipped and Identified there. The other item details stay on the Details tab.

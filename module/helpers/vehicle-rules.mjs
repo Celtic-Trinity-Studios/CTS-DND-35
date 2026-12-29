@@ -65,12 +65,14 @@ export function airEnvelopeMinutes(helmCasterLevel) {
   return Math.max(1, Math.floor(Number(helmCasterLevel) || 1));
 }
 
-export function vehicleCargoLoad(items = []) {
-  return [...items].reduce((sum, item) => {
+export function vehicleCargoLoad(items = [], weightPercent = 100) {
+  const percent = Number(weightPercent);
+  const scale = (Number.isFinite(percent) ? Math.max(0, Math.min(100, Math.round(percent))) : 100) / 100;
+  return Math.round([...items].reduce((sum, item) => {
     const qty = Math.max(0, Number(item?.system?.quantity ?? item?.quantity) || 1);
     const weight = Math.max(0, Number(item?.system?.weight ?? item?.weight) || 0);
     return sum + qty * weight;
-  }, 0);
+  }, 0) * scale * 10) / 10;
 }
 
 export function cargoOverCapacity(weightLb, vehicle = {}) {

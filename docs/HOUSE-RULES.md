@@ -2,7 +2,7 @@
 
 # CTS 3.5e SRD — House Rules Wiki
 
-Complete reference for all **41 configurable house rules**, **3 presets**, table/deck sources, deep-dive guides, and XP advancement tables in **CTS 3.5e SRD**.
+Complete reference for all **42 configurable house rules**, **3 presets**, table/deck sources, deep-dive guides, and XP advancement tables in **CTS 3.5e SRD**.
 
 ## Opening in Foundry VTT
 
@@ -14,7 +14,7 @@ Complete reference for all **41 configurable house rules**, **3 presets**, table
 - [Presets](#presets)
 - [Crits & Fumbles](#crits--fumbles) (11)
 - [Combat & Spells](#combat--spells) (8)
-- [Character & Skills](#character--skills) (15)
+- [Character & Skills](#character--skills) (16)
 - [Health & Rest](#health--rest) (3)
 - [Rolls & Checks](#rolls--checks) (4)
 - [Additional Controls & GM Tools](#additional-controls--gm-tools)
@@ -373,6 +373,7 @@ When enabled, an imported blast class chooses standard or divine when the class 
 | [Flaws per Character](#flaws-per-character) | `maxFlaws` | 0 (Disabled) | 2 Flaws (Default) |
 | [Ignore Class Alignment Restrictions](#ignore-class-alignment-restrictions) | `ignoreAlignmentRestrictions` | Disabled | Disabled |
 | [No XP Cost for Crafting Magic Items](#no-xp-cost-for-crafting-magic-items) | `ignoreItemCreationXp` | Disabled | Disabled |
+| [Item Weight Percentage](#item-weight-percentage) | `itemWeightPercent` | 100% (RAW) | 100% (RAW) |
 | [Cross-Class Skills Cost 1 Point per Rank](#cross-class-skills-cost-1-point-per-rank) | `crossClassCost1` | Disabled | Disabled |
 | [Cross-Class Skills Use Full Max Rank (Level + 3)](#cross-class-skills-use-full-max-rank-level--3) | `crossClassFullCap` | Disabled | Disabled |
 | [Bonus Skill Points per Level](#bonus-skill-points-per-level) | `extraSkillPointsPerLevel` | +0 (RAW) | +0 (RAW) |
@@ -556,6 +557,22 @@ Bypasses class alignment prerequisites during character creation and leveling up
 Sets the XP cost returned by the system's item creation calculator to `0`, matching Pathfinder 1e and popular 3.5e tables. Gold cost (half the base market price) and crafting time remain unchanged.
 
 **RAW 3.5e:** Crafting a magic item costs 1/25 of the item's base price in XP (in addition to half the base price in GP and 1 day per 1,000 GP).
+
+### Equipment & Encumbrance
+
+#### Item Weight Percentage
+
+> Scales every item's listed weight from 0% to 100% for carried load, container capacity, and vehicle cargo.
+
+- **Key:** `itemWeightPercent` | **RAW:** 100% (RAW) | **CTS Default:** 100% (RAW)
+
+Carried weight, inventory row weights, backpack and bag-of-holding capacity checks, and vehicle cargo all use `listed weight × percentage / 100`. `100` is the 3.5e SRD default. `50` makes a 10 lb rope count as 5 lb. `0` makes gear weightless for load. Item sheets still show each item's listed weight. Container capacity limits themselves stay at the listed pound values.
+
+**RAW 3.5e:** Each item uses its full listed weight (100%).
+
+**Examples:**
+- A fighter carrying 80 lb of gear at 50% item weight is treated as carrying 40 lb.
+- At 0%, worn armor and packed gear do not add to carrying capacity.
 
 ### Skills
 

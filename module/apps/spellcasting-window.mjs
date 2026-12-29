@@ -63,7 +63,7 @@ import {
 import { grantArtificerInfusions } from "../helpers/artificer-infusions.mjs";
 import { breathWeaponSpellProxy, isBreathWeaponItem } from "../helpers/breath-weapons.mjs";
 import { castBreathWeapon } from "../hooks/breath-weapon-cast.mjs";
-import { ensureActorBreathWeapons } from "../utils/breath-weapon-sync.mjs";
+import { ensureMonsterCasting, monsterCastFallbacks } from "../utils/monster-cast-sync.mjs";
 import { resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
 import {
   buildWarlockCastEntries,
@@ -393,7 +393,7 @@ export class SpellcastingWindow extends BaseApplication {
         console.warn("CTS 3.5e SRD | Could not refresh artificer infusions.", err);
       }
       try {
-        await ensureActorBreathWeapons(caster);
+        if (await ensureMonsterCasting(caster)) caster.prepareData?.();
       } catch (err) {
         console.warn("CTS 3.5e SRD | Could not refresh breath weapons.", err);
       }
@@ -560,7 +560,13 @@ export class SpellcastingWindow extends BaseApplication {
       }
     }
 
-    const ownedSpells = caster.items.filter((i) => i.type === "spell");
+    const fallbacks = await monsterCastFallbacks(caster);
+    this._monsterCastProxies = new Map();
+    const ownedSpells = [
+      ...caster.items.filter((i) => i.type === "spell"),
+      ...fallbacks.spells,
+    ];
+    for (const spell of fallbacks.spells) this._monsterCastProxies.set(spell.id, spell);
     const domainEntries = listCastableDomainSpells({
       domains: actorDomains,
       summary,
@@ -576,9 +582,16 @@ export class SpellcastingWindow extends BaseApplication {
     const listedOwned = hideOwnedBlast
       ? ownedSpells.filter((spell) => !isWarlockBlastName(spell))
       : ownedSpells;
-    const breathEntries = [...(caster.items ?? [])]
-      .filter((item) => isBreathWeaponItem(item))
-      .map((item) => breathWeaponSpellProxy(item))
+    const breathSources = [
+      ...[...(caster.items ?? [])].filter((item) => isBreathWeaponItem(item)),
+      ...fallbacks.breaths,
+    ];
+    const breathEntries = breathSources
+      .map((item) => {
+        const proxy = breathWeaponSpellProxy(item);
+        if (proxy) this._monsterCastProxies.set(proxy.id, proxy);
+        return proxy;
+      })
       .filter(Boolean);
     const allSpells = [...breathEntries, ...listedOwned, ...domainSpells, ...warlockBlastEntries]
       .sort((a, b) => {
@@ -1379,7 +1392,7 @@ export class SpellcastingWindow extends BaseApplication {
             lines.push("Not prepared.");
             notes.push("Not prepared");
           } else {
-            await spell.update({ "system.prepared": count - 1 });
+            if (typeof spell.update === "function") await spell.update({ "system.prepared": count - 1 });
             lines.push(`Prepared remaining: ${count - 1}`);
             notes.push(`${count - 1} prep left`);
           }
@@ -1660,6 +1673,8 @@ export class SpellcastingWindow extends BaseApplication {
     const owned = caster?.items?.get(spellId);
     if (owned && isBreathWeaponItem(owned)) return breathWeaponSpellProxy(owned);
     if (owned) return owned;
+    const monsterProxy = this._monsterCastProxies?.get(spellId);
+    if (monsterProxy) return monsterProxy;
     const parsed = parseDomainSpellEntryId(spellId);
     if (!parsed || !caster) return null;
     const cached = this._domainSpellProxies?.get(spellId);

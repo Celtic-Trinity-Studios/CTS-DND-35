@@ -42,10 +42,14 @@ assert.equal(organized.packedIds.has("rope"), true);
 assert.equal(canPlaceInContainer(rope, pack, 0).ok, true);
 assert.equal(canPlaceInContainer(pack, pack, 0).ok, false);
 assert.equal(canPlaceInContainer({ ...rope, system: { ...rope.system, weight: 50 } }, pack, 0).ok, false);
+assert.equal(canPlaceInContainer({ ...rope, system: { ...rope.system, weight: 50 } }, pack, 0, 50).ok, true);
+assert.equal(organizeContainerInventory([pack, rope, torch], 50).containers[0].weightLb, 5);
 
 const holding = { _id: "hold", type: "equipment", name: "Bag of Holding", system: { weight: 15 } };
 const packedInBag = { _id: "armor", type: "armor", name: "Chainmail", system: { weight: 40, quantity: 1, containerId: "hold" } };
 assert.equal(inventoryCarriedWeightLb([holding, packedInBag, torch]), 16);
+assert.equal(inventoryCarriedWeightLb([holding, packedInBag, torch], 50), 8);
+assert.equal(inventoryCarriedWeightLb([holding, packedInBag, torch], 0), 0);
 
 assert.deepEqual(
   sortInventoryItems([torch, rope], "name").map((item) => item.name),

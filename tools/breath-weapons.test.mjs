@@ -11,6 +11,7 @@ import {
   parseMonsterBreathWeapons,
 } from "../module/helpers/breath-weapons.mjs";
 import { resolveSpellAutomation, spellSkipsPartyDebuff } from "../module/helpers/spell-automation.mjs";
+import { monsterMatchKey } from "../module/helpers/monster-cast.mjs";
 
 const green = parseMonsterBreathWeapons({
   name: "Green Dragon, Adult",
@@ -43,6 +44,22 @@ const hellhound = parseMonsterBreathWeapons({
 assert.equal(hellhound[0].damageFormula, "2d6");
 assert.equal(hellhound[0].saveDc, 13);
 assert.equal(hellhound[0].recharge, "2d4");
+
+const hyphenLine = parseMonsterBreathWeapons({
+  name: "Black Dragon, Mature Adult",
+  type: "Dragon",
+  full_text: "Breath Weapon (Su): 100-ft. line, damage 14d4 acid, Reflex DC 26 half. Using a breath weapon is a standard action.",
+});
+assert.equal(hyphenLine[0].shape, "line");
+assert.equal(hyphenLine[0].size, 100);
+assert.equal(hyphenLine[0].damageFormula, "14d4");
+
+const described = breathWeaponArea({
+  name: "Breath Weapon (Acid)",
+  system: { description: "Breath weapon (100 ft. line of acid 14d4, DC 26). Reflex half." },
+});
+assert.equal(described.shape, "line");
+assert.equal(described.lengthFt, 100);
 
 const item = breathWeaponItem(green[0]);
 assert.equal(isBreathWeaponItem(item), true);
@@ -122,5 +139,8 @@ assert.deepEqual(gasPlan.conditions, ["paralyzed"]);
 assert.equal(gasPlan.save.ability, "fort");
 assert.equal(gasPlan.save.negates, true);
 assert.equal(spellSkipsPartyDebuff(gasPlan), false);
+
+assert.equal(monsterMatchKey("Dragon, Black Mature Adult"), monsterMatchKey("Black Dragon, Mature adult"));
+assert.equal(monsterMatchKey("Dragon, Black Mature Adult"), "black mature adult");
 
 console.log("breath-weapons.test.mjs passed");

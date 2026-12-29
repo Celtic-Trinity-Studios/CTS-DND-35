@@ -64,6 +64,9 @@ assert.equal(detectMatchingPreset({ ...RAW_D35_RULES, flankingBonus: 4 }), null)
 
 assert.equal(formatHouseRuleValue("classUnlockXpBase", 0), "0 (Disabled)");
 assert.equal(formatHouseRuleValue("classUnlockXpBase", 500), "500 XP base");
+assert.equal(formatHouseRuleValue("itemWeightPercent", 100), "100% (RAW)");
+assert.equal(formatHouseRuleValue("itemWeightPercent", 50), "50% of listed weight");
+assert.equal(formatHouseRuleValue("itemWeightPercent", 0), "0% (weightless for load)");
 assert.equal(formatHouseRuleValue("nat20AutoCrit", true), "Enabled");
 assert.equal(formatHouseRuleValue("nat20AutoCrit", false), "Disabled");
 

@@ -4,6 +4,7 @@
 
 import { normalizeMountState, rideCheckModifier, rideTask } from "./mount-rules.mjs";
 import { normalizeVehicleState, cargoCapacityLb, vehicleCargoLoad, cargoOverCapacity } from "./vehicle-rules.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 import { SRD_MOUNT_GEAR, SRD_MOUNTS, SRD_VEHICLES, srdMountByName, srdVehicleByName } from "./srd-mounts-vehicles.mjs";
 
 function actorById(id) {
@@ -127,7 +128,7 @@ export async function rollRideTask(rider, taskId) {
 
 export function vehicleSheetContext(actor) {
   const vehicle = normalizeVehicleState(actor?.system?.details?.vehicle);
-  const cargoWeight = vehicleCargoLoad(actor?.items ?? []);
+  const cargoWeight = vehicleCargoLoad(actor?.items ?? [], getHouseRules().itemWeightPercent);
   return {
     vehicle,
     cargoWeight,

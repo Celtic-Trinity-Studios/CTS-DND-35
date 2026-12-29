@@ -14,6 +14,7 @@ import {
   cargoCapacityLb,
   cargoOverCapacity,
   draftSpeedFt,
+  vehicleCargoLoad,
   voidShipTacticalSpeed,
 } from "../module/helpers/vehicle-rules.mjs";
 import { SRD_MOUNTS, SRD_MOUNT_GEAR, SRD_VEHICLES } from "../module/helpers/srd-mounts-vehicles.mjs";
@@ -49,6 +50,9 @@ assert.equal(leather.price, 40);
 assert.equal(leather.weight, 30);
 
 assert.equal(cargoCapacityLb({ cargoTons: 2 }), 4000);
+assert.equal(vehicleCargoLoad([{ system: { weight: 10, quantity: 2 } }]), 20);
+assert.equal(vehicleCargoLoad([{ system: { weight: 10, quantity: 2 } }], 50), 10);
+assert.equal(vehicleCargoLoad([{ system: { weight: 10, quantity: 2 } }], 0), 0);
 assert.equal(cargoOverCapacity(500, { cargoLb: 400 }), true);
 assert.equal(draftSpeedFt([50, 40], 2), 40);
 assert.equal(voidShipTacticalSpeed({ helmOperatorId: "", helmCasterLevel: 8 }), 0);

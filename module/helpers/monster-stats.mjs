@@ -377,7 +377,7 @@ function parseCasterLevel(row) {
   return match ? Number(match[1]) : 0;
 }
 
-function dragonAgeRank(name) {
+export function dragonAgeRank(name) {
   const age = String(name || "").split(",").slice(1).join(",").trim().toLowerCase();
   const idx = DRAGON_AGES.indexOf(age);
   return idx;
@@ -483,7 +483,7 @@ function cleanSpellLabel(raw) {
     .trim();
 }
 
-function parseSpellsKnown(fullText) {
+export function parseSpellsKnown(fullText) {
   const text = stripHtml(fullText);
   const match = text.match(/(?:typical spells known|sorcerer spells known|spells known)\s*\([^)]*\):\s*(.+?)(?:\.\s+Possessions:|\.\s+Spell-Like|\.\s*$)/i);
   if (!match) return [];
@@ -501,7 +501,7 @@ function parseSpellsKnown(fullText) {
   return found;
 }
 
-function parseSpellLikeAbilities(fullText, ageRank) {
+export function parseSpellLikeAbilities(fullText, ageRank) {
   const text = stripHtml(fullText);
   const match = text.match(/Spell-Like Abilities:\s*(.+?)(?:\.\s+(?:The DCs|Skills:|Caster level|Sample |Immunit|Sorcerer Spells|Possessions:)|$)/i);
   if (!match) return [];

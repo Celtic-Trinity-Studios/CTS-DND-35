@@ -3,6 +3,8 @@
  * Pure helpers stay free of Foundry globals.
  */
 
+import { normalizeItemWeightPercent, scaleItemWeightLb } from "./house-rules.mjs";
+
 const GEAR_TYPES = new Set(["weapon", "armor", "equipment", "consumable"]);
 
 const CONTAINER_NAME_RE =
@@ -60,10 +62,14 @@ export function itemContainerId(item) {
   return String(item?.system?.containerId || "").trim();
 }
 
-export function itemWeightLb(item) {
+export function itemListedWeightLb(item) {
   const qtyRaw = item?.system?.quantity;
   const qty = qtyRaw == null || qtyRaw === "" ? 1 : Math.max(0, Math.floor(Number(qtyRaw) || 0));
   return Math.max(0, Number(item?.system?.weight) || 0) * qty;
+}
+
+export function itemWeightLb(item, weightPercent = 100) {
+  return scaleItemWeightLb(itemListedWeightLb(item), weightPercent);
 }
 
 export function containerCreatePatch(item) {
@@ -80,12 +86,13 @@ export function containerCreatePatch(item) {
   return Object.keys(patch).length ? patch : null;
 }
 
-export function sortInventoryItems(items, sortBy = "name") {
+export function sortInventoryItems(items, sortBy = "name", weightPercent = 100) {
   const list = [...(items ?? [])];
   const mode = INVENTORY_SORTS.includes(sortBy) ? sortBy : "name";
+  const percent = normalizeItemWeightPercent(weightPercent);
   list.sort((a, b) => {
     if (mode === "weight") {
-      const dw = itemWeightLb(b) - itemWeightLb(a);
+      const dw = itemWeightLb(b, percent) - itemWeightLb(a, percent);
       if (dw) return dw;
     }
     if (mode === "type") {
@@ -98,7 +105,8 @@ export function sortInventoryItems(items, sortBy = "name") {
   return list;
 }
 
-export function organizeContainerInventory(items) {
+export function organizeContainerInventory(items, weightPercent = 100) {
+  const percent = normalizeItemWeightPercent(weightPercent);
   const list = [...(items ?? [])].filter((item) => GEAR_TYPES.has(item?.type));
   const containers = list.filter(isContainerItem).map((item) => ({
     item,
@@ -123,7 +131,7 @@ export function organizeContainerInventory(items) {
   }
   for (const row of containers) {
     row.children = sortInventoryItems(row.children, "name");
-    row.weightLb = Math.round(row.children.reduce((sum, child) => sum + itemWeightLb(child), 0) * 10) / 10;
+    row.weightLb = Math.round(row.children.reduce((sum, child) => sum + itemWeightLb(child, percent), 0) * 10) / 10;
     row.overCapacity = row.capacityLb > 0 && row.weightLb > row.capacityLb;
     row.capacityLabel = row.capacityLb > 0 ? `${row.weightLb}/${row.capacityLb} lb` : `${row.weightLb} lb`;
   }
@@ -131,12 +139,12 @@ export function organizeContainerInventory(items) {
   return { containers, loose, packedIds };
 }
 
-export function canPlaceInContainer(item, container, currentWeightLb = 0) {
+export function canPlaceInContainer(item, container, currentWeightLb = 0, weightPercent = 100) {
   if (!item || !container || !isContainerItem(container)) return { ok: false, reason: "Not a container." };
   if (itemDocumentId(item) === itemDocumentId(container)) return { ok: false, reason: "A container cannot hold itself." };
   if (isContainerItem(item)) return { ok: false, reason: "Containers stay in the main inventory." };
   if (!isGearItem(item)) return { ok: false, reason: "Only gear can go in a container." };
-  const add = itemWeightLb(item);
+  const add = itemWeightLb(item, weightPercent);
   const cap = containerCapacityLb(container);
   if (cap > 0 && currentWeightLb + add > cap) {
     return { ok: false, reason: `That container holds ${cap} lb.` };
@@ -159,7 +167,8 @@ export function unpackItemPatch() {
  * Carried weight. Contents of a bag of holding, handy haversack, or portable hole
  * do not add to the load; the container's own weight still counts.
  */
-export function inventoryCarriedWeightLb(items) {
+export function inventoryCarriedWeightLb(items, weightPercent = 100) {
+  const percent = normalizeItemWeightPercent(weightPercent);
   const list = [...(items ?? [])].filter(isGearItem);
   const extradimensionalIds = new Set(
     list.filter(isExtradimensionalContainer).map((item) => itemDocumentId(item)),
@@ -167,7 +176,7 @@ export function inventoryCarriedWeightLb(items) {
   let sum = 0;
   for (const item of list) {
     if (extradimensionalIds.has(itemContainerId(item))) continue;
-    sum += itemWeightLb(item);
+    sum += itemWeightLb(item, percent);
   }
   return Math.round(sum * 10) / 10;
 }

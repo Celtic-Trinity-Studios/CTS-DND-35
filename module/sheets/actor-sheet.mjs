@@ -60,6 +60,7 @@ import {
   canPlaceInContainer,
   isContainerItem,
   itemContainerId,
+  itemListedWeightLb,
   organizeContainerInventory,
   packItemPatch,
   sortInventoryItems,
@@ -89,7 +90,7 @@ import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
 import { promptApplyTemplate, promptDeleteTemplate, repairActorTemplateLevelAdjustment, revertTemplateFromActor, grantAppliedTemplateSpellLikeAbilities, repairAppliedTemplateAbilityChoices } from "../utils/apply-template.mjs";
 import { featureIsOn, featureIsToggleable } from "../helpers/feature-toggles.mjs";
-import { buildClassXpTable, buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
+import { buildClassXpTable, buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll, normalizeItemWeightPercent, scaleItemWeightLb } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import {
   applyActorXpGain,
@@ -113,6 +114,24 @@ import {
   vehicleSheetContext,
 } from "../helpers/mount-vehicle-actions.mjs";
 import { SRD_MOUNTS } from "../helpers/srd-mounts-vehicles.mjs";
+
+function applyInventoryWeightDisplay(row, weightPercent) {
+  const percent = normalizeItemWeightPercent(weightPercent);
+  const listedEach = Math.max(0, Number(row.system?.weight) || 0);
+  const rawQty = row.system?.quantity;
+  const weightQty = rawQty == null || rawQty === "" ? 1 : Math.max(0, Math.floor(Number(rawQty) || 0));
+  const listedTotal = Math.round(listedEach * weightQty * 10) / 10;
+  row.weightEach = listedEach;
+  row.weightQty = weightQty;
+  row.weightTotal = scaleItemWeightLb(listedTotal, percent);
+  row.weightLabel = `${row.weightTotal} lb`;
+  if (percent === 100) {
+    row.weightTitle = weightQty > 1 ? `${weightQty} × ${listedEach} lb` : `${listedEach} lb`;
+  } else {
+    const listedLabel = weightQty > 1 ? `${weightQty} × ${listedEach} lb` : `${listedEach} lb`;
+    row.weightTitle = `${percent}% of listed ${listedLabel}`;
+  }
+}
 
 export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
@@ -193,8 +212,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         const granted = await grantAppliedTemplateSpellLikeAbilities(this.actor);
         const repairedChoices = await repairAppliedTemplateAbilityChoices(this.actor);
         if (granted?.length || repairedChoices) this.actor.prepareData();
-        const { ensureActorBreathWeapons } = await import("../utils/breath-weapon-sync.mjs");
-        if (await ensureActorBreathWeapons(this.actor)) this.actor.prepareData();
+        const { ensureMonsterCasting } = await import("../utils/monster-cast-sync.mjs");
+        if (await ensureMonsterCasting(this.actor)) this.actor.prepareData();
       } catch (err) {
         console.warn("CTS 3.5e SRD | Unable to repair template level adjustment.", err);
       }
@@ -555,14 +574,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       i.statusText = statusSummary(item.system).join(", ");
       if (i.type === "armor") i.acpMag = armorCheckPenaltyBaseMagnitude(item.system);
       if (["weapon", "armor", "equipment", "consumable"].includes(i.type)) {
-        const weightEach = Math.max(0, Number(i.system?.weight) || 0);
-        const rawQty = i.system?.quantity;
-        const weightQty = rawQty == null || rawQty === "" ? 1 : Math.max(0, Math.floor(Number(rawQty) || 0));
-        i.weightEach = weightEach;
-        i.weightQty = weightQty;
-        i.weightTotal = Math.round(weightEach * weightQty * 10) / 10;
-        i.weightLabel = `${i.weightTotal} lb`;
-        i.weightTitle = weightQty > 1 ? `${weightQty} × ${weightEach} lb` : `${weightEach} lb`;
+        applyInventoryWeightDisplay(i, getHouseRules().itemWeightPercent);
       }
       i.isLightSource = Boolean(item.system?.isLightSource);
       if (["weapon", "armor", "equipment", "consumable"].includes(i.type)) {
@@ -638,18 +650,25 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     }
 
     const sortBy = this._inventorySort || "type";
-    items.weapons = sortInventoryItems(items.weapons, sortBy === "type" ? "name" : sortBy);
-    items.armor = sortInventoryItems(items.armor, sortBy === "type" ? "name" : sortBy);
-    items.equipment = sortInventoryItems(items.equipment, sortBy === "type" ? "name" : sortBy);
-    items.consumables = sortInventoryItems(items.consumables, sortBy === "type" ? "name" : sortBy);
+    const weightPercent = getHouseRules().itemWeightPercent;
+    items.weapons = sortInventoryItems(items.weapons, sortBy === "type" ? "name" : sortBy, weightPercent);
+    items.armor = sortInventoryItems(items.armor, sortBy === "type" ? "name" : sortBy, weightPercent);
+    items.equipment = sortInventoryItems(items.equipment, sortBy === "type" ? "name" : sortBy, weightPercent);
+    items.consumables = sortInventoryItems(items.consumables, sortBy === "type" ? "name" : sortBy, weightPercent);
 
     return items;
   }
 
   _prepareInventoryContext(context) {
     const sortBy = this._inventorySort || "type";
+    const weightPercent = normalizeItemWeightPercent(getHouseRules().itemWeightPercent);
     context.inventorySort = sortBy;
-    const organized = organizeContainerInventory(this.actor.items);
+    context.itemWeightPercent = weightPercent;
+    context.itemWeightScaled = weightPercent !== 100;
+    context.itemWeightPercentHint = weightPercent === 100
+      ? ""
+      : game.i18n.format("CTSDND35.InventoryLoadWeightPercentHint", { percent: weightPercent });
+    const organized = organizeContainerInventory(this.actor.items, weightPercent);
     const packed = organized.packedIds;
     const loose = (row) => !packed.has(String(row._id));
     context.items.weapons = context.items.weapons.filter(loose);
@@ -677,14 +696,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
           : equipped === true || equipped === "true";
       packedRow.statusText = statusSummary(item.system).join(", ");
       if (packedRow.type === "armor") packedRow.acpMag = armorCheckPenaltyBaseMagnitude(item.system);
-      const weightEach = Math.max(0, Number(packedRow.system?.weight) || 0);
-      const rawQty = packedRow.system?.quantity;
-      const weightQty = rawQty == null || rawQty === "" ? 1 : Math.max(0, Math.floor(Number(rawQty) || 0));
-      packedRow.weightEach = weightEach;
-      packedRow.weightQty = weightQty;
-      packedRow.weightTotal = Math.round(weightEach * weightQty * 10) / 10;
-      packedRow.weightLabel = `${packedRow.weightTotal} lb`;
-      packedRow.weightTitle = weightQty > 1 ? `${weightQty} × ${weightEach} lb` : `${weightEach} lb`;
+      applyInventoryWeightDisplay(packedRow, weightPercent);
       packedRow.isLightSource = Boolean(item.system?.isLightSource);
       packedRow.packed = Boolean(itemContainerId(item));
       packedRow.containerId = itemContainerId(item);
@@ -732,11 +744,14 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     }
     const container = this.actor.items.get(id);
     if (!container) return false;
-    const organized = organizeContainerInventory(this.actor.items);
+    const weightPercent = getHouseRules().itemWeightPercent;
+    const organized = organizeContainerInventory(this.actor.items, weightPercent);
     const row = organized.containers.find((entry) => entry.id === container.id);
     const alreadyInside = itemContainerId(item) === container.id;
-    const currentWeight = alreadyInside ? Math.max(0, (row?.weightLb ?? 0) - (Number(item.system?.weight) || 0) * Math.max(1, Math.floor(Number(item.system?.quantity) || 1))) : (row?.weightLb ?? 0);
-    const check = canPlaceInContainer(item, container, currentWeight);
+    const currentWeight = alreadyInside
+      ? Math.max(0, (row?.weightLb ?? 0) - scaleItemWeightLb(itemListedWeightLb(item), weightPercent))
+      : (row?.weightLb ?? 0);
+    const check = canPlaceInContainer(item, container, currentWeight, weightPercent);
     if (!check.ok) {
       ui.notifications?.warn(check.reason);
       return false;
@@ -2189,9 +2204,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     }
     if (dropContainerId) {
       const container = this.actor.items.get(dropContainerId);
-      const organized = organizeContainerInventory(this.actor.items);
+      const weightPercent = getHouseRules().itemWeightPercent;
+      const organized = organizeContainerInventory(this.actor.items, weightPercent);
       const row = organized.containers.find((entry) => entry.id === dropContainerId);
-      const check = canPlaceInContainer({ ...itemData, id: "dropped" }, container, row?.weightLb ?? 0);
+      const check = canPlaceInContainer({ ...itemData, id: "dropped" }, container, row?.weightLb ?? 0, weightPercent);
       if (!check.ok) {
         ui.notifications?.warn(check.reason);
         return false;

@@ -127,6 +127,7 @@
     "InventoryEmptyEquipment": "No equipment yet. Drag gear here from Compendium Search.",
     "InventoryEmptyConsumables": "No consumables yet. Drag potions, scrolls, or wands here from Compendium Search.",
     "InventoryLoadHint": "Carried weight includes worn and packed gear. Light, medium, and heavy are the most this character can carry in each load.",
+    "InventoryLoadWeightPercentHint": "Carried weight uses {percent}% of each item's listed weight.",
     "InventoryLoadCarried": "Carried",
     "InventoryLoadBand": "Load",
     "InventoryLoadLight": "Light",

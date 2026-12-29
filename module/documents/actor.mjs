@@ -801,7 +801,7 @@ export class CTSDND35Actor extends Actor {
   }
 
   _inventoryWeightLb() {
-    return inventoryCarriedWeightLb(this.items);
+    return inventoryCarriedWeightLb(this.items, getHouseRules().itemWeightPercent);
   }
 
   static _normalizeCheckPenaltyMag(raw) {
@@ -1190,7 +1190,7 @@ export class CTSDND35Actor extends Actor {
   _applyMountAndVehicleSpeed(systemData) {
     if (this.type === "vehicle") {
       const vehicle = normalizeVehicleState(systemData.details?.vehicle);
-      const cargoWeight = vehicleCargoLoad(this.items);
+      const cargoWeight = vehicleCargoLoad(this.items, getHouseRules().itemWeightPercent);
       systemData.details.vehicle.cargoWeight = cargoWeight;
       systemData.details.vehicle.cargoCap = cargoCapacityLb(vehicle);
       if (vehicle.kind === "void") {

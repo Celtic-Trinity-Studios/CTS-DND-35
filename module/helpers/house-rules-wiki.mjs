@@ -525,6 +525,22 @@ export const HOUSE_RULE_WIKI_ENTRIES = Object.freeze([
     tags: ["crafting", "magic items", "xp cost", "scroll", "wand", "wondrous"],
   },
   {
+    key: "itemWeightPercent",
+    category: "character",
+    section: "Equipment & Encumbrance",
+    title: "Item Weight Percentage",
+    type: "number",
+    summary: "Scales every item's listed weight from 0% to 100% for carried load, container capacity, and vehicle cargo.",
+    details:
+      "Carried weight, inventory row weights, backpack and bag-of-holding capacity checks, and vehicle cargo all use `listed weight × percentage / 100`. `100` is the 3.5e SRD default. `50` makes a 10 lb rope count as 5 lb. `0` makes gear weightless for load. Item sheets still show each item's listed weight. Container capacity limits themselves stay at the listed pound values.",
+    raw: "Each item uses its full listed weight (100%).",
+    examples: [
+      "A fighter carrying 80 lb of gear at 50% item weight is treated as carrying 40 lb.",
+      "At 0%, worn armor and packed gear do not add to carrying capacity.",
+    ],
+    tags: ["weight", "encumbrance", "carrying capacity", "load", "inventory", "containers"],
+  },
+  {
     key: "crossClassCost1",
     category: "character",
     section: "Skills",
@@ -784,6 +800,14 @@ export function formatHouseRuleValue(entryOrKey, value) {
   if (entry.key === "classUnlockXpBase") {
     const n = Math.max(0, Math.floor(Number(value) || 0));
     return n === 0 ? "0 (Disabled)" : `${n.toLocaleString("en-US")} XP base`;
+  }
+
+  if (entry.key === "itemWeightPercent") {
+    const n = Math.max(0, Math.min(100, Math.round(Number(value))));
+    if (!Number.isFinite(n)) return "100% (RAW)";
+    if (n === 100) return "100% (RAW)";
+    if (n === 0) return "0% (weightless for load)";
+    return `${n}% of listed weight`;
   }
 
   if (entry.type === "number") {

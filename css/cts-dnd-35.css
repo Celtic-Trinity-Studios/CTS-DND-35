@@ -11685,16 +11685,237 @@ button.cts-open-changelog {
   min-height: 2.5rem;
 }
 
-.cts-party-hud-row {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  margin-bottom: 0.4rem;
+/* ============================================
+   Docked Party Window
+   ============================================ */
+.cts-party-window-root {
+  position: fixed;
+  left: 16px;
+  bottom: 80px;
+  z-index: 55;
+  width: 220px;
+  max-height: min(52vh, 420px);
+  pointer-events: none;
+  font-family: var(--cts-font-body);
+  box-sizing: border-box;
 }
 
-.cts-party-hud-row img {
-  width: 32px;
-  height: 32px;
+.cts-party-window {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  border-radius: 10px;
+  border: 1px solid rgba(201, 168, 76, 0.55);
+  background: linear-gradient(180deg, rgba(22, 34, 52, 0.96), rgba(12, 20, 32, 0.96));
+  color: #f8fafc;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.cts-party-window.is-collapsed {
+  border-radius: 999px;
+}
+
+.cts-pw-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 10px;
+  border-bottom: 1px solid rgba(201, 168, 76, 0.28);
+}
+
+.cts-pw-title {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--cts-font-heading);
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  color: var(--cts-accent);
+}
+
+.cts-pw-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.78);
+  cursor: pointer;
+}
+
+.cts-pw-icon-btn:hover {
+  color: var(--cts-accent);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cts-pw-list {
+  overflow: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cts-pw-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.cts-pw-row.is-low {
+  background: rgba(192, 57, 43, 0.16);
+}
+
+.cts-pw-member {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cts-pw-member:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.cts-pw-portrait {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid rgba(201, 168, 76, 0.4);
+}
+
+.cts-pw-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cts-pw-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cts-pw-hp-track {
+  position: relative;
+  display: block;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.cts-pw-hp-fill {
+  display: block;
+  height: 100%;
+  background: #27ae60;
+}
+
+.cts-pw-hp-fill.wounded {
+  background: #c9a84c;
+}
+
+.cts-pw-hp-fill.bloodied {
+  background: #d35400;
+}
+
+.cts-pw-hp-fill.critical,
+.cts-pw-hp-fill.dead {
+  background: #c0392b;
+}
+
+.cts-pw-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.cts-pw-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: rgba(226, 232, 240, 0.78);
+}
+
+.cts-pw-conds {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.cts-pw-conds img {
+  width: 12px;
+  height: 12px;
+}
+
+.cts-pw-center {
+  align-self: center;
+  margin-right: 4px;
+}
+
+.cts-pw-empty {
+  margin: 8px 6px;
+  font-size: 12px;
+  color: rgba(226, 232, 240, 0.72);
+}
+
+.cts-pw-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 10px 5px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cts-pw-count {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(201, 168, 76, 0.22);
+  color: var(--cts-accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.cts-pw-pill-caret {
+  margin-left: auto;
+  color: rgba(226, 232, 240, 0.7);
+}
+
+@media (max-width: 768px) {
+  .cts-party-window-root {
+    width: min(220px, calc(100vw - 24px));
+  }
 }
 
 .cts-trap-object-fields,

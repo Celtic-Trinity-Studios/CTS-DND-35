@@ -2,6 +2,9 @@
 <div class="cts-inventory-tab">
   {{> "systems/cts-dnd-35/templates/actor/parts/actor-gm-add-bar.hbs"}}
   <p class="cts-tab-hint">{{localize "CTSDND35.InventoryDropHint"}} {{localize "CTSDND35.InventoryContainerHint"}} {{localize "CTSDND35.Help.LightNote"}}</p>
+  {{#if itemWeightScaled}}
+  <p class="cts-tab-hint">{{itemWeightPercentHint}}</p>
+  {{/if}}
 
   <div class="cts-inventory-toolbar">
     <label class="cts-inventory-sort">

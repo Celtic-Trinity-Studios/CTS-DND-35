@@ -37,6 +37,7 @@ import {
   resolveHotkeyTarget,
 } from "./apps/combat-window.mjs";
 import { CombatBar, registerCombatBarHooks } from "./apps/combat-bar.mjs";
+import { registerPartyWindowHooks } from "./apps/party-hud.mjs";
 import { SpellcastingWindow, registerSpellcastingWindowHooks } from "./apps/spellcasting-window.mjs";
 import {
   registerTouchInteractionHooks,
@@ -741,6 +742,7 @@ Hooks.once("init", function () {
   registerSpellcastingWindowHooks();
   registerTouchInteractionHooks();
   registerCombatBarHooks();
+  registerPartyWindowHooks();
   registerSpellAreaHooks();
   registerSpellAutomationHooks();
 

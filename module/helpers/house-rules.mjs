@@ -49,6 +49,7 @@ export const DEFAULT_HOUSE_RULES = Object.freeze({
   maxFlaws: 2, // 0..4
   ignoreAlignmentRestrictions: false,
   ignoreItemCreationXp: false,
+  itemWeightPercent: 100, // 0..100; 100 = listed item weight (RAW)
 
   // --- Health & Resting ---
   levelUpHpRule: "standard", // "standard" | "max" | "reroll1" | "minHalf"
@@ -149,6 +150,7 @@ export function normalizeHouseRules(raw = {}) {
   const unlockXpNum = Math.floor(Number(src.classUnlockXpBase));
   const flankNum = Number(src.flankingBonus);
   const extraSpNum = Number(src.extraSkillPointsPerLevel);
+  const itemWeightRaw = src.itemWeightPercent;
 
   return {
     nat20AutoCrit: asBool(src.nat20AutoCrit, DEFAULT_HOUSE_RULES.nat20AutoCrit),
@@ -191,6 +193,9 @@ export function normalizeHouseRules(raw = {}) {
     maxFlaws: Number.isFinite(maxFlawsNum) ? Math.max(0, Math.min(4, maxFlawsNum)) : DEFAULT_HOUSE_RULES.maxFlaws,
     ignoreAlignmentRestrictions: asBool(src.ignoreAlignmentRestrictions, DEFAULT_HOUSE_RULES.ignoreAlignmentRestrictions),
     ignoreItemCreationXp: asBool(src.ignoreItemCreationXp, DEFAULT_HOUSE_RULES.ignoreItemCreationXp),
+    itemWeightPercent: normalizeItemWeightPercent(
+      itemWeightRaw === undefined ? DEFAULT_HOUSE_RULES.itemWeightPercent : itemWeightRaw,
+    ),
 
     levelUpHpRule: asEnum(src.levelUpHpRule, HP_RULES, DEFAULT_HOUSE_RULES.levelUpHpRule),
     deathThreshold: asEnum(src.deathThreshold, DEATH_THRESHOLDS, DEFAULT_HOUSE_RULES.deathThreshold),
@@ -215,6 +220,29 @@ export function countActiveHouseRules(rules = DEFAULT_HOUSE_RULES) {
     if (norm[key] !== RAW_D35_RULES[key]) count += 1;
   }
   return count;
+}
+
+/**
+ * Clamp the item-weight house rule to 0–100. Missing or invalid values stay at 100 (RAW).
+ * @param {*} [percent]
+ * @returns {number}
+ */
+export function normalizeItemWeightPercent(percent) {
+  if (percent === "" || percent == null) return DEFAULT_HOUSE_RULES.itemWeightPercent;
+  const n = Number(percent);
+  if (!Number.isFinite(n)) return DEFAULT_HOUSE_RULES.itemWeightPercent;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+/**
+ * Scale a listed item weight by the house-rule percentage, rounded to 0.1 lb.
+ * @param {*} weightLb
+ * @param {*} [percent]
+ * @returns {number}
+ */
+export function scaleItemWeightLb(weightLb, percent = DEFAULT_HOUSE_RULES.itemWeightPercent) {
+  const listed = Math.max(0, Number(weightLb) || 0);
+  return Math.round(listed * (normalizeItemWeightPercent(percent) / 100) * 10) / 10;
 }
 
 /**

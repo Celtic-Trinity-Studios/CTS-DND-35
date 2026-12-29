@@ -31,7 +31,9 @@ import {
   monsterXpForCr,
   normalizeClassXpSplits,
   normalizeHouseRules,
+  normalizeItemWeightPercent,
   parseCrNumber,
+  scaleItemWeightLb,
   splitXpByClassPercentage,
   xpLevelFromEcl,
   xpRequiredForCurve,
@@ -158,6 +160,20 @@ assert.equal(normalizeHouseRules({ divineHealingWarlock: "true" }).divineHealing
 assert.equal(normalizeHouseRules({ stackAllBonuses: "true" }).stackAllBonuses, true);
 assert.equal(normalizeHouseRules({ stackAllBonuses: "false" }).stackAllBonuses, false);
 assert.equal(countActiveHouseRules({ ...RAW_D35_RULES, stackAllBonuses: true }), 1);
+
+assert.equal(DEFAULT_HOUSE_RULES.itemWeightPercent, 100);
+assert.equal(RAW_D35_RULES.itemWeightPercent, 100);
+assert.equal(normalizeItemWeightPercent(undefined), 100);
+assert.equal(normalizeItemWeightPercent("50"), 50);
+assert.equal(normalizeItemWeightPercent(-4), 0);
+assert.equal(normalizeItemWeightPercent(140), 100);
+assert.equal(normalizeHouseRules({ itemWeightPercent: "25" }).itemWeightPercent, 25);
+assert.equal(normalizeHouseRules({ itemWeightPercent: "" }).itemWeightPercent, 100);
+assert.equal(scaleItemWeightLb(10, 100), 10);
+assert.equal(scaleItemWeightLb(10, 50), 5);
+assert.equal(scaleItemWeightLb(10, 0), 0);
+assert.equal(scaleItemWeightLb(1, 25), 0.3);
+assert.equal(countActiveHouseRules({ ...RAW_D35_RULES, itemWeightPercent: 50 }), 1);
 
 assert.equal(combineTypedBonus(2, 3, { stackAll: false }), 3);
 assert.equal(combineTypedBonus(3, 2, { stackAll: false }), 3);
