@@ -9,6 +9,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.35.0] — 2026-12-28
+
+- Breath weapons on dragons, other monsters, and half-dragons are usable attacks. The Combat window shows Breathe, rolls the listed damage, and uses the listed save. Targeted tokens roll that save, and energy resistance applies. Opening the sheet adds a missing breath weapon or fills in a blank damage or DC. Applying Half-Dragon adds the breath weapon. Removing the template removes it. The attack sheet lists the save, save DC, half damage on a successful save, and a breath-weapon checkbox.
+- Shadow Creature grants one extra special ability per 4 Hit Dice, minimum one. The Character Wizard asks you to choose those abilities before finishing. Applying the template also asks. Opening the sheet on a creature that already has the template asks if a choice is still missing, and extra dumped options are removed. Re-import `docs/import-shadow-creature.json` to pick up the updated choice list.
+- Leaving a threatened square prompts an attack of opportunity for the threatened opponent. The check uses reach, helpless and similar conditions, remaining attacks of opportunity, and whether the tokens are opponents. Teleporting or displacing does not prompt. The prompt goes to the opponent's owner, or to the GM if no owner is connected.
+
 ## [0.34.0] — 2026-12-28
 
 - Bonus languages can be any language except secret languages such as Druidic. A dwarf, catfolk, or other race with a listed bonus-language set can still pick Elven or another language outside that list. The Character Wizard, Level-up Wizard, and character sheet language lists use that same rule.

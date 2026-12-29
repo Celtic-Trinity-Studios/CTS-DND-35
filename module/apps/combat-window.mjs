@@ -422,8 +422,8 @@ export class CombatWindow extends BaseApplication {
 
       return {
         ...atk,
-        adjustedLabel: adjustedBonuses.map(formatSigned).join("/"),
-        adjustedPrimaryLabel: formatSigned(adjustedBonuses[0]),
+        adjustedLabel: atk.breathWeapon ? (atk.attackLabel || "Breath") : adjustedBonuses.map(formatSigned).join("/"),
+        adjustedPrimaryLabel: atk.breathWeapon ? (atk.attackLabel || "Breath") : formatSigned(adjustedBonuses[0]),
         hasShift: totalModShift !== 0 || tempDamage !== 0,
         effectiveDamage,
         outOfReach,
@@ -961,6 +961,10 @@ export class CombatWindow extends BaseApplication {
       const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker));
       const rawAttack = attacks.find((a) => a.id === attackId);
       if (!rawAttack) return;
+      if (rawAttack.breathWeapon && rawAttack.item?.roll) {
+        await rawAttack.item.roll();
+        return;
+      }
 
       const attackerToken = this._getAttackerToken();
       const attackerName = attackerToken?.name || attacker.name;

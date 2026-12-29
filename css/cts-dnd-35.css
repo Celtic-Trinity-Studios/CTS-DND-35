@@ -1977,6 +1977,24 @@
   margin-top: 2px;
   cursor: pointer;
 }
+.cts-dnd-35.wizard-classic .wizard-template-ability-choice {
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px solid #4a657e;
+  border-radius: 4px;
+  background: #162333;
+}
+.cts-dnd-35.wizard-classic .wizard-template-ability-option,
+.cts-tpl-choice-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  cursor: pointer;
+}
+.cts-tpl-choice-list {
+  margin-top: 8px;
+}
 .cts-dnd-35.wizard-classic .wizard-selected-classes-head {
   display: flex;
   align-items: center;

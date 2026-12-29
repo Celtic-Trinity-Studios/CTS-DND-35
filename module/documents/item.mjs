@@ -12,6 +12,8 @@ import {
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
 import { resolveKnowledgeDevotion } from "../helpers/knowledge-devotion.mjs";
+import { breathWeaponLabel, isBreathWeaponItem } from "../helpers/breath-weapons.mjs";
+import { halfDamage } from "../helpers/open-rules.mjs";
 import {
   describeDamageRoll,
   mitigationSteps,
@@ -265,6 +267,7 @@ export class CTSDND35Item extends Item {
       });
     }
 
+    if (isBreathWeaponItem(item)) return this._rollBreathWeapon(actor);
     if (item.type === "weapon" || item.type === "attack") return this._rollAttack(actor);
     if (item.type === "spell") return this._rollSpell(actor);
     if (item.type === "feature" && isInvocationFeature(item)) return this._rollInvocationFeature(actor);
@@ -323,6 +326,112 @@ export class CTSDND35Item extends Item {
     const [spell] = await actor.createEmbeddedDocuments("Item", [data]);
     if (!spell) return null;
     return spell.roll();
+  }
+
+  async _rollBreathWeapon(actor) {
+    const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+    const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
+    const speaker = ChatMessageDoc.getSpeaker({ actor });
+    const rolls = [];
+    const lines = [];
+    const saveAbility = String(this.system.save?.ability || "ref").toLowerCase();
+    const saveKey = saveAbility.startsWith("fort") ? "fort" : saveAbility.startsWith("will") ? "will" : "ref";
+    const saveDc = this.system.save?.dc != null && this.system.save?.dc !== ""
+      ? Math.floor(Number(this.system.save.dc))
+      : null;
+    const saveHalf = this.system.save?.half === true || this.system.save?.half === "true";
+    const shape = this.system.breath?.shape || "";
+    const size = Math.max(0, Math.floor(Number(this.system.breath?.size || this.system.range) || 0));
+    const recharge = String(this.system.breath?.recharge || "");
+    const formula = String(this.system.derived?.damageFormula || this.system.damageFormula || "").trim();
+    const damageType = String(this.system.damageType || this.system.derived?.damageType || "");
+
+    lines.push(breathWeaponLabel(this));
+    if (shape && size) lines.push(`Area: <strong>${size} ft. ${esc(shape)}</strong>.`);
+    if (this.system.description) {
+      const plain = String(this.system.description).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      if (plain) lines.push(esc(plain));
+    }
+
+    let damageTotal = 0;
+    if (formula && formula !== "0") {
+      try {
+        const damage = new foundry.dice.Roll(formula);
+        await damage.evaluate();
+        rolls.push(damage);
+        damageTotal = Math.max(0, Math.floor(Number(damage.total) || 0));
+        const typeNote = damageType ? ` ${esc(damageType)}` : "";
+        lines.push(`Damage${typeNote}: <strong>${damageTotal}</strong> <small>(${esc(formula)})</small>`);
+        if (saveHalf) lines.push(`Successful save: <strong>${halfDamage(damageTotal, true)}</strong> (half).`);
+      } catch (err) {
+        lines.push(`Damage formula could not be rolled (${esc(formula)}).`);
+        console.warn("CTS 3.5e SRD | Breath weapon damage roll failed", err);
+      }
+    }
+
+    if (saveDc != null) {
+      const saveName = saveKey === "fort" ? "Fortitude" : saveKey === "will" ? "Will" : "Reflex";
+      lines.push(`${saveName} DC <strong>${saveDc}</strong>${saveHalf ? " half" : ""}.`);
+    }
+
+    const targets = [...(globalThis.game?.user?.targets ?? [])].filter((token) => token?.actor);
+    for (const token of targets) {
+      const target = token.actor;
+      const bonus = Math.floor(Number(target.system?.attributes?.savingThrows?.[saveKey]?.total) || 0);
+      const saveRoll = new foundry.dice.Roll(`1d20 + ${bonus}`);
+      await saveRoll.evaluate();
+      rolls.push(saveRoll);
+      const success = saveDc == null ? false : saveRoll.total >= saveDc;
+      let taken = damageTotal;
+      const energy = target.system?.attributes?.energy ?? {};
+      if (damageTotal && damageType) {
+        const reduced = resolveIncomingDamage({
+          rawAmount: damageTotal,
+          damageType,
+          derived: this.system.derived || {},
+          targetDefense: { dr: target.system?.attributes?.dr ?? [], energy },
+        });
+        taken = reduced.finalAmount;
+        if (reduced.notes?.length) lines.push(`${esc(target.name)}: ${esc(reduced.notes.join(", "))}`);
+      }
+      if (success && saveHalf) taken = halfDamage(taken, true);
+      else if (success && !saveHalf) taken = 0;
+      lines.push(
+        `${esc(target.name)} ${saveKey.toUpperCase()} <strong>${saveRoll.total}</strong> vs DC ${saveDc ?? "—"}: ${success ? "success" : "failure"}`
+        + (damageTotal ? ` — <strong>${taken}</strong> damage` : ""),
+      );
+    }
+
+    if (recharge) {
+      if (/^\d+d\d+/i.test(recharge)) {
+        const ready = new foundry.dice.Roll(recharge);
+        await ready.evaluate();
+        rolls.push(ready);
+        lines.push(`Recharge: <strong>${ready.total}</strong> round${ready.total === 1 ? "" : "s"} (${esc(recharge)}).`);
+      } else {
+        lines.push(`Recharge: ${esc(recharge)}.`);
+      }
+    }
+
+    const rendered = lines.map((line) => `<p>${line}</p>`).join("");
+    const flags = buildChatCardFlags({
+      kind: "attack",
+      damage: damageTotal,
+      saveAbility: saveDc != null ? saveKey : "",
+      saveDc,
+      saveHalf,
+      actorUuid: actor.uuid,
+      itemUuid: this.uuid,
+    });
+    const msg = await ChatMessageDoc.create({
+      speaker,
+      rolls,
+      flavor: esc(this.name),
+      content: `<div class="cts-dnd-35 chat-card"><h3>${esc(this.name)}</h3>${rendered}</div>`,
+      flags: { "cts-dnd-35": { chatCard: flags } },
+    });
+    await attachChatCardFlags(msg, flags);
+    return msg;
   }
 
   async _rollAttack(actor) {

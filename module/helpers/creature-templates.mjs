@@ -259,6 +259,8 @@ export function normalizeTemplateSystem(raw = {}) {
     skills,
     spellLike: Array.isArray(s.spellLike) ? deepClone(s.spellLike) : [],
     specialAbilities: normalizeSpecialAbilities(s.specialAbilities),
+    specialAbilityChoices: normalizeSpecialAbilityChoices(s.specialAbilityChoices),
+    chosenSpecialAbilities: normalizeChosenSpecialAbilities(s.chosenSpecialAbilities),
     sr: Math.max(0, toInt(s.sr, 0)),
     srFormula: toStr(s.srFormula, "").trim(),
     srHdBonus: toInt(s.srHdBonus, 0),
@@ -446,22 +448,77 @@ export function templateSkillBonuses(templateItem) {
   return {};
 }
 
-/** Spell-like abilities stored on a template, with a Shadow Creature fallback for older imports. */
-export function templateSpellLikeAbilities(templateItem) {
-  const tpl = normalizeTemplateSystem(templateItem?.system ?? templateItem);
-  const listed = Array.isArray(tpl.spellLike) ? tpl.spellLike.filter((row) => row && String(row.name || "").trim()) : [];
-  if (listed.length) return listed;
-  if (/^shadow creature$/i.test(String(templateItem?.name || "").trim())) return SHADOW_CREATURE_SPELL_LIKE.map((row) => ({ ...row }));
-  return [];
+function nameKey(value) {
+  return String(value || "").trim().toLowerCase();
 }
 
-/** Special abilities stored on a template, with a Shadow Creature fallback for older imports. */
-export function templateSpecialAbilities(templateItem) {
-  const tpl = normalizeTemplateSystem(templateItem?.system ?? templateItem);
-  const listed = Array.isArray(tpl.specialAbilities) ? tpl.specialAbilities.filter((row) => row && String(row.name || "").trim()) : [];
-  if (listed.length) return listed;
-  if (/^shadow creature$/i.test(String(templateItem?.name || "").trim())) return SHADOW_CREATURE_SPECIAL_ABILITIES.map((row) => ({ ...row }));
-  return [];
+function normalizeChosenSpecialAbilities(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const value of raw) {
+    const key = nameKey(value).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out;
+}
+
+function normalizeChoiceOption(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const key = nameKey(raw.key || raw.name).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const name = toStr(raw.name, "").trim();
+  if (!key || !name) return null;
+  const kind = nameKey(raw.kind) === "spell" ? "spell" : "feature";
+  const option = {
+    key,
+    name,
+    kind,
+    description: typeof raw.description === "object" ? toStr(raw.description?.value, "") : toStr(raw.description, ""),
+    aliases: Array.isArray(raw.aliases) ? raw.aliases.map((alias) => toStr(alias, "").trim()).filter(Boolean) : [],
+  };
+  if (kind === "spell") {
+    const spell = raw.spellLike && typeof raw.spellLike === "object" ? raw.spellLike : raw;
+    option.spellLike = {
+      name,
+      spellLevel: Math.max(0, toInt(spell.spellLevel, 0)),
+      school: toStr(spell.school, ""),
+      casterLevel: Math.max(0, toInt(spell.casterLevel, 0)),
+      castingTime: toStr(spell.castingTime, "1 standard action"),
+      range: toStr(spell.range?.value ?? spell.range, ""),
+      save: toStr(spell.save?.ability ?? spell.save, "none"),
+      spellResistance: toBool(spell.spellResistance),
+      description: option.description || toStr(spell.description, ""),
+    };
+  } else {
+    option.featureType = toStr(raw.featureType, "template").trim() || "template";
+    option.toggleable = toBool(raw.toggleable);
+    option.active = toBool(raw.active);
+    option.concealment = Math.max(0, Math.min(100, toInt(raw.concealment, 0)));
+    option.modifiers = raw.modifiers && typeof raw.modifiers === "object" && !Array.isArray(raw.modifiers)
+      ? deepClone(raw.modifiers)
+      : {};
+  }
+  return option;
+}
+
+function normalizeSpecialAbilityChoices(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const options = Array.isArray(raw.options) ? raw.options.map(normalizeChoiceOption).filter(Boolean) : [];
+  if (!options.length) return null;
+  return {
+    key: nameKey(raw.key) || "special-ability",
+    label: toStr(raw.label, "Special ability").trim() || "Special ability",
+    hdPerPick: Math.max(1, toInt(raw.hdPerPick, 4)),
+    minPicks: Math.max(1, toInt(raw.minPicks, 1)),
+    options,
+  };
+}
+
+export function isShadowCreatureTemplate(templateItem) {
+  const name = nameKey(templateItem?.name ?? templateItem);
+  return name === "shadow creature" || name === "shadow";
 }
 
 const SHADOW_CREATURE_SPECIAL_ABILITIES = [
@@ -475,41 +532,222 @@ const SHADOW_CREATURE_SPECIAL_ABILITIES = [
   },
 ];
 
-const SHADOW_CREATURE_SPELL_LIKE = [
-  {
-    name: "Cause Fear (Shadow Creature)",
-    spellLevel: 1,
-    school: "Necromancy",
-    casterLevel: 5,
-    castingTime: "1 standard action",
-    range: "Close (25 ft. + 5 ft./2 levels)",
-    save: "will",
-    spellResistance: true,
-    description: "<p>Spell-like ability. 1/day. Caster level 5th. Save DC is Charisma-based. As cause fear.</p>",
-  },
-  {
-    name: "Mirror Image (Shadow Creature)",
-    spellLevel: 2,
-    school: "Illusion",
-    casterLevel: 5,
-    castingTime: "1 standard action",
-    range: "Personal",
-    save: "none",
-    spellResistance: false,
-    description: "<p>Spell-like ability. 1/day. Caster level 5th. As mirror image.</p>",
-  },
-  {
-    name: "Plane Shift (Shadow Creature)",
-    spellLevel: 5,
-    school: "Conjuration",
-    casterLevel: 15,
-    castingTime: "1 standard action",
-    range: "Touch",
-    save: "will",
-    spellResistance: true,
-    description: "<p>Spell-like ability. 1/day. Caster level 15th. As plane shift, to or from the Plane of Shadow only.</p>",
-  },
-];
+/** Extra Shadow Creature abilities: one pick per 4 HD, minimum one. These are choices, not automatic grants. */
+export const SHADOW_CREATURE_ABILITY_CHOICES = {
+  key: "shadow-creature-hd",
+  label: "Shadow Creature special ability",
+  hdPerPick: 4,
+  minPicks: 1,
+  options: [
+    {
+      key: "luck",
+      name: "Shadow Creature Luck Saves",
+      kind: "feature",
+      aliases: ["+2 luck bonus on all saving throws", "Luck Saves"],
+      description: "<p>+2 luck bonus on all saving throws. One shadow creature special ability. If the base creature already has a luck bonus on saves, use the better value.</p>",
+      modifiers: { fort: 2, ref: 2, will: 2 },
+    },
+    {
+      key: "cause-fear",
+      name: "Cause Fear (Shadow Creature)",
+      kind: "spell",
+      aliases: ["Cause Fear", "Shadow Creature Cause Fear"],
+      description: "<p>Spell-like ability. 1/day. Caster level 5th. Save DC is Charisma-based. As cause fear. One shadow creature special ability.</p>",
+      spellLike: {
+        name: "Cause Fear (Shadow Creature)",
+        spellLevel: 1,
+        school: "Necromancy",
+        casterLevel: 5,
+        castingTime: "1 standard action",
+        range: "Close (25 ft. + 5 ft./2 levels)",
+        save: "will",
+        spellResistance: true,
+        description: "<p>Spell-like ability. 1/day. Caster level 5th. Save DC is Charisma-based. As cause fear.</p>",
+      },
+    },
+    {
+      key: "dr",
+      name: "Shadow Creature Damage Reduction",
+      kind: "feature",
+      aliases: ["Damage reduction 5/magic", "DR 5/magic"],
+      description: "<p>Damage reduction 5/magic. One shadow creature special ability. If the base creature already has damage reduction, use the better value.</p>",
+      modifiers: { dr: 5, drBypass: "magic" },
+    },
+    {
+      key: "evasion",
+      name: "Shadow Creature Evasion",
+      kind: "feature",
+      aliases: ["Evasion"],
+      description: "<p>Evasion, as the rogue class feature. On a successful Reflex save for half damage, the creature takes no damage. Evasion works only in light or no armor. A helpless creature does not gain the benefit. One shadow creature special ability.</p>",
+    },
+    {
+      key: "fast-healing",
+      name: "Shadow Creature Fast Healing 2",
+      kind: "feature",
+      aliases: ["Fast healing 2", "Fast Healing 2"],
+      description: "<p>Fast healing 2. One shadow creature special ability. If the base creature already has fast healing, use the better value.</p>",
+    },
+    {
+      key: "mirror-image",
+      name: "Mirror Image (Shadow Creature)",
+      kind: "spell",
+      aliases: ["Mirror Image", "Shadow Creature Mirror Image"],
+      description: "<p>Spell-like ability. 1/day. Caster level 5th. As mirror image. One shadow creature special ability.</p>",
+      spellLike: {
+        name: "Mirror Image (Shadow Creature)",
+        spellLevel: 2,
+        school: "Illusion",
+        casterLevel: 5,
+        castingTime: "1 standard action",
+        range: "Personal",
+        save: "none",
+        spellResistance: false,
+        description: "<p>Spell-like ability. 1/day. Caster level 5th. As mirror image.</p>",
+      },
+    },
+    {
+      key: "plane-shift",
+      name: "Plane Shift (Shadow Creature)",
+      kind: "spell",
+      aliases: ["Plane Shift", "Shadow Creature Plane Shift"],
+      description: "<p>Spell-like ability. 1/day. Caster level 15th. As plane shift, to or from the Plane of Shadow only. One shadow creature special ability.</p>",
+      spellLike: {
+        name: "Plane Shift (Shadow Creature)",
+        spellLevel: 5,
+        school: "Conjuration",
+        casterLevel: 15,
+        castingTime: "1 standard action",
+        range: "Touch",
+        save: "will",
+        spellResistance: true,
+        description: "<p>Spell-like ability. 1/day. Caster level 15th. As plane shift, to or from the Plane of Shadow only.</p>",
+      },
+    },
+  ],
+};
+
+function choiceOptionNames(option) {
+  return [option?.name, ...(option?.aliases || [])].map(nameKey).filter(Boolean);
+}
+
+/** Choice group for extra special abilities that scale with Hit Dice. */
+export function templateSpecialAbilityChoices(templateItem) {
+  const tpl = normalizeTemplateSystem(templateItem?.system ?? templateItem);
+  if (tpl.specialAbilityChoices?.options?.length) return tpl.specialAbilityChoices;
+  if (isShadowCreatureTemplate(templateItem)) return normalizeSpecialAbilityChoices(SHADOW_CREATURE_ABILITY_CHOICES);
+  return null;
+}
+
+/** How many extra special abilities this template grants at the given Hit Dice. */
+export function templateAbilityPickCount(templateItem, hd = 1) {
+  const group = templateSpecialAbilityChoices(templateItem);
+  if (!group) return 0;
+  const dice = Math.max(1, toInt(hd, 1));
+  return Math.max(group.minPicks, Math.floor(dice / group.hdPerPick));
+}
+
+export function chosenTemplateAbilityKeys(templateItem) {
+  const tpl = normalizeTemplateSystem(templateItem?.system ?? templateItem);
+  const group = templateSpecialAbilityChoices(templateItem);
+  if (!group) return [];
+  const allowed = new Set(group.options.map((option) => option.key));
+  return tpl.chosenSpecialAbilities.filter((key) => allowed.has(key));
+}
+
+export function templateChoiceOptionByKey(templateItem, key) {
+  const group = templateSpecialAbilityChoices(templateItem);
+  const want = nameKey(key).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return group?.options.find((option) => option.key === want) || null;
+}
+
+export function matchTemplateChoiceOption(templateItem, itemOrName) {
+  const group = templateSpecialAbilityChoices(templateItem);
+  if (!group) return null;
+  const raw = typeof itemOrName === "string" ? itemOrName : itemOrName?.name;
+  const key = nameKey(raw);
+  if (!key) return null;
+  return group.options.find((option) => choiceOptionNames(option).includes(key) || option.key === key) || null;
+}
+
+export function isTemplateChoiceGrantName(templateItem, name) {
+  return Boolean(matchTemplateChoiceOption(templateItem, name));
+}
+
+function choiceSpellLikeEntries(templateItem, keys) {
+  const out = [];
+  for (const key of keys) {
+    const option = templateChoiceOptionByKey(templateItem, key);
+    if (option?.kind === "spell" && option.spellLike) out.push({ ...option.spellLike });
+  }
+  return out;
+}
+
+function choiceFeatureEntries(templateItem, keys) {
+  const out = [];
+  for (const key of keys) {
+    const option = templateChoiceOptionByKey(templateItem, key);
+    if (!option || option.kind === "spell") continue;
+    out.push({
+      name: option.name,
+      description: option.description,
+      featureType: option.featureType || "template",
+      toggleable: option.toggleable === true,
+      active: option.active === true,
+      concealment: option.concealment || 0,
+      modifiers: option.modifiers || {},
+    });
+  }
+  return out;
+}
+
+/** Spell-like abilities granted automatically by a template. Choice options are excluded. */
+export function templateSpellLikeAbilities(templateItem) {
+  const tpl = normalizeTemplateSystem(templateItem?.system ?? templateItem);
+  const listed = Array.isArray(tpl.spellLike) ? tpl.spellLike.filter((row) => row && String(row.name || "").trim()) : [];
+  return listed.filter((row) => !isTemplateChoiceGrantName(templateItem, row.name));
+}
+
+/** Chosen spell-like abilities from a template's Hit Die choice list. */
+export function templateChosenSpellLikeAbilities(templateItem) {
+  return choiceSpellLikeEntries(templateItem, chosenTemplateAbilityKeys(templateItem));
+}
+
+/** Special abilities stored on a template, with a Shadow Creature fallback for older imports. */
+export function templateSpecialAbilities(templateItem) {
+  const tpl = normalizeTemplateSystem(templateItem?.system ?? templateItem);
+  const listed = Array.isArray(tpl.specialAbilities) ? tpl.specialAbilities.filter((row) => row && String(row.name || "").trim()) : [];
+  const automatic = listed.filter((row) => !isTemplateChoiceGrantName(templateItem, row.name));
+  if (automatic.length) return automatic;
+  if (isShadowCreatureTemplate(templateItem)) return SHADOW_CREATURE_SPECIAL_ABILITIES.map((row) => ({ ...row }));
+  return [];
+}
+
+/** Chosen feature abilities from a template's Hit Die choice list. */
+export function templateChosenSpecialAbilities(templateItem) {
+  return choiceFeatureEntries(templateItem, chosenTemplateAbilityKeys(templateItem));
+}
+
+/**
+ * Infer stored choices from items already on an actor.
+ * A full dump of every option is treated as unchosen, so the owner can pick.
+ */
+export function inferChosenTemplateAbilities(templateItem, items = [], hd = 1) {
+  const stored = chosenTemplateAbilityKeys(templateItem);
+  const picks = templateAbilityPickCount(templateItem, hd);
+  if (stored.length) return stored.slice(0, Math.max(picks, stored.length));
+  const group = templateSpecialAbilityChoices(templateItem);
+  if (!group || !picks) return [];
+  const found = [];
+  const seen = new Set();
+  for (const item of items) {
+    const option = matchTemplateChoiceOption(templateItem, item);
+    if (!option || seen.has(option.key)) continue;
+    seen.add(option.key);
+    found.push(option.key);
+  }
+  if (!found.length || found.length > picks || found.length === group.options.length) return [];
+  return found.slice(0, picks);
+}
 
 export function formatTemplateSummary(templateSystem, { hd = 1 } = {}) {
   const tpl = normalizeTemplateSystem(templateSystem);

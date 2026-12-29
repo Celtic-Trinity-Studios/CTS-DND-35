@@ -74,4 +74,6 @@ test("Shadow Creature import stores Shadow Blend on the feature and template", (
   assert.equal(blend.data.system.toggleable, true);
   assert.equal(blend.data.system.active, false);
   assert.equal(blend.data.system.concealment, 50);
+  assert.equal((template.data.system.spellLike || []).length, 0);
+  assert.equal(template.data.system.specialAbilityChoices.options.length, 7);
 });

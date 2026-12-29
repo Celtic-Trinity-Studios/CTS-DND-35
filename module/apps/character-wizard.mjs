@@ -95,8 +95,8 @@ import {
   isIncompleteClassVariantShell,
   resolveClassVariant,
 } from "../helpers/srd-variant-classes.mjs";
-import { TEMPLATE_KINDS, formatTemplateSummary, normalizeTemplateSystem } from "../helpers/creature-templates.mjs";
-import { applyTemplateToActor, raiseCharacterXpToEclFloor, revertTemplateFromActor } from "../utils/apply-template.mjs";
+import { TEMPLATE_KINDS, chosenTemplateAbilityKeys, formatTemplateSummary, normalizeTemplateSystem, templateAbilityPickCount, templateSpecialAbilityChoices } from "../helpers/creature-templates.mjs";
+import { applyTemplateToActor, raiseCharacterXpToEclFloor, reconcileTemplateAbilityChoices, revertTemplateFromActor } from "../utils/apply-template.mjs";
 import { templateLevelAdjustmentDelta } from "../utils/class-xp.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { additionalGeneralFeats } from "../helpers/house-rules.mjs";
@@ -352,6 +352,7 @@ export class CharacterWizard extends BaseApplication {
       selectedTemplateUuids: [],
       activeTemplateUuid: "",
       templateRename: false,
+      templateAbilityChoices: {},
       startingGold: {
         mode: "average",
         rolledGp: null,
@@ -902,6 +903,7 @@ export class CharacterWizard extends BaseApplication {
     const templateQuery = String(this.state.templateSearch || "").trim().toLowerCase();
     const selectedTemplateSet = new Set(this.state.selectedTemplateUuids || []);
     const estimatedHd = Math.max(1, (context.totalCharacterLevel || 1) + (Number(currentRace.rhd) || 0));
+    this._templateChoiceHd = estimatedHd;
     context.templateKindFilter = templateKindFilter;
     context.templateRename = Boolean(this.state.templateRename);
     context.selectedTemplates = (this.state.selectedTemplateUuids || [])
@@ -939,6 +941,27 @@ export class CharacterWizard extends BaseApplication {
         }
       : null;
     context.activeTemplateUuid = activeTpl?.uuid || "";
+    context.templateAbilityChoiceRows = [];
+    for (const tpl of context.selectedTemplates || []) {
+      await this._hydrateTemplateChoice(tpl.uuid);
+      const hydrated = this.templateChoices.find((row) => row.uuid === tpl.uuid) || tpl;
+      const group = templateSpecialAbilityChoices(hydrated);
+      if (!group) continue;
+      const picks = templateAbilityPickCount(hydrated, estimatedHd);
+      const chosen = new Set(this.state.templateAbilityChoices?.[tpl.uuid] || []);
+      context.templateAbilityChoiceRows.push({
+        uuid: tpl.uuid,
+        name: hydrated.name,
+        picks,
+        pickLabel: picks === 1 ? "Choose 1 special ability" : `Choose ${picks} special abilities`,
+        inputType: picks === 1 ? "radio" : "checkbox",
+        options: group.options.map((option) => ({
+          key: option.key,
+          name: option.name,
+          selected: chosen.has(option.key),
+        })),
+      });
+    }
 
     const onFeatStep = this.state.step === 8;
     context.featChoices = onFeatStep
@@ -2585,6 +2608,14 @@ export class CharacterWizard extends BaseApplication {
       }
       this.state.selectedTemplateUuids = [...new Set(matchedTemplates)];
       this.state.activeTemplateUuid = this.state.selectedTemplateUuids[0] || "";
+      const restored = { ...(this.state.templateAbilityChoices || {}) };
+      for (const tpl of actorTemplates) {
+        const hit = this.templateChoices.find((t) => t.name.toLowerCase() === String(tpl.name || "").trim().toLowerCase());
+        if (!hit) continue;
+        const keys = chosenTemplateAbilityKeys(tpl);
+        if (keys.length) restored[hit.uuid] = keys;
+      }
+      this.state.templateAbilityChoices = restored;
     }
 
     const actorSpellItems = this.actor.items.filter((item) => {
@@ -2592,6 +2623,7 @@ export class CharacterWizard extends BaseApplication {
       const school = String(item.system?.school || "").trim().toLowerCase();
       const caster = String(item.system?.casterClass || "").trim().toLowerCase();
       if (school === "infusion" || caster === "artificer") return false;
+      if (caster === "spell-like" || item.flags?.["cts-dnd-35"]?.spellLike || item.flags?.["cts-dnd-35"]?.templateSource) return false;
       return item.type === "spell" || Boolean(invocationChoiceData(item, "Warlock"));
     });
     if (actorSpellItems.length) {
@@ -3877,6 +3909,26 @@ export class CharacterWizard extends BaseApplication {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid || "";
       this.state.selectedTemplateUuids = (this.state.selectedTemplateUuids || []).filter((u) => u !== uuid);
+      if (this.state.templateAbilityChoices?.[uuid]) {
+        const next = { ...this.state.templateAbilityChoices };
+        delete next[uuid];
+        this.state.templateAbilityChoices = next;
+      }
+      this.render();
+    });
+
+    html.find(".template-ability-choice").change((ev) => {
+      const uuid = ev.currentTarget.dataset.uuid || "";
+      const key = ev.currentTarget.dataset.key || "";
+      if (!uuid || !key) return;
+      const tpl = this.templateChoices.find((row) => row.uuid === uuid);
+      const picks = templateAbilityPickCount(tpl || { name: ev.currentTarget.dataset.templateName || "" }, this._templateChoiceHd || Math.max(1, this._getTotalCharacterLevel(game.settings.get("cts-dnd-35", "enableGestalt"))));
+      const current = [...(this.state.templateAbilityChoices?.[uuid] || [])];
+      let next = current;
+      if (picks === 1) next = [key];
+      else if (ev.currentTarget.checked) next = current.includes(key) ? current : [...current, key].slice(0, picks);
+      else next = current.filter((row) => row !== key);
+      this.state.templateAbilityChoices = { ...(this.state.templateAbilityChoices || {}), [uuid]: next };
       this.render();
     });
 
@@ -4501,6 +4553,23 @@ export class CharacterWizard extends BaseApplication {
       ui.notifications.warn(`Too many feats selected (${this.state.selectedFeatUuids.length}/${this.state.featSlots}). Remove a feat or take a flaw before finishing.`);
       return;
     }
+    if ((this.state.selectedTemplateUuids || []).length) {
+      await this._loadTemplateChoices();
+      const hd = this._templateChoiceHd || Math.max(1, this._getTotalCharacterLevel(game.settings.get("cts-dnd-35", "enableGestalt")));
+      for (const uuid of this.state.selectedTemplateUuids) {
+        const tpl = await this._hydrateTemplateChoice(uuid);
+        const picks = templateAbilityPickCount(tpl || {}, hd);
+        if (!picks) continue;
+        const chosen = this.state.templateAbilityChoices?.[uuid] || [];
+        if (chosen.length !== picks) {
+          this.state.step = 6;
+          this.state.activeTemplateUuid = uuid;
+          this.render();
+          ui.notifications.warn(`${tpl?.name || "This template"} needs ${picks === 1 ? "1 special ability" : `${picks} special abilities`} chosen to start.`);
+          return;
+        }
+      }
+    }
     for (const uuid of this.state.selectedSpellUuids) {
       if (this._gmOverrideActive()) continue;
       if (this._availableSpellLevelsByUuid && !Object.hasOwn(this._availableSpellLevelsByUuid, uuid)) {
@@ -4880,16 +4949,25 @@ export class CharacterWizard extends BaseApplication {
         const tplDoc = await fromUuid(uuid);
         if (!tplDoc || tplDoc.type !== "template") continue;
         const key = String(tplDoc.name || "").trim().toLowerCase();
-        if (existingTemplateNames.has(key)) continue;
+        const chosenAbilities = this.state.templateAbilityChoices?.[uuid] || [];
+        if (existingTemplateNames.has(key)) {
+          const embedded = this.actor.items.find((item) => item.type === "template" && String(item.name || "").trim().toLowerCase() === key);
+          if (embedded && chosenAbilities.length) {
+            await embedded.update({ "system.chosenSpecialAbilities": chosenAbilities });
+            await reconcileTemplateAbilityChoices(this.actor, embedded);
+          }
+          continue;
+        }
         existingTemplateNames.add(key);
         const tplData = tplDoc.toObject();
         tplData.system = normalizeTemplateSystem(tplData.system);
         tplData.system.applied = false;
         tplData.system.snapshot = null;
+        tplData.system.chosenSpecialAbilities = chosenAbilities;
         const created = await this.actor.createEmbeddedDocuments("Item", [tplData]);
         const embedded = created?.[0];
         if (embedded) {
-          await applyTemplateToActor(this.actor, embedded, { rename: shouldRename, applyStats: true });
+          await applyTemplateToActor(this.actor, embedded, { rename: shouldRename, applyStats: true, chosenAbilities, promptChoices: false });
         }
       }
     }

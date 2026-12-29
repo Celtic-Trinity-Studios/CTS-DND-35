@@ -6,6 +6,7 @@
 
 import { stripHtml } from "./monster-equipment.mjs";
 import { getSizeMods } from "./size-rules.mjs";
+import { breathWeaponItem, parseMonsterBreathWeapons } from "./breath-weapons.mjs";
 
 const SIZE_MAP = {
   fine: "fine",
@@ -683,27 +684,10 @@ function parseNaturalAttacks(row, abilities, bab, sizeKey, feats) {
 function parseBreathAndSpecialAttacks(row) {
   const items = [];
   const text = stripHtml(row?.special_attacks || "");
-  if (!text) return items;
-  const breathRx = /breath weapon\s*\(([^)]+)\)/gi;
-  let match;
-  let breathIndex = 0;
-  while ((match = breathRx.exec(text))) {
-    breathIndex += 1;
-    const detail = match[1];
-    const dice = (detail.match(/\b(\d+d\d+)\b/i) || [])[1] || "";
-    const energy = (detail.match(/\b(fire|cold|acid|electricity|sonic|force)\b/i) || [])[1] || "";
-    const dc = firstInt(detail.match(/DC\s*(\d+)/i)?.[1], 0) || null;
-    items.push(
-      attackItem({
-        name: breathIndex > 1 || energy ? `Breath Weapon${energy ? ` (${energy[0].toUpperCase()}${energy.slice(1)})` : ""}` : "Breath Weapon",
-        damageFormula: dice,
-        damageType: energy.toLowerCase(),
-        saveAbility: "ref",
-        saveDc: dc,
-        description: `Breath weapon (${detail}). Reflex half.`,
-      }),
-    );
+  for (const spec of parseMonsterBreathWeapons(row)) {
+    items.push(breathWeaponItem(spec));
   }
+  if (!text && !items.length) return items;
   const crush = text.match(/crush\s+(\d+d\d+(?:[+-]\d+)?)\s*\(DC\s*(\d+)\)/i);
   if (crush) {
     items.push(

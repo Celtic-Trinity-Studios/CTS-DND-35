@@ -34,6 +34,9 @@ export function formatSigned(n) {
  * @returns {{ key: string, isRanged: boolean, isTouch: boolean, isThrown: boolean, label: string }}
  */
 export function classifyAttackMode(system = {}) {
+  if (system.breathWeapon === true || system.breathWeapon === "true") {
+    return { key: "breath", isRanged: true, isTouch: false, isThrown: false, label: "Breath" };
+  }
   const raw = String(system.weaponSubtype || system.attackType || system.actionType || "melee").trim();
   const lower = raw.toLowerCase();
   const isThrown = truthy(system.thrown) || lower.includes("thrown");
@@ -435,10 +438,14 @@ export function collectAvailableAttacks(actor) {
     }
     const derived = item.system?.derived;
     if (!derived?.attackBonuses?.length) continue;
-    const mode = classifyAttackMode(item.system);
+    const breathWeapon = item.system?.breathWeapon === true
+      || item.system?.breathWeapon === "true"
+      || /breath weapon/i.test(String(item.name || ""));
+    const mode = classifyAttackMode(breathWeapon ? { ...item.system, breathWeapon: true } : item.system);
     const returning = truthy(item.system?.returning);
     const consumeAmmo = !returning && truthy(item.system?.consumeAmmo);
     const quantity = Math.max(0, Math.floor(Number(item.system?.quantity) || 0));
+    const breathRange = Math.max(0, Math.floor(Number(item.system?.breath?.size || item.system?.range) || 0));
 
     rows.push({
       id: item.id || item._id,
@@ -465,6 +472,8 @@ export function collectAvailableAttacks(actor) {
       outOfAmmo: consumeAmmo && quantity <= 0,
       canFullAttack: derived.attackBonuses.length > 1,
       derived,
+      rangeFt: breathWeapon && breathRange ? breathRange : null,
+      breathWeapon,
       special: item.type === "attack",
     });
   }

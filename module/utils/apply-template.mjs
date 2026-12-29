@@ -6,8 +6,16 @@
 import {
   buildTemplateApplication,
   buildTemplateRevert,
+  chosenTemplateAbilityKeys,
+  estimateActorHitDice,
+  inferChosenTemplateAbilities,
+  matchTemplateChoiceOption,
   normalizeTemplateSystem,
+  templateAbilityPickCount,
+  templateChosenSpecialAbilities,
+  templateChosenSpellLikeAbilities,
   templateSpecialAbilities,
+  templateSpecialAbilityChoices,
   templateSpellLikeAbilities,
 } from "../helpers/creature-templates.mjs";
 import { xpRequiredForCurve } from "../helpers/house-rules.mjs";
@@ -31,9 +39,13 @@ function escapeHtml(value) {
  * @param {boolean} [options.applyStats=true]
  * @returns {Promise<{ ok: boolean, changes: string[], warnings: string[] }>}
  */
-export async function applyTemplateToActor(actor, templateItem, { rename = true, applyStats = true } = {}) {
+export async function applyTemplateToActor(actor, templateItem, { rename = true, applyStats = true, chosenAbilities = null, promptChoices = true } = {}) {
   if (!actor || !templateItem || templateItem.type !== "template") {
     return { ok: false, changes: [], warnings: [] };
+  }
+  if (applyStats) {
+    const chosen = await ensureTemplateAbilityChoices(actor, templateItem, { chosenAbilities, promptChoices });
+    if (chosen === null) return { ok: false, changes: [], warnings: ["Special ability choice cancelled."] };
   }
   const actorData = typeof actor.toObject === "function" ? actor.toObject() : actor;
   const { updates, snapshot, changes, warnings } = buildTemplateApplication(actorData, templateItem, {
@@ -53,6 +65,10 @@ export async function applyTemplateToActor(actor, templateItem, { rename = true,
     await raiseCharacterXpToEclFloor(actor, templateItem);
     await grantTemplateSpellLikeAbilities(actor, templateItem);
     await grantTemplateSpecialAbilities(actor, templateItem);
+    if (/half[-\s]?dragon/i.test(String(templateItem.name || ""))) {
+      const { grantHalfDragonBreath } = await import("./breath-weapon-sync.mjs");
+      await grantHalfDragonBreath(actor, templateItem);
+    }
   }
 
   const msg = changes.length
@@ -169,7 +185,101 @@ async function withTemplateGrantLock(actor, work) {
 }
 
 function templateSpellLikeEntries(templateItem) {
-  return templateSpellLikeAbilities(templateItem);
+  return [...templateSpellLikeAbilities(templateItem), ...templateChosenSpellLikeAbilities(templateItem)];
+}
+
+function actorHitDice(actor) {
+  const data = typeof actor?.toObject === "function" ? actor.toObject() : actor;
+  return estimateActorHitDice(data);
+}
+
+function templateChoicePromptOpen(actor) {
+  return Boolean(actor?.getFlag?.("cts-dnd-35", "templateChoicePrompt"));
+}
+
+/**
+ * Ask which Hit Die special abilities to take, then store the picks on the template.
+ * Returns the chosen keys, or null if the prompt was cancelled.
+ */
+export async function ensureTemplateAbilityChoices(actor, templateItem, { chosenAbilities = null, promptChoices = true } = {}) {
+  const group = templateSpecialAbilityChoices(templateItem);
+  if (!group) return [];
+  const hd = actorHitDice(actor);
+  const picks = templateAbilityPickCount(templateItem, hd);
+  let chosen = Array.isArray(chosenAbilities)
+    ? chosenAbilities.map((key) => String(key || "").trim()).filter(Boolean)
+    : chosenTemplateAbilityKeys(templateItem);
+  if (!chosen.length) {
+    chosen = inferChosenTemplateAbilities(templateItem, [...(actor?.items ?? [])], hd);
+  }
+  chosen = [...new Set(chosen)].filter((key) => group.options.some((option) => option.key === key)).slice(0, picks);
+  if (chosen.length < picks && promptChoices) {
+    const picked = await promptTemplateAbilityChoices(templateItem, { hd, picks, current: chosen });
+    if (!picked) return null;
+    chosen = picked;
+  }
+  if (chosen.length) {
+    await templateItem.update({ "system.chosenSpecialAbilities": chosen });
+  }
+  return chosen;
+}
+
+export async function promptTemplateAbilityChoices(templateItem, { hd = 1, picks = 1, current = [] } = {}) {
+  const group = templateSpecialAbilityChoices(templateItem);
+  if (!group || picks <= 0) return [];
+  const selected = new Set(current);
+  const inputType = picks === 1 ? "radio" : "checkbox";
+  const rows = group.options.map((option) => {
+    const checked = selected.has(option.key) ? "checked" : "";
+    return `<label class="cts-tpl-choice-row"><input type="${inputType}" name="template-ability-choice" value="${escapeHtml(option.key)}" ${checked} /> <span><strong>${escapeHtml(option.name)}</strong></span></label>`;
+  }).join("");
+  const need = picks === 1 ? "Choose 1 special ability" : `Choose ${picks} special abilities`;
+  const content = `
+    <form class="cts-tpl-apply-dialog">
+      <p>${escapeHtml(need)} for <strong>${escapeHtml(templateItem.name)}</strong> (${hd} HD).</p>
+      <p class="notes">This template grants one extra special ability per ${group.hdPerPick} Hit Dice, minimum ${group.minPicks}. Only the chosen abilities are added.</p>
+      <div class="cts-tpl-choice-list">${rows}</div>
+    </form>
+  `;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const dlg = new foundry.appv1.api.Dialog({
+      title: `${templateItem.name} — Special Ability`,
+      content,
+      buttons: {
+        choose: {
+          icon: '<i class="fas fa-check"></i>',
+          label: "Choose",
+          callback: (html) => {
+            const root = html?.[0] ?? html;
+            const picked = [...(root?.querySelectorAll?.('input[name="template-ability-choice"]:checked') || [])]
+              .map((input) => String(input.value || "").trim())
+              .filter(Boolean);
+            if (picked.length !== picks) {
+              ui.notifications?.warn(`${need}.`);
+              finish(null);
+              return;
+            }
+            finish(picked);
+          },
+        },
+        cancel: {
+          icon: '<i class="fas fa-times"></i>',
+          label: "Cancel",
+          callback: () => finish(null),
+        },
+      },
+      default: "choose",
+      close: () => finish(null),
+    });
+    dlg.render(true);
+  });
 }
 
 function spellLikeItemData(entry, templateItem) {
@@ -235,6 +345,7 @@ export async function grantAppliedTemplateSpellLikeAbilities(actor) {
     if (item?.type !== "template") continue;
     const applied = item.system?.applied === true || item.system?.applied === "true";
     if (!applied) continue;
+    await reconcileTemplateAbilityChoices(actor, item);
     created.push(...(await grantTemplateSpellLikeAbilities(actor, item)));
     created.push(...(await grantTemplateSpecialAbilities(actor, item)));
   }
@@ -277,7 +388,7 @@ function specialAbilityItemData(entry, templateItem) {
 export async function grantTemplateSpecialAbilities(actor, templateItem) {
   if (!actor || !templateItem) return [];
   return withTemplateGrantLock(actor, async () => {
-    const entries = templateSpecialAbilities(templateItem);
+    const entries = [...templateSpecialAbilities(templateItem), ...templateChosenSpecialAbilities(templateItem)];
     if (!entries.length) return [];
     const owned = new Set(
       [...(actor.items ?? [])]
@@ -302,6 +413,74 @@ export async function grantAppliedTemplateSpecialAbilities(actor) {
     created.push(...(await grantTemplateSpecialAbilities(actor, item)));
   }
   return created;
+}
+
+/**
+ * Drop unchosen Hit Die options that an earlier apply dumped onto the actor,
+ * then grant only the stored choices.
+ */
+export async function reconcileTemplateAbilityChoices(actor, templateItem) {
+  if (!actor || !templateItem) return [];
+  const group = templateSpecialAbilityChoices(templateItem);
+  if (!group) return [];
+  const hd = actorHitDice(actor);
+  const picks = templateAbilityPickCount(templateItem, hd);
+  let chosen = chosenTemplateAbilityKeys(templateItem);
+  if (!chosen.length) chosen = inferChosenTemplateAbilities(templateItem, [...(actor.items ?? [])], hd);
+  if (chosen.length && chosenTemplateAbilityKeys(templateItem).join() !== chosen.join()) {
+    await templateItem.update({ "system.chosenSpecialAbilities": chosen });
+  }
+  const allowed = new Set(chosen);
+  const deletes = [];
+  for (const item of actor.items ?? []) {
+    const option = matchTemplateChoiceOption(templateItem, item);
+    if (!option) continue;
+    const fromTemplate = item.flags?.["cts-dnd-35"]?.templateSource === templateItem.id
+      || item.flags?.["cts-dnd-35"]?.templateName === templateItem.name
+      || /shadow creature/i.test(String(item.name || ""));
+    if (!fromTemplate) continue;
+    if (!allowed.has(option.key)) deletes.push(item.id);
+  }
+  if (deletes.length) await actor.deleteEmbeddedDocuments("Item", deletes);
+  if (!chosen.length) return deletes;
+  await grantTemplateSpellLikeAbilities(actor, templateItem);
+  await grantTemplateSpecialAbilities(actor, templateItem);
+  return deletes;
+}
+
+/**
+ * Repair dumped Hit Die options and prompt when an applied template still needs a choice.
+ */
+export async function repairAppliedTemplateAbilityChoices(actor, { promptChoices = true } = {}) {
+  if (!actor?.isOwner && !game.user?.isGM) return false;
+  if (promptChoices && templateChoicePromptOpen(actor)) return false;
+  let changed = false;
+  for (const item of actor.items ?? []) {
+    if (item?.type !== "template") continue;
+    const applied = item.system?.applied === true || item.system?.applied === "true";
+    if (!applied) continue;
+    const group = templateSpecialAbilityChoices(item);
+    if (!group) continue;
+    const before = [...(actor.items ?? [])].map((row) => row.id).join();
+    await reconcileTemplateAbilityChoices(actor, item);
+    const hd = actorHitDice(actor);
+    const picks = templateAbilityPickCount(item, hd);
+    const chosen = chosenTemplateAbilityKeys(item);
+    if (chosen.length < picks && promptChoices) {
+      try {
+        await actor.setFlag("cts-dnd-35", "templateChoicePrompt", true);
+        const picked = await ensureTemplateAbilityChoices(actor, item, { promptChoices: true });
+        if (picked?.length) {
+          await reconcileTemplateAbilityChoices(actor, item);
+          changed = true;
+        }
+      } finally {
+        await actor.unsetFlag("cts-dnd-35", "templateChoicePrompt");
+      }
+    }
+    if ([...(actor.items ?? [])].map((row) => row.id).join() !== before) changed = true;
+  }
+  return changed;
 }
 
 async function removeTemplateSpellLikeAbilities(actor, templateItem) {
@@ -344,6 +523,8 @@ export async function revertTemplateFromActor(actor, templateItem) {
   }
   await removeTemplateSpellLikeAbilities(actor, templateItem);
   await removeTemplateSpecialAbilities(actor, templateItem);
+  const { removeHalfDragonBreath } = await import("./breath-weapon-sync.mjs");
+  await removeHalfDragonBreath(actor, templateItem);
   await templateItem.update({
     "system.snapshot": null,
   });
@@ -395,6 +576,7 @@ export async function promptApplyTemplate(actor, templateItem) {
       <h4>Planned Changes</h4>
       ${changeItems}
       ${templateSpecialAbilities(templateItem).length ? `<p class="notes">Also grants: ${templateSpecialAbilities(templateItem).map((row) => escapeHtml(row.name) + (row.toggleable ? " (can be turned on or off)" : "")).join(", ")}.</p>` : ""}
+      ${templateSpecialAbilityChoices(templateItem) ? `<p class="notes">Choose ${templateAbilityPickCount(templateItem, preview.hd)} special ${templateAbilityPickCount(templateItem, preview.hd) === 1 ? "ability" : "abilities"} after applying. The template lists every Hit Die option; only the chosen ones are added.</p>` : ""}
       ${warningItems}
       <p class="notes">Previous values are saved on the template item so you can revert later.</p>
     </form>
@@ -419,7 +601,7 @@ export async function promptApplyTemplate(actor, templateItem) {
             const root = html?.[0] ?? html;
             const rename = Boolean(root?.querySelector?.('input[name="rename"]')?.checked);
             const applyStats = Boolean(root?.querySelector?.('input[name="applyStats"]')?.checked);
-            await applyTemplateToActor(actor, templateItem, { rename, applyStats });
+            await applyTemplateToActor(actor, templateItem, { rename, applyStats, promptChoices: applyStats });
             finish(true);
           },
         },

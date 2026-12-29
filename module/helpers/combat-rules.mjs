@@ -294,6 +294,7 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   const offHand = truthy(system.offHand);
   const natural = system.weaponType === "natural" || truthy(system.natural);
   const spellLike = truthy(system.spellLike);
+  const breathWeapon = truthy(system.breathWeapon) || /breath weapon/i.test(String(ctx.itemName || ""));
   const secondary = truthy(system.secondary);
   const proficient = system.proficient !== false && system.proficient !== "false";
 
@@ -321,13 +322,14 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   if (broken) full -= 2;
 
   let attackBonuses;
-  if (natural || spellLike) attackBonuses = [secondary ? full - 5 : full];
+  if (breathWeapon) attackBonuses = [0];
+  else if (natural || spellLike) attackBonuses = [secondary ? full - 5 : full];
   else if (offHand) attackBonuses = [full];
   else attackBonuses = iterativeAttackBonuses(bab).map((iter) => full - bab + iter);
 
   const str = Number(ctx.strMod) || 0;
   let damageAbility = 0;
-  if (spellLike) {
+  if (spellLike || breathWeapon) {
     damageAbility = 0;
   } else if (!ranged || thrown) {
     if (offHand || secondary) damageAbility = str > 0 ? Math.floor(str / 2) : str;
@@ -504,7 +506,15 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
     notes.push(`Sneak attack +${sneakDice}d6 (point-blank)`);
   }
   const damageType = String(system.damageType || system.damage?.parts?.[0]?.[1] || "");
-  const attackLabel = attackBonuses.map((n) => (n >= 0 ? `+${n}` : `${n}`)).join("/");
+  const saveAbility = String(system.save?.ability || "ref").toLowerCase();
+  const saveAbbr = saveAbility.startsWith("fort") ? "Fort" : saveAbility.startsWith("will") ? "Will" : "Ref";
+  const saveDc = system.save?.dc != null && system.save?.dc !== "" ? Math.floor(Number(system.save.dc)) : null;
+  const breathArea = system.breath?.shape && system.breath?.size
+    ? `${Math.floor(Number(system.breath.size) || 0)} ft. ${system.breath.shape}`
+    : "";
+  const attackLabel = breathWeapon
+    ? [saveDc != null && Number.isFinite(saveDc) ? `${saveAbbr} DC ${saveDc}` : "Breath", breathArea].filter(Boolean).join(" · ")
+    : attackBonuses.map((n) => (n >= 0 ? `+${n}` : `${n}`)).join("/");
 
   const propsStr = String(system.properties || "");
   return {

@@ -195,8 +195,8 @@
             {{/if}}
           </div>
           <div class="cts-cw-atk-actions">
-            <button type="button" class="cts-btn cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="false" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} {{#if this.outOfReach}}disabled{{/if}} title="{{#if this.outOfReach}}Target is farther than {{this.reachFt}} ft{{#if this.rangeFt}} range{{else}} reach{{/if}}{{else}}Roll a single attack ({{this.adjustedPrimaryLabel}}){{/if}}">
-              <i class="fas fa-swords"></i> Attack
+            <button type="button" class="cts-btn cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="false" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} {{#if this.outOfReach}}disabled{{/if}} title="{{#if this.outOfReach}}Target is farther than {{this.reachFt}} ft{{#if this.rangeFt}} range{{else}} reach{{/if}}{{else if this.breathWeapon}}Use this breath weapon{{else}}Roll a single attack ({{this.adjustedPrimaryLabel}}){{/if}}">
+              <i class="fas {{#if this.breathWeapon}}fa-wind{{else}}fa-swords{{/if}}"></i> {{#if this.breathWeapon}}Breathe{{else}}Attack{{/if}}
             </button>
             {{#if this.canFullAttack}}
             <button type="button" class="cts-btn secondary cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="true" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} {{#if this.outOfReach}}disabled{{/if}} title="{{#if this.outOfReach}}Target is farther than {{this.reachFt}} ft{{#if this.rangeFt}} range{{else}} reach{{/if}}{{else}}Roll all iterative attacks ({{this.adjustedLabel}}){{/if}}">
@@ -238,8 +238,8 @@
             {{/if}}
           </div>
           <div class="cts-cw-atk-actions">
-            <button type="button" class="cts-btn cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="false" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} {{#if this.outOfReach}}disabled{{/if}} title="Roll {{this.name}}">
-              <i class="fas fa-swords"></i> Attack
+            <button type="button" class="cts-btn cts-cw-roll-attack" data-attack-id="{{this.id}}" data-full="false" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.outOfAmmo}}disabled{{/if}} {{#if this.outOfReach}}disabled{{/if}} title="{{#if this.breathWeapon}}Use this breath weapon{{else}}Roll {{this.name}}{{/if}}">
+              <i class="fas {{#if this.breathWeapon}}fa-wind{{else}}fa-swords{{/if}}"></i> {{#if this.breathWeapon}}Breathe{{else}}Attack{{/if}}
             </button>
           </div>
         </div>

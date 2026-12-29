@@ -87,7 +87,7 @@ import {
 } from "../helpers/skill-specialties.mjs";
 import { promptSkillSpecialty } from "../helpers/skill-specialty-dialog.mjs";
 import { removeCritFumbleEffectFromActor } from "../utils/crit-fumble-effects.mjs";
-import { promptApplyTemplate, promptDeleteTemplate, repairActorTemplateLevelAdjustment, revertTemplateFromActor, grantAppliedTemplateSpellLikeAbilities } from "../utils/apply-template.mjs";
+import { promptApplyTemplate, promptDeleteTemplate, repairActorTemplateLevelAdjustment, revertTemplateFromActor, grantAppliedTemplateSpellLikeAbilities, repairAppliedTemplateAbilityChoices } from "../utils/apply-template.mjs";
 import { featureIsOn, featureIsToggleable } from "../helpers/feature-toggles.mjs";
 import { buildClassXpTable, buildHouseRuleInitiativeFormula, evaluateSkillNaturalRoll } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
@@ -191,7 +191,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       try {
         await repairActorTemplateLevelAdjustment(this.actor);
         const granted = await grantAppliedTemplateSpellLikeAbilities(this.actor);
-        if (granted?.length) this.actor.prepareData();
+        const repairedChoices = await repairAppliedTemplateAbilityChoices(this.actor);
+        if (granted?.length || repairedChoices) this.actor.prepareData();
+        const { ensureActorBreathWeapons } = await import("../utils/breath-weapon-sync.mjs");
+        if (await ensureActorBreathWeapons(this.actor)) this.actor.prepareData();
       } catch (err) {
         console.warn("CTS 3.5e SRD | Unable to repair template level adjustment.", err);
       }

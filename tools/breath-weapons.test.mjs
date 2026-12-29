@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { buildWeaponDerived } from "../module/helpers/combat-rules.mjs";
+import { classifyAttackMode, collectAvailableAttacks } from "../module/helpers/combat-resolution.mjs";
+import {
+  breathWeaponItem,
+  breathWeaponRepairPlan,
+  halfDragonBreathSpec,
+  isBreathWeaponItem,
+  parseMonsterBreathWeapons,
+} from "../module/helpers/breath-weapons.mjs";
+
+const green = parseMonsterBreathWeapons({
+  name: "Green Dragon, Adult",
+  type: "Dragon",
+  special_attacks: "Breath weapon (50 ft. cone of corrosive (acid) gas 12d6, DC 25), crush 2d8+12 (DC 25)",
+});
+assert.equal(green.length, 1);
+assert.equal(green[0].damageFormula, "12d6");
+assert.equal(green[0].damageType, "acid");
+assert.equal(green[0].saveDc, 25);
+assert.equal(green[0].shape, "cone");
+assert.equal(green[0].size, 50);
+
+const silver = parseMonsterBreathWeapons({
+  name: "Silver Dragon, Adult",
+  type: "Dragon",
+  special_attacks: "Breath weapon (50 ft. cone of paralyzing gas or 50 ft. cone of cold 12d8, DC 26)",
+});
+assert.equal(silver.length, 2);
+assert.equal(silver[0].effect, "paralysis");
+assert.equal(silver[0].saveAbility, "fort");
+assert.equal(silver[1].damageType, "cold");
+assert.equal(silver[1].saveAbility, "ref");
+
+const hellhound = parseMonsterBreathWeapons({
+  name: "Hellhound",
+  special_attacks: "Breath weapon, fiery bite",
+  full_text: "Breath Weapon (Su): 10-foot cone, once every 2d4 rounds, damage 2d6 fire, Reflex DC 13 half. The save DC is Constitution-based. Fiery Bite (Su): extra fire.",
+});
+assert.equal(hellhound[0].damageFormula, "2d6");
+assert.equal(hellhound[0].saveDc, 13);
+assert.equal(hellhound[0].recharge, "2d4");
+
+const item = breathWeaponItem(green[0]);
+assert.equal(isBreathWeaponItem(item), true);
+assert.equal(item.system.breathWeapon, true);
+assert.equal(classifyAttackMode(item.system).key, "breath");
+
+const derived = buildWeaponDerived(item.system, { itemName: item.name, itemType: "attack", bab: 22, strMod: 11, dexMod: 0, sizeAttack: -2 });
+assert.equal(derived.attackLabel, "Ref DC 25 · 50 ft. cone");
+assert.deepEqual(derived.attackBonuses, [0]);
+assert.equal(derived.damageFormula, "12d6");
+
+const actor = {
+  items: [{ id: "b1", name: "Breath Weapon (Acid)", type: "attack", system: { damageFormula: "", save: { dc: null } } }],
+};
+const plan = breathWeaponRepairPlan(actor, green);
+assert.equal(plan.creates.length, 0);
+assert.equal(plan.updates.length, 1);
+assert.equal(plan.updates[0]["system.damageFormula"], "12d6");
+
+const half = halfDragonBreathSpec({
+  items: [],
+  system: { abilities: { con: { mod: 2 } }, attributes: { hp: { formula: "4d8+8" } }, details: {} },
+});
+assert.equal(half.damageFormula, "6d8");
+assert.equal(half.saveDc, 14);
+
+const collected = collectAvailableAttacks({
+  items: [{ id: "bw", name: item.name, type: "attack", system: { ...item.system, derived } }],
+  system: {},
+});
+assert.equal(collected.some((row) => row.breathWeapon && row.rangeFt === 50), true);
+
+console.log("breath-weapons.test.mjs passed");

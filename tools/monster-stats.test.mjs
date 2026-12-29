@@ -122,6 +122,48 @@ function packed(name) {
   assert.equal(breath.system.damageFormula, "12d4");
   assert.equal(breath.system.damageType, "acid");
   assert.equal(breath.system.save.dc, 23);
+  assert.equal(breath.system.breathWeapon, true);
+}
+
+{
+  const { combatItems } = packed("Green Dragon, Adult");
+  const breath = combatItems.find((item) => item.type === "attack" && /breath weapon/i.test(item.name));
+  assert.ok(breath, combatItems.map((item) => item.name).join(", "));
+  assert.equal(breath.system.damageFormula, "12d6");
+  assert.equal(breath.system.damageType, "acid");
+  assert.equal(breath.system.save.dc, 25);
+}
+
+{
+  const { combatItems } = packed("Blue Dragon, Adult");
+  const breath = combatItems.find((item) => item.type === "attack" && /breath weapon/i.test(item.name));
+  assert.ok(breath);
+  assert.equal(breath.system.damageFormula, "12d8");
+  assert.equal(breath.system.damageType, "electricity");
+  assert.equal(breath.system.save.dc, 25);
+  assert.equal(breath.system.breath.size, 100);
+}
+
+{
+  const { combatItems } = packed("Brass Dragon, Adult");
+  const breaths = combatItems.filter((item) => item.type === "attack" && /breath weapon/i.test(item.name));
+  assert.equal(breaths.length, 2, breaths.map((item) => item.name).join(", "));
+  const sleep = breaths.find((item) => /sleep/i.test(item.name));
+  const fire = breaths.find((item) => /fire/i.test(item.name));
+  assert.ok(sleep);
+  assert.equal(sleep.system.save.ability, "will");
+  assert.ok(fire);
+  assert.equal(fire.system.damageFormula, "6d6");
+  assert.equal(fire.system.save.ability, "ref");
+}
+
+{
+  const { combatItems } = packed("Hellhound");
+  const breath = combatItems.find((item) => item.type === "attack" && /breath weapon/i.test(item.name));
+  assert.ok(breath, combatItems.map((item) => item.name).join(", "));
+  assert.equal(breath.system.damageFormula, "2d6");
+  assert.equal(breath.system.damageType, "fire");
+  assert.equal(breath.system.save.dc, 13);
 }
 
 console.log("monster-stats.test.mjs passed");

@@ -7,7 +7,13 @@
 import { GmToolsApp } from "../apps/gm-tools-app.mjs";
 import { PartyHudApp } from "../apps/party-hud.mjs";
 import { recoverableAmmo, isAmmoItem } from "../helpers/ammo-recovery.mjs";
-import { movementProvokesAoo, threatenedByTokens } from "../helpers/aoo-provoke.mjs";
+import {
+  movementIgnoresAoo,
+  sameToken,
+  threatenedByTokens,
+  tokenPose,
+  tokensLeavingThreat,
+} from "../helpers/aoo-provoke.mjs";
 import { auraAppliesTo, normalizeAura, tokenInAura } from "../helpers/aura-rules.mjs";
 import {
   canPlaceInContainer,
@@ -25,15 +31,35 @@ import { registerChatCardActionHooks } from "./chat-card-actions.mjs";
 
 const FLAG_SCOPE = "cts-dnd-35";
 
-function tokenDistanceFt(a, b) {
-  if (!a || !b || !canvas?.grid) return 999;
-  try {
-    return canvas.grid.measurePath([a.center ?? a, b.center ?? b])?.distance ?? 999;
-  } catch {
-    const dx = (Number(a.x) || 0) - (Number(b.x) || 0);
-    const dy = (Number(a.y) || 0) - (Number(b.y) || 0);
-    return Math.hypot(dx, dy) / (canvas.grid.size || 1) * (canvas.scene?.grid?.distance || 5);
+function escapeHtml(value) {
+  return foundry.utils.escapeHTML(String(value ?? ""));
+}
+
+function userAnswersForAoo(token) {
+  const actor = token?.actor;
+  if (!game.user) return false;
+  if (!actor) return Boolean(game.user.isGM);
+  const playerOwnerActive = [...(game.users ?? [])].some((user) => (
+    !user.isGM && user.active && actor.testUserPermission?.(user, "OWNER")
+  ));
+  if (game.user.isGM) return !playerOwnerActive;
+  return Boolean(actor.testUserPermission?.(game.user, "OWNER"));
+}
+
+async function confirmAoo(moverName, threatenerNames) {
+  const content = `<p>${escapeHtml(moverName)} left a threatened square. ${escapeHtml(threatenerNames)} may make an attack of opportunity.</p>`;
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  if (typeof DialogV2?.confirm === "function") {
+    return Boolean(await DialogV2.confirm({
+      window: { title: "Attack of opportunity" },
+      content,
+      rejectClose: false,
+    }));
   }
+  return Boolean(await Dialog.confirm({
+    title: "Attack of opportunity",
+    content,
+  }));
 }
 
 async function applyDetectionToActorTokens(actor) {
@@ -90,23 +116,40 @@ async function recoverAmmoAfterCombat() {
   }
 }
 
-async function promptAoo(mover, origin) {
+async function promptAooForMove(tokenDoc, movement, operation) {
   if (!game.settings.get("cts-dnd-35", "promptAoo")) return;
-  const tokens = canvas.tokens?.placeables ?? [];
-  const before = threatenedByTokens({ ...mover, x: origin.x, y: origin.y, center: origin }, tokens, (a, b) => tokenDistanceFt(a, b));
-  const after = threatenedByTokens(mover, tokens, (a, b) => tokenDistanceFt(a, b));
-  const afterIds = new Set(after.map((token) => token.id));
-  const leavers = before.filter((token) => !afterIds.has(token.id));
+  if (!tokenDoc || !canvas?.ready) return;
+  if (canvas.scene && tokenDoc.parent?.id && tokenDoc.parent.id !== canvas.scene.id) return;
+  if (movementIgnoresAoo(movement, operation, tokenDoc.actor)) return;
+
+  const origin = movement?.origin;
+  if (!origin) return;
+  const destination = movement?.destination ?? {
+    x: tokenDoc.x,
+    y: tokenDoc.y,
+    width: tokenDoc.width,
+    height: tokenDoc.height,
+  };
+  if (origin.x === destination.x && origin.y === destination.y) return;
+
+  const gridSize = canvas.grid?.size || 100;
+  const gridDistanceFt = Number(canvas.scene?.grid?.distance) || 5;
+  const others = (canvas.tokens?.placeables ?? []).filter((token) => !sameToken(token, tokenDoc));
+  const before = threatenedByTokens(tokenPose(tokenDoc, origin), others, null, { gridSize, gridDistanceFt });
+  const after = threatenedByTokens(tokenPose(tokenDoc, destination), others, null, { gridSize, gridDistanceFt });
+  const leavers = tokensLeavingThreat(before, after).filter((token) => !sameToken(token, tokenDoc));
   if (!leavers.length) return;
-  const names = leavers.map((token) => token.name).join(", ");
-  const go = await Dialog.confirm({
-    title: "Attack of opportunity",
-    content: `<p>${mover.name} left a threatened square. ${names} may make an attack of opportunity.</p>`,
-  });
+
+  const mine = leavers.filter((token) => userAnswersForAoo(token));
+  if (!mine.length) return;
+
+  const names = mine.map((token) => token.name).join(", ");
+  const go = await confirmAoo(tokenDoc.name, names);
   if (!go) return;
-  for (const token of leavers) {
+  for (const token of mine) {
     const weapon = token.actor?.items?.find((item) => item.type === "weapon" && item.system?.equipped !== false);
     if (weapon) await weapon.roll();
+    else ui.notifications?.warn(`${token.name} has no equipped weapon for the attack of opportunity.`);
   }
 }
 
@@ -242,7 +285,7 @@ function injectSidebarButtons() {
 export function registerMissingFeatureSettings() {
   game.settings.register("cts-dnd-35", "promptAoo", {
     name: "Prompt attacks of opportunity",
-    hint: "When a token leaves a threatened square, ask whether threatened creatures take an attack of opportunity.",
+    hint: "When a token leaves an opponent's threatened square, ask that opponent's owner or the GM whether to take an attack of opportunity.",
     scope: "world",
     config: true,
     type: Boolean,
@@ -329,16 +372,10 @@ export function registerMissingFeatureHooks() {
   });
   Hooks.on("deleteCombat", async () => recoverAmmoAfterCombat());
 
-  Hooks.on("preUpdateToken", (token, change) => {
-    if (change.x == null && change.y == null) return;
-    token._ctsMoveOrigin = { x: token.x, y: token.y };
-  });
-  Hooks.on("updateToken", async (token, change) => {
-    if (change.x == null && change.y == null) return;
-    const origin = token._ctsMoveOrigin;
-    if (!origin) return;
-    const placeable = token.object;
-    if (placeable) await promptAoo(placeable, origin);
+  Hooks.on("moveToken", (tokenDoc, movement, operation) => {
+    void promptAooForMove(tokenDoc, movement, operation).catch((err) => {
+      console.warn("CTS 3.5e SRD | Attack of opportunity prompt failed.", err);
+    });
   });
 
   Hooks.on("updateActor", async (actor, changed) => {

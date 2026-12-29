@@ -15,6 +15,11 @@ import {
   resolveTemplateLevelAdjustment,
   templateSkillBonuses,
   templateSpellLikeAbilities,
+  templateAbilityPickCount,
+  templateChosenSpecialAbilities,
+  templateChosenSpellLikeAbilities,
+  templateSpecialAbilities,
+  inferChosenTemplateAbilities,
 } from "../module/helpers/creature-templates.mjs";
 import { SRD_CREATURE_TEMPLATES } from "../module/helpers/srd-templates.mjs";
 import {
@@ -248,7 +253,38 @@ test("Template skill bonuses are listed on apply and kept on the template", () =
     name: "Shadow Creature",
     system: { description: "<p>The creature gains a +6 racial bonus on Move Silently checks.</p>" },
   }).mov, 6);
-  assert.equal(templateSpellLikeAbilities({ name: "Shadow Creature", system: {} }).length, 3);
+  assert.equal(templateSpellLikeAbilities({ name: "Shadow Creature", system: {} }).length, 0);
+  assert.equal(templateSpecialAbilities({ name: "Shadow Creature", system: {} })[0].name, "Shadow Blend");
+  assert.equal(templateAbilityPickCount({ name: "Shadow Creature" }, 1), 1);
+  assert.equal(templateAbilityPickCount({ name: "Shadow Creature" }, 7), 1);
+  assert.equal(templateAbilityPickCount({ name: "Shadow Creature" }, 8), 2);
+  const dumped = {
+    name: "Shadow Creature",
+    system: {
+      spellLike: [
+        { name: "Cause Fear (Shadow Creature)" },
+        { name: "Mirror Image (Shadow Creature)" },
+        { name: "Plane Shift (Shadow Creature)" },
+      ],
+    },
+  };
+  assert.equal(templateSpellLikeAbilities(dumped).length, 0);
+  assert.deepEqual(inferChosenTemplateAbilities(dumped, [
+    { name: "Cause Fear (Shadow Creature)" },
+    { name: "Mirror Image (Shadow Creature)" },
+    { name: "Plane Shift (Shadow Creature)" },
+  ], 1), []);
+  const chosen = {
+    name: "Shadow Creature",
+    system: { chosenSpecialAbilities: ["fast-healing"] },
+  };
+  assert.equal(templateChosenSpecialAbilities(chosen)[0].name, "Shadow Creature Fast Healing 2");
+  assert.equal(templateChosenSpellLikeAbilities(chosen).length, 0);
+  const chosenSpell = {
+    name: "Shadow Creature",
+    system: { chosenSpecialAbilities: ["cause-fear"] },
+  };
+  assert.equal(templateChosenSpellLikeAbilities(chosenSpell)[0].name, "Cause Fear (Shadow Creature)");
 });
 
 test("Compendium search includes template category", () => {

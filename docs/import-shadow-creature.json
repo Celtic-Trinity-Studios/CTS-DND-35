@@ -24,41 +24,22 @@
         "skills": {
           "mov": 6
         },
-        "spellLike": [
-          {
-            "name": "Cause Fear (Shadow Creature)",
-            "spellLevel": 1,
-            "school": "Necromancy",
-            "casterLevel": 5,
-            "castingTime": "1 standard action",
-            "range": "Close (25 ft. + 5 ft./2 levels)",
-            "save": "will",
-            "spellResistance": true,
-            "description": "<p>Spell-like ability. 1/day. Caster level 5th. Save DC is Charisma-based. As cause fear.</p>"
-          },
-          {
-            "name": "Mirror Image (Shadow Creature)",
-            "spellLevel": 2,
-            "school": "Illusion",
-            "casterLevel": 5,
-            "castingTime": "1 standard action",
-            "range": "Personal",
-            "save": "none",
-            "spellResistance": false,
-            "description": "<p>Spell-like ability. 1/day. Caster level 5th. As mirror image.</p>"
-          },
-          {
-            "name": "Plane Shift (Shadow Creature)",
-            "spellLevel": 5,
-            "school": "Conjuration",
-            "casterLevel": 15,
-            "castingTime": "1 standard action",
-            "range": "Touch",
-            "save": "will",
-            "spellResistance": true,
-            "description": "<p>Spell-like ability. 1/day. Caster level 15th. As plane shift, to or from the Plane of Shadow only.</p>"
-          }
-        ],
+        "spellLike": [],
+        "specialAbilityChoices": {
+          "key": "shadow-creature-hd",
+          "label": "Shadow Creature special ability",
+          "hdPerPick": 4,
+          "minPicks": 1,
+          "options": [
+            { "key": "luck", "name": "Shadow Creature Luck Saves", "kind": "feature", "description": "<p>+2 luck bonus on all saving throws. One shadow creature special ability.</p>", "modifiers": { "fort": 2, "ref": 2, "will": 2 } },
+            { "key": "cause-fear", "name": "Cause Fear (Shadow Creature)", "kind": "spell", "spellLevel": 1, "school": "Necromancy", "casterLevel": 5, "castingTime": "1 standard action", "range": "Close (25 ft. + 5 ft./2 levels)", "save": "will", "spellResistance": true, "description": "<p>Spell-like ability. 1/day. Caster level 5th. Save DC is Charisma-based. As cause fear.</p>" },
+            { "key": "dr", "name": "Shadow Creature Damage Reduction", "kind": "feature", "description": "<p>Damage reduction 5/magic. One shadow creature special ability.</p>", "modifiers": { "dr": 5, "drBypass": "magic" } },
+            { "key": "evasion", "name": "Shadow Creature Evasion", "kind": "feature", "description": "<p>Evasion, as the rogue class feature. One shadow creature special ability.</p>" },
+            { "key": "fast-healing", "name": "Shadow Creature Fast Healing 2", "kind": "feature", "description": "<p>Fast healing 2. One shadow creature special ability.</p>" },
+            { "key": "mirror-image", "name": "Mirror Image (Shadow Creature)", "kind": "spell", "spellLevel": 2, "school": "Illusion", "casterLevel": 5, "castingTime": "1 standard action", "range": "Personal", "save": "none", "spellResistance": false, "description": "<p>Spell-like ability. 1/day. Caster level 5th. As mirror image.</p>" },
+            { "key": "plane-shift", "name": "Plane Shift (Shadow Creature)", "kind": "spell", "spellLevel": 5, "school": "Conjuration", "casterLevel": 15, "castingTime": "1 standard action", "range": "Touch", "save": "will", "spellResistance": true, "description": "<p>Spell-like ability. 1/day. Caster level 15th. As plane shift, to or from the Plane of Shadow only.</p>" }
+          ]
+        },
         "energy": {
           "resist": { "cold": 0 }
         },

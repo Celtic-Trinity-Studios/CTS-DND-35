@@ -40,6 +40,23 @@
       </div>
       <div class="flexrow" style="gap:8px;">
         <div class="form-group flex-grow">
+          <label>Save</label>
+          <select name="system.save.ability">
+            <option value="" {{#unless system.save.ability}}selected{{/unless}}>—</option>
+            <option value="ref" {{#if (cts-eq system.save.ability "ref")}}selected{{/if}}>Reflex</option>
+            <option value="fort" {{#if (cts-eq system.save.ability "fort")}}selected{{/if}}>Fortitude</option>
+            <option value="will" {{#if (cts-eq system.save.ability "will")}}selected{{/if}}>Will</option>
+          </select>
+        </div>
+        <div class="form-group flex-grow">
+          <label>Save DC</label>
+          <input type="number" name="system.save.dc" value="{{system.save.dc}}" step="1" />
+        </div>
+      </div>
+      <label class="notes"><input type="checkbox" name="system.save.half" {{#if system.save.half}}checked{{/if}} /> Half damage on a successful save</label>
+      <label class="notes"><input type="checkbox" name="system.breathWeapon" {{#if system.breathWeapon}}checked{{/if}} /> Breath weapon (no attack roll)</label>
+      <div class="flexrow" style="gap:8px;">
+        <div class="form-group flex-grow">
           <label>Attack misc</label>
           <input type="number" name="system.attackMisc" value="{{system.attackMisc}}" step="1" />
         </div>
@@ -63,7 +80,7 @@
           <input type="number" name="system.sizeSteps" value="{{system.sizeSteps}}" step="1" placeholder="0" title="Effective size shift for damage (e.g. +1 Improved Natural Attack, or steps past Colossal)" />
         </div>
       </div>
-      <p class="notes">Uses the same attack pipeline as weapons: BAB, ability, size, enhancement, and condition penalties. Click the name on the Combat tab to roll.</p>
+      <p class="notes">{{#if system.breathWeapon}}Breath weapons roll damage and use the listed save. Click the name on the Combat tab to breathe.{{else}}Uses the same attack pipeline as weapons: BAB, ability, size, enhancement, and condition penalties. Click the name on the Combat tab to roll.{{/if}}</p>
     </div>
   </section>
 </form>

@@ -604,6 +604,18 @@
                 <button type="button" class="cts-btn secondary remove-template" data-uuid="{{tpl.uuid}}">Remove</button>
               </div>
               {{/each}}
+              {{#each templateAbilityChoiceRows as |choice|}}
+              <div class="wizard-template-ability-choice">
+                <strong>{{choice.name}}: {{choice.pickLabel}}</strong>
+                <p class="notes">The template lists every Hit Die option. Choose {{choice.picks}} to start. Extra options are added later as Hit Dice increase.</p>
+                {{#each choice.options as |option|}}
+                <label class="wizard-template-ability-option">
+                  <input type="{{choice.inputType}}" class="template-ability-choice" name="template-ability-{{choice.uuid}}" data-uuid="{{choice.uuid}}" data-key="{{option.key}}" data-template-name="{{choice.name}}" {{#if option.selected}}checked{{/if}} />
+                  {{option.name}}
+                </label>
+                {{/each}}
+              </div>
+              {{/each}}
               <label class="wizard-template-rename-opt">
                 <input type="checkbox" data-prop="templateRename" {{#if templateRename}}checked{{/if}} />
                 Prefix/suffix character name with template

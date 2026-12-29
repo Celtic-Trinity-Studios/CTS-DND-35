@@ -16,7 +16,15 @@ import { recoverableAmmo } from "../module/helpers/ammo-recovery.mjs";
 import { familiarHp, companionHd } from "../module/helpers/companion-rules.mjs";
 import { normalizeAura, tokenInAura } from "../module/helpers/aura-rules.mjs";
 import { detectionFromSenses } from "../module/helpers/detection-modes.mjs";
-import { movementProvokesAoo, threatensSquare } from "../module/helpers/aoo-provoke.mjs";
+import {
+  movementIgnoresAoo,
+  movementProvokesAoo,
+  threatenedByTokens,
+  threatensSquare,
+  tokenPose,
+  tokensLeavingThreat,
+} from "../module/helpers/aoo-provoke.mjs";
+import { tokenDistanceFt } from "../module/helpers/combat-resolution.mjs";
 
 const systemJson = JSON.parse(readFileSync(new URL("../system.json", import.meta.url), "utf8"));
 assert.equal(Boolean(systemJson.documentTypes.Actor.trap), true);
@@ -24,7 +32,7 @@ assert.equal(Boolean(systemJson.documentTypes.Actor.object), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.aura), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.enhancement), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.material), true);
-assert.equal(systemJson.version, "0.34.0");
+assert.equal(systemJson.version, "0.35.0");
 
 const ctx = formulaContextFromActor({
   system: {
@@ -109,3 +117,55 @@ assert.equal(detectionFromSenses({ darkvision: 60 }).visionMode, "darkvision");
 assert.equal(threatensSquare({ attackerReachFt: 5, distanceFt: 5 }), true);
 assert.equal(movementProvokesAoo({ fromThreatened: true, toThreatened: false }), true);
 assert.equal(movementProvokesAoo({ fromThreatened: true, toThreatened: false, isFiveFootStep: true }), false);
+assert.equal(movementProvokesAoo({ fromThreatened: true, toThreatened: false, teleported: true }), false);
+
+function aooActor(reachFt = 5) {
+  return {
+    statuses: { has: () => false },
+    system: {
+      traits: { reachFt },
+      details: { status: { conditions: {} } },
+      attributes: { combat: { flatFooted: false }, aoo: { remaining: 1 } },
+    },
+  };
+}
+
+function aooToken({ id, x, y, disposition, reachFt = 5 }) {
+  return {
+    id,
+    name: id,
+    x,
+    y,
+    document: { id, x, y, width: 1, height: 1, disposition },
+    actor: aooActor(reachFt),
+    disposition,
+  };
+}
+
+const heroStart = aooToken({ id: "hero", x: 100, y: 100, disposition: 1 });
+const heroAfterStep = aooToken({ id: "hero", x: 200, y: 100, disposition: 1 });
+const orc = aooToken({ id: "orc", x: 0, y: 100, disposition: -1 });
+const spreadHero = { ...heroAfterStep, id: undefined };
+assert.equal(tokenDistanceFt(tokenPose(heroStart), tokenPose(orc), 100, 5), 5);
+assert.equal(tokenDistanceFt(tokenPose(heroAfterStep), tokenPose(orc), 100, 5), 10);
+assert.deepEqual(
+  threatenedByTokens(tokenPose(heroStart), [heroStart, orc], null, { gridSize: 100, gridDistanceFt: 5 }).map((token) => token.id),
+  ["orc"],
+);
+assert.deepEqual(
+  threatenedByTokens(spreadHero, [heroAfterStep], null, { gridSize: 100, gridDistanceFt: 5 }).map((token) => token.id),
+  [],
+);
+assert.deepEqual(
+  tokensLeavingThreat(
+    threatenedByTokens(tokenPose(heroStart), [orc], null, { gridSize: 100, gridDistanceFt: 5 }),
+    threatenedByTokens(tokenPose(heroAfterStep), [orc], null, { gridSize: 100, gridDistanceFt: 5 }),
+  ).map((token) => token.id),
+  ["orc"],
+);
+assert.deepEqual(
+  threatenedByTokens(tokenPose(heroAfterStep), [heroAfterStep], null, { gridSize: 100, gridDistanceFt: 5 }),
+  [],
+);
+assert.equal(movementIgnoresAoo({ passed: { waypoints: [{ action: "displace" }] } }), true);
+assert.equal(movementIgnoresAoo({ origin: { x: 0, y: 0 }, destination: { x: 100, y: 0 }, passed: { waypoints: [{ action: "walk" }] } }), false);
