@@ -9,6 +9,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.39.0] — 2026-12-29
+
+- NPC sheets have a Quests tab. Turn on quest giving, then add each quest's title, details, and reward. Players open the quest window from the sheet, the token HUD, or by double-clicking a quest giver who is not also a merchant. Accepting a quest needs a selected player character or an assigned character. The GM marks the quest complete, and Complete and pay hands the listed gold from the NPC to that character.
+
 ## [0.38.0] — 2026-12-29
 
 - House Rules can set item weight from 0% to 100%. Carried load, inventory weights, container capacity, and vehicle cargo use that percentage of each item's listed weight. 100% is the default. Item sheets still show the listed weight.

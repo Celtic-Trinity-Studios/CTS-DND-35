@@ -72,6 +72,23 @@ Void hulls and unusual mounts are import content. Use **Import Data** with `docs
 
 ---
 
+## NPC quest givers
+
+An NPC can post quests with the same kind of window as a merchant shop.
+
+### GM: make an NPC a quest giver
+
+1. Open the NPC sheet and click the **Quests** tab.
+2. Enable **This NPC gives quests**.
+3. Add each quest with a title, the job, and the reward.
+4. If **Complete and pay** should hand over gold, give the NPC enough coin.
+
+### Opening quests
+
+Players can use the quest button on the NPC sheet or the scroll icon on the token HUD. Double-clicking a quest giver who is not also a merchant opens the quest window. Accepting a quest needs a selected player character, or an assigned character. The GM marks the quest complete. Completing it pays the listed gold reward from the NPC to that character.
+
+Open it from a script with `game.ctsdnd35.openQuestBoard(npc)`.
+
 ## NPC merchant shop
 
 The system includes a **built-in shop UI**: buy from an NPC’s inventory and (optionally) sell eligible gear back. You do **not** need the Item Piles module for this workflow.

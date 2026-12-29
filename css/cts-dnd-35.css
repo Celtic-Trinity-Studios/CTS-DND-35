@@ -5107,6 +5107,74 @@ select.cts-actor-group-filter {
   overflow-y: auto;
 }
 
+/* --- Quest giver --- */
+.cts-dnd-35.quest-app .window-content {
+  overflow-y: auto;
+}
+
+.cts-quest-app-inner,
+.cts-quest-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: #e7dcc0;
+}
+
+.cts-quest-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cts-quest-card {
+  border: 1px solid #6c5a2f;
+  border-radius: 8px;
+  padding: 10px;
+  background: rgba(20, 26, 44, 0.55);
+}
+
+.cts-quest-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.cts-quest-card h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.cts-quest-status {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cts-quest-card--completed {
+  opacity: 0.72;
+}
+
+.cts-quest-actions,
+.cts-quest-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cts-quest-edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.cts-quest-edit input,
+.cts-quest-edit textarea,
+.cts-quest-edit select {
+  width: 100%;
+}
+
 .cts-merchant-panel {
   display: flex;
   flex-direction: column;

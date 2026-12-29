@@ -350,6 +350,10 @@ export class CTSDND35Actor extends Actor {
         buyMultiplier: 1,
         sellMultiplier: 0.5,
       };
+      systemData.questGiver ??= {
+        enabled: false,
+        quests: [],
+      };
     }
   }
 

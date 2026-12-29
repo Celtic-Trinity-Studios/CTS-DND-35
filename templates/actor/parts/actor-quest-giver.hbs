@@ -1,0 +1,53 @@
+<div class="cts-quest-panel">
+  <section class="cts-merchant-block cts-panel-block">
+    <div class="cts-merchant-block-head">
+      <h3><i class="fas fa-scroll"></i> {{localize "CTSDND35.QuestBoard"}}</h3>
+      {{#if system.questGiver.enabled}}
+      <button type="button" class="cts-btn cts-open-quest-board">
+        <i class="fas fa-scroll"></i> {{localize "CTSDND35.QuestOpen"}}
+      </button>
+      {{/if}}
+    </div>
+    <div class="cts-line cts-merchant-check-row">
+      <label class="cts-checkbox-label">
+        <input type="checkbox" name="system.questGiver.enabled" {{#if system.questGiver.enabled}}checked{{/if}} />
+        <span>{{localize "CTSDND35.QuestEnable"}}</span>
+      </label>
+    </div>
+    <p class="cts-hint-block">{{localize "CTSDND35.QuestHint"}}</p>
+  </section>
+
+  {{#each system.questGiver.quests}}
+  <section class="cts-merchant-block cts-panel-block cts-quest-edit">
+    <label>{{localize "CTSDND35.QuestTitle"}}
+      <input type="text" name="system.questGiver.quests.{{@index}}.title" value="{{this.title}}" />
+    </label>
+    <input type="hidden" name="system.questGiver.quests.{{@index}}.id" value="{{this.id}}" />
+    <label>{{localize "CTSDND35.QuestSummary"}}
+      <input type="text" name="system.questGiver.quests.{{@index}}.summary" value="{{this.summary}}" />
+    </label>
+    <label>{{localize "CTSDND35.QuestDetails"}}
+      <textarea name="system.questGiver.quests.{{@index}}.details" rows="3">{{this.details}}</textarea>
+    </label>
+    <div class="cts-quest-edit-row">
+      <label>{{localize "CTSDND35.QuestRewardGp"}}
+        <input type="number" min="0" step="1" name="system.questGiver.quests.{{@index}}.rewardGp" value="{{this.rewardGp}}" />
+      </label>
+      <label>{{localize "CTSDND35.QuestReward"}}
+        <input type="text" name="system.questGiver.quests.{{@index}}.rewardText" value="{{this.rewardText}}" />
+      </label>
+      <label>{{localize "CTSDND35.QuestStatusLabel"}}
+        <select name="system.questGiver.quests.{{@index}}.status">
+          <option value="available" {{#if (cts-eq this.status "available")}}selected{{/if}}>{{localize "CTSDND35.QuestStatus.available"}}</option>
+          <option value="accepted" {{#if (cts-eq this.status "accepted")}}selected{{/if}}>{{localize "CTSDND35.QuestStatus.accepted"}}</option>
+          <option value="completed" {{#if (cts-eq this.status "completed")}}selected{{/if}}>{{localize "CTSDND35.QuestStatus.completed"}}</option>
+        </select>
+      </label>
+    </div>
+    <input type="hidden" name="system.questGiver.quests.{{@index}}.acceptedBy" value="{{this.acceptedBy}}" />
+    <button type="button" class="cts-btn secondary cts-quest-remove" data-quest-index="{{@index}}">{{localize "CTSDND35.QuestRemove"}}</button>
+  </section>
+  {{/each}}
+
+  <button type="button" class="cts-btn cts-quest-add">{{localize "CTSDND35.QuestAdd"}}</button>
+</div>

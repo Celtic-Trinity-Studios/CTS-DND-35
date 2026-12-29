@@ -3,6 +3,7 @@
     <a class="item active" data-tab="character"><i class="fas fa-user-shield"></i> Character</a>
     <a class="item" data-tab="trade"><i class="fas fa-coins"></i> Trade &amp; Factions</a>
     <a class="item" data-tab="merchant"><i class="fas fa-store"></i> Merchant</a>
+    <a class="item" data-tab="quests"><i class="fas fa-scroll"></i> Quests</a>
   </nav>
 
   <section class="cts-npc-root-body">
@@ -94,6 +95,9 @@
         {{/if}}
         {{#if system.merchant.enabled}}
         <button type="button" class="cts-btn cts-open-merchant-shop" title="{{localize "CTSDND35.MerchantOpenShop"}}"><i class="fas fa-store"></i> {{localize "CTSDND35.MerchantShop"}}</button>
+        {{/if}}
+        {{#if system.questGiver.enabled}}
+        <button type="button" class="cts-btn cts-open-quest-board" title="{{localize "CTSDND35.QuestOpen"}}"><i class="fas fa-scroll"></i> {{localize "CTSDND35.QuestBoard"}}</button>
         {{/if}}
       </div>
       {{#if activeConditions.length}}
@@ -253,6 +257,10 @@
 
     <div class="tab cts-npc-root-pane cts-npc-root-pane--merchant" data-group="root" data-tab="merchant">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-merchant.hbs"}}
+    </div>
+
+    <div class="tab cts-npc-root-pane cts-npc-root-pane--quests" data-group="root" data-tab="quests">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-quest-giver.hbs"}}
     </div>
   </section>
 </form>

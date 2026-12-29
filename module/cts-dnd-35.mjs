@@ -24,6 +24,8 @@ import { registerActorSrdFolderHooks } from "./hooks/actor-srd-folder.mjs";
 import { registerActorPartyFolderHooks } from "./hooks/actor-party-folder.mjs";
 import { registerMerchantSockets } from "./hooks/merchant-socket.mjs";
 import { registerMerchantHooks } from "./hooks/merchant.mjs";
+import { registerQuestSockets } from "./hooks/quest-socket.mjs";
+import { registerQuestHooks } from "./hooks/quest.mjs";
 import { registerCombatSockets } from "./hooks/combat-socket.mjs";
 import { registerLootSockets } from "./hooks/loot-socket.mjs";
 import { registerLootHooks } from "./hooks/loot.mjs";
@@ -66,6 +68,7 @@ import { CombatXpDialog } from "./apps/combat-xp-dialog.mjs";
 import { RestDialog, applyActorRest } from "./apps/rest-dialog.mjs";
 import { LootApp } from "./apps/loot-app.mjs";
 import { MerchantApp } from "./apps/merchant-app.mjs";
+import { QuestApp } from "./apps/quest-app.mjs";
 import { CTSDND35HelpApp } from "./apps/help-app.mjs";
 import { CTSDND35HelpMenuApp } from "./apps/help-menu-app.mjs";
 import {
@@ -236,6 +239,7 @@ Hooks.once("init", function () {
     computeGearPricePercentTotal,
     adjustedGearPrice,
     openMerchantShop: (merchant, buyer) => MerchantApp.open(merchant, buyer),
+    openQuestBoard: (giver, adventurer) => QuestApp.open(giver, adventurer),
     openLoot: (source, looter) => LootApp.open(source, looter),
     openCombatWindow: (options) => CombatWindow.open(options),
     openSpellcastingWindow: (options) => SpellcastingWindow.open(options),
@@ -287,6 +291,7 @@ Hooks.once("init", function () {
   };
 
   registerMerchantSockets();
+  registerQuestSockets();
   registerCombatSockets();
   registerLootSockets();
   registerTokenLightSockets();
@@ -809,6 +814,7 @@ Hooks.once("init", function () {
 
   registerLootHooks();
   registerMerchantHooks();
+  registerQuestHooks();
   registerSceneLighting();
   registerTokenLightHooks();
   registerMountVehicleHooks();

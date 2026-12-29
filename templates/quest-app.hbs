@@ -1,0 +1,37 @@
+<div class="cts-quest-app-inner">
+  {{#if invalid}}
+  <p class="notification warning">{{localize "CTSDND35.QuestErrorInvalid"}}</p>
+  {{else}}
+  <header class="cts-quest-header">
+    <div><strong>{{giverName}}</strong></div>
+    <div>{{localize "CTSDND35.QuestAdventurer"}}: {{adventurerName}}</div>
+  </header>
+  <div class="cts-quest-list">
+    {{#each quests}}
+    <article class="cts-quest-card cts-quest-card--{{this.status}}">
+      <header>
+        <h3>{{this.title}}</h3>
+        <span class="cts-quest-status">{{this.statusLabel}}</span>
+      </header>
+      {{#if this.summary}}<p class="cts-quest-summary">{{this.summary}}</p>{{/if}}
+      {{#if this.details}}<p class="cts-quest-details">{{this.details}}</p>{{/if}}
+      <p class="cts-quest-reward"><strong>{{localize "CTSDND35.QuestReward"}}:</strong> {{this.rewardLabel}}</p>
+      {{#if this.acceptedBy}}<p class="cts-quest-accepted">{{localize "CTSDND35.QuestAcceptedBy"}}: {{this.acceptedBy}}</p>{{/if}}
+      <div class="cts-quest-actions">
+        {{#if this.canAccept}}
+        <button type="button" data-quest-action="accept" data-quest-id="{{this.id}}">{{localize "CTSDND35.QuestAccept"}}</button>
+        {{/if}}
+        {{#if this.canComplete}}
+        <button type="button" data-quest-action="complete" data-quest-id="{{this.id}}">{{localize "CTSDND35.QuestComplete"}}</button>
+        {{/if}}
+        {{#if this.canReopen}}
+        <button type="button" data-quest-action="reopen" data-quest-id="{{this.id}}">{{localize "CTSDND35.QuestReopen"}}</button>
+        {{/if}}
+      </div>
+    </article>
+    {{else}}
+    <p>{{localize "CTSDND35.QuestEmpty"}}</p>
+    {{/each}}
+  </div>
+  {{/if}}
+</div>

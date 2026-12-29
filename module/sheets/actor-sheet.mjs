@@ -30,6 +30,8 @@ import { RestDialog } from "../apps/rest-dialog.mjs";
 import { PdfImportDialog } from "../apps/pdf-import-dialog.mjs";
 import { LootApp } from "../apps/loot-app.mjs";
 import { MerchantApp, resolveDefaultMerchantBuyer } from "../apps/merchant-app.mjs";
+import { QuestApp } from "../apps/quest-app.mjs";
+import { normalizeQuestList } from "../utils/quest-giver.mjs";
 import { CompendiumSearchApp } from "../apps/compendium-search-app.mjs";
 import { openSkillReference } from "../helpers/skill-reference.mjs";
 import { buildClassTabEntries, formatClassLevelSummary } from "../helpers/class-tabs.mjs";
@@ -242,6 +244,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         buyMultiplier: 1,
         sellMultiplier: 0.5,
       };
+      context.system.questGiver ??= { enabled: false, quests: [] };
+      context.system.questGiver.quests = normalizeQuestList(context.system.questGiver.quests);
     }
 
     // Add system config
@@ -843,6 +847,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     }
     if (updateData.system?.details) this._normalizeRaceTradeSubmitData(updateData.system.details);
     if (updateData.system?.merchant) this._normalizeMerchantSubmitData(updateData.system.merchant);
+    if (updateData.system?.questGiver) this._normalizeQuestGiverSubmitData(updateData.system.questGiver);
     this._normalizeIndexedArrays(updateData.system?.attributes);
     return super._updateObject(event, updateData);
   }
@@ -876,6 +881,12 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const n = Number(merchant.sellMultiplier);
       merchant.sellMultiplier = Number.isFinite(n) ? Math.max(0, n) : 0.5;
     }
+  }
+
+  _normalizeQuestGiverSubmitData(questGiver) {
+    if (!questGiver || typeof questGiver !== "object") return;
+    questGiver.enabled = questGiver.enabled === true || questGiver.enabled === "true";
+    questGiver.quests = normalizeQuestList(questGiver.quests);
   }
 
   /** Buyer for shop UI: controlled token character, assigned character, or first owned PC. */
@@ -1066,6 +1077,40 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         return;
       }
       MerchantApp.open(this.actor, buyer);
+    });
+
+    html.find(".cts-open-quest-board").click((ev) => {
+      ev.preventDefault();
+      if (this.actor.type !== "npc") return;
+      QuestApp.open(this.actor);
+    });
+
+    html.find(".cts-quest-add").click(async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable || this.actor.type !== "npc") return;
+      const quests = normalizeQuestList(this.actor.system?.questGiver?.quests);
+      quests.push({
+        id: foundry.utils.randomID(),
+        title: "New quest",
+        summary: "",
+        details: "",
+        rewardGp: 0,
+        rewardText: "",
+        status: "available",
+        acceptedBy: "",
+      });
+      await this.actor.update({
+        "system.questGiver.enabled": true,
+        "system.questGiver.quests": quests,
+      });
+    });
+
+    html.find(".cts-quest-remove").click(async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable || this.actor.type !== "npc") return;
+      const index = Number(ev.currentTarget.dataset.questIndex);
+      const quests = normalizeQuestList(this.actor.system?.questGiver?.quests).filter((_, i) => i !== index);
+      await this.actor.update({ "system.questGiver.quests": quests });
     });
 
     const primaryTab = this._tabs?.[0];
