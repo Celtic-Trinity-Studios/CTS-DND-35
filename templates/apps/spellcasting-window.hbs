@@ -250,8 +250,8 @@
                   <i class="fas fa-crosshairs"></i>
                 </button>
                 {{/if}}
-                <button type="button" class="cts-btn cts-sw-cast" data-spell-id="{{this.id}}" {{#unless ../../canCast}}disabled{{/unless}} title="Cast {{this.name}}">
-                  <i class="fas fa-wand-sparkles"></i> Cast
+                <button type="button" class="cts-btn cts-sw-cast" data-spell-id="{{this.id}}" {{#unless ../../canCast}}disabled{{/unless}} title="{{#if this.isBreathWeapon}}Use {{this.name}}{{else}}Cast {{this.name}}{{/if}}">
+                  <i class="fas {{#if this.isBreathWeapon}}fa-wind{{else}}fa-wand-sparkles{{/if}}"></i> {{#if this.castLabel}}{{this.castLabel}}{{else}}Cast{{/if}}
                 </button>
               </div>
             </div>

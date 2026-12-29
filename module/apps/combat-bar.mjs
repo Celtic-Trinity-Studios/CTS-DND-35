@@ -82,6 +82,7 @@ function _actorHasSpells(actor) {
   if (!actor) return false;
   for (const item of actor.items ?? []) {
     if (item.type === "spell") return true;
+    if (item.type === "attack" && (item.system?.breathWeapon === true || /breath weapon/i.test(String(item.name || "")))) return true;
   }
   const spells = actor.system?.spells;
   if (spells && typeof spells === "object") {

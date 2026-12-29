@@ -1199,6 +1199,7 @@ export function resolveSpellAutomation(spell, casterLevel = 1, { extended = fals
     durationRounds,
     durationLabel,
     notes: Array.isArray(spec.notes) ? [...spec.notes] : [],
+    hitsAllies: spec.hitsAllies === true,
   };
 }
 
@@ -1416,6 +1417,7 @@ export function creatureIsPartySide(creature = {}) {
  * @returns {boolean}
  */
 export function spellSkipsPartyDebuff(plan) {
+  if (plan?.hitsAllies) return false;
   if (!plan || plan.isHarmless || !plan.isHostile) return false;
   if (plan.damage?.formula) return false;
   if (plan.heal?.formula) return false;

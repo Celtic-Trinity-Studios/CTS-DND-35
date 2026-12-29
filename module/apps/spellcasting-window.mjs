@@ -61,6 +61,9 @@ import {
   promptInfusionGearChoice,
 } from "../hooks/infusion-cast.mjs";
 import { grantArtificerInfusions } from "../helpers/artificer-infusions.mjs";
+import { breathWeaponSpellProxy, isBreathWeaponItem } from "../helpers/breath-weapons.mjs";
+import { castBreathWeapon } from "../hooks/breath-weapon-cast.mjs";
+import { ensureActorBreathWeapons } from "../utils/breath-weapon-sync.mjs";
 import { resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
 import {
   buildWarlockCastEntries,
@@ -383,11 +386,16 @@ export class SpellcastingWindow extends BaseApplication {
   async getData(options = {}) {
     const context = await super.getData(options);
     const caster = await this._getCasterActor();
-    if (caster?.isOwner) {
+    if (caster?.isOwner || game.user?.isGM) {
       try {
         await grantArtificerInfusions(caster);
       } catch (err) {
         console.warn("CTS 3.5e SRD | Could not refresh artificer infusions.", err);
+      }
+      try {
+        await ensureActorBreathWeapons(caster);
+      } catch (err) {
+        console.warn("CTS 3.5e SRD | Could not refresh breath weapons.", err);
       }
     }
     const casterToken = this._getCasterToken();
@@ -568,7 +576,11 @@ export class SpellcastingWindow extends BaseApplication {
     const listedOwned = hideOwnedBlast
       ? ownedSpells.filter((spell) => !isWarlockBlastName(spell))
       : ownedSpells;
-    const allSpells = [...listedOwned, ...domainSpells, ...warlockBlastEntries]
+    const breathEntries = [...(caster.items ?? [])]
+      .filter((item) => isBreathWeaponItem(item))
+      .map((item) => breathWeaponSpellProxy(item))
+      .filter(Boolean);
+    const allSpells = [...breathEntries, ...listedOwned, ...domainSpells, ...warlockBlastEntries]
       .sort((a, b) => {
         const la = Number(a.system?.spellLevel) || 0;
         const lb = Number(b.system?.spellLevel) || 0;
@@ -585,7 +597,7 @@ export class SpellcastingWindow extends BaseApplication {
       const sys = spell.system || {};
       const derived = sys.derived || {};
       const level = Math.max(0, Math.floor(Number(sys.spellLevel) || 0));
-      levelsPresent.add(level);
+      if (!spell._breathWeapon) levelsPresent.add(level);
 
       const schoolRaw = String(sys.school || "").trim();
       const schoolLabel = CTSDND35.spellSchools[schoolRaw.toLowerCase()] || schoolRaw;
@@ -613,7 +625,10 @@ export class SpellcastingWindow extends BaseApplication {
       const spontRemaining = spontSlot ? Math.max(0, Number(spontSlot.remaining) || 0) : null;
       const spontTotal = spontSlot ? Math.max(0, Number(spontSlot.total) || 0) : null;
 
-      const castable = isPrepared
+      const isBreath = Boolean(spell._breathWeapon);
+      const castable = isBreath
+        ? true
+        : isPrepared
         ? preparedCount > 0
         : isInvocation
           ? true
@@ -621,7 +636,7 @@ export class SpellcastingWindow extends BaseApplication {
             ? spontRemaining > 0
             : true;
 
-      if (levelFilter !== "all" && String(level) !== levelFilter) continue;
+      if (!isBreath && levelFilter !== "all" && String(level) !== levelFilter) continue;
       if (onlyCastable && !castable) continue;
       if (searchQ) {
         const displayName = isWarlockBlastName(spell) || spell.id === ELDRITCH_BLAST_ATTACK_ID || spell.id === HEALING_BLAST_ATTACK_ID
@@ -659,8 +674,10 @@ export class SpellcastingWindow extends BaseApplication {
         level,
         slotLevel,
         school: schoolLabel,
-        className: isDomain ? `${spell._domain.domainName} Domain` : (derived.className || ""),
-        showClass: isDomain || (summary.length > 1 && Boolean(derived.className)),
+        className: isBreath ? "Breath Weapon" : isDomain ? `${spell._domain.domainName} Domain` : (derived.className || ""),
+        showClass: isBreath || isDomain || (summary.length > 1 && Boolean(derived.className)),
+        isBreathWeapon: isBreath,
+        castLabel: isBreath ? "Breathe" : "Cast",
         isDomain,
         castingTime: String(sys.castingTime || persistence.headers["casting time"] || "").trim(),
         rangeLabel: parsedRange.label || rangeRaw,
@@ -703,6 +720,20 @@ export class SpellcastingWindow extends BaseApplication {
         label: level === 0 ? "Cantrips / Orisons (0)" : `Level ${level}`,
         spells,
       }));
+    const breathGroupSpells = (groupsMap.get(0) || []).filter((spell) => spell.isBreathWeapon);
+    if (breathGroupSpells.length) {
+      const zeroGroup = spellGroups.find((group) => group.level === 0);
+      if (zeroGroup) zeroGroup.spells = zeroGroup.spells.filter((spell) => !spell.isBreathWeapon);
+      spellGroups.unshift({
+        level: "breath",
+        label: "Breath Weapons",
+        spells: breathGroupSpells,
+      });
+      if (zeroGroup && !zeroGroup.spells.length) {
+        const idx = spellGroups.indexOf(zeroGroup);
+        if (idx >= 0) spellGroups.splice(idx, 1);
+      }
+    }
 
     const levelTabs = [
       { key: "all", label: "All", active: levelFilter === "all" },
@@ -1167,6 +1198,10 @@ export class SpellcastingWindow extends BaseApplication {
       }
       const spell = await this._resolveCastSpell(caster, spellId);
       if (!spell) return;
+      if (spell._breathWeapon || isBreathWeaponItem(spell)) {
+        await this._castBreathWeapon(caster, spell._breathWeapon ? spell.sourceItem || spell : spell);
+        return;
+      }
       const blastKind = warlockSpellCastKind(spell, caster);
       if (blastKind) {
         await this._castWarlockBlast(caster, spell, blastKind);
@@ -1546,6 +1581,39 @@ export class SpellcastingWindow extends BaseApplication {
     };
   }
 
+  async _castBreathWeapon(caster, item) {
+    const casterToken = this._getCasterToken();
+    const targetToken = this._getTargetToken();
+    const activeSquare = this.targetSquare && canvas?.scene?.id === this.targetSquare.sceneId
+      ? this.targetSquare
+      : null;
+    const result = await castBreathWeapon({
+      caster,
+      casterToken,
+      item,
+      targetToken,
+      targetSquare: activeSquare,
+      pickArea: (opts) => this._pickWithMinimize(opts),
+    });
+    if (!result.ok) return;
+    const casterName = casterToken?.name || caster.name;
+    this._pushHistory({
+      id: foundry.utils.randomID(),
+      title: item.name,
+      targetName: result.areaLabel || "Area",
+      outcomeClass: "hit",
+      outcomeLabel: "BREATH",
+      summary: `<span>${_escapeHtml(result.areaLabel || item.name)}</span>`,
+      notesText: (result.notes || []).join(" · "),
+    });
+    const rendered = (result.lines || []).map((line) => (/^<(div|ul|button)\b/i.test(String(line).trim()) ? line : `<p>${line}</p>`)).join("");
+    await this._postChat(caster, casterToken, {
+      flavor: `${_escapeHtml(casterName)} uses ${_escapeHtml(item.name)}`,
+      content: `<div class="cts-dnd-35 chat-card"><h3>${_escapeHtml(item.name)}</h3>${rendered}</div>`,
+      rolls: result.rolls || [],
+    });
+  }
+
   async _castWarlockBlast(caster, spell, kind) {
     const casterToken = this._getCasterToken();
     const targetToken = this._getTargetToken();
@@ -1590,6 +1658,7 @@ export class SpellcastingWindow extends BaseApplication {
       return buildWarlockCastEntries(caster).find((entry) => entry.id === spellId) || null;
     }
     const owned = caster?.items?.get(spellId);
+    if (owned && isBreathWeaponItem(owned)) return breathWeaponSpellProxy(owned);
     if (owned) return owned;
     const parsed = parseDomainSpellEntryId(spellId);
     if (!parsed || !caster) return null;

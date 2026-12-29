@@ -961,8 +961,23 @@ export class CombatWindow extends BaseApplication {
       const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker));
       const rawAttack = attacks.find((a) => a.id === attackId);
       if (!rawAttack) return;
-      if (rawAttack.breathWeapon && rawAttack.item?.roll) {
-        await rawAttack.item.roll();
+      if (rawAttack.breathWeapon && rawAttack.item) {
+        const { castBreathWeapon } = await import("../hooks/breath-weapon-cast.mjs");
+        const result = await castBreathWeapon({
+          caster: attacker,
+          casterToken: this._getAttackerToken(),
+          item: rawAttack.item,
+          targetToken: this._getTargetToken(),
+        });
+        if (result.ok) {
+          const rendered = (result.lines || []).map((line) => (/^<(div|ul|button)\b/i.test(String(line).trim()) ? line : `<p>${line}</p>`)).join("");
+          const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
+          await ChatMessageDoc.create({
+            speaker: ChatMessageDoc.getSpeaker({ actor: attacker, token: this._getAttackerToken()?.document }),
+            rolls: result.rolls || [],
+            content: `<div class="cts-dnd-35 chat-card"><h3>${foundry.utils.escapeHTML(rawAttack.item.name)}</h3>${rendered}</div>`,
+          });
+        }
         return;
       }
 

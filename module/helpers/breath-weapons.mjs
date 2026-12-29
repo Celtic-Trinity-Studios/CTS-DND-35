@@ -348,6 +348,123 @@ export function isBreathWeaponItem(item) {
   return item.type === "attack" && /breath weapon/i.test(String(item.name || ""));
 }
 
+const BREATH_GAS_CONDITIONS = {
+  sleep: ["unconscious"],
+  paralysis: ["paralyzed"],
+  slow: ["slowed"],
+  petrify: ["petrified"],
+};
+
+/** Area descriptor in the same shape the spellcasting window uses for cones and lines. */
+export function breathWeaponArea(item) {
+  const shape = String(item?.system?.breath?.shape || "").trim().toLowerCase();
+  const size = Math.max(0, Math.floor(Number(item?.system?.breath?.size || item?.system?.range) || 0));
+  if (!shape || !size) return null;
+  if (shape === "cone") {
+    return {
+      shape: "cone",
+      lengthFt: size,
+      angleDeg: 90,
+      centeredOnCaster: true,
+      fromCaster: true,
+      needsDirection: true,
+      label: `${size}-ft cone`,
+    };
+  }
+  if (shape === "line") {
+    return {
+      shape: "line",
+      lengthFt: size,
+      widthFt: 5,
+      centeredOnCaster: true,
+      fromCaster: true,
+      needsDirection: true,
+      label: `${size}-ft line`,
+    };
+  }
+  if (shape === "cloud" || shape === "cube") {
+    const radiusFt = shape === "cube" ? Math.max(5, Math.ceil(size / 2)) : Math.max(5, size);
+    return {
+      shape: "circle",
+      radiusFt,
+      centeredOnCaster: false,
+      fromCaster: false,
+      needsDirection: false,
+      label: `${size}-ft ${shape}`,
+    };
+  }
+  return null;
+}
+
+/**
+ * Spell-like view of a breath weapon so the cast screen can place its area
+ * and apply damage, saves, and gas effects the same way Fireball does.
+ */
+export function breathWeaponSpellProxy(item) {
+  if (!isBreathWeaponItem(item)) return null;
+  const sys = item.system || {};
+  const saveAbility = String(sys.save?.ability || "ref").toLowerCase();
+  const saveKey = saveAbility.startsWith("fort") ? "fort" : saveAbility.startsWith("will") ? "will" : "ref";
+  const saveDc = sys.save?.dc != null && sys.save?.dc !== "" ? Math.floor(Number(sys.save.dc)) : null;
+  const half = sys.save?.half === true || sys.save?.half === "true";
+  const formula = String(sys.derived?.damageFormula || sys.damageFormula || "").trim();
+  const damageType = String(sys.damageType || sys.derived?.damageType || "").trim().toLowerCase();
+  const effect = String(sys.breath?.effect || "").trim().toLowerCase();
+  const area = breathWeaponArea(item);
+  const conditions = BREATH_GAS_CONDITIONS[effect] || [];
+  const notes = [];
+  if (effect === "weakening") notes.push("Failed save: Strength damage equal to the dragon's age category.");
+  if (effect === "repulsion") notes.push("Failed save: cannot approach the dragon.");
+  const automation = {
+    hostile: true,
+    hitsAllies: true,
+    notes,
+  };
+  if (formula && formula !== "0") {
+    automation.damage = { formula, damageType, halfOnSave: half };
+  }
+  if (conditions.length) automation.conditions = conditions;
+  const areaText = area?.label || "";
+  const saveName = saveKey === "fort" ? "Fortitude" : saveKey === "will" ? "Will" : "Reflex";
+  const description = [
+    `<p><strong>Area:</strong> ${areaText || "Breath weapon"}</p>`,
+    `<p><strong>Saving Throw:</strong> ${saveName}${half ? " half" : " negates"}</p>`,
+    formula ? `<p>${formula}${damageType ? ` ${damageType}` : ""} damage.</p>` : "",
+    typeof sys.description === "object" ? String(sys.description?.value || "") : String(sys.description || ""),
+  ].join("");
+  return {
+    id: item.id || item._id,
+    name: item.name,
+    img: item.img || "icons/svg/fire.svg",
+    type: "spell",
+    _breathWeapon: true,
+    sourceItem: item,
+    system: {
+      description,
+      spellLevel: 0,
+      school: "Breath",
+      casterClass: "Breath Weapon",
+      range: { value: "" },
+      area: areaText,
+      save: { ability: saveKey, dc: saveDc, half },
+      spellResistance: false,
+      damageFormula: formula,
+      damageType,
+      breathWeapon: true,
+      breath: sys.breath || {},
+      automation,
+      derived: {
+        dc: saveDc,
+        saveAbility: saveKey,
+        halfOnSave: half,
+        casterLevel: 0,
+        preparation: "breath",
+        className: "Breath Weapon",
+      },
+    },
+  };
+}
+
 export function breathWeaponLabel(item) {
   const save = item?.system?.save || {};
   const ability = String(save.ability || "ref").toLowerCase();

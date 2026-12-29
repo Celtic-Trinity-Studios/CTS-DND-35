@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { buildWeaponDerived } from "../module/helpers/combat-rules.mjs";
 import { classifyAttackMode, collectAvailableAttacks } from "../module/helpers/combat-resolution.mjs";
 import {
+  breathWeaponArea,
   breathWeaponItem,
   breathWeaponRepairPlan,
+  breathWeaponSpellProxy,
   halfDragonBreathSpec,
   isBreathWeaponItem,
   parseMonsterBreathWeapons,
 } from "../module/helpers/breath-weapons.mjs";
+import { resolveSpellAutomation, spellSkipsPartyDebuff } from "../module/helpers/spell-automation.mjs";
 
 const green = parseMonsterBreathWeapons({
   name: "Green Dragon, Adult",
@@ -71,5 +74,53 @@ const collected = collectAvailableAttacks({
   system: {},
 });
 assert.equal(collected.some((row) => row.breathWeapon && row.rangeFt === 50), true);
+
+const coneArea = breathWeaponArea(item);
+assert.equal(coneArea.shape, "cone");
+assert.equal(coneArea.lengthFt, 50);
+assert.equal(coneArea.fromCaster, true);
+assert.equal(coneArea.needsDirection, true);
+
+const proxy = breathWeaponSpellProxy({ id: "bw", ...item });
+assert.equal(proxy._breathWeapon, true);
+assert.equal(proxy.system.derived.dc, 25);
+assert.equal(proxy.system.automation.damage.formula, "12d6");
+assert.equal(proxy.system.automation.hitsAllies, true);
+const automation = resolveSpellAutomation(proxy, 1);
+assert.equal(automation.damage.formula, "12d6");
+assert.equal(automation.damage.damageType, "acid");
+assert.equal(automation.save.ability, "ref");
+assert.equal(automation.save.half, true);
+assert.equal(spellSkipsPartyDebuff(automation), false);
+
+const lineItem = breathWeaponItem({
+  name: "Breath Weapon",
+  shape: "line",
+  size: 100,
+  damageFormula: "12d8",
+  damageType: "electricity",
+  saveAbility: "ref",
+  saveDc: 25,
+  saveHalf: true,
+});
+assert.equal(breathWeaponArea(lineItem).shape, "line");
+assert.equal(breathWeaponArea(lineItem).lengthFt, 100);
+
+const gasItem = breathWeaponItem({
+  name: "Breath Weapon (Paralysis)",
+  shape: "cone",
+  size: 50,
+  damageFormula: "",
+  saveAbility: "fort",
+  saveDc: 26,
+  saveHalf: false,
+  effect: "paralysis",
+});
+const gasProxy = breathWeaponSpellProxy({ id: "gas", ...gasItem });
+const gasPlan = resolveSpellAutomation(gasProxy, 1);
+assert.deepEqual(gasPlan.conditions, ["paralyzed"]);
+assert.equal(gasPlan.save.ability, "fort");
+assert.equal(gasPlan.save.negates, true);
+assert.equal(spellSkipsPartyDebuff(gasPlan), false);
 
 console.log("breath-weapons.test.mjs passed");

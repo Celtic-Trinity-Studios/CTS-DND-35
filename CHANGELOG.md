@@ -9,6 +9,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.36.0] — 2026-12-29
+
+- Breath weapons are used from the Cast screen. Breathe aims the cone or line outward from the creature, then every creature in that area is hit automatically, the same way Fireball hits its area. Each target rolls the listed save, and a successful save halves energy damage. Character and NPC sheets have a Cast button, and the combat bar Cast button stays available for a creature that has a breath weapon. A half-dragon breath with no shape yet asks for a 30-ft cone or a 60-ft line.
+
 ## [0.35.0] — 2026-12-28
 
 - Breath weapons on dragons, other monsters, and half-dragons are usable attacks. The Combat window shows Breathe, rolls the listed damage, and uses the listed save. Targeted tokens roll that save, and energy resistance applies. Opening the sheet adds a missing breath weapon or fills in a blank damage or DC. Applying Half-Dragon adds the breath weapon. Removing the template removes it. The attack sheet lists the save, save DC, half damage on a successful save, and a breath-weapon checkbox.
