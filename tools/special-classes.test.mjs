@@ -149,6 +149,7 @@ const adeptState = buildSpecialClassState(adeptActor, {
 assert.equal(adeptState.martialAdepts[0].kind, "swordsage");
 assert.equal(adeptState.martialAdepts[0].level, 4);
 assert.deepEqual(adeptState.martialAdepts[0].maneuversReadied, ["Burning Blade"]);
+assert.deepEqual(adeptState.martialAdepts[0].maneuversExpended, []);
 assert.equal(adeptState.pactMagic[0].kind, "binder");
 assert.deepEqual(adeptState.pactMagic[0].active, ["Amon"]);
 

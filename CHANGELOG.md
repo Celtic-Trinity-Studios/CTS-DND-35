@@ -9,6 +9,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.40.0] — 2026-12-30
+
+- Crusader, swordsage, and warblade maneuvers can be initiated from the class tab or by clicking the maneuver. A strike rolls an equipped melee weapon when the writeup calls for a melee attack, extra damage dice are rolled, and the maneuver is expended until recovered. Recover Maneuvers refreshes expended maneuvers. Boosts such as Burning Blade add their extra melee damage until the end of the turn.
+- Martial stances start off. Enter Stance applies the stance's listed AC, attack, and damage changes, including extra melee damage dice such as Punishing Stance. Leave Stance turns those changes off. Only one stance is active, or two for a 20th-level warblade.
+- Warblade Battle Clarity adds Intelligence to Reflex saves while the warblade is not flat-footed, up to warblade level. Uncanny Dodge keeps Dexterity to AC while flat-footed. Battle Ardor adds Intelligence to critical confirmation rolls, and Battle Cunning adds Intelligence to melee damage against a flanked or flat-footed foe. Swordsage Quick to Act adds its initiative bonus, and AC Bonus adds Wisdom to AC in light armor with no shield. Crusader Indomitable Soul adds Charisma to Will saves.
+- Granted martial adept class features keep the class writeup instead of a blank grant note. Greater Insightful Strike and other maneuvers whose names contain a class-feature word can be picked.
+
 ## [0.39.0] — 2026-12-29
 
 - NPC sheets have a Quests tab. Turn on quest giving, then add each quest's title, details, and reward. Players open the quest window from the sheet, the token HUD, or by double-clicking a quest giver who is not also a merchant. Accepting a quest needs a selected player character or an assigned character. The GM marks the quest complete, and Complete and pay hands the listed gold from the NPC to that character.

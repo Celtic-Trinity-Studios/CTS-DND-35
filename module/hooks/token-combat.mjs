@@ -10,6 +10,7 @@ import { getHouseRules } from "../utils/house-rules.mjs";
 import { parseSrdHitDiceFormula } from "../helpers/progression-rules.mjs";
 import { computeTokenSizeSyncPatch, getSizeIndex, getSizeKey, gridSizeForSizeKey } from "../helpers/size-rules.mjs";
 import { processCritFumbleTurnStart } from "../utils/crit-fumble-effects.mjs";
+import { clearMartialBoosts } from "../helpers/martial-maneuver-use.mjs";
 import { registerMoveRangeHooks } from "./token-movement-range.mjs";
 import { registerTargetRingHooks } from "./token-target-ring.mjs";
 import { registerCursorDistanceHooks } from "./token-cursor-distance.mjs";
@@ -560,6 +561,9 @@ export function registerTokenCombatHooks() {
     if (!actor) return;
     const activeGM = game.users?.activeGM;
     if (activeGM ? game.user?.id !== activeGM.id : !actor.isOwner) return;
+    for (const combatant of combat.combatants || []) {
+      if (combatant?.actor) await clearMartialBoosts(combatant.actor);
+    }
     const durations = foundry.utils.deepClone(actor.system?.details?.status?.durations || {});
     const conditions = foundry.utils.deepClone(actor.system?.details?.status?.conditions || {});
     for (const [key, rounds] of Object.entries(durations)) {

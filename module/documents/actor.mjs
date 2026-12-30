@@ -75,6 +75,7 @@ import {
   turningProfile,
 } from "../helpers/table-combat.mjs";
 import { collectActorItemBonuses } from "../helpers/item-bonuses.mjs";
+import { actorHasClassFeature } from "../helpers/martial-maneuvers.mjs";
 import { concealmentFromActiveFeatures } from "../helpers/feature-toggles.mjs";
 import { templateSkillBonuses } from "../helpers/creature-templates.mjs";
 import { applyItemChangeBonuses, collectItemChangeBonuses } from "../helpers/item-changes.mjs";
@@ -462,7 +463,7 @@ export class CTSDND35Actor extends Actor {
       systemData.attributes.speed.land.conditionHalves =
         (Math.floor(systemData.attributes.speed.land.conditionHalves) || 0) + summary.speedHalves;
     }
-    if (summary.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal") {
+    if (summary.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal" && !actorHasClassFeature(this, /(?:^|\b)uncanny dodge\b/i)) {
       systemData.attributes.ac.dexMode = "loseBonus";
     }
   }
@@ -1348,7 +1349,7 @@ export class CTSDND35Actor extends Actor {
       shieldBonus = combineTypedBonus(shieldBonus, 4, { stackAll });
     }
 
-    if (systemData.attributes.combat?.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal") {
+    if (systemData.attributes.combat?.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal" && !actorHasClassFeature(this, /(?:^|\b)uncanny dodge\b/i)) {
       systemData.attributes.ac.dexMode = "loseBonus";
     }
     const dexMode = systemData.attributes.ac.dexMode || "normal";

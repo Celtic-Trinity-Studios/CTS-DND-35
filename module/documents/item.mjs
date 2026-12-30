@@ -14,6 +14,15 @@ import {
 import { resolveKnowledgeDevotion } from "../helpers/knowledge-devotion.mjs";
 import { isBreathWeaponItem } from "../helpers/breath-weapons.mjs";
 import {
+  isMartialManeuverItem,
+  activeStanceDamageFormula,
+  activeMartialBoostFormula,
+  actorHasClassFeature,
+  martialConfirmBonus,
+  martialMeleeDamageBonus,
+} from "../helpers/martial-maneuvers.mjs";
+import { initiateMartialManeuver } from "../helpers/martial-maneuver-use.mjs";
+import {
   describeDamageRoll,
   mitigationSteps,
 } from "../helpers/damage-breakdown.mjs";
@@ -270,6 +279,7 @@ export class CTSDND35Item extends Item {
     if (item.type === "weapon" || item.type === "attack") return this._rollAttack(actor);
     if (item.type === "spell") return this._rollSpell(actor);
     if (item.type === "feature" && isInvocationFeature(item)) return this._rollInvocationFeature(actor);
+    if (item.type === "feature" && isMartialManeuverItem(item)) return initiateMartialManeuver(actor, item);
     if (item.type === "consumable") {
       if (itemUsesCharges(item)) {
         const spent = spendCharge(item.system, 1);
@@ -393,7 +403,7 @@ export class CTSDND35Item extends Item {
       ui.notifications?.warn(warn);
       return null;
     }
-    const flanked = !attackMode.isRanged && detectFlanking(actor);
+    const flanked = !attackMode.isRanged && detectFlanking(actor) && !actorHasClassFeature(actor, /improved uncanny dodge/i);
     if (targetActor) {
       const acNote = showExactAc ? ` (${targetDefense.acLabel} ${targetDefense.ac})` : "";
       lines.push(`Target: <strong>${foundry.utils.escapeHTML(targetName)}</strong>${acNote}`);
@@ -468,7 +478,7 @@ export class CTSDND35Item extends Item {
         }
         if (stopped) continue;
 
-        const confirm = new foundry.dice.Roll(`1d20 + ${bonus}`);
+        const confirm = new foundry.dice.Roll(`1d20 + ${bonus + martialConfirmBonus(actor)}`);
         await confirm.evaluate();
         rolls.push(confirm);
         const confirmNatural = confirm.terms.find((term) => term.faces === 20)?.results?.[0]?.result ?? 0;
@@ -553,7 +563,7 @@ export class CTSDND35Item extends Item {
         if (cfSettings.nat1Fumble && isNat1) {
         lines.push(`Attack ${i + 1}: <strong>${roll.total}</strong> — <span class="cts-cf-tag cts-cf-tag--fumble">Natural 1 — FUMBLE!</span>`);
         if (cfSettings.fumbleConfirmDrawsTable) {
-        const confirm = new foundry.dice.Roll(`1d20 + ${bonus}`);
+        const confirm = new foundry.dice.Roll(`1d20 + ${bonus + martialConfirmBonus(actor)}`);
         await confirm.evaluate();
         rolls.push(confirm);
         const seq = evaluateNat1Sequence({
@@ -618,7 +628,7 @@ export class CTSDND35Item extends Item {
             anyNat20Crit = true;
             lines.push(`Auto-confirmed critical (×${derived.multiplier}).`);
           } else {
-            const confirm = new foundry.dice.Roll(`1d20 + ${bonus}`);
+            const confirm = new foundry.dice.Roll(`1d20 + ${bonus + martialConfirmBonus(actor)}`);
             await confirm.evaluate();
             rolls.push(confirm);
             const cNat = confirm.terms.find((t) => t.faces === 20)?.results?.[0]?.result ?? 0;
@@ -664,9 +674,17 @@ export class CTSDND35Item extends Item {
     if (lightNote) lines.push(lightNote);
 
     const skipDamage = anyAutoKill || (fumbleEndedTurn && attacksRolled === 1);
-    const damageFormula = knowledgeDevotionBonus
-      ? composeDamageFormula(derived.damageFormula, knowledgeDevotionBonus, 1)
-      : derived.damageFormula;
+    const meleeStrike = this.system?.weaponSubtype !== "ranged";
+    const stanceExtra = meleeStrike ? activeStanceDamageFormula(actor) : "";
+    const boostExtra = meleeStrike ? activeMartialBoostFormula(actor) : "";
+    const martialExtra = [stanceExtra, boostExtra].filter(Boolean).join(" + ");
+    const martialDamage = martialMeleeDamageBonus(actor, { flanked, targetActor, ranged: !meleeStrike });
+    const damageFormula = composeDamageFormula(
+      derived.damageFormula,
+      knowledgeDevotionBonus + martialDamage,
+      1,
+      martialExtra,
+    );
     if (!skipDamage && damageFormula && damageFormula !== "0") {
       try {
         const damage = new foundry.dice.Roll(damageFormula);
@@ -694,11 +712,12 @@ export class CTSDND35Item extends Item {
           const critMult = Math.max(2, Math.floor(Number(derived.multiplier) || 2)) + critExtraMult;
           const multBase = composeDamageFormula(
             derived.damageFormulaNoSneak || derived.damageFormula,
-            knowledgeDevotionBonus,
+            knowledgeDevotionBonus + martialDamage,
             1,
           );
           let critFormula = multiplyDamageFormula(multBase, critMult, cfSettings.critDamageMode);
           if (derived.sneakDamageFormula) critFormula = `${critFormula} + ${derived.sneakDamageFormula}`;
+          if (martialExtra) critFormula = `${critFormula} + ${martialExtra}`;
           const critDamage = new foundry.dice.Roll(critFormula);
           await critDamage.evaluate();
           rolls.push(critDamage);

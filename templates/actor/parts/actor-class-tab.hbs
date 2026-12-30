@@ -427,21 +427,29 @@
       <div class="cts-stat-box"><span>Readied</span><strong>{{this.special.martialAdept.readiedCount}} / {{this.special.martialAdept.readiedCap}}</strong></div>
       <div class="cts-stat-box"><span>Level</span><strong>{{this.special.martialAdept.level}}</strong></div>
     </div>
-    <p class="cts-tab-hint">Choose maneuvers and stances from imported Tome of Battle features. Ready the ones available for the current encounter.</p>
+    <p class="cts-tab-hint">Choose maneuvers and stances from imported Tome of Battle features. Ready maneuvers, then Initiate a readied maneuver or enter a stance. Stances apply their bonuses only while active.</p>
     {{#if @root.editable}}
     <div class="cts-special-actions">
       <button type="button" class="cts-btn secondary cts-maneuver-choose" data-class-id="{{this.id}}">Choose Maneuvers and Stances</button>
+      <button type="button" class="cts-btn secondary cts-maneuver-recover" data-kind="{{this.special.kind}}">{{#if (cts-eq this.special.kind "swordsage")}}Recover One Maneuver{{else}}Recover Maneuvers{{/if}}</button>
     </div>
     {{/if}}
     {{#if this.special.martialAdept.owned.length}}
     <div class="cts-soulmeld-list">
       {{#each this.special.martialAdept.owned}}
-      <div class="cts-soulmeld-row">
-        <strong>{{this.name}}</strong>
+      <div class="cts-soulmeld-row item" data-item-id="{{this._id}}">
+        <strong class="item-roll">{{this.name}}</strong>
         {{#if this.stance}}<span class="cts-class-spell-badge">Stance</span>{{/if}}
         {{#if this.readied}}<span class="cts-class-spell-badge">Readied</span>{{/if}}
+        {{#if this.active}}<span class="cts-class-spell-badge">Active</span>{{/if}}
+        {{#if this.expended}}<span class="cts-class-spell-badge is-warn">Expended</span>{{/if}}
         {{#if @root.editable}}
+        {{#unless this.stance}}
         <button type="button" class="cts-btn secondary cts-maneuver-ready" data-kind="{{../special.kind}}" data-name="{{this.name}}">{{#if this.readied}}Unready{{else}}Ready{{/if}}</button>
+        <button type="button" class="cts-btn secondary cts-maneuver-initiate" data-item-id="{{this._id}}">Initiate</button>
+        {{else}}
+        <button type="button" class="cts-btn secondary cts-maneuver-stance" data-item-id="{{this._id}}">{{#if this.active}}Leave Stance{{else}}Enter Stance{{/if}}</button>
+        {{/unless}}
         {{/if}}
       </div>
       {{/each}}

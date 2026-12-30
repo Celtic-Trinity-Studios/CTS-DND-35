@@ -6,6 +6,11 @@
 
 import { CTSDND35 } from "./config.mjs";
 import { featureIsOn } from "./feature-toggles.mjs";
+import {
+  martialStanceIsActive,
+  parseMartialManeuver,
+  parseMartialMechanics,
+} from "./martial-maneuvers.mjs";
 import { characterSkillCatalog } from "./imported-skills.mjs";
 import { SPECIALTY_KEY_SEP } from "./skill-specialties.mjs";
 
@@ -1071,6 +1076,37 @@ export function bonusesForClassItem(item, { items = [], systemData = {} } = {}) 
   if ([...granted].some((name) => name === "divine grace" || name.startsWith("divine grace") || name === "dark blessing" || name.startsWith("dark blessing"))) {
     bonuses.chaToSaves = true;
   }
+
+  const className = String(item?.name || "");
+  if (/\bwarblade\b/i.test(className) && [...granted].some((name) => name === "battle clarity" || name.startsWith("battle clarity"))) {
+    const flatFooted = systemData?.attributes?.combat?.flatFooted === true || systemData?.attributes?.combat?.flatFooted === "true";
+    const intel = Math.floor(Number(systemData?.abilities?.int?.mod) || 0);
+    if (!flatFooted && intel > 0) {
+      bonuses.ref += Math.min(intel, level);
+      bonuses.notes.push("Battle Clarity");
+    }
+  }
+  if (/\bswordsage\b/i.test(className) && [...granted].some((name) => name === "quick to act" || name.startsWith("quick to act"))) {
+    bonuses.init += 1 + Math.floor(level / 5);
+    bonuses.notes.push("Quick to Act");
+  }
+  if (/\bswordsage\b/i.test(className) && level >= 2 && [...granted].some((name) => name === "ac bonus" || name.startsWith("ac bonus"))) {
+    const wis = Math.floor(Number(systemData?.abilities?.wis?.mod) || 0);
+    const mediumOrHeavy = [...items].some((piece) => piece?.type === "armor" && piece.system?.equipped && /medium|heavy/i.test(String(piece.system?.armorType || "")));
+    const shield = [...items].some((piece) => piece?.type === "armor" && piece.system?.equipped && /shield/i.test(String(piece.system?.armorType || piece.name || "")));
+    const load = loadBand(systemData);
+    if (wis > 0 && !mediumOrHeavy && !shield && load !== "medium" && load !== "heavy" && load !== "overload") {
+      bonuses.ac += wis;
+      bonuses.notes.push("AC Bonus");
+    }
+  }
+  if (/\bcrusader\b/i.test(className) && level >= 2 && [...granted].some((name) => name === "indomitable soul" || name.startsWith("indomitable soul"))) {
+    const cha = Math.floor(Number(systemData?.abilities?.cha?.mod) || 0);
+    if (cha > 0) {
+      bonuses.will += cha;
+      bonuses.notes.push("Indomitable Soul");
+    }
+  }
   return bonuses;
 }
 
@@ -1120,6 +1156,20 @@ export function collectActorItemBonuses(items = [], systemData = {}) {
   for (const item of list) {
     if (!["feat", "feature", "race", "class"].includes(item?.type)) continue;
     if (item?.type === "feature" && !featureIsOn(item)) continue;
+    const martial = item?.type === "feature" ? parseMartialManeuver(item) : null;
+    if (martial) {
+      if (!martial.stance || !martialStanceIsActive(item)) continue;
+      const mechanics = parseMartialMechanics(item);
+      const stanceBonuses = emptyBonuses();
+      stanceBonuses.ac += mechanics.ac;
+      stanceBonuses.dodge += mechanics.dodge || 0;
+      stanceBonuses.meleeAttack += mechanics.meleeAttack;
+      stanceBonuses.meleeDamage += mechanics.meleeDamage;
+      if (!hasAnyBonus(stanceBonuses) && !mechanics.extraDamage) continue;
+      mergeBonuses(total, stanceBonuses);
+      notes.push(item.name);
+      continue;
+    }
     // Granted racial traits are listed on the sheet. Their always-on numbers
     // already come from the race itself, so counting both would double them.
     if (item?.flags?.["cts-dnd-35"]?.racialTrait === true) continue;

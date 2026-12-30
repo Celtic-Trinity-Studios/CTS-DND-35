@@ -8,6 +8,7 @@ import {
 } from "./compendium-packs.mjs";
 import { mergeChoiceListsWithWorld } from "./spell-list.mjs";
 import { specialClassKind } from "./special-classes.mjs";
+import { hydrateClassSystem } from "./progression-rules.mjs";
 
 export const MARTIAL_DISCIPLINES = Object.freeze([
   "Desert Wind",
@@ -81,7 +82,7 @@ export const MARTIAL_FEATURE_INDEX_FIELDS = Object.freeze([
 ]);
 
 const MANEUVER_HEADER = /(?:<strong>)?\s*([A-Za-z][A-Za-z' ]+?)\s+(\d)\s*(?:<\/strong>)?\s*\((Stance|Strike|Boost|Counter)\)/i;
-const CLASS_FEATURE_NAME = /\b(recovery|initiator level|discipline focus|weapon aptitude|battle (clarity|ardor|cunning|skill|mastery)|quick to act|steely resolve|furious counterstrike|indomitable soul|zealous surge|uncanny dodge|sense magic|insightful strike|dual boost)\b/i;
+const CLASS_FEATURE_NAME = /^(?:.+\s+)?(?:recovery|initiator level|weapon aptitude|battle (?:clarity|ardor|cunning|skill|mastery)|quick to act|steely resolve|furious counterstrike|indomitable soul|zealous surge|uncanny dodge|improved uncanny dodge|sense magic|dual boost|stance mastery|ac bonus|discipline focus(?:\s*\([^)]+\))?)$/i;
 
 function clampLevel(level) {
   const n = Math.floor(Number(level) || 0);
@@ -205,7 +206,147 @@ export function martialManeuverItemData(doc, parsed = parseMartialManeuver(doc))
   data.system.featureType = parsed?.stance ? "stance" : "maneuver";
   if (parsed?.discipline && !data.system.classSource) data.system.classSource = parsed.discipline;
   if (parsed?.level && !data.system.spellLevel) data.system.spellLevel = parsed.level;
+  if (parsed?.stance) {
+    data.system.toggleable = true;
+    if (data.system.active !== true) data.system.active = false;
+  }
   return data;
+}
+
+function plainMartialText(value) {
+  return descriptionText(value)
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/[−–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function isMartialManeuverItem(item) {
+  return Boolean(parseMartialManeuver(item));
+}
+
+export function martialStanceIsActive(item) {
+  const parsed = parseMartialManeuver(item);
+  if (!parsed?.stance) return false;
+  return item?.system?.active === true || item?.system?.active === "true";
+}
+
+export function parseMartialMechanics(itemOrText) {
+  const text = plainMartialText(
+    typeof itemOrText === "string"
+      ? itemOrText
+      : (itemOrText?.system?.description ?? itemOrText?.description ?? ""),
+  );
+  const extra = text.match(/extra\s+(\d+d\d+(?:\s*[+-]\s*\d+)?)\s+points?\s+of(?:\s+[a-z]+)?\s+damage/i);
+  const acPenalty = text.match(/-\s*(\d+)\s+penalty to (?:armor class|ac)\b/i);
+  const dodgeBonus = text.match(/\+(\d+)\s+dodge bonus to (?:armor class|ac)\b/i);
+  const acBonus = dodgeBonus ? null : text.match(/\+(\d+)\s+bonus to (?:armor class|ac)\b/i);
+  const meleeDamage = text.match(/\+(\d+)\s+bonus on (?:melee )?damage rolls/i);
+  const meleeAttack = text.match(/\+(\d+)\s+bonus on (?:melee )?attack rolls/i);
+  const initiation = text.match(/initiation action:\s*([^.]*)/i);
+  return {
+    extraDamage: extra ? extra[1].replace(/\s+/g, "") : "",
+    extraPerInitiator: /(?:\+|plus)\s*1 point per initiator level/i.test(text),
+    ac: (acBonus ? Number(acBonus[1]) : 0) - (acPenalty ? Number(acPenalty[1]) : 0),
+    dodge: dodgeBonus ? Number(dodgeBonus[1]) : 0,
+    meleeDamage: meleeDamage ? Number(meleeDamage[1]) : 0,
+    meleeAttack: meleeAttack ? Number(meleeAttack[1]) : 0,
+    initiation: String(initiation?.[1] || "").trim(),
+    meleeAttackManeuver: /\bmelee attacks?\b/i.test(text),
+    twoMeleeAttacks: /\btwo melee attacks\b/i.test(text),
+    lastsUntilEndOfTurn: /\b(?:rest of your turn|end of your turn)\b/i.test(text),
+  };
+}
+
+export function martialExtraDamageFormula(item, actor) {
+  const mechanics = parseMartialMechanics(item);
+  if (!mechanics.extraDamage) return "";
+  if (!mechanics.extraPerInitiator) return mechanics.extraDamage;
+  const kind = martialManeuverKindForActor(actor, item?.name);
+  const level = Math.max(1, actorClassLevel(actor, kind) || 1);
+  return `${mechanics.extraDamage}+${level}`;
+}
+
+export function activeMartialStances(actor) {
+  return Array.from(actor?.items || []).filter((item) => martialStanceIsActive(item));
+}
+
+export function activeStanceDamageFormula(actor) {
+  const extras = activeMartialStances(actor)
+    .map((item) => parseMartialMechanics(item).extraDamage)
+    .filter(Boolean);
+  return extras.join(" + ");
+}
+
+export function activeMartialBoosts(actor) {
+  const stored = actor?.getFlag?.("cts-dnd-35", "martialBoosts")
+    ?? actor?.flags?.["cts-dnd-35"]?.martialBoosts
+    ?? [];
+  return Array.isArray(stored) ? stored.filter((row) => row?.extraDamage) : [];
+}
+
+export function activeMartialBoostFormula(actor) {
+  return activeMartialBoosts(actor).map((row) => String(row.extraDamage).trim()).filter(Boolean).join(" + ");
+}
+
+export function actorClassLevel(actor, kindOrName) {
+  const kind = specialClassKind(kindOrName) || String(kindOrName || "").trim().toLowerCase();
+  let total = 0;
+  for (const item of actor?.items || []) {
+    if (item?.type !== "class") continue;
+    if (specialClassKind(item.name) === kind || String(item.name || "").trim().toLowerCase() === kind) {
+      total += Math.max(0, Math.floor(Number(item.system?.level) || 0));
+    }
+  }
+  return total;
+}
+
+export function actorHasClassFeature(actor, featureRx) {
+  const rx = featureRx instanceof RegExp ? featureRx : new RegExp(String(featureRx || ""), "i");
+  for (const item of actor?.items || []) {
+    if (item?.type !== "class") continue;
+    if (item.system) hydrateClassSystem(item.name, item.system);
+    const level = Math.max(0, Math.floor(Number(item.system?.level) || 0));
+    const table = item.system?.featuresByLevel || item.system?.classFeaturesByLevel || {};
+    for (let i = 1; i <= level; i++) {
+      const names = table[i] || table[String(i)] || [];
+      if ((names || []).some((name) => rx.test(String(name || "")))) return true;
+    }
+  }
+  return false;
+}
+
+export function martialConfirmBonus(actor) {
+  if (actorClassLevel(actor, "warblade") < 3) return 0;
+  return Math.max(0, Math.floor(Number(actor?.system?.abilities?.int?.mod) || 0));
+}
+
+export function martialMeleeDamageBonus(actor, { flanked = false, targetActor = null, ranged = false } = {}) {
+  if (ranged) return 0;
+  if (actorClassLevel(actor, "warblade") < 7) return 0;
+  const intel = Math.max(0, Math.floor(Number(actor?.system?.abilities?.int?.mod) || 0));
+  if (!intel) return 0;
+  const targetFlat = targetActor?.system?.attributes?.combat?.flatFooted === true
+    || targetActor?.system?.attributes?.combat?.flatFooted === "true";
+  return (flanked || targetFlat) ? intel : 0;
+}
+
+export function martialManeuverKindForActor(actor, itemName) {
+  const key = String(itemName || "").trim().toLowerCase();
+  const stored = actor?._source?.system?.specialClasses || {};
+  const prepared = actor?.system?.specialClasses || {};
+  for (const kind of ["crusader", "swordsage", "warblade"]) {
+    const row = stored[kind] || prepared[kind] || {};
+    const names = [...(row.maneuversKnown || []), ...(row.stancesKnown || []), ...(row.maneuversReadied || [])];
+    if (names.some((name) => String(name).trim().toLowerCase() === key)) return kind;
+  }
+  for (const kind of ["crusader", "swordsage", "warblade"]) {
+    const hasClass = Array.from(actor?.items || []).some((item) => item?.type === "class" && specialClassKind(item.name) === kind);
+    if (hasClass) return kind;
+  }
+  return "";
 }
 
 export function splitMartialPicks(choices = []) {

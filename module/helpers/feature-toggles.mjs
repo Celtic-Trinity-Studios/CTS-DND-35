@@ -22,7 +22,13 @@ export function featureIsToggleable(item) {
   if (String(item?.type || "") !== "feature") return false;
   const stored = explicitFlag(item?.system?.toggleable);
   if (stored !== null) return stored;
-  return SHADOW_BLEND_RX.test(String(item?.name || "").trim());
+  if (String(item?.system?.featureType || "").trim().toLowerCase() === "stance") return true;
+  const name = String(item?.name || "").trim();
+  const source = String(item?.system?.source || "");
+  if (/\bstance\b/i.test(name) && !/stance mastery|discipline focus/i.test(name) && /tome of battle|\btob\b/i.test(source)) {
+    return true;
+  }
+  return SHADOW_BLEND_RX.test(name);
 }
 
 export function featureIsOn(item) {

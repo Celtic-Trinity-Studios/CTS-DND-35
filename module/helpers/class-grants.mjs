@@ -24,9 +24,18 @@ const syncingActors = new Set();
 function classSyncStamp(actor) {
   return actor.items
     .filter((item) => item.type === "class")
-    .map((item) => `v2:${item.id}:${Math.max(0, Math.floor(Number(item.system?.level) || 0))}`)
+    .map((item) => `v3:${item.id}:${Math.max(0, Math.floor(Number(item.system?.level) || 0))}`)
     .sort()
     .join("|");
+}
+
+export function classFeatureWriteup(description, name) {
+  const html = String(description || "");
+  const escaped = String(name || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!escaped) return "";
+  const match = html.match(new RegExp(`<strong>${escaped}</strong>\\s*[—–-]\\s*([\\s\\S]*?)(?=;\\s*<strong>|<\\/li>|$)`, "i"));
+  if (!match) return "";
+  return `<p><strong>${name}</strong> — ${match[1].trim()}</p>`;
 }
 
 async function loadSpellDocuments() {
@@ -75,6 +84,8 @@ export async function syncActorClassGrants(actor) {
       for (const grant of grants) {
         const key = String(grant.name || "").trim().toLowerCase();
         if (!key) continue;
+        const writeup = classFeatureWriteup(cls.system?.description, grant.name)
+          || `<p>Granted by ${cls.name} at class level ${grant.level}.</p>`;
         if (!ownedFeatures.has(key)) {
           ownedFeatures.add(key);
           creates.push({
@@ -82,12 +93,18 @@ export async function syncActorClassGrants(actor) {
             type: "feature",
             img: "icons/svg/book.svg",
             system: {
-              description: `<p>Granted by ${cls.name} at class level ${grant.level}.</p>`,
+              description: writeup,
               source: cls.name,
               featureType: "class",
               classSource: cls.name,
             },
           });
+        } else {
+          const existing = actor.items.find((item) => item.type === "feature" && String(item.name || "").trim().toLowerCase() === key);
+          const current = String(existing?.system?.description || "");
+          if (existing && /^<p>Granted by /i.test(current) && writeup && writeup !== current) {
+            updates.push({ _id: existing.id, "system.description": writeup });
+          }
         }
         const attack = classFeatureAttackItem(cls.name, level, grant.name, cls.system);
         if (!attack) continue;

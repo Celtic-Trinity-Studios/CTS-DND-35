@@ -22,6 +22,15 @@ test("toggleable features store on/off in system.active", () => {
   assert.equal(featureIsOn(always), true);
 });
 
+test("martial stances can be turned on and off", () => {
+  const stance = { type: "feature", name: "Punishing Stance", system: { featureType: "stance", active: false } };
+  const imported = { type: "feature", name: "Punishing Stance", system: { featureType: "custom", source: "3.5 - Tome of Battle", active: false } };
+  assert.equal(featureIsToggleable(stance), true);
+  assert.equal(featureIsToggleable(imported), true);
+  assert.equal(featureIsOn(stance), false);
+  assert.equal(featureIsOn({ ...stance, system: { featureType: "stance", active: true } }), true);
+});
+
 test("older Shadow Blend features without the flag can still be turned off", () => {
   const legacy = { type: "feature", name: "Shadow Blend", system: {} };
   assert.equal(featureIsToggleable(legacy), true);

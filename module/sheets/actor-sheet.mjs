@@ -41,7 +41,8 @@ import {
   infusionItemData,
   specialClassKind,
 } from "../helpers/special-classes.mjs";
-import { storedSpecialClass } from "../helpers/martial-maneuvers.mjs";
+import { parseMartialManeuver, storedSpecialClass } from "../helpers/martial-maneuvers.mjs";
+import { initiateMartialManeuver, recoverMartialManeuvers, setMartialStance } from "../helpers/martial-maneuver-use.mjs";
 import { grantArtificerInfusions } from "../helpers/artificer-infusions.mjs";
 import { armorCheckPenaltyBaseMagnitude, statusSummary } from "../helpers/item-status.mjs";
 import { postWarlockBlastChat, resolveWarlockBlastCast } from "../hooks/warlock-combat.mjs";
@@ -1043,6 +1044,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const li = $(ev.currentTarget).closest(".item");
       const item = this.actor.items.get(li.data("item-id"));
       if (!item || item.type !== "feature" || !featureIsToggleable(item)) return;
+      if (parseMartialManeuver(item)?.stance) {
+        await setMartialStance(this.actor, item, !featureIsOn(item));
+        return;
+      }
       await item.update({
         "system.toggleable": true,
         "system.active": !featureIsOn(item),
@@ -1700,6 +1705,22 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const classItem = this.actor.items.get(classId);
       if (!classItem) return;
       MartialManeuverPicker.open(this.actor, classItem);
+    });
+    html.on("click", ".cts-maneuver-initiate", async (ev) => {
+      ev.preventDefault();
+      const item = this.actor.items.get(ev.currentTarget.dataset.itemId);
+      if (item) await initiateMartialManeuver(this.actor, item);
+    });
+    html.on("click", ".cts-maneuver-stance", async (ev) => {
+      ev.preventDefault();
+      const item = this.actor.items.get(ev.currentTarget.dataset.itemId);
+      if (!item) return;
+      await setMartialStance(this.actor, item, item.system?.active !== true && item.system?.active !== "true");
+    });
+    html.on("click", ".cts-maneuver-recover", async (ev) => {
+      ev.preventDefault();
+      const kind = String(ev.currentTarget.dataset.kind || "").trim();
+      if (kind) await recoverMartialManeuvers(this.actor, kind);
     });
     html.on("click", ".cts-maneuver-ready", async (ev) => {
       ev.preventDefault();

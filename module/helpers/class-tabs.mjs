@@ -20,7 +20,7 @@ import {
   specialClassKind,
   soulmeldSaveDc,
 } from "./special-classes.mjs";
-import { martialAdeptProgression } from "./martial-maneuvers.mjs";
+import { martialAdeptProgression, martialStanceIsActive, parseMartialManeuver } from "./martial-maneuvers.mjs";
 
 const BAB_RATE_LABELS = {
   high: "High (1/lvl)",
@@ -546,11 +546,15 @@ function buildClassSpecialPanel({ kind, name, level, spellcasting, specialClasse
       const key = nameKey.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
+      const parsed = parseMartialManeuver(item);
+      const expended = (adept.maneuversExpended || []).map((n) => String(n).toLowerCase()).includes(key);
       owned.push({
         _id: String(item._id ?? item.id ?? ""),
         name: nameKey,
         readied: adept.maneuversReadied.map((n) => String(n).toLowerCase()).includes(key),
-        stance: /\bstance\b/i.test(nameKey) || adept.stancesKnown.map((n) => String(n).toLowerCase()).includes(key),
+        stance: parsed?.stance || /\bstance\b/i.test(nameKey) || adept.stancesKnown.map((n) => String(n).toLowerCase()).includes(key),
+        active: martialStanceIsActive(item),
+        expended,
       });
     }
     return {

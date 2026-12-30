@@ -349,6 +349,11 @@ test("class tab spellbook and status spells sub-tab persistence are wired", () =
   assert.match(statusHbs, /isStatusSpellsTab/);
   assert.match(actorSheetJs, /this\._statusSubTab/);
   assert.match(actorSheetJs, /cts-prepare-clear/);
+  assert.match(classTabHbs, /cts-maneuver-initiate/);
+  assert.match(classTabHbs, /cts-maneuver-stance/);
+  assert.match(classTabHbs, /cts-maneuver-recover/);
+  assert.match(actorSheetJs, /initiateMartialManeuver/);
+  assert.match(actorSheetJs, /recoverMartialManeuvers/);
 });
 
 test("prepared spell allowance enforces class/level slot caps while allowing step-down", () => {

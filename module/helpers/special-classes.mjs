@@ -676,6 +676,7 @@ export function buildSpecialClassState(actor, systemData = {}) {
       level: levels[kind],
       maneuversKnown: Array.isArray(stored.maneuversKnown) ? stored.maneuversKnown : [],
       maneuversReadied: Array.isArray(stored.maneuversReadied) ? stored.maneuversReadied : [],
+      maneuversExpended: Array.isArray(stored.maneuversExpended) ? stored.maneuversExpended : [],
       stancesKnown: Array.isArray(stored.stancesKnown) ? stored.stancesKnown : [],
     });
   }
