@@ -898,6 +898,15 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
   /* -------------------------------------------- */
 
   /** @override */
+  async _onChangeInput(event) {
+    const classList = event?.target?.classList;
+    if (classList?.contains?.("cts-faction-add-select") || classList?.contains?.("cts-merchant-add-item-select")) {
+      return;
+    }
+    return super._onChangeInput(event);
+  }
+
+  /** @override */
   activateListeners(html) {
     super.activateListeners(html);
     if (this.isEditable && !this._grantingArtificerInfusions) {

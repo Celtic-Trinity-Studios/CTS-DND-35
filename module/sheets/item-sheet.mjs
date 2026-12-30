@@ -491,7 +491,8 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
   async _onChangeInput(event) {
     if (
       event?.currentTarget?.closest?.(".cts-spell-list-editor") ||
-      event?.target?.closest?.(".cts-spell-list-editor")
+      event?.target?.closest?.(".cts-spell-list-editor") ||
+      event?.target?.classList?.contains?.("cts-faction-member-select")
     ) {
       return;
     }
@@ -695,10 +696,16 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
   async _onFactionMemberAdd(event) {
     event.preventDefault();
     if (!this.isEditable || !game.user?.isGM || this.item.type !== "faction") return;
-    const root = this.element?.[0] ?? this.element;
-    const sel = root?.querySelector?.(".cts-faction-member-select");
+    const sel =
+      event.currentTarget?.closest?.("form")?.querySelector?.(".cts-faction-member-select")
+      ?? (this.element?.[0] ?? this.element)?.querySelector?.(".cts-faction-member-select");
     const uuid = sel?.value;
-    if (!uuid) return;
+    if (!uuid) {
+      ui.notifications?.warn(
+        game.i18n?.localize?.("CTSDND35.FactionMemberChoose") || "Choose an actor to add.",
+      );
+      return;
+    }
     const doc = await fromUuid(uuid);
     const actor = doc?.documentName === "Token" ? doc.actor : doc;
     if (!actor || actor.documentName !== "Actor") return;

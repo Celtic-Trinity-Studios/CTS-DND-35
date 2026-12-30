@@ -9,6 +9,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.44.0] — 2026-12-30
+
+- Adding someone to a faction keeps the chosen actor selected, so Add can place every remaining character and NPC in the faction. There is still no member limit.
+
 ## [0.43.0] — 2026-12-30
 
 - The Party faction has no member limit. The party window lists every Party faction member, shows the count in the header, and scrolls when the window is shorter than the party.

@@ -217,6 +217,7 @@
     "FactionMembersGroupPcs": "Characters (PCs)",
     "FactionMembersGroupNpcs": "NPCs",
     "FactionMemberAdd": "Add",
+    "FactionMemberChoose": "Choose an actor to add.",
     "FactionMemberAddAllPcs": "Add all PCs",
     "FactionMemberAddAllPcsHint": "Add every player character not yet in this faction",
     "FactionMemberAlready": "{name} is already in this faction.",

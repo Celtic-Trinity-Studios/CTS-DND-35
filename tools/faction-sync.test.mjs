@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   findWorldMasterFaction,
   getFactionSourceUuids,
@@ -396,6 +399,23 @@ function makeActor({ id = "a1", uuid = `Actor.${id}`, name = "Hero", items = [],
   assert.equal(remRes.removed, 1);
   assert.equal(actorHasFaction(pc, worldParty, { worldItems }), false);
   assert.equal((await removeActorFromFaction(pc, worldParty, { worldItems })).removed, 0);
+
+  // Faction membership has no party-size cap
+  const crowd = Array.from({ length: 9 }, (_, index) => makeEditableActor(`crowd${index + 1}`));
+  for (const actor of crowd) {
+    const added = await addActorToFaction(actor, worldParty, { worldItems });
+    assert.equal(added.added, true);
+    assert.equal(actorHasFaction(actor, worldParty, { worldItems }), true);
+  }
+}
+
+{
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const itemSheet = fs.readFileSync(path.join(rootDir, "module/sheets/item-sheet.mjs"), "utf8");
+  const actorSheet = fs.readFileSync(path.join(rootDir, "module/sheets/actor-sheet.mjs"), "utf8");
+  assert.match(itemSheet, /cts-faction-member-select/);
+  assert.match(itemSheet, /_onChangeInput/);
+  assert.match(actorSheet, /cts-faction-add-select/);
 }
 
 console.log("faction-sync.test.mjs: all assertions passed");

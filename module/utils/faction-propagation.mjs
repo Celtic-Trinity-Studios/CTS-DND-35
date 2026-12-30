@@ -111,6 +111,19 @@ export async function addActorToFaction(actor, masterDoc, { worldItems = globalT
   if (actorHasFaction(actor, canonical, { worldItems })) return { added: false };
   const raw = typeof canonical.toObject === "function" ? canonical.toObject() : _mergeSystem(canonical, {});
   delete raw._id;
+  delete raw.id;
+  delete raw.folder;
+  delete raw.sort;
+  delete raw.ownership;
+  delete raw._stats;
+  if (Array.isArray(raw.effects)) {
+    raw.effects = raw.effects.map((effect) => {
+      const copy = { ...effect };
+      delete copy._id;
+      delete copy.id;
+      return copy;
+    });
+  }
   if (canonical.uuid) {
     raw.flags = _mergeSystem(raw.flags, {
       core: _mergeSystem(raw.flags?.core, { sourceId: canonical.uuid }),
