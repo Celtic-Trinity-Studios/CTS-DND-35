@@ -40,6 +40,7 @@ import {
 } from "./apps/combat-window.mjs";
 import { CombatBar, registerCombatBarHooks } from "./apps/combat-bar.mjs";
 import { registerPartyWindowHooks } from "./apps/party-hud.mjs";
+import { registerTokenDamageEstimateHooks } from "./hooks/token-damage-estimate.mjs";
 import { SpellcastingWindow, registerSpellcastingWindowHooks } from "./apps/spellcasting-window.mjs";
 import {
   registerTouchInteractionHooks,
@@ -748,6 +749,7 @@ Hooks.once("init", function () {
   registerTouchInteractionHooks();
   registerCombatBarHooks();
   registerPartyWindowHooks();
+  registerTokenDamageEstimateHooks();
   registerSpellAreaHooks();
   registerSpellAutomationHooks();
 

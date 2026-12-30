@@ -856,6 +856,7 @@
     "PartyHud.Empty": "No Party faction members found.",
     "PartyHud.NoSheet": "You cannot open that sheet.",
     "PartyHud.ToggleHint": "Show or hide the party window",
+    "DamageEstimate.Title": "Damage estimate",
     "Chat.ApplyDamage": "Apply damage",
     "Chat.ApplyHeal": "Apply healing",
     "Chat.RollSave": "Roll save",

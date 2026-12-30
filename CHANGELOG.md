@@ -9,6 +9,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.45.0] — 2026-12-30
+
+- Hovering a token shows a damage estimate such as Uninjured, Wounded, Bloodied, or Critical. The party window shows that same estimate in place of exact hit points.
+
 ## [0.44.0] — 2026-12-30
 
 - Adding someone to a faction keeps the chosen actor selected, so Add can place every remaining character and NPC in the faction. There is still no member limit.

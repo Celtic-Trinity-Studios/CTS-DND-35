@@ -1,6 +1,6 @@
 /**
  * CTS 3.5e SRD — Party Window
- * Persistent party HP/AC panel. It starts docked above Foundry's player list
+ * Persistent party damage-estimate/AC panel. It starts docked above Foundry's player list
  * and can be dragged and resized.
  */
 

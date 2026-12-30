@@ -92,7 +92,7 @@ test("party window has no member cap", () => {
   assert.equal(collectPartyWindowActors(actors).length, 9);
 });
 
-test("buildPartyMemberView reports HP, AC, and low-health state", () => {
+test("buildPartyMemberView reports a damage estimate in place of exact HP", () => {
   const view = buildPartyMemberView(
     {
       id: "hero",
@@ -103,6 +103,7 @@ test("buildPartyMemberView reports HP, AC, and low-health state", () => {
     { tokenId: "tok", conditions: [{ id: "prone", label: "Prone", img: "prone.svg" }] },
   );
   assert.equal(view.hpLabel, "4/20 +2");
+  assert.equal(view.damageEstimate, "Critical");
   assert.equal(view.hpPct, 20);
   assert.equal(view.hpLow, true);
   assert.equal(view.healthClass, "critical");
@@ -159,6 +160,8 @@ test("party window template and styles support drag, resize, and row alignment",
   assert.match(css, /\.cts-pw-list[\s\S]*overflow-y:\s*auto/);
   assert.match(css, /\.cts-faction-member-list[\s\S]*overflow-y:\s*auto/);
   assert.match(hbs, /memberCount/);
+  assert.match(hbs, /this\.damageEstimate/);
+  assert.doesNotMatch(hbs, /cts-pw-hp-text">\{\{this\.hpLabel\}\}/);
   assert.match(hud, /_onPointerDown/);
   assert.match(hud, /clampPartyWindowLayout/);
   assert.match(hud, /createItem/);

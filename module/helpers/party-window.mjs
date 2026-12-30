@@ -3,7 +3,7 @@
  * Zero Foundry globals — safe to unit-test directly under Node.
  */
 
-import { describeHealthState } from "./combat-resolution.mjs";
+import { describeDamageEstimate } from "./damage-estimate.mjs";
 import { actorFactionFilterTokens, normalizeFactionName } from "../utils/faction-groups.mjs";
 
 export const PARTY_WINDOW_HIDDEN_KEY = "cts-dnd-35.partyWindowHidden";
@@ -74,9 +74,10 @@ export function buildPartyMemberView(actor, opts = {}) {
   const max = Math.max(0, _int(hp.max));
   const temp = Math.max(0, _int(hp.temp)) + Math.max(0, _int(hp.tempSourcesSum));
   const nonlethal = Math.max(0, _int(hp.nonlethal));
-  const health = describeHealthState(value, max || 1, nonlethal);
+  const health = describeDamageEstimate({ value, max: max || 1, nonlethal });
   const hpPct = max > 0 ? Math.max(0, Math.min(100, Math.round((value / max) * 100))) : 0;
   const hpLabel = max > 0 ? `${value}/${max}${temp > 0 ? ` +${temp}` : ""}` : `${value}`;
+  const damageEstimate = health.label;
   const conditions = Array.isArray(opts.conditions) ? opts.conditions.slice(0, 4) : [];
 
   return {
@@ -92,6 +93,7 @@ export function buildPartyMemberView(actor, opts = {}) {
     hpLow: max > 0 && hpPct <= 25,
     healthClass: health.cssClass,
     healthLabel: health.label,
+    damageEstimate,
     ac: _int(actor?.system?.attributes?.ac?.normal, 10),
     tokenId: opts.tokenId ?? null,
     hasToken: Boolean(opts.tokenId),

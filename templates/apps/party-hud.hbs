@@ -28,9 +28,9 @@
             <img class="cts-pw-portrait" src="{{this.img}}" alt="" />
             <span class="cts-pw-meta">
               <span class="cts-pw-name">{{this.name}}</span>
-              <span class="cts-pw-hp-track" title="{{this.healthLabel}} {{this.hpLabel}}">
+              <span class="cts-pw-hp-track" title="{{localize 'CTSDND35.DamageEstimate.Title'}}: {{this.damageEstimate}}">
                 <span class="cts-pw-hp-fill {{this.healthClass}}" style="width: {{this.hpPct}}%;"></span>
-                <span class="cts-pw-hp-text">{{this.hpLabel}}</span>
+                <span class="cts-pw-hp-text">{{this.damageEstimate}}</span>
               </span>
               <span class="cts-pw-sub">
                 <span>AC {{this.ac}}</span>
