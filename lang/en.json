@@ -219,6 +219,8 @@
     "FactionMemberAdd": "Add",
     "FactionMemberAddAllPcs": "Add all PCs",
     "FactionMemberAddAllPcsHint": "Add every player character not yet in this faction",
+    "FactionMemberAlready": "{name} is already in this faction.",
+    "FactionMemberAddFailed": "Could not add {name} to this faction.",
     "FactionMemberRemove": "Remove from faction",
     "FactionMembersAllAdded": "All world actors are already in this faction.",
     "FactionMembersEmpty": "No actors are currently in this faction.",

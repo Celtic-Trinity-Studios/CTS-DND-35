@@ -695,14 +695,29 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
   async _onFactionMemberAdd(event) {
     event.preventDefault();
     if (!this.isEditable || !game.user?.isGM || this.item.type !== "faction") return;
-    const sel = this.element?.[0]?.querySelector?.(".cts-faction-member-select");
+    const root = this.element?.[0] ?? this.element;
+    const sel = root?.querySelector?.(".cts-faction-member-select");
     const uuid = sel?.value;
     if (!uuid) return;
     const doc = await fromUuid(uuid);
     const actor = doc?.documentName === "Token" ? doc.actor : doc;
     if (!actor || actor.documentName !== "Actor") return;
-    const { added } = await addActorToFaction(actor, this.item);
-    if (added) await this.render(false);
+    try {
+      const { added } = await addActorToFaction(actor, this.item);
+      if (added) await this.render(false);
+      else {
+        ui.notifications?.info(
+          game.i18n?.format?.("CTSDND35.FactionMemberAlready", { name: actor.name })
+            || `${actor.name} is already in this faction.`,
+        );
+      }
+    } catch (err) {
+      console.warn("CTS 3.5e SRD | Could not add faction member:", err);
+      ui.notifications?.error(
+        game.i18n?.format?.("CTSDND35.FactionMemberAddFailed", { name: actor.name })
+          || `Could not add ${actor.name} to this faction.`,
+      );
+    }
   }
 
   async _onFactionMemberAddAllPcs(event) {
@@ -711,8 +726,12 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     let addedCount = 0;
     for (const actor of game.actors ?? []) {
       if (actor.type !== "character") continue;
-      const { added } = await addActorToFaction(actor, this.item);
-      if (added) addedCount++;
+      try {
+        const { added } = await addActorToFaction(actor, this.item);
+        if (added) addedCount++;
+      } catch (err) {
+        console.warn(`CTS 3.5e SRD | Could not add ${actor.name} to faction:`, err);
+      }
     }
     if (addedCount > 0) await this.render(false);
   }

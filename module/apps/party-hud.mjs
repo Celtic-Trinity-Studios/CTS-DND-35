@@ -183,6 +183,7 @@ class PartyWindowController {
     if (!root || typeof window === "undefined") return;
     if (this.layout) {
       this._applyPlacedLayout();
+      this._syncDockedScroll();
       return;
     }
 
@@ -205,12 +206,14 @@ class PartyWindowController {
     const width = Math.max(220, Math.round(playersRect?.width || 220));
 
     root.classList.remove("is-placed");
+    root.classList.remove("is-scrollable");
     root.style.left = `${left}px`;
     root.style.top = "auto";
     root.style.bottom = `${bottom}px`;
     root.style.width = `${width}px`;
     root.style.height = "";
     root.style.maxHeight = `${maxHeight}px`;
+    this._syncDockedScroll();
   }
 
   _observePlayers() {
@@ -253,6 +256,22 @@ class PartyWindowController {
     root.innerHTML = html;
     this._observePlayers();
     this._applyDock();
+    this._syncDockedScroll();
+  }
+
+  _syncDockedScroll() {
+    const root = this._root;
+    if (!root || this.layout || this.collapsed || this.hidden) {
+      root?.classList?.remove("is-scrollable");
+      return;
+    }
+    root.classList.remove("is-scrollable");
+    root.style.height = "";
+    const maxHeight = Math.max(96, Math.floor(Number.parseFloat(root.style.maxHeight) || 0) || 420);
+    if (root.scrollHeight > maxHeight + 1) {
+      root.classList.add("is-scrollable");
+      root.style.height = `${maxHeight}px`;
+    }
   }
 
   _actorById(actorId) {

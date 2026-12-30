@@ -82,6 +82,16 @@ test("collectPartyWindowActors sorts members by name", () => {
   assert.deepEqual(members.map((actor) => actor.name), ["Ash", "Zed"]);
 });
 
+test("party window has no member cap", () => {
+  const actors = Array.from({ length: 9 }, (_, index) => ({
+    id: String(index + 1),
+    type: index % 2 === 0 ? "character" : "npc",
+    name: `Member ${index + 1}`,
+    items: [{ type: "faction", name: "Party" }],
+  }));
+  assert.equal(collectPartyWindowActors(actors).length, 9);
+});
+
 test("buildPartyMemberView reports HP, AC, and low-health state", () => {
   const view = buildPartyMemberView(
     {
@@ -146,7 +156,11 @@ test("party window template and styles support drag, resize, and row alignment",
   assert.match(css, /button\.cts-pw-member/);
   assert.match(css, /height:\s*auto/);
   assert.match(css, /justify-content:\s*flex-start/);
+  assert.match(css, /\.cts-pw-list[\s\S]*overflow-y:\s*auto/);
+  assert.match(css, /\.cts-faction-member-list[\s\S]*overflow-y:\s*auto/);
+  assert.match(hbs, /memberCount/);
   assert.match(hud, /_onPointerDown/);
   assert.match(hud, /clampPartyWindowLayout/);
   assert.match(hud, /createItem/);
+  assert.match(hud, /_syncDockedScroll/);
 });

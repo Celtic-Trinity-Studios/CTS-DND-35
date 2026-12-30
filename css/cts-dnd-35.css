@@ -5328,6 +5328,8 @@ select.cts-actor-group-filter {
   list-style: none;
   margin: 8px 0 0;
   padding: 0;
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
   border: 1px solid rgba(120, 100, 65, 0.28);
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.45);
@@ -11761,6 +11763,8 @@ button.cts-open-changelog {
   left: 16px;
   bottom: 80px;
   z-index: 55;
+  display: flex;
+  flex-direction: column;
   width: 220px;
   max-height: min(52vh, 420px);
   pointer-events: none;
@@ -11768,7 +11772,8 @@ button.cts-open-changelog {
   box-sizing: border-box;
 }
 
-.cts-party-window-root.is-placed .cts-party-window:not(.is-collapsed) {
+.cts-party-window-root.is-placed .cts-party-window:not(.is-collapsed),
+.cts-party-window-root.is-scrollable .cts-party-window:not(.is-collapsed) {
   height: 100%;
 }
 
@@ -11777,6 +11782,8 @@ button.cts-open-changelog {
   position: relative;
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: inherit;
   border-radius: 10px;
   border: 1px solid rgba(201, 168, 76, 0.55);
@@ -11834,8 +11841,9 @@ button.cts-open-changelog {
 }
 
 .cts-pw-list {
-  overflow: auto;
-  flex: 1;
+  overflow-x: hidden;
+  overflow-y: auto;
+  flex: 1 1 auto;
   min-height: 0;
   padding: 6px;
   display: flex;
