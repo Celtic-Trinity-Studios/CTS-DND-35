@@ -11754,7 +11754,7 @@ button.cts-open-changelog {
 }
 
 /* ============================================
-   Docked Party Window
+   Party Window
    ============================================ */
 .cts-party-window-root {
   position: fixed;
@@ -11768,8 +11768,13 @@ button.cts-open-changelog {
   box-sizing: border-box;
 }
 
+.cts-party-window-root.is-placed .cts-party-window:not(.is-collapsed) {
+  height: 100%;
+}
+
 .cts-party-window {
   pointer-events: auto;
+  position: relative;
   display: flex;
   flex-direction: column;
   max-height: inherit;
@@ -11791,6 +11796,8 @@ button.cts-open-changelog {
   gap: 4px;
   padding: 6px 6px 6px 10px;
   border-bottom: 1px solid rgba(201, 168, 76, 0.28);
+  cursor: move;
+  user-select: none;
 }
 
 .cts-pw-title {
@@ -11825,6 +11832,8 @@ button.cts-open-changelog {
 
 .cts-pw-list {
   overflow: auto;
+  flex: 1;
+  min-height: 0;
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -11962,7 +11971,21 @@ button.cts-open-changelog {
   border: 0;
   background: transparent;
   color: inherit;
-  cursor: pointer;
+  cursor: move;
+}
+
+.cts-pw-resize {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background:
+    linear-gradient(135deg, transparent 46%, rgba(201, 168, 76, 0.9) 46%, rgba(201, 168, 76, 0.9) 54%, transparent 54%),
+    linear-gradient(135deg, transparent 68%, rgba(201, 168, 76, 0.9) 68%, rgba(201, 168, 76, 0.9) 76%, transparent 76%);
+  cursor: nwse-resize;
 }
 
 .cts-pw-count {

@@ -7,6 +7,9 @@ import { describeHealthState } from "./combat-resolution.mjs";
 
 export const PARTY_WINDOW_HIDDEN_KEY = "cts-dnd-35.partyWindowHidden";
 export const PARTY_WINDOW_COLLAPSED_KEY = "cts-dnd-35.partyWindowCollapsed";
+export const PARTY_WINDOW_LAYOUT_KEY = "cts-dnd-35.partyWindowLayout";
+export const PARTY_WINDOW_MIN_WIDTH = 180;
+export const PARTY_WINDOW_MIN_HEIGHT = 96;
 
 const PARTY_FOLDER_TYPES = new Set(["character", "npc"]);
 
@@ -113,4 +116,59 @@ export function writePartyWindowFlag(storage, key, value) {
   } catch {
     // Ignore storage failures in restricted browsing modes.
   }
+}
+
+/**
+ * @param {Storage | { getItem?: Function } | null | undefined} storage
+ * @returns {{ left: number, top: number, width: number, height: number } | null}
+ */
+export function readPartyWindowLayout(storage) {
+  try {
+    const raw = storage?.getItem?.(PARTY_WINDOW_LAYOUT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const layout = {
+      left: Number(parsed?.left),
+      top: Number(parsed?.top),
+      width: Number(parsed?.width),
+      height: Number(parsed?.height),
+    };
+    if (![layout.left, layout.top, layout.width, layout.height].every(Number.isFinite)) return null;
+    return layout;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {Storage | { setItem?: Function, removeItem?: Function } | null | undefined} storage
+ * @param {{ left: number, top: number, width: number, height: number } | null} layout
+ */
+export function writePartyWindowLayout(storage, layout) {
+  try {
+    if (!layout) {
+      storage?.removeItem?.(PARTY_WINDOW_LAYOUT_KEY);
+      return;
+    }
+    storage?.setItem?.(PARTY_WINDOW_LAYOUT_KEY, JSON.stringify(layout));
+  } catch {
+    // Ignore storage failures in restricted browsing modes.
+  }
+}
+
+/**
+ * Keep a party window layout inside the viewport.
+ * @param {{ left: number, top: number, width: number, height: number }} layout
+ * @param {{ width?: number, height?: number }} [viewport]
+ * @returns {{ left: number, top: number, width: number, height: number }}
+ */
+export function clampPartyWindowLayout(layout, viewport = {}) {
+  const pad = 8;
+  const vw = Math.max(PARTY_WINDOW_MIN_WIDTH + pad * 2, Math.floor(Number(viewport.width) || 0) || PARTY_WINDOW_MIN_WIDTH + pad * 2);
+  const vh = Math.max(PARTY_WINDOW_MIN_HEIGHT + pad * 2, Math.floor(Number(viewport.height) || 0) || PARTY_WINDOW_MIN_HEIGHT + pad * 2);
+  const width = Math.max(PARTY_WINDOW_MIN_WIDTH, Math.min(Math.floor(Number(layout?.width) || PARTY_WINDOW_MIN_WIDTH), vw - pad * 2));
+  const height = Math.max(PARTY_WINDOW_MIN_HEIGHT, Math.min(Math.floor(Number(layout?.height) || PARTY_WINDOW_MIN_HEIGHT), vh - pad * 2));
+  const left = Math.max(pad, Math.min(Math.floor(Number(layout?.left) || pad), vw - width - pad));
+  const top = Math.max(pad, Math.min(Math.floor(Number(layout?.top) || pad), vh - height - pad));
+  return { left, top, width, height };
 }

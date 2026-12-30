@@ -1,14 +1,14 @@
 {{#if visible}}
 <div class="cts-party-window{{#if collapsed}} is-collapsed{{/if}}" role="complementary" aria-label="{{localize 'CTSDND35.PartyHud.Title'}}">
   {{#if collapsed}}
-    <button type="button" class="cts-pw-pill" data-pw-action="expand" title="{{localize 'CTSDND35.PartyHud.ExpandHint'}}">
+    <button type="button" class="cts-pw-pill" data-pw-drag data-pw-action="expand" title="{{localize 'CTSDND35.PartyHud.ExpandHint'}}">
       <i class="fas fa-users"></i>
       <span>{{localize "CTSDND35.PartyHud.Title"}}</span>
       <span class="cts-pw-count">{{memberCount}}</span>
       <i class="fas fa-chevron-up cts-pw-pill-caret"></i>
     </button>
   {{else}}
-    <header class="cts-pw-head">
+    <header class="cts-pw-head" data-pw-drag title="{{localize 'CTSDND35.PartyHud.MoveHint'}}">
       <span class="cts-pw-title">
         <i class="fas fa-users"></i>
         {{localize "CTSDND35.PartyHud.Title"}}
@@ -53,6 +53,7 @@
         <p class="cts-pw-empty">{{localize "CTSDND35.PartyHud.Empty"}}</p>
       {{/each}}
     </div>
+    <button type="button" class="cts-pw-resize" data-pw-resize title="{{localize 'CTSDND35.PartyHud.ResizeHint'}}" aria-label="{{localize 'CTSDND35.PartyHud.ResizeHint'}}"></button>
   {{/if}}
 </div>
 {{/if}}

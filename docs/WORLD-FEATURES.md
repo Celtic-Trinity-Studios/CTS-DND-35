@@ -6,7 +6,7 @@ Open **Settings → GM Tools** for statblock import, treasure, encounters, craft
 
 Attack and spell chat cards include **Apply damage**, **save**, and **spell resistance** buttons. Target a token first.
 
-Gear sheets now store identification, charges, containers, and formula Changes. The Inventory tab lists backpacks, sacks, pouches, and magic bags as containers so gear can be packed, unpacked, and sorted. Trap and object actors use the NPC sheet with extra hardness or trap DCs. The party window sits in the bottom left above the player list and shows party HP and AC. The Settings **Party** button shows or hides it.
+Gear sheets now store identification, charges, containers, and formula Changes. The Inventory tab lists backpacks, sacks, pouches, and magic bags as containers so gear can be packed, unpacked, and sorted. Trap and object actors use the NPC sheet with extra hardness or trap DCs. The party window starts in the bottom left above the player list and shows party HP and AC. Drag the title bar to move it, drag the corner to resize it, and use the Settings **Party** button to show or hide it.
 
 ## Inside Foundry (fastest)
 

@@ -1,15 +1,19 @@
 /**
- * CTS 3.5e SRD — Docked Party Window
- * Persistent party HP/AC panel anchored above Foundry's player list in the bottom left.
+ * CTS 3.5e SRD — Party Window
+ * Persistent party HP/AC panel. It starts docked above Foundry's player list
+ * and can be dragged and resized.
  */
 
 import {
   PARTY_WINDOW_COLLAPSED_KEY,
   PARTY_WINDOW_HIDDEN_KEY,
   buildPartyMemberView,
+  clampPartyWindowLayout,
   collectPartyWindowActors,
   readPartyWindowFlag,
+  readPartyWindowLayout,
   writePartyWindowFlag,
+  writePartyWindowLayout,
 } from "../helpers/party-window.mjs";
 
 const ROOT_ID = "cts-party-window-root";
@@ -56,12 +60,15 @@ class PartyWindowController {
   constructor() {
     this.hidden = readPartyWindowFlag(_storage(), PARTY_WINDOW_HIDDEN_KEY);
     this.collapsed = readPartyWindowFlag(_storage(), PARTY_WINDOW_COLLAPSED_KEY);
+    this.layout = readPartyWindowLayout(_storage());
     this._root = null;
     this._renderQueued = false;
     this._renderSeq = 0;
     this._hooksRegistered = false;
     this._playersObserver = null;
     this._onWindowResize = this._handleWindowResize.bind(this);
+    this._drag = null;
+    this._suppressClick = false;
   }
 
   _ensureRoot() {
@@ -77,6 +84,7 @@ class PartyWindowController {
     if (!el.dataset.ctsBound) {
       el.dataset.ctsBound = "1";
       el.addEventListener("click", (ev) => this._onClick(ev));
+      el.addEventListener("pointerdown", (ev) => this._onPointerDown(ev));
     }
     this._root = el;
     return el;
@@ -126,9 +134,57 @@ class PartyWindowController {
     });
   }
 
+  _viewport() {
+    return {
+      width: Math.max(0, Math.floor(Number(globalThis.innerWidth) || 0)),
+      height: Math.max(0, Math.floor(Number(globalThis.innerHeight) || 0)),
+    };
+  }
+
+  _currentRect() {
+    const root = this._root;
+    const rect = root?.getBoundingClientRect?.();
+    if (!rect) return null;
+    return {
+      left: Math.round(rect.left),
+      top: Math.round(rect.top),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+    };
+  }
+
+  _saveLayout(layout) {
+    this.layout = clampPartyWindowLayout(layout, this._viewport());
+    writePartyWindowLayout(_storage(), this.layout);
+  }
+
+  _applyPlacedLayout() {
+    const root = this._root;
+    if (!root || !this.layout) return;
+    const layout = clampPartyWindowLayout(this.layout, this._viewport());
+    this.layout = layout;
+    root.classList.add("is-placed");
+    root.style.left = `${layout.left}px`;
+    root.style.top = `${layout.top}px`;
+    root.style.bottom = "auto";
+    root.style.right = "auto";
+    root.style.width = `${layout.width}px`;
+    if (this.collapsed) {
+      root.style.height = "";
+      root.style.maxHeight = "";
+    } else {
+      root.style.height = `${layout.height}px`;
+      root.style.maxHeight = `${layout.height}px`;
+    }
+  }
+
   _applyDock() {
     const root = this._root;
     if (!root || typeof window === "undefined") return;
+    if (this.layout) {
+      this._applyPlacedLayout();
+      return;
+    }
 
     const pad = 16;
     const players = document.getElementById("players");
@@ -148,9 +204,12 @@ class PartyWindowController {
     const maxHeight = Math.max(96, Math.round(floor - topLimit));
     const width = Math.max(220, Math.round(playersRect?.width || 220));
 
+    root.classList.remove("is-placed");
     root.style.left = `${left}px`;
+    root.style.top = "auto";
     root.style.bottom = `${bottom}px`;
     root.style.width = `${width}px`;
+    root.style.height = "";
     root.style.maxHeight = `${maxHeight}px`;
   }
 
@@ -201,7 +260,80 @@ class PartyWindowController {
     return game.actors?.get?.(actorId) ?? null;
   }
 
+  _onPointerDown(ev) {
+    if (ev.button !== 0 || this.hidden) return;
+    const resize = ev.target?.closest?.("[data-pw-resize]");
+    const drag = ev.target?.closest?.("[data-pw-drag]");
+    if (!resize && !drag) return;
+    if (!resize && ev.target?.closest?.("[data-pw-action]") && !ev.target?.closest?.(".cts-pw-pill")) return;
+
+    const rect = this._currentRect();
+    if (!rect) return;
+    ev.preventDefault();
+    this._drag = {
+      mode: resize ? "resize" : "move",
+      pointerId: ev.pointerId,
+      startX: ev.clientX,
+      startY: ev.clientY,
+      origin: {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: this.layout?.height || rect.height,
+      },
+      moved: false,
+    };
+    this._root?.setPointerCapture?.(ev.pointerId);
+    const move = (moveEv) => this._onPointerMove(moveEv);
+    const up = (upEv) => this._onPointerUp(upEv, move, up);
+    this._root?.addEventListener("pointermove", move);
+    this._root?.addEventListener("pointerup", up);
+    this._root?.addEventListener("pointercancel", up);
+  }
+
+  _onPointerMove(ev) {
+    const drag = this._drag;
+    if (!drag || ev.pointerId !== drag.pointerId) return;
+    const dx = ev.clientX - drag.startX;
+    const dy = ev.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    this._suppressClick = true;
+    if (drag.mode === "resize") {
+      this._saveLayout({
+        left: drag.origin.left,
+        top: drag.origin.top,
+        width: drag.origin.width + dx,
+        height: drag.origin.height + dy,
+      });
+    } else {
+      this._saveLayout({
+        left: drag.origin.left + dx,
+        top: drag.origin.top + dy,
+        width: drag.origin.width,
+        height: drag.origin.height,
+      });
+    }
+    this._applyPlacedLayout();
+  }
+
+  _onPointerUp(ev, move, up) {
+    const drag = this._drag;
+    if (drag && ev.pointerId !== drag.pointerId) return;
+    this._root?.removeEventListener("pointermove", move);
+    this._root?.removeEventListener("pointerup", up);
+    this._root?.removeEventListener("pointercancel", up);
+    if (drag?.moved) this._suppressClick = true;
+    this._drag = null;
+  }
+
   async _onClick(ev) {
+    if (this._suppressClick) {
+      this._suppressClick = false;
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
     const btn = ev.target?.closest?.("[data-pw-action]");
     if (!btn || btn.disabled) return;
     ev.preventDefault();

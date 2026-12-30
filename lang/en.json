@@ -846,6 +846,8 @@
     "PartyHud.ExpandHint": "Expand party window",
     "PartyHud.CollapseHint": "Collapse party window",
     "PartyHud.HideHint": "Hide party window",
+    "PartyHud.MoveHint": "Drag to move the party window",
+    "PartyHud.ResizeHint": "Drag to resize the party window",
     "PartyHud.OpenSheetHint": "Open character sheet",
     "PartyHud.CenterTokenHint": "Center camera on token",
     "PartyHud.Empty": "No party characters found.",
