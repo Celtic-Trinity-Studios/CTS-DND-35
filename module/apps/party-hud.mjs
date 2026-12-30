@@ -395,6 +395,12 @@ class PartyWindowController {
     }
 
     Hooks.on("updateActor", refresh);
+    const refreshIfFaction = (item) => {
+      if (item?.type === "faction") refresh();
+    };
+    Hooks.on("createItem", refreshIfFaction);
+    Hooks.on("deleteItem", refreshIfFaction);
+    Hooks.on("updateItem", refreshIfFaction);
     Hooks.on("updateToken", (doc, changes) => {
       if (
         changes?.texture !== undefined ||

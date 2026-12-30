@@ -4,14 +4,16 @@
  */
 
 import { describeHealthState } from "./combat-resolution.mjs";
+import { actorFactionFilterTokens, normalizeFactionName } from "../utils/faction-groups.mjs";
 
 export const PARTY_WINDOW_HIDDEN_KEY = "cts-dnd-35.partyWindowHidden";
 export const PARTY_WINDOW_COLLAPSED_KEY = "cts-dnd-35.partyWindowCollapsed";
 export const PARTY_WINDOW_LAYOUT_KEY = "cts-dnd-35.partyWindowLayout";
-export const PARTY_WINDOW_MIN_WIDTH = 180;
+export const PARTY_WINDOW_MIN_WIDTH = 220;
 export const PARTY_WINDOW_MIN_HEIGHT = 96;
+export const PARTY_FACTION_NAME = "party";
 
-const PARTY_FOLDER_TYPES = new Set(["character", "npc"]);
+const PARTY_WINDOW_TYPES = new Set(["character", "npc"]);
 
 /**
  * @param {object | null | undefined} actor
@@ -22,17 +24,23 @@ export function partyActorFolderName(actor) {
 }
 
 /**
- * Party window members: anyone in the Party folder, plus player-owned characters.
+ * True when the actor belongs to the Party faction.
+ * @param {object | null | undefined} actor
+ * @returns {boolean}
+ */
+export function actorHasPartyFaction(actor) {
+  return actorFactionFilterTokens(actor).some((name) => normalizeFactionName(name) === PARTY_FACTION_NAME);
+}
+
+/**
+ * Party window members: world characters and NPCs in the Party faction.
  * @param {object | null | undefined} actor
  * @returns {boolean}
  */
 export function actorIsPartyWindowMember(actor) {
   if (!actor || actor.pack || actor.isToken) return false;
-  const type = String(actor.type ?? "");
-  if (partyActorFolderName(actor).toLowerCase() === "party") {
-    return PARTY_FOLDER_TYPES.has(type);
-  }
-  return type === "character" && Boolean(actor.hasPlayerOwner);
+  if (!PARTY_WINDOW_TYPES.has(String(actor.type ?? ""))) return false;
+  return actorHasPartyFaction(actor);
 }
 
 /**

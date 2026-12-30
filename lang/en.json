@@ -850,7 +850,7 @@
     "PartyHud.ResizeHint": "Drag to resize the party window",
     "PartyHud.OpenSheetHint": "Open character sheet",
     "PartyHud.CenterTokenHint": "Center camera on token",
-    "PartyHud.Empty": "No party characters found.",
+    "PartyHud.Empty": "No Party faction members found.",
     "PartyHud.NoSheet": "You cannot open that sheet.",
     "PartyHud.ToggleHint": "Show or hide the party window",
     "Chat.ApplyDamage": "Apply damage",

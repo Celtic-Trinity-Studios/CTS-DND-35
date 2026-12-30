@@ -17,29 +17,67 @@ import { fileURLToPath } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("player-owned characters and Party-folder actors belong in the party window", () => {
-  assert.equal(actorIsPartyWindowMember({ type: "character", hasPlayerOwner: true, name: "A" }), true);
-  assert.equal(actorIsPartyWindowMember({ type: "character", hasPlayerOwner: false, name: "B" }), false);
+test("only Party-faction characters and NPCs belong in the party window", () => {
   assert.equal(
-    actorIsPartyWindowMember({ type: "npc", folder: { name: "Party" }, name: "Wolf" }),
+    actorIsPartyWindowMember({
+      type: "character",
+      hasPlayerOwner: true,
+      name: "A",
+      items: [{ type: "faction", name: "Party" }],
+    }),
     true,
   );
   assert.equal(
-    actorIsPartyWindowMember({ type: "npc", folder: { name: "Bestiary" }, name: "Orc" }),
+    actorIsPartyWindowMember({
+      type: "character",
+      hasPlayerOwner: true,
+      name: "B",
+      items: [{ type: "faction", name: "Cult of Asmodeus" }],
+    }),
+    false,
+  );
+  assert.equal(actorIsPartyWindowMember({ type: "character", hasPlayerOwner: true, name: "C" }), false);
+  assert.equal(
+    actorIsPartyWindowMember({
+      type: "npc",
+      folder: { name: "Party" },
+      name: "Wolf",
+      system: { details: { groups: "Party" } },
+    }),
+    true,
+  );
+  assert.equal(
+    actorIsPartyWindowMember({ type: "npc", folder: { name: "Party" }, name: "Stray Wolf" }),
     false,
   );
   assert.equal(
-    actorIsPartyWindowMember({ type: "vehicle", folder: { name: "Party" }, name: "Cart" }),
+    actorIsPartyWindowMember({
+      type: "npc",
+      name: "Guide",
+      system: { details: { factionAffiliations: [{ name: "party" }] } },
+    }),
+    true,
+  );
+  assert.equal(
+    actorIsPartyWindowMember({ type: "vehicle", items: [{ type: "faction", name: "Party" }], name: "Cart" }),
     false,
   );
-  assert.equal(actorIsPartyWindowMember({ type: "character", hasPlayerOwner: true, isToken: true }), false);
+  assert.equal(
+    actorIsPartyWindowMember({
+      type: "character",
+      items: [{ type: "faction", name: "Party" }],
+      isToken: true,
+    }),
+    false,
+  );
 });
 
 test("collectPartyWindowActors sorts members by name", () => {
   const members = collectPartyWindowActors([
-    { id: "2", type: "character", hasPlayerOwner: true, name: "Zed" },
-    { id: "1", type: "npc", folderName: "party", name: "Ash" },
-    { id: "3", type: "npc", folderName: "Bestiary", name: "Orc" },
+    { id: "2", type: "character", name: "Zed", items: [{ type: "faction", name: "Party" }] },
+    { id: "1", type: "npc", name: "Ash", system: { details: { groups: "Party, Town" } } },
+    { id: "3", type: "npc", folderName: "Party", name: "Orc" },
+    { id: "4", type: "character", hasPlayerOwner: true, name: "Pat" },
   ]);
   assert.deepEqual(members.map((actor) => actor.name), ["Ash", "Zed"]);
 });
@@ -92,19 +130,23 @@ test("party window layout persists and stays inside the viewport", () => {
     { left: -20, top: 900, width: 40, height: 20 },
     { width: 800, height: 600 },
   );
-  assert.equal(clamped.width, 180);
+  assert.equal(clamped.width, 220);
   assert.equal(clamped.height, 96);
   assert.equal(clamped.left, 8);
   assert.equal(clamped.top, 496);
 });
 
-test("party window template and styles support drag and resize", () => {
+test("party window template and styles support drag, resize, and row alignment", () => {
   const hbs = fs.readFileSync(path.join(rootDir, "templates/apps/party-hud.hbs"), "utf8");
   const css = fs.readFileSync(path.join(rootDir, "css/cts-dnd-35.css"), "utf8");
   const hud = fs.readFileSync(path.join(rootDir, "module/apps/party-hud.mjs"), "utf8");
   assert.match(hbs, /data-pw-drag/);
   assert.match(hbs, /data-pw-resize/);
   assert.match(css, /\.cts-pw-resize/);
+  assert.match(css, /button\.cts-pw-member/);
+  assert.match(css, /height:\s*auto/);
+  assert.match(css, /justify-content:\s*flex-start/);
   assert.match(hud, /_onPointerDown/);
   assert.match(hud, /clampPartyWindowLayout/);
+  assert.match(hud, /createItem/);
 });

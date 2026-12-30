@@ -9,6 +9,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.42.0] — 2026-12-30
+
+- The party window lists only characters and NPCs in the Party faction. Each row keeps the portrait, name, hit points, and armor class aligned, including after the window is resized.
+
 ## [0.41.0] — 2026-12-30
 
 - The party window can be moved and resized. Drag the title bar or the collapsed pill to place it, and drag the corner grip to change its size. The window remembers that layout. It still starts docked above the player list until you move it.
