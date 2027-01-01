@@ -9,6 +9,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.47.0] — 2027-01-01
+
+- Improved Initiative now adds its +4 initiative bonus when a class grants it as a feature, including imported writeups that name the feat without the usual +4 sentence. Superior Initiative still uses the higher bonus, and the two do not stack.
+
 ## [0.46.0] — 2027-01-01
 
 - The character wizard and level-up wizard show the Domains step for Cleric again when an imported cleric class stores no domain slots. Cleric subclasses use that same domain step.

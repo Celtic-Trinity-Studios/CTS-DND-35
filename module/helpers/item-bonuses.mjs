@@ -705,6 +705,25 @@ function parenChoice(name) {
   return match ? match[1].trim() : "";
 }
 
+/** Rules text stored as a string or as a Foundry description object. */
+function itemDescriptionText(item) {
+  const raw = item?.system?.description ?? item?.description ?? "";
+  if (raw && typeof raw === "object") return String(raw.value ?? raw.content ?? "");
+  return String(raw || "");
+}
+
+/** Always-on initiative from the Improved Initiative and Superior Initiative feat names. */
+function srdInitiativeBonusForName(name) {
+  const trimmed = String(name || "").trim();
+  if (/^improved initiative$/i.test(trimmed)) return 4;
+  if (/^superior initiative$/i.test(trimmed)) return 8;
+  return 0;
+}
+
+function itemNameKey(item) {
+  return String(item?.name || "").trim().toLowerCase();
+}
+
 /**
  * Bonuses granted by one item.
  * @param {object} item
@@ -712,7 +731,7 @@ function parenChoice(name) {
 export function bonusesFromItem(item) {
   const system = item?.system || {};
   const selection = String(system.selection || "").trim() || parenChoice(item?.name);
-  const parsed = parseBonusText(system.description || item?.description || "", { selection });
+  const parsed = parseBonusText(itemDescriptionText(item), { selection });
   const textDarkvision = parsed.darkvision;
   const hl = hlFlags(item);
   if (hl?.bootstraps) mergeSupplement(parsed, parseHlBootstraps(hl.bootstraps));
@@ -922,9 +941,10 @@ function plainClassFeatureTable(description) {
 
 function featureNamesForClass(item) {
   const level = classLevel(item);
-  const racial = racialFeatureTable(item?.system?.description || "");
+  const description = itemDescriptionText(item);
+  const racial = racialFeatureTable(description);
   const stored = item?.system?.featuresByLevel || item?.system?.classFeaturesByLevel || {};
-  const plain = Object.keys(stored).length ? {} : plainClassFeatureTable(item?.system?.description || "");
+  const plain = Object.keys(stored).length ? {} : plainClassFeatureTable(description);
   let table = Object.keys(racial).length ? racial : (Object.keys(stored).length ? stored : plain);
   const names = [];
   for (let i = 1; i <= level; i++) {
@@ -977,7 +997,7 @@ export function bonusesForClassItem(item, { items = [], systemData = {} } = {}) 
   const heavyLoad = load === "medium" || load === "heavy" || load === "overload";
   const heavyArmor = [...items].some((piece) => piece?.type === "armor" && piece.system?.equipped && /heavy/i.test(String(piece.system?.armorType || "")));
 
-  const description = String(item?.system?.description || "");
+  const description = itemDescriptionText(item);
   const monkLike = /\bmonk\b/i.test(item.name || "")
     || (/\bac bonus\b/i.test(description) && /\b(?:unarmored speed|fast movement)\b/i.test(description));
   const lightLoad = load === "light" || load === "none" || !load;
@@ -1149,8 +1169,8 @@ function classTableBonus(description, level, headerRx) {
 /** SRD feat names whose always-on numbers still apply when the item text is missing. */
 function applySrdFeatFallback(item, bonuses) {
   const name = String(item?.name || "").trim();
-  if (/^improved initiative$/i.test(name) && !bonuses.init) bonuses.init = 4;
-  if (/^superior initiative$/i.test(name) && !bonuses.init) bonuses.init = 8;
+  const namedInit = srdInitiativeBonusForName(name);
+  if (namedInit && !bonuses.init) bonuses.init = namedInit;
   if (/^great fortitude$/i.test(name) && !bonuses.fort) bonuses.fort = 2;
   if (/^lightning reflexes$/i.test(name) && !bonuses.ref) bonuses.ref = 2;
   if (/^iron will$/i.test(name) && !bonuses.will) bonuses.will = 2;
@@ -1193,11 +1213,26 @@ export function collectActorItemBonuses(items = [], systemData = {}) {
       const classBonuses = bonusesForClassItem(item, { items: list, systemData });
       mergeBonuses(total, classBonuses);
       notes.push(...(classBonuses.notes || []));
+      // Class tables list feat names such as Improved Initiative. The granted
+      // item is a feature, so apply the named feat bonus until that item exists.
+      for (const grantName of featureNamesForClass(item)) {
+        const namedInit = srdInitiativeBonusForName(grantName);
+        if (!namedInit) continue;
+        const grantKey = String(grantName || "").trim().toLowerCase();
+        const grantItem = list.find((other) => ["feat", "feature"].includes(other?.type) && itemNameKey(other) === grantKey);
+        if (grantItem) continue;
+        initiativeBest = Math.max(initiativeBest, namedInit);
+      }
       continue;
     }
     const bonuses = bonusesFromItem(item);
     if (item.type === "feat") applySrdFeatFallback(item, bonuses);
-    if (item.type === "feat" && bonuses.init) {
+    if (item.type === "feature") {
+      const namedInit = srdInitiativeBonusForName(item?.name);
+      if (namedInit && !bonuses.init) bonuses.init = namedInit;
+    }
+    const featureNamedInit = item.type === "feature" && srdInitiativeBonusForName(item?.name);
+    if ((item.type === "feat" || featureNamedInit) && bonuses.init) {
       initiativeBest = Math.max(initiativeBest, bonuses.init);
       bonuses.init = 0;
     }

@@ -127,6 +127,107 @@ const collected = collectActorItemBonuses([
 assert.equal(collected.skills.lis, 2);
 assert.equal(collected.init, 8);
 
+const grantedInitFeature = collectActorItemBonuses([
+  {
+    type: "feature",
+    name: "Improved Initiative",
+    system: { description: "<p>Granted by Samurai at class level 8.</p>", featureType: "class" },
+  },
+]);
+assert.equal(grantedInitFeature.init, 4);
+
+const samuraiWriteup = collectActorItemBonuses([
+  {
+    type: "feature",
+    name: "Improved Initiative",
+    system: {
+      description: "<p>At 8th level, the samurai has practiced iaijutsu techniques used in ritual duels between two samurai, and he is able to anticipate when any enemy will attack. He now has the Improved Initiative feat.</p>",
+    },
+  },
+]);
+assert.equal(samuraiWriteup.init, 4);
+
+const featAndGrantedFeature = collectActorItemBonuses([
+  { type: "feat", name: "Improved Initiative", system: { description: "" } },
+  {
+    type: "feature",
+    name: "Improved Initiative",
+    system: { description: "<p>Granted by Samurai at class level 8.</p>" },
+  },
+]);
+assert.equal(featAndGrantedFeature.init, 4);
+
+const superiorOverGranted = collectActorItemBonuses([
+  { type: "feat", name: "Superior Initiative", system: { description: "" } },
+  {
+    type: "feature",
+    name: "Improved Initiative",
+    system: { description: "<p>Granted by Samurai at class level 8.</p>" },
+  },
+]);
+assert.equal(superiorOverGranted.init, 8);
+
+const samuraiClass = collectActorItemBonuses([
+  {
+    type: "class",
+    name: "Samurai",
+    system: {
+      level: 8,
+      featuresByLevel: { 8: ["Improved Initiative"] },
+    },
+  },
+]);
+assert.equal(samuraiClass.init, 4);
+
+const samuraiBeforeGrant = collectActorItemBonuses([
+  {
+    type: "class",
+    name: "Samurai",
+    system: {
+      level: 7,
+      featuresByLevel: { 8: ["Improved Initiative"] },
+    },
+  },
+]);
+assert.equal(samuraiBeforeGrant.init, 0);
+
+const samuraiClassAndFeat = collectActorItemBonuses([
+  {
+    type: "class",
+    name: "Samurai",
+    system: {
+      level: 8,
+      featuresByLevel: { 8: ["Improved Initiative"] },
+    },
+  },
+  { type: "feat", name: "Improved Initiative", system: { description: "" } },
+]);
+assert.equal(samuraiClassAndFeat.init, 4);
+
+const samuraiClassAndGrant = collectActorItemBonuses([
+  {
+    type: "class",
+    name: "Samurai",
+    system: {
+      level: 8,
+      featuresByLevel: { 8: ["Improved Initiative"] },
+    },
+  },
+  {
+    type: "feature",
+    name: "Improved Initiative",
+    system: { description: "<p>Granted by Samurai at class level 8.</p>" },
+  },
+]);
+assert.equal(samuraiClassAndGrant.init, 4);
+
+const objectDescriptionFeat = bonusesFromItem({
+  type: "feat",
+  name: "Imported Guard",
+  system: { description: { value: "You get a +4 bonus on initiative checks." } },
+});
+assert.equal(objectDescriptionFeat.init, 4);
+
 const stamped = parseImportJson({
   feats: [{ name: " imported Guard", kind: "feat", description: "Benefit: You get a +2 bonus on all Spot checks." }],
   races: [{ name: "Trail Folk", kind: "race", description: "+2 racial bonus on Survival checks.", size: "med", speed: 30 }],
