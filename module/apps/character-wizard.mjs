@@ -47,12 +47,13 @@ import {
   isRepeatableChoiceFeat,
 } from "../helpers/feat-choices.mjs";
 import {
+  domainClassStub,
   domainTradeFeatSlots,
   filledDomainSlots,
-  getBonusDomainsForClass,
   getDomainAllowanceForClass,
   getSacrificedDomains,
-  isDomainItem
+  isDomainItem,
+  sumDomainAllowance
 } from "../helpers/domains.mjs";
 import { domainChoiceFromDocument, hydrateDomainChoice, loadDomainChoiceDocuments } from "../helpers/domain-choices.mjs";
 import { groupRacesWithAlternates, hydrateRegisteredRace, raceChoiceMatchesSearch, registerCompendiumRaces } from "../helpers/compendium-races.mjs";
@@ -1570,7 +1571,11 @@ export class CharacterWizard extends BaseApplication {
       isVariant: variant.isVariant,
       variantOf: variant.variantOf,
       startingGold: system.startingGold || "",
-      domainSlots: Number(system.spellcasting?.domainSlots) || 0,
+      domainSlots: getDomainAllowanceForClass({
+        name: doc.name,
+        variantOf: variant.variantOf,
+        system
+      }),
       description: this._descriptionText(system.description),
       skillRanksPerLevel: Number(system.skillRanksPerLevel) || 2,
       classSkills: normalizeClassSkillKeys(system.classSkills, characterSkillCatalog()),
@@ -1619,7 +1624,16 @@ export class CharacterWizard extends BaseApplication {
       hydrateClassSystem(choice.name, system);
       choice.system = system;
       choice._fullSystem = true;
-      choice.domainSlots = Number(system.spellcasting?.domainSlots) || choice.domainSlots || 0;
+      const variant = resolveClassVariant({ ...choice, system, description: choice.description || system.description });
+      if (variant.variantOf) {
+        choice.isVariant = true;
+        choice.variantOf = variant.variantOf;
+      }
+      choice.domainSlots = getDomainAllowanceForClass({
+        name: choice.name,
+        variantOf: choice.variantOf,
+        system
+      });
       choice.skillRanksPerLevel = Number(system.skillRanksPerLevel) || choice.skillRanksPerLevel || 2;
       choice.classSkills = normalizeClassSkillKeys(system.classSkills, characterSkillCatalog());
       choice.spellcastingType = system.spellcasting?.type || choice.spellcastingType || "none";
@@ -1869,16 +1883,17 @@ export class CharacterWizard extends BaseApplication {
   _getDomainAllowance(allowGestalt = game.settings.get("cts-dnd-35", "enableGestalt")) {
     if (this.state.level0Mode) return { total: 0, bonusDomains: [] };
     const chosen = this._getChosenClasses(allowGestalt);
-    let total = 0;
-    const bonusSet = new Set();
-    for (const entry of chosen) {
+    return sumDomainAllowance(chosen.map((entry) => {
       const cls = this.classChoices.find((c) => c.uuid === entry.uuid);
-      if (!cls) continue;
-      const stub = { name: cls.name, system: { spellcasting: { domainSlots: cls.domainSlots } } };
-      total += getDomainAllowanceForClass(stub);
-      for (const b of getBonusDomainsForClass(stub)) bonusSet.add(b);
-    }
-    return { total, bonusDomains: Array.from(bonusSet) };
+      if (!cls) return null;
+      return {
+        name: cls.name,
+        level: entry.level,
+        variantOf: cls.variantOf,
+        domainSlots: cls.domainSlots,
+        system: cls.system
+      };
+    }).filter(Boolean));
   }
 
   async _revertWizardGear(snapshot) {
@@ -2730,7 +2745,7 @@ export class CharacterWizard extends BaseApplication {
       const uuid = which === "primary" ? this.state.classes.primary : this.state.classes.secondary;
       for (const s of this.classSkillMap[uuid] || []) set.add(s);
       const cls = this.classChoices.find((c) => c.uuid === uuid);
-      if (cls && getDomainAllowanceForClass({ name: cls.name, system: { spellcasting: { domainSlots: cls.domainSlots } } }) > 0) {
+      if (cls && getDomainAllowanceForClass(domainClassStub(cls)) > 0) {
         for (const dUuid of this.state.selectedDomainUuids || []) {
           const dom = this.domainChoices.find((d) => d.uuid === dUuid);
           for (const s of dom?.bonusClassSkills || []) set.add(s);

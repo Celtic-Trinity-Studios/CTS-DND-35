@@ -33,7 +33,8 @@ export function isDomainItem(item) {
 
 /**
  * Return the number of domains granted by a class at the given level.
- * Respects explicit `system.spellcasting.domainSlots` / `system.domainSlots` if present.
+ * A stored slot count above 0 wins. Imported classes often store 0 or leave
+ * the field blank, so Cleric and Cleric variants still use the name defaults.
  * @param {object|string} classDocOrName
  * @param {number} [level=1]
  * @returns {number}
@@ -49,7 +50,7 @@ export function getDomainAllowanceForClass(classDocOrName, level = 1) {
       classDocOrName.domainSlots;
     if (explicit !== undefined && explicit !== null && explicit !== "") {
       const n = Math.floor(Number(explicit));
-      if (Number.isFinite(n) && n >= 0) return n;
+      if (Number.isFinite(n) && n > 0) return n;
     }
   }
 
@@ -58,9 +59,12 @@ export function getDomainAllowanceForClass(classDocOrName, level = 1) {
   )
     .trim()
     .toLowerCase();
+  const variantOf = typeof classDocOrName === "object"
+    ? String(classDocOrName.variantOf || classDocOrName.system?.variantOf || "").trim().toLowerCase()
+    : "";
 
-  if (name === "cloistered cleric") return 3;
-  if (name === "cleric") return 2;
+  if (name === "cloistered cleric" || variantOf === "cloistered cleric") return 3;
+  if (name === "cleric" || variantOf === "cleric") return 2;
   return 0;
 }
 
@@ -76,7 +80,10 @@ export function getBonusDomainsForClass(classDocOrName) {
   )
     .trim()
     .toLowerCase();
-  if (name === "cloistered cleric") return ["Knowledge"];
+  const variantOf = typeof classDocOrName === "object"
+    ? String(classDocOrName.variantOf || classDocOrName.system?.variantOf || "").trim().toLowerCase()
+    : "";
+  if (name === "cloistered cleric" || variantOf === "cloistered cleric") return ["Knowledge"];
   return [];
 }
 
@@ -94,6 +101,8 @@ export function domainClassStub(classDocOrName) {
     classDocOrName.domainSlots
   );
   const stub = { name: classDocOrName.name || "" };
+  const variantOf = String(classDocOrName.variantOf || classDocOrName.system?.variantOf || "").trim();
+  if (variantOf) stub.variantOf = variantOf;
   if (Number.isFinite(slots) && slots > 0) {
     stub.domainSlots = slots;
     stub.system = { spellcasting: { domainSlots: slots } };

@@ -324,7 +324,11 @@ export class LevelUpWizard extends BaseApplication {
           classType: doc.system?.classType || "",
           isVariant: variant.isVariant,
           variantOf: variant.variantOf,
-          domainSlots: Number(doc.system?.spellcasting?.domainSlots) || 0,
+          domainSlots: getDomainAllowanceForClass({
+            name: doc.name,
+            variantOf: variant.variantOf,
+            system: doc.system
+          }),
           description: this._descriptionText(doc.system?.description),
           hitDie: doc.system?.hitDie || "d8",
           skillRanksPerLevel: Number(doc.system?.skillRanksPerLevel) || 2,
@@ -569,6 +573,7 @@ export class LevelUpWizard extends BaseApplication {
       rows.push({
         name: item.name,
         level,
+        variantOf: choice?.variantOf || item.system?.variantOf || "",
         domainSlots: choice?.domainSlots ?? item.system?.spellcasting?.domainSlots ?? 0
       });
     }
@@ -576,6 +581,7 @@ export class LevelUpWizard extends BaseApplication {
       rows.push({
         name: selected.name,
         level: 1,
+        variantOf: selected.variantOf || "",
         domainSlots: selected.domainSlots || 0
       });
     }

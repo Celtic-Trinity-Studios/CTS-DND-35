@@ -117,6 +117,11 @@ test("buildClassTabEntries tracks sacrificed domains and drops domain slots when
     })[0],
   ];
   assert.equal(kept.domainAllowance, 2);
+  const [imported] = buildClassTabEntries({
+    classes: [{ _id: "c1", name: "Cleric", system: { level: 1, hitDie: "d8", spellcasting: { domainSlots: 0 } } }],
+    features: [],
+  });
+  assert.equal(imported.domainAllowance, 2);
   assert.deepEqual(kept.sacrificedDomains, ["War"]);
   assert.equal(kept.ownedDomains.length, 1);
   assert.equal(kept.hasDomainSlots, true);

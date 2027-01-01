@@ -557,6 +557,19 @@ export function parseHlBootstraps(bootstraps = []) {
   return bonuses;
 }
 
+/**
+ * Hero Lab race records store natural armor in fields.rAC, often as "1" or "+1".
+ * @param {object | null | undefined} fields
+ * @returns {number}
+ */
+export function naturalArmorFromHlFields(fields) {
+  if (!fields || typeof fields !== "object") return 0;
+  const raw = fields.rAC ?? fields.rac ?? fields.naturalArmor;
+  if (raw == null || raw === "") return 0;
+  const n = Number(String(raw).trim().replace(/^\+/, ""));
+  return Number.isFinite(n) ? Math.trunc(n) : 0;
+}
+
 function hlFlags(item) {
   const flags = item?.flags && typeof item.flags === "object" ? item.flags : {};
   for (const value of Object.values(flags)) {
@@ -711,13 +724,16 @@ export function bonusesFromItem(item) {
   if (parsed.chosenSkill && selection && !Object.keys(parsed.skills).length) {
     addSkill(parsed, skillKeyFromLabel(selection) || selection.toLowerCase(), parsed.chosenSkill);
   }
-  if (hasAnyBonus(parsed)) return parsed;
   const stored = storedBonuses(system);
-  if (!stored) return parsed;
-  if (stored.chosenSkill && selection) {
-    addSkill(stored, skillKeyFromLabel(selection) || selection.toLowerCase(), stored.chosenSkill);
+  if (stored) mergeSupplement(parsed, stored);
+  const fieldNaturalArmor = naturalArmorFromHlFields(hl?.fields);
+  if (fieldNaturalArmor) {
+    parsed.naturalArmor = Math.max(Math.trunc(Number(parsed.naturalArmor) || 0), fieldNaturalArmor);
   }
-  return stored;
+  if (parsed.chosenSkill && selection && !Object.keys(parsed.skills || {}).length) {
+    addSkill(parsed, skillKeyFromLabel(selection) || selection.toLowerCase(), parsed.chosenSkill);
+  }
+  return parsed;
 }
 
 /** Compact modifier object suitable for storing on an imported item. */

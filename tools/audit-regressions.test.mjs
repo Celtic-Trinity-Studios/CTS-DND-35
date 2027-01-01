@@ -96,6 +96,12 @@ test("character wizard honors ignore class alignment house rule", () => {
   assert.match(src, /if \(getHouseRules\(\)\.ignoreAlignmentRestrictions\) return \{ ok: true, reasons: \[\] \}/);
 });
 
+test("character wizard uses shared domain allowance so imported clerics still get a domain picker", () => {
+  const src = fs.readFileSync(path.resolve("module/apps/character-wizard.mjs"), "utf8");
+  assert.match(src, /sumDomainAllowance/);
+  assert.doesNotMatch(src, /spellcasting: \{ domainSlots: cls\.domainSlots \}/);
+});
+
 test("alignmentRequirementMatches handles non- hyphenation and or lists", () => {
   assert.equal(alignmentRequirementMatches("any non-lawful", "cg"), true);
   assert.equal(alignmentRequirementMatches("any non-lawful", "lg"), false);

@@ -9,6 +9,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.46.0] — 2027-01-01
+
+- The character wizard and level-up wizard show the Domains step for Cleric again when an imported cleric class stores no domain slots. Cleric subclasses use that same domain step.
+- Imported races keep their natural armor bonus on the sheet.
+
 ## [0.45.0] — 2026-12-30
 
 - Hovering a token shows a damage estimate such as Uninjured, Wounded, Bloodied, or Critical. The party window shows that same estimate in place of exact hit points.

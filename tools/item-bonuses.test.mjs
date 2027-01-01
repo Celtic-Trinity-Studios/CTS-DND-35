@@ -5,10 +5,12 @@ import {
   bonusesForRaceLabel,
   bonusesFromItem,
   collectActorItemBonuses,
+  naturalArmorFromHlFields,
   parseBonusText,
   parseHlEvals,
   toughnessHpFromBonuses,
 } from "../module/helpers/item-bonuses.mjs";
+import { CTSDND35 } from "../module/helpers/config.mjs";
 import { toughnessFeatHp, toughnessHpFromItems } from "../module/helpers/table-combat.mjs";
 
 const alertness = parseBonusText("<p><b>Benefit:</b> You get a +2 bonus on all Listen checks and Spot checks.</p>");
@@ -170,6 +172,36 @@ assert.equal(hlRace.darkvision, 60);
 assert.equal(hlRace.lowLight, true);
 assert.equal(hlRace.steadySpeed, true);
 assert.equal(hlRace.skills.lis, 2);
+
+const catfolkRace = bonusesFromItem({
+  type: "race",
+  name: "Catfolk",
+  system: {
+    description: "Plains nomads.",
+    modifiers: { lowLight: true, skills: { lis: 2, mov: 2 } },
+  },
+  flags: {
+    "cts-dnd-35-local-hl": {
+      fields: { rAC: "1" },
+      evals: ["#skillbonus[kListen] += 2", "#skillbonus[kMoveSil] += 2"],
+      bootstraps: ["rLowLight"],
+    },
+  },
+});
+assert.equal(catfolkRace.naturalArmor, 1);
+assert.equal(catfolkRace.skills.lis, 2);
+assert.equal(catfolkRace.lowLight, true);
+
+const stampedArmor = bonusesFromItem({
+  type: "race",
+  name: "Kir-Lanan",
+  system: {
+    description: "A winged folk.",
+    modifiers: { naturalArmor: 3, skills: { lis: 2 } },
+  },
+  flags: { hl: { fields: { rAC: "2" }, evals: ["#skillbonus[kListen] += 2"] } },
+});
+assert.equal(stampedArmor.naturalArmor, 3);
 
 const databaseFeat = parseImportJson({
   records: [{
@@ -354,5 +386,17 @@ const hlSaveEval = bonusesFromItem({
 });
 assert.equal(hlSaveEval.fort, 2);
 assert.equal(hlSaveEval.will, 2);
+
+assert.equal(naturalArmorFromHlFields({ rAC: "+1" }), 1);
+assert.equal(naturalArmorFromHlFields({ rAC: "2" }), 2);
+
+CTSDND35.races["pack-catfolk"] = {
+  label: "Catfolk",
+  modifiers: { naturalArmor: 1, lowLight: true, skills: { lis: 2, mov: 2 } },
+  description: "Plains nomads.",
+};
+const catfolkSheet = collectActorItemBonuses([], { details: { race: "Catfolk" } });
+assert.equal(catfolkSheet.naturalArmor, 1);
+delete CTSDND35.races["pack-catfolk"];
 
 console.log("item bonus tests passed");

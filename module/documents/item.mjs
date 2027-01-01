@@ -47,6 +47,7 @@ import {
   isInvocationFeature,
 } from "../helpers/special-classes.mjs";
 import { hydrateClassSystem } from "../helpers/progression-rules.mjs";
+import { getDomainAllowanceForClass } from "../helpers/domains.mjs";
 import { normalizeWeaponSystem } from "../helpers/weapon-mode.mjs";
 import {
   formatRemainingDuration,
@@ -252,6 +253,10 @@ export class CTSDND35Item extends Item {
     systemData.spellcasting.spellLists ??= "";
     systemData.spellcasting.customSpells = normalizeCustomClassSpells(systemData.spellcasting.customSpells);
     hydrateClassSystem(this.name, systemData);
+    const domainAllowance = getDomainAllowanceForClass({ name: this.name, system: systemData }, 1);
+    if (domainAllowance > 0 && !(Number(systemData.spellcasting.domainSlots) > 0)) {
+      systemData.spellcasting.domainSlots = domainAllowance;
+    }
     systemData.appliedProgression = resolveClassCombatProgression(this.name, systemData);
   }
 
