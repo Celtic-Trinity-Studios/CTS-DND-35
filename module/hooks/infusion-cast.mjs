@@ -21,6 +21,7 @@ import { makeItemStatusId } from "../helpers/item-status.mjs";
 import { durationTiming } from "../helpers/calendar.mjs";
 import { extractSpellHeaderFields, parseSpellDuration } from "../helpers/spell-area.mjs";
 import { dispatchItemStatusChange } from "./spell-automation.mjs";
+import { getHouseRules } from "../utils/house-rules.mjs";
 
 function descriptionOf(spell) {
   const raw = spell?.system?.description ?? "";
@@ -200,9 +201,13 @@ export async function applyInfusionItemCast({
   if (!spell || !isArtificerInfusion(spell)) return { lines: [], notes: [] };
 
   const need = infusionTargetNeed(spell);
-  if (need.kind === "creature") return { lines: [], notes: [] };
-
   const resolved = (Array.isArray(targets) ? targets : []).filter((entry) => entry?.actor);
+  const box = (l) => `<div class="cts-spell-auto-box">${l}</div>`;
+  const effects = getHouseRules().autoApplySpellEffects === false ? null : await import("../utils/subsystems-artificer.mjs");
+  if (need.kind === "creature") {
+    const out = effects ? await effects.applyCreatureInfusion(spell, caster, resolved, casterLevel) : [];
+    return { lines: out.map(box), notes: out.length ? [spell.name] : [] };
+  }
   if (!resolved.length) {
     return {
       lines: [`<div class="cts-spell-auto-box">Select the character who has the ${esc(need.label)}.</div>`],
@@ -225,7 +230,8 @@ export async function applyInfusionItemCast({
   const notes = [];
   const headers = extractSpellHeaderFields(descriptionOf(spell));
   const duration = parseSpellDuration(headers.duration || spell.system?.duration?.value || "", casterLevel);
-  const bonus = infusionEnhancementBonus(spell.name, casterLevel);
+  const fx = effects ? await effects.prepareInfusion(spell, caster, casterLevel) : null;
+  const bonus = infusionEnhancementBonus(spell.name, casterLevel) ?? fx?.enhancement ?? null;
   const combat = game.combat?.started ? game.combat : null;
 
   for (const entry of resolved) {
@@ -236,6 +242,10 @@ export async function applyInfusionItemCast({
       if (!targetIsConstruct(actor)) {
         lines.push(`<div class="cts-spell-auto-box"><strong>${esc(who)}</strong> is not a construct, so ${esc(spell.name)} was not applied.</div>`);
         notes.push(`${who} is not a construct`);
+      } else if (effects) {
+        const out = await effects.applyCreatureInfusion(spell, caster, [entry], casterLevel);
+        lines.push(...out.map(box));
+        if (out.length) notes.push(spell.name);
       }
       continue;
     }
@@ -249,7 +259,13 @@ export async function applyInfusionItemCast({
       continue;
     }
 
-    const choice = String(selection.choice || "");
+    let choice = String(selection.choice || "") || fx?.gearAbility || "";
+    if (/^bane$/i.test(choice)) {
+      const { promptFields } = await import("../utils/rules-actions.mjs");
+      const { BANE_TYPES } = await import("../helpers/enhancements-materials.mjs");
+      const v = await promptFields(spell.name, [{ name: "t", label: "Bane creature type", type: "select", value: "undead", options: [...BANE_TYPES] }]);
+      if (v) choice = `Bane (${v.t})`;
+    }
     const label = choice ? `${spell.name}: ${choice}` : spell.name;
     const timing = durationTiming(duration?.rounds ?? null);
     const status = {
@@ -284,9 +300,10 @@ export async function applyInfusionItemCast({
     if (bonus != null && bonus > current) enhancementNote = ` Enhancement is +${bonus} while this infusion lasts.`;
     else if (bonus != null) enhancementNote = ` ${item.name} already has a +${current} enhancement bonus.`;
     const choiceNote = choice ? ` Option: ${choice}.` : "";
+    const effectNote = fx ? await effects.applyGearInfusion(spell, caster, actor, item, status.id, fx, casterLevel) : "";
     const dur = duration?.label ? ` (${duration.label})` : "";
     lines.push(
-      `<div class="cts-spell-auto-box"><strong>${esc(who)}</strong>: ${esc(spell.name)} stored on ${esc(need.label)} <strong>${esc(item.name)}</strong>.${esc(choiceNote)}${esc(enhancementNote)}${esc(dur)}</div>`,
+      `<div class="cts-spell-auto-box"><strong>${esc(who)}</strong>: ${esc(spell.name)} stored on ${esc(need.label)} <strong>${esc(item.name)}</strong>.${esc(choiceNote)}${esc(enhancementNote)}${esc(dur)}${effectNote ? ` ${effectNote}` : ""}</div>`,
     );
     notes.push(`${spell.name} on ${item.name}`);
   }

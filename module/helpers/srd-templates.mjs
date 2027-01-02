@@ -427,4 +427,108 @@ export const SRD_CREATURE_TEMPLATES = [
         "</ul>",
     },
   },
+  {
+    name: "Phrenic Creature",
+    img: "icons/svg/eye.svg",
+    system: {
+      source: "SRD 3.5",
+      templateKind: "inherited",
+      namePrefix: "Phrenic ",
+      crAdjustment: "+1 (≤5 HD), +2 (6–10 HD), +3 (11+ HD)",
+      levelAdjustment: "+2",
+      levelAdjustmentDelta: 2,
+      creatureSubtype: "Psionic",
+      abilities: { wis: 2, cha: 4 },
+      srFormula: "HD + 10",
+      srHdBonus: 10,
+      hdScaling: {
+        crByHd: [
+          { minHd: 1, maxHd: 5, value: 1 },
+          { minHd: 6, maxHd: 10, value: 2 },
+          { minHd: 11, value: 3 },
+        ],
+      },
+      specialQualities: "Psi-like abilities by HD (manifester level = HD), 1 bonus power point, power resistance HD + 10.",
+      description:
+        "<p><strong>Phrenic</strong> is an inherited template for any creature that is not mindless and does not already have the psionic subtype.</p><ul>" +
+        "<li><strong>Size and Type:</strong> Gains the psionic subtype. An animal becomes a magical beast (augmented animal).</li>" +
+        "<li><strong>Psi-Like Abilities (Sp):</strong> Cumulative, manifester level equals HD, save DCs are Charisma-based. 1–2 HD: 3/day defensive precognition, 1/day force screen. 3–4: 3/day empty mind, mind thrust. 5–6: 1/day body adjustment, brain lock. 7–8: 1/day aversion, psionic blast. 9–10: 3/day intellect fortress, 1/day psychic crush. 11–12: 1/day psionic dominate. 13–14: 1/day energy current, tower of iron will. 15–16: 3/day psionic teleport. 17–18: 1/day fission. 19–20: 1/day ultrablast.</li>" +
+        "<li><strong>Special Qualities:</strong> 1 bonus power point; power resistance equal to HD + 10.</li>" +
+        "<li><strong>Abilities:</strong> Int +2 (if Int is 3 or more), Wis +2, Cha +4.</li>" +
+        "<li><strong>Feats:</strong> May take psionic feats.</li>" +
+        "<li><strong>CR:</strong> Up to 5 HD +1; 6–10 HD +2; 11+ HD +3. <strong>Level Adjustment:</strong> +2.</li></ul>",
+    },
+  },
+  {
+    name: "Pseudonatural Creature",
+    img: "icons/svg/tentacles.svg",
+    system: {
+      source: "SRD 3.5",
+      templateKind: "either",
+      namePrefix: "Pseudonatural ",
+      crAdjustment: "+16 (≤6 HD), +13 (7–15 HD), +10 (16+ HD)",
+      levelAdjustment: "—",
+      creatureType: "Outsider",
+      creatureSubtype: "Extraplanar",
+      naturalArmor: 35,
+      abilities: { str: 22, dex: 10, con: 10, wis: 10 },
+      minAbilities: { int: 3 },
+      srFormula: "HD × 5",
+      hdScaling: {
+        crByHd: [
+          { minHd: 1, maxHd: 6, value: 16 },
+          { minHd: 7, maxHd: 15, value: 13 },
+          { minHd: 16, value: 10 },
+        ],
+      },
+      specialAbilities: [
+        { name: "Constant Insight", description: "<p>+15 insight bonus on all attack rolls. Ignores the miss chance from concealment.</p>" },
+        { name: "Improved Grab", description: "<p>On a tentacle hit against a smaller opponent, deals normal damage and may start a grapple as a free action.</p>" },
+        { name: "Rotting Constriction", description: "<p>Each successful grapple check after establishing a hold drains 2d4 Constitution and restores 10 hit points to this creature.</p>" },
+        { name: "Alternate Form", toggleable: true, modifiers: { ac: 1 }, description: "<p>At will, as a standard action, take the form of a tentacled mass. Other creatures take a -1 morale penalty on attacks against it, shown here as +1 AC while active.</p>" },
+      ],
+      specialQualities: "Maximum HP, doubled speed, +15 insight on attacks, extra tentacle rakes, improved grab, rotting constriction, spell-like abilities (CL 20), acid and electricity resistance, DR/epic, SR HD × 5.",
+      description:
+        "<p><strong>Pseudonatural</strong> is an epic template for any corporeal creature.</p><ul>" +
+        "<li><strong>Size and Type:</strong> Becomes an outsider (extraplanar). Base attack, saves, and skill points are not recalculated.</li>" +
+        "<li><strong>Hit Dice:</strong> Always maximum hit points. <strong>Speed:</strong> Doubled for all modes.</li>" +
+        "<li><strong>AC:</strong> Natural armor improves by 35.</li>" +
+        "<li><strong>Attacks:</strong> Tentacle rakes deal 2d8 + Str at the best attack bonus. Gains one extra rake at 1–3 HD and one more for every 4 HD.</li>" +
+        "<li><strong>Special Attacks:</strong> Constant insight (+15 on attacks, ignores concealment), improved grab, rotting constriction (2d4 Con drain, heals 10). Spell-like abilities at will: blur, dimension door, shield, unhallow (caster level 20th).</li>" +
+        "<li><strong>Special Qualities:</strong> Acid and electricity resistance 15, plus 5 per 4 HD. DR 5/epic (1–7 HD), 10/epic (8–15 HD), 15/epic (16+ HD). SR equals HD × 5. Natural weapons count as epic. Alternate form at will.</li>" +
+        "<li><strong>Abilities:</strong> Str +22, Dex +10, Con +10, Wis +10, Int at least 3.</li>" +
+        "<li><strong>CR:</strong> Up to 6 HD +16; 7–15 HD +13; 16+ HD +10.</li></ul>",
+    },
+  },
+  {
+    name: "Paragon Creature",
+    img: "icons/svg/aura.svg",
+    system: {
+      source: "SRD 3.5",
+      templateKind: "either",
+      namePrefix: "Paragon ",
+      crAdjustment: "+15",
+      crDelta: 15,
+      levelAdjustment: "—",
+      naturalArmor: 5,
+      naturalArmorMode: "min",
+      abilities: { str: 15, dex: 15, con: 15, int: 15, wis: 15, cha: 15 },
+      saves: { fort: 10, ref: 10, will: 10 },
+      srFormula: "CR + 25",
+      dr: [{ amount: 10, bypass: "epic" }],
+      energy: { resist: { fire: 10, cold: 10 } },
+      bonusFeats: "One bonus feat",
+      specialQualities: "Maximum HP + 12 per HD, tripled speed, +12 insight and +12 luck AC, +25 luck on attacks, +20 luck on damage, +13 on special attack DCs, +15 caster level, fast healing 20, DR 10/epic, SR CR + 25.",
+      description:
+        "<p><strong>Paragon</strong> is an epic template for any creature. Its type is unchanged.</p><ul>" +
+        "<li><strong>Hit Dice:</strong> Maximum hit points plus 12 per HD. <strong>Speed:</strong> Tripled for all modes.</li>" +
+        "<li><strong>AC:</strong> Insight 12, luck 12, and natural armor of at least 5.</li>" +
+        "<li><strong>Attacks:</strong> Luck 25 on all attack rolls and luck 20 on damage with melee and thrown attacks.</li>" +
+        "<li><strong>Special Attacks:</strong> Insight 13 on special attack DCs. Existing spell-like abilities gain 15 caster levels. 3/day greater dispel magic, haste, see invisibility (caster level 15th).</li>" +
+        "<li><strong>Special Qualities:</strong> Fire and cold resistance 10, DR 10/epic, SR equal to CR + 25, fast healing 20. Natural weapons count as epic.</li>" +
+        "<li><strong>Saves:</strong> Insight 10 on all saves. <strong>Abilities:</strong> All scores +15.</li>" +
+        "<li><strong>Skills:</strong> Competence 10 on all skill checks. <strong>Feats:</strong> One bonus feat.</li>" +
+        "<li><strong>CR:</strong> +15.</li></ul>",
+    },
+  },
 ];

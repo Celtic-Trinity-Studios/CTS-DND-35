@@ -7,6 +7,8 @@
 
 import { naturalHealing } from "./phb-rest.mjs";
 
+import { actorHitDice, runRestHooks } from "./rules-shared.mjs";
+
 export const ABILITY_KEYS = Object.freeze(["str", "dex", "con", "int", "wis", "cha"]);
 
 export const ABILITY_LABELS = Object.freeze({
@@ -104,7 +106,7 @@ export function computeRestPlan(actorData, options = {}) {
   const statuses = actorData?.statuses;
 
   const isDead = Boolean(asBool(conditions.dead) || statuses?.has?.("dead"));
-  const level = Math.max(1, int(details.level?.value, 1));
+  const level = Math.max(1, int(details.level?.value, 1), actorHitDice(actorData));
   const conMod = int(abilitiesObj.con?.mod, 0);
   const curHp = int(hpObj.value, 0);
   const maxHp = posInt(hpObj.max);
@@ -408,6 +410,8 @@ export function computeRestPlan(actorData, options = {}) {
     plan.combatReset = true;
     summaryLines.push("Combat action trackers reset");
   }
+
+  runRestHooks(actorData, plan, options);
 
   plan.hasChanges = Object.keys(actorPatch).length > 0 || itemUpdates.length > 0;
   return plan;

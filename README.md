@@ -4,7 +4,7 @@ A clean, extensible Foundry VTT system for the 3.5e SRD, built from scratch by *
 
 ## Status
 
-**v0.14.100 (Beta)** — Ready for Foundry VTT v14 beta testing, including 8 built-in 3.5e SRD compendium packs, character & level-up wizards, merchant/trade tools, lighting & threat rings, a movement-based world calendar, and faction groups. See **[CHANGELOG.md](CHANGELOG.md)** for what changed in each release.
+**Beta** for Foundry VTT v14, with 10 built-in 3.5e SRD compendium packs, character and level-up wizards, automated class features, combat, spells, magic items, and monsters. See **[CHANGELOG.md](CHANGELOG.md)** for what changed in each release.
 
 ## Installation
 
@@ -39,31 +39,28 @@ The same notes appear in Foundry through the system changelog link, and in-game 
 
 ```
 CTS-DND-35/
-├── system.json              # System manifest (install/update URL)
-├── template.json            # Actor & Item data schema
-├── css/
-│   └── cts-dnd-35.css       # System stylesheet
-├── lang/
-│   └── en.json              # English localization
+├── system.json              # System manifest
+├── packLocal.js             # Builds compendium packs from srd-source/
+├── css/                     # Stylesheets
+├── lang/en.json             # English localization
 ├── module/
 │   ├── cts-dnd-35.mjs       # Main entry point
-│   ├── documents/
-│   │   ├── actor.mjs        # Custom Actor document
-│   │   └── item.mjs         # Custom Item document
-│   ├── helpers/
-│   │   ├── config.mjs       # System constants & tables
-│   │   └── templates.mjs    # Template preloader
-│   └── sheets/
-│       ├── actor-sheet.mjs  # Actor sheet class
-│       └── item-sheet.mjs   # Item sheet class
-├── templates/
-│   ├── actor/               # Character & NPC sheet templates
-│   └── item/                # Item type sheet templates
+│   ├── apps/                # Wizards, combat and spellcasting windows, GM tools
+│   ├── documents/           # Actor, Item, and Combat documents
+│   ├── helpers/             # Rules logic (ext/ holds per-area actor rules)
+│   ├── hooks/               # Foundry hooks (ext/ holds per-area hooks)
+│   ├── importer/            # JSON, SQL, and SQLite import
+│   ├── sheets/              # Actor and item sheets
+│   └── utils/               # Runtime actions
+├── templates/               # Handlebars templates
+├── tools/                   # Tests and pack builders
+├── docs/                    # Documentation
 ├── assets/                  # Images and icons
-├── packs/                   # 3.5e SRD compendium packs (spells, feats, skills, monsters, classes, equipment, items, domains, powers)
-└── .github/workflows/
-    └── release.yml          # Automated release pipeline
+├── packs/                   # SRD compendium packs
+└── .github/workflows/       # Release pipeline
 ```
+
+Run the tests with `npm test`. Rebuild the compendiums with `npm run build:packs`.
 
 ## Using features in your game
 
@@ -75,14 +72,21 @@ Written references (also bundled under `systems/cts-dnd-35/docs/` in the release
 - **[docs/WORLD-FEATURES.md](docs/WORLD-FEATURES.md)** — World-facing features including merchants, coins, and trade rules.
 - **[CHANGELOG.md](CHANGELOG.md)** — Update log for every release.
 
-Mechanic gaps and audits stay under `docs/` as separate references.
+- **[docs/MECHANICS-GAP-ANALYSIS.md](docs/MECHANICS-GAP-ANALYSIS.md)** — Which 3.5e rules are automated, partial, or missing.
 
 ## What's Included
 
-- **Actor Types**: Character, NPC
-- **Item Types**: Weapon, Armor, Equipment, Consumable, Feat, Feature, Spell, Class, Race, Buff, Attack, Skill
-- **SRD-Accurate**: Ability modifiers, BAB/save progression tables, size modifiers, spell schools, alignments
-- **Rollable**: Ability checks, saving throws, initiative
+- **Characters**: Creation and level-up wizards with ability increases, bonus feats, prestige casting advancement, epic progression, and racial Hit Dice.
+- **Classes**: Rage, bardic music, turning, wild shape, ki strike, smite evil, lay on hands, favored enemies, sneak attack, companions, and familiars, each on its class tab.
+- **Combat**: A combat window with flanking, critical hits, damage reduction, opposed maneuvers, attacks of opportunity, action tracking, delay, ready, surprise rounds, and active combat feats.
+- **Magic**: Per-target saves, touch attacks, and spell resistance, plus metamagic, dispelling, counterspelling, summoning, and persistent areas. Psionic powers spend power points and support augmentation, focus, metapsionics, and wild surge.
+- **Imported subsystems**: Warlock blasts and invocations, artificer infusions, martial maneuvers, soulmelds, vestiges, mysteries, and utterances apply effects once that content is imported.
+- **Gear**: Magic items with working effects, usable potions, scrolls, wands, and staves, special weapon and armor abilities, materials, crafting, and a typed modifier editor.
+- **Monsters**: Full attacks, special attacks, type immunities, spell-like abilities, Hit Dice advancement, and templates.
+- **Health and hazards**: Dying checks, fast healing, regeneration, poison, disease, falling, traps, and objects.
+- **GM tools**: Treasure and encounter generators, merchants, looting, factions, quests, a calendar, and a rules reference journal.
+- **Actor types**: Character, NPC, Trap, Object, Vehicle
+- **Item types**: Weapon, Armor, Equipment, Consumable, Feat, Feature, Spell, Class, Race, Template, Buff, Attack, Faction, Skill, Aura, Enhancement, Material
 - **Extensible**: Clean module pattern, config-driven constants, template composition
 - **Foundry v14 Compatible**: ES modules, modern API patterns
 - **Auto-Update**: Install via manifest URL, updates delivered through GitHub Releases
@@ -91,7 +95,7 @@ Mechanic gaps and audits stay under `docs/` as separate references.
 ## AI Usage Disclosure
 
 - **Code & System Architecture (`module/`, `templates/`, `css/`, `tools/`):** AI coding assistants were used to assist with scaffolding, implementing, refactoring, and debugging JavaScript, Handlebars templates, CSS, and unit tests for Foundry VTT v14 compatibility. All architecture decisions, 3.5e SRD rules interpretations, feature requirements, in-Foundry testing, and releases are directed and reviewed by Celtic Trinity Studios.
-- **Rules Content & Compendium Data (`packs/`):** Compendium content (`srd-spells`, `srd-feats`, `srd-skills`, `srd-monsters`, `srd-classes`, `srd-equipment`, `srd-items`, `srd-domains`, `srd-powers`) is derived from the 3.5e System Reference Document (SRD) under the Open Game License (OGL), not AI-generated. AI may have assisted with data import and packaging scripts.
+- **Rules Content & Compendium Data (`packs/`):** Compendium content (`srd-spells`, `srd-feats`, `srd-skills`, `srd-monsters`, `srd-classes`, `srd-equipment`, `srd-items`, `srd-domains`, `srd-powers`, `srd-templates`) is derived from the 3.5e System Reference Document (SRD) under the Open Game License (OGL), not AI-generated. AI may have assisted with data import and packaging scripts.
 - **Documentation & Localization (`lang/`, `docs/`, `README.md`):** AI assisted with drafting and organizing UI localization strings, help documentation, and testing checklists, all reviewed and edited by the maintainer.
 - **Monster Icons (`assets/monsters/`):** 100% human-made vector SVG icons from [Game-icons.net](https://game-icons.net) (no AI-generated monster tokens are bundled).
 - **Runtime AI:** None. This system does not connect to or call any external AI APIs or services at runtime.

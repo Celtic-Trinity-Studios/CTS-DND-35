@@ -6,12 +6,14 @@
 import { applyEnergyToDamage, buildWeaponDerived } from "./combat-rules.mjs";
 import { CTSDND35 } from "./config.mjs";
 import { applyDamageReduction, sneakDiceForClasses } from "./open-rules.mjs";
+import { runRulesStage } from "./rules-extensions.mjs";
 import { critImmuneType, hasPowerfulBuild } from "./phb-rest.mjs";
 import { getSizeMods } from "./size-rules.mjs";
 import { computeVitalityFromHp } from "./status-effects.mjs";
 import { buildCriticalDamageFormula } from "./house-rules.mjs";
 import { analyzeFeats, resolveRoundModifiers, resolveTwf } from "./table-combat.mjs";
 import { applyLiveRangeToAttack, resolveAttackCombatRange } from "./weapon-range.mjs";
+import { concealmentAgainst, deniedDexAgainst, immuneToCrits, isThrowableMelee, meleeAcPenalty, splitExtraDice } from "./combat-traits.mjs";
 
 export const UNARMED_ATTACK_ID = "__unarmed__";
 
@@ -38,7 +40,7 @@ export function classifyAttackMode(system = {}) {
   if (system.breathWeapon === true || system.breathWeapon === "true") {
     return { key: "breath", isRanged: true, isTouch: false, isThrown: false, label: "Breath" };
   }
-  const raw = String(system.weaponSubtype || system.attackType || system.actionType || "melee").trim();
+  const raw = String(system.derived?.monster?.mode || system.weaponSubtype || system.attackType || system.actionType || "melee").trim();
   const lower = raw.toLowerCase();
   const isThrown = truthy(system.thrown) || lower.includes("thrown");
   const isTouch = lower === "touch" || lower === "rangedtouch" || lower === "rtouch" || lower === "mtouch" || lower.includes("touch");
@@ -78,7 +80,7 @@ export function getTargetDefense(targetSystem = {}, opts = {}) {
   const prone = Boolean(acData.prone || targetSystem.details?.status?.conditions?.prone);
   const vsMelee = finiteIntOr(acData.vsMelee, prone ? normal - 4 : normal);
   const vsRanged = finiteIntOr(acData.vsRanged, prone ? normal + 4 : normal);
-  const isFlatFlag = truthy(attrs.combat?.flatFooted) || acData.dexMode === "loseBonus" || acData.dexMode === "helpless";
+  const isFlatFlag = deniedDexAgainst(opts.target ?? targetSystem, opts.attacker ?? null, { isRanged: Boolean(opts.isRanged), distanceFt: opts.distanceFt ?? null });
 
   const mode = opts.acMode || "auto";
   let ac = normal;
@@ -112,22 +114,28 @@ export function getTargetDefense(targetSystem = {}, opts = {}) {
       ac += opts.isRanged ? 4 : -4;
       acLabel += opts.isRanged ? " (prone vs ranged)" : " (prone vs melee)";
     }
+    const held = opts.isRanged ? null : meleeAcPenalty(targetSystem);
+    if (held?.value) {
+      ac -= held.value;
+      acLabel += ` (${held.label} −${held.value})`;
+    }
   }
 
   const creatureType = targetSystem.details?.creatureType || targetSystem.traits?.type || "";
   const isUndeadOrConstruct = /\b(undead|construct)\b/i.test(String(creatureType));
-  const typeImmune = critImmuneType(creatureType) && !(opts.crittingUndeadConstructs && isUndeadOrConstruct);
-  const critImmune = typeImmune || truthy(attrs.critImmune);
+  const typeImmune = critImmuneType(creatureType) && !(opts.crittingUndeadConstructs && isUndeadOrConstruct) && !attrs.subsystems?.loseImmunity?.includes("critical");
+  const critImmune = typeImmune || truthy(attrs.critImmune) || immuneToCrits(targetSystem, opts);
   const fortification = Math.max(0, Math.min(100, Math.floor(Number(attrs.fortification) || 0)));
-  const concealment = Math.max(0, Math.min(100, Math.floor(Number(attrs.combat?.concealment) || 0)));
+  const concealment = concealmentAgainst(opts.target ?? targetSystem, opts.attacker ?? null, opts.distanceFt ?? null);
 
   return {
     ac,
     acLabel,
+    deniedDex: mode === "flatFooted" || (mode === "auto" && isFlatFlag),
     normal,
     touch,
     flatFooted,
-    dr: Array.isArray(attrs.dr) ? attrs.dr : [],
+    dr: !Array.isArray(attrs.dr) ? [] : attrs.subsystems?.drPenalty ? attrs.dr.map((r) => ({ ...r, amount: Math.max(0, (Number(r?.amount) || 0) - attrs.subsystems.drPenalty) })) : attrs.dr,
     energy: attrs.energy || {},
     fortification,
     critImmune,
@@ -220,6 +228,27 @@ export function composeDamageFormula(baseFormula, bonusDamage = 0, multiplier = 
 }
 
 /**
+ * Damage formula for one weapon hit. On a critical hit, extra dice such as flaming
+ * are rolled once, and a charge multiplier combines with the crit multiplier
+ * (already folded into derived.multiplier).
+ */
+export function weaponDamageFormula(derived = {}, baseFormula = "", bonusDamage = 0, multiplier = 1, extraFormula = "", critDamageMode = "standard") {
+  let base = String(baseFormula || "").trim();
+  let extra = String(extraFormula || "").trim();
+  if (multiplier > 1) {
+    if (derived?.damageFormulaSingle && base === derived.damageFormulaNoSneak) base = derived.damageFormulaSingle;
+    if (!derived?.multiplyAllDice) {
+      const split = splitExtraDice(base);
+      if (split.extra) {
+        base = split.core;
+        extra = extra && extra !== "0" ? `${split.extra} + ${extra}` : split.extra;
+      }
+    }
+  }
+  return composeDamageFormula(base, bonusDamage, multiplier, extra, critDamageMode);
+}
+
+/**
  * Apply target energy immunity/vulnerability/resistance and damage reduction.
  * @param {object} params
  * @param {number} params.rawAmount
@@ -239,6 +268,7 @@ export function resolveIncomingDamage({ rawAmount, damageType = "", derived = {}
         magic: Boolean(derived.magic),
         material: derived.material || "",
         alignment: derived.alignment || "",
+        bypass: derived.bypass || [],
         damageType,
         dr: targetDefense.dr || [],
       });
@@ -369,12 +399,20 @@ function buildUnarmedDerived(actor) {
     damageFormula: monkLevel > 0 ? "" : "1d3",
     damageSize: "med",
     damageType: "bludgeoning",
-    nonlethal: monkLevel <= 0,
+    nonlethal: monkLevel <= 0 && !items.some((item) => (item.type === "feat" || item.type === "feature") && /^improved unarmed strike$/i.test(String(item.name || "").trim())),
     proficient: true,
     light: true,
     critRange: 20,
     critMultiplier: 2,
   };
+
+  if (actor?.ctsAttackContext) {
+    const ctx = { ...actor.ctsAttackContext, itemName: "Unarmed Strike", itemType: "attack", rapidShot: false, manyshot: false, item: { name: "Unarmed Strike", type: "attack", system: unarmedSystem } };
+    runRulesStage("itemAttackContext", actor, systemData, ctx);
+    ctx.item.system.derived = buildWeaponDerived(unarmedSystem, ctx);
+    runRulesStage("afterWeapon", actor, systemData, ctx.item);
+    return { unarmedSystem, derived: ctx.item.system.derived };
+  }
 
   const derived = buildWeaponDerived(unarmedSystem, {
     itemName: "Unarmed Strike",
@@ -442,8 +480,8 @@ export function collectAvailableAttacks(actor, { distanceFt = null } = {}) {
     const breathWeapon = item.system?.breathWeapon === true
       || item.system?.breathWeapon === "true"
       || /breath weapon/i.test(String(item.name || ""));
-    let mode = classifyAttackMode(breathWeapon ? { ...item.system, breathWeapon: true } : item.system);
-    const returning = truthy(item.system?.returning);
+    let mode = classifyAttackMode(breathWeapon ? { ...item.system, breathWeapon: true } : isThrowableMelee(item.system) ? { ...item.system, thrown: false } : item.system);
+    const returning = truthy(item.system?.returning) || Boolean(derived.returning);
     const consumeAmmo = !returning && truthy(item.system?.consumeAmmo);
     const quantity = Math.max(0, Math.floor(Number(item.system?.quantity) || 0));
     const breathRange = Math.max(0, Math.floor(Number(item.system?.breath?.size || item.system?.range) || 0));
@@ -680,6 +718,8 @@ export function formatCombatChatSentence({
   }
 
   if (missReason === "concealment") return `${lead}misses due to concealment.`;
+  if (missReason === "incorporeal") return `${lead}passes harmlessly through.`;
+  if (missReason === "deflected") return `${lead}has the shot deflected.`;
   if (swingFumbled) return `${lead}fumbles, losing their turn!`;
   if (missReason === "fumble") return `${lead}critically misses (natural 1).`;
   return `${lead}misses.`;

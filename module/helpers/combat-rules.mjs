@@ -10,6 +10,8 @@ import { getSizeLabel, resolveWeaponDamageSizes, scaleDamageFormula } from "./si
 import { SRD_CLASS_PROGRESSION } from "./srd-class-progression.mjs";
 import { isFinesseWeapon, metamagicProfile, schoolBonus, weaponChosen } from "./table-combat.mjs";
 import { mountedAttackAdjustments } from "./mount-rules.mjs";
+import { combineMultipliers, isMonkWeapon } from "./combat-traits.mjs";
+import { saveAbilityFromText, spellDescription, spellMeta } from "./magic-meta.mjs";
 
 /** Core classes whose compendium rows were imported as BAB medium / all saves low. */
 export const CORE_CLASS_PROGRESSION = {
@@ -158,6 +160,7 @@ export function summarizeConditions(conditions = {}) {
     dexPen += 4;
     notes.push("Grappled: −4 Dex");
   }
+  if (on(conditions, "pinned")) notes.push("Pinned: −4 AC vs melee");
   if (on(conditions, "entangled")) {
     dexPen += 4;
     attackExtra += 2;
@@ -206,7 +209,7 @@ export function summarizeConditions(conditions = {}) {
   if (helpless && !on(conditions, "dead")) {
     dexMode = "helpless";
     cannotAttack = true;
-    notes.push("Helpless: AC uses Dex 0 (−5)");
+    notes.push("Helpless: AC uses Dex 0 (−5), −4 AC vs melee");
   } else if (!on(conditions, "dead") && (on(conditions, "blinded") || on(conditions, "stunned") || on(conditions, "cowering"))) {
     dexMode = "loseBonus";
     acPenalty += 2;
@@ -222,11 +225,11 @@ export function summarizeConditions(conditions = {}) {
   }
   if (on(conditions, "blinded")) {
     speedHalves += 1;
-    notes.push("Blinded: moves at half speed");
+    notes.push("Blinded: moves at half speed, 50% miss chance");
   }
   if (on(conditions, "prone")) {
     prone = true;
-    notes.push("Prone: −4 AC vs melee, +4 AC vs ranged");
+    notes.push("Prone: −4 melee attack, −4 AC vs melee, +4 AC vs ranged");
   }
   if (on(conditions, "slowed")) {
     speedHalves += 1;
@@ -234,7 +237,7 @@ export function summarizeConditions(conditions = {}) {
   }
   if (on(conditions, "deafened")) {
     verbalFail = 20;
-    notes.push("Deafened: +20% failure on spells with verbal components");
+    notes.push("Deafened: −4 initiative, +20% failure on spells with verbal components");
   }
   if (on(conditions, "fascinated")) {
     cannotAttack = true;
@@ -248,10 +251,14 @@ export function summarizeConditions(conditions = {}) {
   if (on(conditions, "disabled") || on(conditions, "staggered")) {
     notes.push("Disabled or staggered: a single move or standard action, not both");
   }
-  if (on(conditions, "invisible")) notes.push("Invisible: attackers without a way to see you miss half the time");
-  if (on(conditions, "incorporeal")) notes.push("Incorporeal: 50% miss chance against nonmagical attacks");
+  if (on(conditions, "invisible")) notes.push("Invisible: +2 attack, target loses Dex to AC, 50% concealment");
+  if (on(conditions, "incorporeal")) notes.push("Incorporeal: immune to nonmagical attacks, 50% miss chance against corporeal magic attacks");
 
   return {
+    meleeAttackPenalty: prone ? 4 : 0,
+    meleeAcPenalty: (helpless && !on(conditions, "dead")) || on(conditions, "pinned") ? 4 : 0,
+    initPenalty: on(conditions, "deafened") ? 4 : 0,
+    missChance: on(conditions, "blinded") ? 50 : 0,
     strPen,
     dexPen,
     checkPenalty,
@@ -296,7 +303,7 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   const spellLike = truthy(system.spellLike);
   const breathWeapon = truthy(system.breathWeapon) || /breath weapon/i.test(String(ctx.itemName || ""));
   const secondary = truthy(system.secondary);
-  const proficient = system.proficient !== false && system.proficient !== "false";
+  const proficient = system.proficient !== false && system.proficient !== "false" && !ctx.nonproficient;
 
   const mods = ctx.mods || {};
   const override = normalizeAbilityKey(system.ability);
@@ -339,10 +346,14 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   damageAbility += enhancement;
   damageAbility -= Math.floor(Number(ctx.damagePenalty) || 0);
   if (!ranged && !spellLike) damageAbility += Math.trunc(Number(ctx.meleeDamageBonus) || 0);
+  if (ranged && !spellLike) damageAbility += Math.trunc(Number(ctx.rangedDamageBonus) || 0);
   if (broken) damageAbility -= 2;
 
   const notes = [];
   if (broken) notes.push("Broken −2 attack and damage");
+  if (ctx.nonproficient) notes.push("Not proficient −4");
+  if (!ranged && ctx.proneAttack) notes.push("Prone −4");
+  if (Array.isArray(ctx.combatNotes)) notes.push(...ctx.combatNotes);
   const unarmed = /unarmed/i.test(String(ctx.itemName || "")) || system.weaponType === "unarmed";
   if (sizeFit.note) notes.push(sizeFit.note);
   if (ctx.underwater && !natural && !/pierc/i.test(String(system.damageType || ""))) {
@@ -367,8 +378,8 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
     notes.push("Flanking +2");
   }
   if (!ranged && ctx.higherGround) {
-    situational += 2;
-    notes.push("Higher ground +2");
+    situational += 1;
+    notes.push("Higher ground +1");
   }
   if (ranged && ctx.pointBlank) {
     situational += 1;
@@ -445,9 +456,12 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   if (mountedAdj.attack) {
     attackBonuses = attackBonuses.map((bonus) => bonus + mountedAdj.attack);
   }
-  if (unarmed && ctx.flurry && ctx.monkLevel) {
+  if (ctx.flurry && ctx.monkLevel && !natural && !spellLike && isMonkWeapon(system, ctx.itemName)) {
     const pen = flurryPenalty(ctx.monkLevel);
-    attackBonuses = attackBonuses.map((bonus) => bonus - pen);
+    const monk = Math.floor(Number(ctx.monkLevel) || 0);
+    const flurryBab = Math.max(bab, bab + monk - Math.floor((monk * 3) / 4));
+    const top = attackBonuses[0] + (flurryBab - bab) - pen;
+    attackBonuses = iterativeAttackBonuses(flurryBab).map((iter) => top - flurryBab + iter);
     const extraAttacks = Number(ctx.monkLevel) >= 11 ? 2 : 1;
     for (let k = 0; k < extraAttacks; k++) attackBonuses.unshift(attackBonuses[0]);
     notes.push(`Flurry −${pen}, ${extraAttacks === 2 ? "two extra attacks" : "extra attack"}`);
@@ -480,11 +494,13 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
   let damageFormulaNoSneak = baseFormula;
   if (damageAbility) damageFormulaNoSneak = baseFormula ? `${baseFormula} + ${damageAbility}` : String(damageAbility);
   if (!damageFormulaNoSneak) damageFormulaNoSneak = "0";
-  if (mountedAdj.damageMultiplier > 1 && damageFormulaNoSneak !== "0") {
+  const damageFormulaSingle = damageFormulaNoSneak;
+  const chargeMultiplier = damageFormulaNoSneak !== "0" ? Math.max(1, mountedAdj.damageMultiplier || 1) : 1;
+  if (chargeMultiplier > 1) {
     damageFormulaNoSneak = `(${damageFormulaNoSneak})*${mountedAdj.damageMultiplier}`;
     notes.push(...mountedAdj.notes.filter((note) => /damage/i.test(note)));
   }
-  const sneakNow = ctx.sneakAttack && sneakDice && (!ranged || ctx.pointBlank);
+  const sneakNow = ctx.sneakAttack && sneakDice && (!ranged || ctx.pointBlank || ctx.within30);
   const sneakDamageFormula = sneakNow ? `${sneakDice}d6` : "";
   const damageFormula = sneakDamageFormula ? `${damageFormulaNoSneak} + ${sneakDamageFormula}` : damageFormulaNoSneak;
 
@@ -499,10 +515,10 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
     stack: Boolean(ctx.stackKeenAndImprovedCrit),
   });
   if (threat < rawThreat) notes.push(`Threat ${threat}–20`);
-  const multiplier = Math.max(2, Math.floor(Number(multiplierSource) || 2));
+  const multiplier = combineMultipliers(Math.max(2, Math.floor(Number(multiplierSource) || 2)), chargeMultiplier);
   if (ctx.sneakAttack && sneakDice && !ranged) {
     notes.push(`Sneak attack +${sneakDice}d6`);
-  } else if (ctx.sneakAttack && sneakDice && ranged && ctx.pointBlank) {
+  } else if (ctx.sneakAttack && sneakDice && ranged && (ctx.pointBlank || ctx.within30)) {
     notes.push(`Sneak attack +${sneakDice}d6 (point-blank)`);
   }
   const damageType = String(system.damageType || system.damage?.parts?.[0]?.[1] || "");
@@ -522,6 +538,8 @@ export function buildWeaponDerived(system = {}, ctx = {}) {
     attackLabel,
     baseDamageFormula: baseFormula || "0",
     damageFormulaNoSneak,
+    ...(chargeMultiplier > 1 ? { damageFormulaSingle, chargeMultiplier } : {}),
+    ...(spellLike || breathWeapon ? { multiplyAllDice: true } : {}),
     sneakDamageFormula,
     damageFormula,
     damageType,
@@ -543,14 +561,31 @@ export function inferSaveAbility(system = {}) {
   if (explicit.startsWith("fort")) return "fort";
   if (explicit.startsWith("ref")) return "ref";
   if (explicit.startsWith("will")) return "will";
-  const plain = String(system.description || "").replace(/<[^>]+>/g, " ");
-  const match = plain.match(/Saving Throw:\s*([^\n]+)/i);
-  const blob = String(match?.[1] || "").toLowerCase();
-  if (!blob || blob.includes("none")) return "";
-  if (blob.includes("fort")) return "fort";
-  if (blob.includes("ref")) return "ref";
-  if (blob.includes("will")) return "will";
-  return "";
+  const stored = String(system.saveText || system.save?.text || "").trim();
+  if (stored) return saveAbilityFromText(stored);
+  const desc = spellDescription(system);
+  const cell = /Saving Throw:\s*(?:<\/[^>]+>|<br\s*\/?>|\s|<td[^>]*>)*([^<\n]+)/i.exec(desc);
+  const plain = desc.replace(/<[^>]+>/g, " ");
+  const blob = String(cell?.[1] || plain.match(/Saving Throw:\s*([^\n]+)/i)?.[1] || "").toLowerCase();
+  if (blob) {
+    const found = saveAbilityFromText(blob);
+    if (found) return found;
+    if (cell || blob.includes("none")) return "";
+    if (blob.includes("fort")) return "fort";
+    if (blob.includes("ref")) return "ref";
+    return "";
+  }
+  return desc || system.srdName ? saveAbilityFromText(spellMeta(system).save) : "";
+}
+
+function spellMetamagicProfile(system) {
+  const meta = { ...metamagicProfile(system) };
+  const mm = system.metamagic || {};
+  for (const [k, cost] of [["maximize", 3], ["enlarge", 1], ["widen", 3]]) {
+    meta[k] = mm[k] === true || mm[k] === "true";
+    if (meta[k]) meta.slotIncrease += cost;
+  }
+  return meta;
 }
 
 /**
@@ -575,12 +610,13 @@ export function buildSpellDerived(spellSystem = {}, summary = [], actorSystem = 
     caster = capable.sort((a, b) => (b.casterLevel || 0) - (a.casterLevel || 0))[0] || summary[0] || null;
   }
   const abilityMod = Number(caster?.abilityMod) || 0;
-  const meta = metamagicProfile(spellSystem);
+  const meta = spellMetamagicProfile(spellSystem);
   const dcLevel = level + meta.heighten;
   const invocation = caster?.preparation === "invocation" || String(caster?.type || "").toLowerCase() === "invocation";
   const infusion = caster?.preparation === "infusion" || String(caster?.type || "").toLowerCase() === "infusion";
   const focus = invocation || infusion ? 0 : schoolBonus(spellSystem.school, actorSystem.attributes?.featProfile);
-  const computedDc = 10 + dcLevel + abilityMod + focus;
+  const changeTotals = actorSystem.attributes?.changeTotals || {};
+  const computedDc = 10 + dcLevel + abilityMod + focus + Math.trunc(Number(changeTotals.spellDc) || 0) + Math.trunc(Number(caster?.dcBonus) || 0);
   const override = spellSystem.save?.dc;
   const dc = override != null && override !== "" && Number.isFinite(Number(override)) ? Math.floor(Number(override)) : computedDc;
   const saveAbility = inferSaveAbility(spellSystem);
@@ -588,7 +624,8 @@ export function buildSpellDerived(spellSystem = {}, summary = [], actorSystem = 
   const arcane = (String(caster?.type || "").toLowerCase().includes("arcane") || invocation) && !divineInvocation;
   const verbal = spellSystem.components?.verbal !== false && !meta.silent;
   const somatic = spellSystem.components?.somatic !== false && !meta.still;
-  const armorAsf = arcane && somatic && !infusion ? Math.max(0, Math.floor(Number(actorSystem.spellcasting?.arcaneSpellFailureTotal) || 0)) : 0;
+  const lightAsf = /^(bard|warlock)\b/i.test(String(caster?.className || caster?.key || "")) ? Math.floor(Number(actorSystem.spellcasting?.lightArmorAsf) || 0) : 0;
+  const armorAsf = arcane && somatic && !infusion ? Math.max(0, Math.floor(Number(actorSystem.spellcasting?.arcaneSpellFailureTotal) || 0) - lightAsf) : 0;
   const deaf = verbal ? Math.max(0, Math.floor(Number(actorSystem.attributes?.conditionFlags?.verbalFail) || 0)) : 0;
   const failureChance = Math.min(100, armorAsf + deaf);
   const preparedRaw = spellSystem.prepared;
@@ -611,10 +648,12 @@ export function buildSpellDerived(spellSystem = {}, summary = [], actorSystem = 
     slotLevel: level + meta.slotIncrease,
     prepared,
     preparation: caster?.preparation || "",
-    spellPenetration: Math.floor(Number(actorSystem.attributes?.featProfile?.spellPenetration) || 0),
+    spellPenetration: Math.floor(Number(actorSystem.attributes?.featProfile?.spellPenetration) || 0) + Math.trunc(Number(changeTotals.spellPenetration) || 0),
     empower: meta.empower,
+    maximize: meta.maximize,
+    quicken: meta.quicken,
     concentrationDc: 15 + level + meta.slotIncrease,
-    halfOnSave: truthy(spellSystem.save?.half) || /half damage/i.test(String(spellSystem.description || "")),
+    halfOnSave: truthy(spellSystem.save?.half) || (saveAbility && /\bhalf\b/i.test(spellMeta(spellSystem).save)) || /half damage/i.test(String(spellSystem.description || "")),
     forbiddenSchool: forbiddenHit,
     grappledSomatic: !!(actorSystem.details?.status?.conditions?.grappled && somatic),
   };
@@ -633,7 +672,7 @@ function readSpellSlotLevel(spell) {
   if (sys.derived?.slotLevel != null && Number.isFinite(Number(sys.derived.slotLevel))) {
     return Math.max(0, Math.floor(Number(sys.derived.slotLevel)));
   }
-  return Math.max(0, level + metamagicProfile(sys).slotIncrease);
+  return Math.max(0, level + spellMetamagicProfile(sys).slotIncrease);
 }
 
 function spellBelongsToCasterRow(spell, row, singleCaster) {

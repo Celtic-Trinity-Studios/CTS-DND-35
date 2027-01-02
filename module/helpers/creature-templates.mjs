@@ -8,6 +8,7 @@
 import { CTSDND35 } from "./config.mjs";
 import { parseBonusText } from "./item-bonuses.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel } from "./size-rules.mjs";
+import { applyTemplateExtras, builtinTemplateSlas, templateKey } from "./monster-templates.mjs";
 
 export const ABILITY_KEYS = ["str", "dex", "con", "int", "wis", "cha"];
 export const ABILITY_LABELS = { str: "Str", dex: "Dex", con: "Con", int: "Int", wis: "Wis", cha: "Cha" };
@@ -490,6 +491,8 @@ function normalizeChoiceOption(raw) {
       save: toStr(spell.save?.ability ?? spell.save, "none"),
       spellResistance: toBool(spell.spellResistance),
       description: option.description || toStr(spell.description, ""),
+      ...(spell.perDay != null ? { perDay: Math.max(0, toInt(spell.perDay, 0)) } : {}),
+      ...(spell.uses ? { uses: deepClone(spell.uses) } : {}),
     };
   } else {
     option.featureType = toStr(raw.featureType, "template").trim() || "template";
@@ -704,6 +707,7 @@ function choiceFeatureEntries(templateItem, keys) {
 export function templateSpellLikeAbilities(templateItem) {
   const tpl = normalizeTemplateSystem(templateItem?.system ?? templateItem);
   const listed = Array.isArray(tpl.spellLike) ? tpl.spellLike.filter((row) => row && String(row.name || "").trim()) : [];
+  if (!listed.length) return builtinTemplateSlas(templateItem);
   return listed.filter((row) => !isTemplateChoiceGrantName(templateItem, row.name));
 }
 
@@ -802,7 +806,7 @@ function mergeSubtypeList(existing, additions) {
   const list = toStr(existing, "")
     .split(",")
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter((s) => s && !/^(none|[-—–])$/i.test(s));
   const seen = new Set(list.map((s) => s.toLowerCase()));
   for (const raw of toStr(additions, "").split(",")) {
     const clean = raw.trim();
@@ -980,6 +984,8 @@ export function buildTemplateApplication(actorData, templateItem, { rename = tru
       continue;
     }
     let next = prev + tpl.abilities[k];
+    // A nonability stays a nonability under the Paragon and Pseudonatural templates.
+    if (prev === 0 && ["paragon", "pseudonatural"].includes(templateKey(templateName))) next = 0;
     if (tpl.abilities[k] < 0 && prev >= 1 && next < 1) next = 1;
     if (tpl.minAbilities[k] > 0 && next < tpl.minAbilities[k]) next = tpl.minAbilities[k];
     if (next !== prev) {
@@ -1106,6 +1112,12 @@ export function buildTemplateApplication(actorData, templateItem, { rename = tru
       record(`system.attributes.energy.vulnerable.${k}`, true, `${ENERGY_LABELS[k]} vulnerability`);
     }
   }
+
+  applyTemplateExtras(templateKey(templateName), {
+    sys, hd, isNpc, record, warnings, updates,
+    cr: parseCrValue(updates["system.details.cr"] ?? sys.details?.cr ?? ""),
+    prevType: toStr(isNpc ? (sys.traits?.type || sys.details?.creatureType) : (sys.details?.creatureType || sys.traits?.type), "").trim(),
+  });
 
   if (tpl.bonusFeats) warnings.push(`Bonus feats (add if desired): ${tpl.bonusFeats}.`);
   if (tpl.alignment) warnings.push(`Alignment: ${tpl.alignment}.`);

@@ -4,7 +4,7 @@
   "description": "A clean, extensible Foundry VTT system for the 3.5e SRD, built from scratch by **Celtic Trinity Studios**.",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test \"tools/*.test.mjs\"",
     "build:spells": "node packLocal.js",
     "build:feats": "echo",
     "build:monsters": "echo",

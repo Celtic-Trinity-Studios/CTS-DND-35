@@ -17,7 +17,13 @@ import {
   parseManualRollValue,
   resolveActorReachFt,
   tokenDistanceFt,
+  weaponDamageFormula,
 } from "../helpers/combat-resolution.mjs";
+import { combinedDamageType, describeExtraRows, extraRowPart, extraRowsFor, hitDamage, rollMissChance } from "../helpers/combat-attack-mods.mjs";
+import { canBeFlanked } from "../helpers/combat-traits.mjs";
+import { emitRulesEvent } from "../helpers/rules-shared.mjs";
+import { afterLateDamage, beginAttack, blockHit, fortificationBlocks, lateFollowUp, liveMatchup } from "../utils/combat-actions.mjs";
+import { combatMenu } from "../utils/combat-menu.mjs";
 import {
   damagePartsForAttack,
   describeDamageRoll,
@@ -40,7 +46,9 @@ import { peekKnowledgeDevotionBonus, resolveKnowledgeDevotion } from "../helpers
 import { healingBlastEffect } from "../helpers/special-classes.mjs";
 import { appendWarlockAttacks } from "../helpers/warlock-blast.mjs";
 import {
+  GRAPPLE_ACTIONS,
   MANEUVER_ACTIONS,
+  maneuverActionsFor,
   buildManeuverRoll,
   maneuverTargetInfo,
   postManeuverChat,
@@ -290,7 +298,9 @@ export class CombatWindow extends BaseApplication {
   _isFlanking(attackerActor) {
     if (this.state.flankingOverride !== null) return Boolean(this.state.flankingOverride);
     if (!attackerActor) return false;
-    return Boolean(detectFlanking(attackerActor, this._getAttackerToken(), this._getTargetToken()));
+    const targetToken = this._getTargetToken();
+    if (targetToken?.actor && !canBeFlanked(targetToken.actor, attackerActor)) return false;
+    return Boolean(detectFlanking(attackerActor, this._getAttackerToken(), targetToken));
   }
 
   _sneakState(attacker, target, { flanking = false, distanceFt = null, isRanged = false } = {}) {
@@ -350,7 +360,7 @@ export class CombatWindow extends BaseApplication {
     const gridDist = Number(canvas?.scene?.grid?.distance) || 5;
     const distanceFt = attackerToken && targetToken ? tokenDistanceFt(attackerToken, targetToken, gridSize, gridDist) : null;
 
-    const autoFlanking = Boolean(targetToken && detectFlanking(attacker, attackerToken, targetToken));
+    const autoFlanking = Boolean(targetToken && canBeFlanked(target, attacker) && detectFlanking(attacker, attackerToken, targetToken));
     const flanking = this.state.flankingOverride !== null ? Boolean(this.state.flankingOverride) : autoFlanking;
     const sneak = this._sneakState(attacker, target, { flanking, distanceFt });
 
@@ -370,7 +380,7 @@ export class CombatWindow extends BaseApplication {
         Math.max(0, Math.floor(Number(tHp.temp) || 0)) +
         Math.max(0, Math.floor(Number(tHp.tempSourcesSum) || 0));
       const exact = _canSeeExactStats(target);
-      const def = getTargetDefense(target.system, { acMode: this.state.acMode });
+      const def = getTargetDefense(target.system, { acMode: this.state.acMode, attacker, target, distanceFt });
       targetView = {
         tokenId: targetToken.id,
         name: getVisibleCreatureName(target, { token: targetToken.document ?? targetToken }) || targetToken.name || target.name,
@@ -409,7 +419,10 @@ export class CombatWindow extends BaseApplication {
       const hr = getHouseRules();
       const flankAmt = hr.flankingBonus ?? 2;
       const flankBonus = !atk.mode.isRanged && flanking && !sheetFlanking ? flankAmt : 0;
-      const totalModShift = tempAttack + flankBonus + knowledgeDevotionBonus;
+      const matchup = rawAtk.breathWeapon || rawAtk.healingBlast ? { attackMod: 0, damageMod: 0, missChance: 0, notes: [] }
+        : liveMatchup(attacker, target, atk, { attackerToken, targetToken, acMode: this.state.acMode, distanceFt });
+      const extraText = rawAtk.healingBlast ? "" : describeExtraRows(extraRowsFor(atk.derived, target, { distanceFt, isRanged: Boolean(atk.mode?.isRanged), precisionBlocked: matchup.missChance > 0 }));
+      const totalModShift = tempAttack + flankBonus + knowledgeDevotionBonus + matchup.attackMod;
       const adjustedBonuses = atk.attackBonuses.map((b) => b + totalModShift);
       const attackReach = atk.reachFt ?? reachFt;
       const rangeLimit = atk.rangeFt ?? attackReach;
@@ -420,18 +433,18 @@ export class CombatWindow extends BaseApplication {
         rangeFt: atk.rangeFt ?? null,
         minReachFt: atk.minReachFt || 0,
       });
-      const effectiveDamage = composeDamageFormula(atk.damageFormula, tempDamage + knowledgeDevotionBonus, 1);
+      const effectiveDamage = composeDamageFormula(atk.damageFormula, tempDamage + knowledgeDevotionBonus + matchup.damageMod, 1) + (extraText ? ` ${extraText}` : "");
 
       return {
         ...atk,
         adjustedLabel: atk.breathWeapon ? (atk.attackLabel || "Breath") : adjustedBonuses.map(formatSigned).join("/"),
         adjustedPrimaryLabel: atk.breathWeapon ? (atk.attackLabel || "Breath") : formatSigned(adjustedBonuses[0]),
-        hasShift: totalModShift !== 0 || tempDamage !== 0,
+        hasShift: totalModShift !== 0 || tempDamage !== 0 || matchup.damageMod !== 0,
         effectiveDamage,
         outOfReach,
         reachFt: rangeLimit,
         rangeFt: atk.rangeFt ?? null,
-        notesText: (atk.notes || []).join(" · "),
+        notesText: [...(atk.notes || []), ...matchup.notes, ...(matchup.missChance ? [`${matchup.missChance}% miss chance`] : [])].join(" · "),
         special: Boolean(atk.special || atk.warlock || (atk.itemType === "attack" && !atk.isUnarmedFallback)),
       };
     });
@@ -445,16 +458,22 @@ export class CombatWindow extends BaseApplication {
       rangeFt: null,
     });
     const maneuverTarget = maneuverTargetInfo(target, targetToken);
-    const maneuvers = MANEUVER_ACTIONS.map((action) => {
+    const maneuvers = maneuverActionsFor(attacker).map((action) => {
       const built = buildManeuverRoll(action.kind, attacker, maneuverTarget);
       const primary = built.rolls?.[0] || {};
       return {
         ...action,
         bonusLabel: formatSigned(primary.bonus || 0),
         notesText: (built.notes || []).slice(0, 2).join(" · "),
-        outOfReach: maneuverOutOfReach,
+        outOfReach: maneuverOutOfReach && !action.kind.startsWith("grapple-"),
       };
     });
+    let combatActions = [];
+    try {
+      combatActions = combatMenu(attacker, { target, inWindow: true }).map(({ run, ...row }) => row);
+    } catch (err) {
+      console.warn("CTS 3.5e SRD | Combat actions unavailable.", err);
+    }
 
     const scene = attackerToken?.document?.parent || canvas?.scene;
     const lightingNote = concealmentNote(scene?.getFlag?.("cts-dnd-35", "lighting"), attacker.system?.traits?.senses) || "";
@@ -494,6 +513,7 @@ export class CombatWindow extends BaseApplication {
       specialAttacks,
       hasWeaponAttacks: weaponAttacks.length > 0,
       maneuvers,
+      combatActions,
       lightingNote,
       state: {
         ...this.state,
@@ -735,6 +755,25 @@ export class CombatWindow extends BaseApplication {
       await this._executeManeuver(ev.currentTarget.dataset.maneuver);
     });
 
+    html.on("click", ".cts-cw-combat-action", async (ev) => {
+      ev.preventDefault();
+      if (this._rolling) return;
+      const attacker = await this._getAttackerActor();
+      if (!attacker || (!attacker.isOwner && !game.user?.isGM)) return;
+      const row = combatMenu(attacker, { target: this._getTargetToken()?.actor ?? null, inWindow: true }).find((a) => a.id === ev.currentTarget.dataset.combatAction);
+      if (!row) return;
+      this._rolling = true;
+      try {
+        await row.run();
+      } catch (err) {
+        console.error("CTS 3.5e SRD | Combat action failed.", err);
+        ui.notifications?.warn(`${row.label} failed: ${err?.message || err}`);
+      } finally {
+        this._rolling = false;
+        if (this.rendered) this.render(false);
+      }
+    });
+
     html.on("click", ".cts-cw-apply-entry", async (ev) => {
       ev.preventDefault();
       const entryId = ev.currentTarget.dataset.entryId;
@@ -889,7 +928,7 @@ export class CombatWindow extends BaseApplication {
         ui.notifications.warn("You do not have permission to roll attacks for this actor.");
         return;
       }
-      const action = MANEUVER_ACTIONS.find((row) => row.kind === kind);
+      const action = [...MANEUVER_ACTIONS, ...GRAPPLE_ACTIONS].find((row) => row.kind === kind);
       if (!action) return;
 
       const attackerToken = this._getAttackerToken();
@@ -900,6 +939,7 @@ export class CombatWindow extends BaseApplication {
       const distanceFt =
         attackerToken && targetToken ? tokenDistanceFt(attackerToken, targetToken, gridSize, gridDist) : null;
       if (
+        !kind.startsWith("grapple-") &&
         isAttackOutOfReach({
           isRanged: false,
           distanceFt,
@@ -922,6 +962,7 @@ export class CombatWindow extends BaseApplication {
         targetToken,
         speakerToken: attackerToken,
       });
+      if (result.cancelled) return;
       const primary = result.rolls?.[0];
       const targetName = targetToken
         ? (getVisibleCreatureName(targetToken.actor, { token: targetToken.document ?? targetToken }) || targetToken.name)
@@ -932,14 +973,14 @@ export class CombatWindow extends BaseApplication {
         swingLabel: "",
         targetName,
         targetTokenId: targetToken?.id ?? null,
-        outcomeClass: "hit",
-        outcomeLabel: "ROLLED",
-        detail: primary ? `${result.title}: ${primary.total}` : result.title,
+        outcomeClass: result.success === false ? "miss" : "hit",
+        outcomeLabel: result.success === undefined ? "ROLLED" : result.success ? "SUCCESS" : "FAILED",
+        detail: result.summary || (primary ? `${result.title}: ${primary.total}` : result.title),
         damage: 0,
         canApply: false,
         canUndo: false,
         applied: false,
-        notesText: (result.built?.notes || []).join(" · "),
+        notesText: result.summary || (result.built?.notes || []).join(" · "),
       });
     } catch (err) {
       console.error("CTS 3.5e SRD | Combat Window maneuver failed.", err);
@@ -1036,21 +1077,20 @@ export class CombatWindow extends BaseApplication {
       const tempAttack = Math.floor(Number(this.state.tempAttack) || 0);
       const knowledgeDevotion = await resolveKnowledgeDevotion(attacker, target);
       const knowledgeDevotionBonus = Math.max(0, Math.floor(Number(knowledgeDevotion.bonus) || 0));
-      const tempDamage = Math.floor(Number(this.state.tempDamage) || 0) + knowledgeDevotionBonus;
+      let tempDamage = Math.floor(Number(this.state.tempDamage) || 0) + knowledgeDevotionBonus;
       const flanking = flankingNow;
       const sheetFlanking = (attack.notes || []).some((n) => String(n).includes("Flanking"));
       const hr = getHouseRules();
       const flankAmt = hr.flankingBonus ?? 2;
       const flankBonus = !attack.mode.isRanged && flanking && !sheetFlanking ? flankAmt : 0;
 
-      const defense = target
-        ? getTargetDefense(target.system, {
-            isRanged: attack.mode.isRanged,
-            isTouch: attack.mode.isTouch,
-            acMode: this.state.acMode,
-            crittingUndeadConstructs: hr.crittingUndeadConstructs,
-          })
-        : null;
+      const matchupOpts = { attackerToken, targetToken, acMode: this.state.acMode, distanceFt };
+      const matchup = attack.healingBlast
+        ? { defense: target ? getTargetDefense(target.system, { isRanged: attack.mode.isRanged, isTouch: attack.mode.isTouch, acMode: this.state.acMode }) : null, attackMod: 0, damageMod: 0, missChance: 0, notes: [] }
+        : liveMatchup(attacker, target, attack, matchupOpts);
+      let defense = matchup.defense;
+      tempDamage += matchup.damageMod;
+      const resolvedEvents = [];
 
       const rolls = [];
       const chatLines = [];
@@ -1091,7 +1131,8 @@ export class CombatWindow extends BaseApplication {
           break;
         }
 
-        const bonus = bonuses[i] + tempAttack + flankBonus + knowledgeDevotionBonus;
+        if (i === 1 && matchup.feinted) defense = liveMatchup(attacker, target, attack, matchupOpts).defense;
+        const bonus = bonuses[i] + tempAttack + flankBonus + knowledgeDevotionBonus + matchup.attackMod;
         const swingTag = bonuses.length > 1 ? ` #${i + 1}` : "";
         const healingBlast = attack.healingBlast === true;
         const atkRes = healingBlast
@@ -1110,12 +1151,15 @@ export class CombatWindow extends BaseApplication {
         if (atkRes.cancelled) break;
         const atkTotal = atkRes.total;
         const natural = atkRes.natural;
+        if (!anyResolved) await beginAttack(attacker, target, attack, { full: fullAttack && bonuses.length > 1, attackerToken, targetToken });
         anyResolved = true;
 
         let concealmentRollVal = null;
         let concealmentManual = false;
         const wouldHit = healingBlast || (natural !== 1 && (defense == null || natural === 20 || atkTotal >= defense.ac));
-        if (!healingBlast && wouldHit && defense?.concealment > 0) {
+        const missChance = matchup.missChance || 0;
+        let rerolledMiss = false;
+        if (!healingBlast && wouldHit && missChance > 0) {
           const cRes = await this._resolveDieRoll({
             formula: "1d100",
             manualMode,
@@ -1123,11 +1167,15 @@ export class CombatWindow extends BaseApplication {
             max: 100,
             title: `${attack.name}${swingTag} — Concealment`,
             label: `d100 (1–100)`,
-            hint: `Target has ${defense.concealment}% concealment (≤ ${defense.concealment} misses).`,
+            hint: `${missChance}% miss chance (≤ ${missChance} misses).`,
             rolls,
           });
           concealmentRollVal = cRes.value;
           concealmentManual = cRes.manual;
+          if (matchup.blindFight && !concealmentManual && concealmentRollVal <= missChance) {
+            concealmentRollVal = rollMissChance(missChance).roll;
+            rerolledMiss = true;
+          }
         }
 
         const evalRes = healingBlast
@@ -1138,9 +1186,12 @@ export class CombatWindow extends BaseApplication {
               targetAc: defense ? defense.ac : null,
               threat: attack.threat,
               critImmune: defense?.critImmune ?? false,
-              concealmentPct: defense?.concealment ?? 0,
+              concealmentPct: missChance,
               concealmentRoll: concealmentRollVal,
             });
+
+        const blockedHit = evalRes.hit && !healingBlast ? await blockHit(target, attack, matchup) : null;
+        if (blockedHit) Object.assign(evalRes, { hit: false, isThreat: false, missReason: blockedHit.missReason });
 
         let confirmedCrit = false;
         let autoKilled = false;
@@ -1157,13 +1208,24 @@ export class CombatWindow extends BaseApplication {
         const notes = [];
         if (atkRes.manual) notes.push("Manual d20");
         if (flankBonus) notes.push(`Flanking +${flankBonus}`);
-        if (sneakNow.sneakAttack && attack.sneakDamageFormula) {
+        notes.push(...matchup.notes);
+        if (blockedHit) notes.push(blockedHit.note);
+        const feintSpent = i > 0 && matchup.feinted && !sneakNow.eligibility.flanking && !sneakNow.eligibility.inBlindSpot;
+        const sneakWanted = Boolean(sneakNow.sneakAttack && attack.sneakDamageFormula && !feintSpent);
+        let precisionBlocked = missChance > 0;
+        if (evalRes.hit && defense?.fortification > 0 && (sneakWanted || (attack.derived?.extraDamage || []).some((row) => row?.precision))) {
+          const fort = fortificationBlocks(defense);
+          precisionBlocked = precisionBlocked || fort.blocked;
+          notes.push(fort.note);
+        }
+        const swingAttack = attack.sneakDamageFormula && (!sneakWanted || precisionBlocked) ? applyWindowSneak(attack, { sneakOn: false }) : attack;
+        if (sneakWanted && swingAttack.sneakDamageFormula) {
           notes.push(`Sneak attack +${attack.sneakDamageFormula}${sneakNow.sneakReason ? ` (${sneakNow.sneakReason})` : ""}`);
         }
         if (tempAttack) notes.push(`Mod ${formatSigned(tempAttack)}`);
         if (knowledgeDevotion.note) notes.push(knowledgeDevotion.note);
-        if (defense?.concealment > 0 && concealmentRollVal != null) {
-          notes.push(`Concealment ${defense.concealment}%: rolled ${concealmentRollVal}${concealmentManual ? " (manual)" : ""}`);
+        if (missChance > 0 && concealmentRollVal != null) {
+          notes.push(`Concealment ${missChance}%: rolled ${concealmentRollVal}${rerolledMiss ? " (Blind-Fight reroll)" : ""}${concealmentManual ? " (manual)" : ""}`);
         }
 
         if ((cfSettings.nat20AutoCrit || cfSettings.autoConfirmCrits || cfSettings.critConfirmDrawsTable || cfSettings.triple20AutoKill) && evalRes.hit && evalRes.isNat20) {
@@ -1436,19 +1498,23 @@ export class CombatWindow extends BaseApplication {
         let damageSummary = "";
         let damageBreakdown = "";
         let applyResult = null;
+        let landedType = attack.damageType || "";
         const dmgMult = confirmedCrit ? attack.multiplier + critExtraMult : 1;
 
         if (evalRes.hit && !autoKilled) {
-          const parts = damagePartsForAttack(attack);
-          const sneakJoin = parts.map((part) => part.sneakFormula).filter((formula) => formula && formula !== "0").join(" + ");
+          const parts = damagePartsForAttack(swingAttack);
+          const extraParts = healingBlast ? [] : extraRowsFor(attack.derived, target, { crit: confirmedCrit, distanceFt, isRanged: Boolean(attack.mode?.isRanged), precisionBlocked })
+            .map((row) => extraRowPart(row, attack.derived, attack.damageType || ""));
+          const sneakJoin = [...parts.map((part) => part.sneakFormula), ...extraParts.map((part) => part.formula)].filter((formula) => formula && formula !== "0").join(" + ");
           const baseJoin = parts.map((part) => part.formula).filter((formula) => formula && formula !== "0").join(" + ");
-          const dmgFormula = composeDamageFormula(baseJoin || attack.damageFormula, tempDamage, dmgMult, sneakJoin, cfSettings.critDamageMode);
+          const dmgFormula = weaponDamageFormula(parts.length === 1 ? parts[0].derived : { multiplyAllDice: true }, baseJoin || swingAttack.damageFormula, tempDamage, dmgMult, sneakJoin, cfSettings.critDamageMode);
           if (dmgFormula && dmgFormula !== "0") {
             try {
               const hitHeadline = confirmedCrit ? `CRIT ×${dmgMult}` : target ? "HIT" : "Damage";
               const rolled = await this._rollAttackDamageParts({
                 attack,
                 parts,
+                extraParts,
                 tempDamage,
                 dmgMult,
                 critDamageMode: cfSettings.critDamageMode,
@@ -1483,6 +1549,7 @@ export class CombatWindow extends BaseApplication {
                 nonlethal: Boolean(attack.nonlethal),
               });
               finalDamage = resolvedDamage.finalAmount;
+              landedType = combinedDamageType(resolvedDamage.groups, attack.damageType, attack.derived);
               damageSummary = resolvedDamage.summary;
               damageBreakdown = resolvedDamage.breakdown;
             } catch (err) {
@@ -1522,6 +1589,7 @@ export class CombatWindow extends BaseApplication {
               nonlethal: attack.nonlethal,
               sourceActorName: attacker.name,
               attackName: attack.name,
+              damageType: landedType,
             });
             if (!applyResult.ok && applyResult.error) {
               notes.push(`Damage not applied: ${applyResult.error}`);
@@ -1562,6 +1630,18 @@ export class CombatWindow extends BaseApplication {
         } else if (evalRes.missReason === "concealment") {
           outcomeClass = "miss";
           outcomeLabel = "CONCEALED";
+        } else if (evalRes.missReason === "incorporeal") {
+          outcomeLabel = "NO EFFECT";
+        } else if (evalRes.missReason === "deflected") {
+          outcomeLabel = "DEFLECTED";
+        }
+
+        const rawBonus = bonuses[i] + tempAttack;
+        if (!healingBlast) {
+          const dropped = autoKilled || Boolean(applyResult?.ok && applyResult.previousHp > 0 && applyResult.nextHp <= 0);
+          const event = { attacker, target, attack: swingAttack, derived: swingAttack.derived || {}, hit: Boolean(evalRes.hit), crit: confirmedCrit, damage: finalDamage, dropped, bonus: rawBonus, natural, origin: "window" };
+          if (matchup.feinted && i === 0) await emitRulesEvent("attackResolved", event);
+          else resolvedEvents.push(event);
         }
 
         const acText = defense ? (targetExact ? ` vs ${defense.ac} ${defense.acLabel}` : ` vs ${defense.acLabel}`) : "";
@@ -1584,6 +1664,8 @@ export class CombatWindow extends BaseApplication {
           damageSummary,
           damageBreakdown,
           nonlethal: attack.nonlethal,
+          damageType: landedType,
+          followUp: lateFollowUp(attacker, attack, rawBonus),
           notesText: notes.join(" · "),
           applied: Boolean(applyResult?.ok),
           undone: false,
@@ -1664,6 +1746,8 @@ export class CombatWindow extends BaseApplication {
         ui.notifications?.warn("Could not post the combat log entry to chat.");
       }
 
+      for (const event of resolvedEvents) await emitRulesEvent("attackResolved", event);
+
       if (fumbleEndedTurn && cfSettings.autoEndTurn) {
         await endActorTurnIfActive(attacker);
       }
@@ -1688,8 +1772,10 @@ export class CombatWindow extends BaseApplication {
         amount: entry.damage,
         nonlethal: entry.nonlethal,
         attackName: entry.attackName,
+        damageType: entry.damageType || "",
       });
       if (res.ok) {
+        if (entry.followUp) await afterLateDamage(entry.followUp, target, res);
         entry.applied = true;
         entry.undone = false;
         entry.canApply = false;
@@ -1742,6 +1828,7 @@ export class CombatWindow extends BaseApplication {
   async _rollAttackDamageParts({
     attack,
     parts,
+    extraParts = [],
     tempDamage = 0,
     dmgMult = 1,
     critDamageMode = "standard",
@@ -1785,8 +1872,9 @@ export class CombatWindow extends BaseApplication {
     let first = true;
     for (const part of parts) {
       const bonus = first ? tempDamage : 0;
+      const isMain = first;
       first = false;
-      const formula = composeDamageFormula(part.formula, bonus, dmgMult, "", critDamageMode);
+      const formula = weaponDamageFormula(part.derived || {}, part.formula, bonus, dmgMult, "", critDamageMode);
       if (formula && formula !== "0") {
         const roll = new foundry.dice.Roll(formula, rollData);
         await roll.evaluate();
@@ -1795,7 +1883,7 @@ export class CombatWindow extends BaseApplication {
           ...part,
           formula,
           detail: describeDamageRoll(roll, { formula, total: roll.total }),
-          rolled: Math.max(0, Math.floor(Number(roll.total) || 0)),
+          rolled: isMain && !attack.healingBlast ? hitDamage(roll.total, formula, part.derived || {}) : Math.max(0, Math.floor(Number(roll.total) || 0)),
         });
       }
       if (part.sneakFormula && part.sneakFormula !== "0") {
@@ -1813,6 +1901,16 @@ export class CombatWindow extends BaseApplication {
           ignoreDr: Boolean(part.ignoreDr),
           group: part.group || "weapon",
         });
+      }
+    }
+    for (const part of extraParts) {
+      try {
+        const roll = new foundry.dice.Roll(part.formula, rollData);
+        await roll.evaluate();
+        rolls.push(roll);
+        rolledParts.push({ ...part, detail: describeDamageRoll(roll, { formula: part.formula, total: roll.total }), rolled: Math.max(0, Math.floor(Number(roll.total) || 0)) });
+      } catch (err) {
+        console.warn(`CTS 3.5e SRD | Extra damage "${part.formula}" failed`, err);
       }
     }
     return { manual: false, parts: rolledParts };

@@ -5,7 +5,9 @@
  */
 
 import { toughnessHpFromBonuses } from "./item-bonuses.mjs";
+import { defaultPreparation, preparationFromName } from "./progression-casting.mjs";
 import { normalizeWeaponKey } from "./weapon-mode.mjs";
+import { nameIsFinesseWeapon, nameIsLightWeapon } from "./combat-traits.mjs";
 
 const FINESSE_WEAPONS = [
   "rapier", "dagger", "short sword", "kukri", "sai", "siangham", "spiked chain", "whip",
@@ -97,7 +99,7 @@ export function analyzeFeats(items = []) {
     epicSpellFocus: choices(feats, /^epic spell focus\b/i),
     improvedCritical: choices(feats, /^improved critical\b/i),
     manyshot: hasFeat(feats, /^manyshot$/i),
-    pointBlankShot: hasFeat(feats, /^point blank shot$/i),
+    pointBlankShot: feats.some((feat) => featNameKey(feat.name) === "point blank shot"),
     mountedCombat: hasFeat(feats, /^mounted combat$/i),
     mountedArchery: hasFeat(feats, /^mounted archery$/i),
     rideByAttack: hasFeat(feats, /^ride-?by attack$/i),
@@ -123,14 +125,17 @@ export function analyzeFeats(items = []) {
 export function isLightWeapon(system = {}, name = "") {
   if (system.light === true || system.light === "true") return true;
   if (system.light === false || system.light === "false") return false;
+  if (system.weaponType === "unarmed") return true;
   const label = String(name || "").toLowerCase();
-  return LIGHT_WEAPONS.some((weapon) => label.includes(weapon));
+  return nameIsLightWeapon(name) || LIGHT_WEAPONS.some((weapon) => weapon !== "sai" && weapon !== "sap" && label.includes(weapon));
 }
 
 export function isFinesseWeapon(system = {}, name = "") {
   if (system.finesse === true || system.finesse === "true") return true;
+  if (system.weaponType === "natural" || system.natural === true || system.natural === "true") return true;
   const label = String(name || "").toLowerCase();
-  return FINESSE_WEAPONS.some((weapon) => label.includes(weapon));
+  return isLightWeapon(system, name) || nameIsFinesseWeapon(name)
+    || FINESSE_WEAPONS.some((weapon) => weapon !== "sai" && label.includes(weapon));
 }
 
 function weaponMatchLabel(name) {
@@ -218,7 +223,8 @@ export function resolveRoundModifiers(combat = {}, feats = {}, bab = 0) {
     powerAttack: power,
     flanking: flag(combat.flanking),
     higherGround: flag(combat.higherGround),
-    pointBlank: flag(combat.pointBlank),
+    pointBlank: flag(combat.pointBlank) && !!feats.pointBlankShot,
+    within30: flag(combat.pointBlank),
     rapidShot: flag(combat.rapidShot) && !!feats.rapidShot,
     castDefensively: flag(combat.castDefensively),
     cannotAttack,
@@ -265,7 +271,7 @@ export function preparationForClass(className, type = "", preparation = "") {
   if (/\b(sorcerer|bard|bardic)\b/.test(name)) return "spontaneous";
   if (kind.includes("spontaneous")) return "spontaneous";
   if (kind.includes("prepared")) return "prepared";
-  return "";
+  return preparationFromName(name) || defaultPreparation(kind);
 }
 
 export function metamagicProfile(spellSystem = {}) {
@@ -299,7 +305,7 @@ export function creatureTypeNotes(creatureType = "") {
   if (type.includes("construct")) {
     notes.push("Construct traits: immune to mind-affecting, poison, sleep, paralysis, stunning, disease, death effects, necromancy, critical hits, nonlethal damage, ability damage, fatigue, and energy drain.");
   }
-  if (type.includes("plant")) notes.push("Plant traits: immune to mind-affecting, poison, sleep, paralysis, polymorph, and stunning.");
+  if (type.includes("plant")) notes.push("Plant traits: immune to mind-affecting, poison, sleep, paralysis, polymorph, stunning, and critical hits.");
   if (type.includes("ooze")) notes.push("Ooze traits: immune to poison, sleep, paralysis, polymorph, stunning, critical hits, and flanking.");
   if (type.includes("elemental")) notes.push("Elemental traits: immune to poison, sleep, paralysis, stunning, critical hits, and flanking.");
   if (type.includes("vermin")) notes.push("Vermin traits: immune to mind-affecting effects.");

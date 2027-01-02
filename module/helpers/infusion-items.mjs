@@ -40,6 +40,7 @@ export function infusionTargetNeed(spell) {
   if (/\bconstructs?\b/.test(target) || /^(repair|inflict)\b/.test(name)) {
     return { kind: "construct", label: "construct" };
   }
+  if (/natural weapon/i.test(name)) return { kind: "creature", label: "creature" };
   if (/\bweapon\b/.test(target) || /\b(magic weapon|align weapon|weapon augmentation|keen edge)\b/.test(name)) {
     return { kind: "weapon", label: "weapon" };
   }

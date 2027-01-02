@@ -159,8 +159,24 @@ function parseChakraList(value) {
   return found;
 }
 
+const soulmeldTexts = new Map();
+const SOURCE_KINDS = { cHelpInr: "incarnate", cHelpSob: "soulborn", cHelpTtm: "totemist" };
+
+/** Description of an imported soulmeld, kept for effect parsing. */
+export function soulmeldText(name) {
+  return soulmeldTexts.get(String(name || "").trim().toLowerCase()) || "";
+}
+
+function soulmeldHeader(doc, label) {
+  const html = typeof doc?.system?.description === "string" ? doc.system.description : "";
+  const m = new RegExp(`${label}(?:</[a-z]+>)?\\s*:\\s*(?:</[a-z]+>)?([^<\\n]*)`, "i").exec(html.slice(0, 600));
+  return m ? m[1].trim() : "";
+}
+
 function soulmeldKindsFromDocument(doc) {
-  const text = `${doc?.system?.meldClasses || ""} ${doc?.system?.classLevels || ""} ${doc?.system?.classes || ""}`.toLowerCase();
+  const fromSource = SOURCE_KINDS[doc?.system?.classSource] || specialClassKind(doc?.system?.classSource);
+  if (MELDSHAPER_KINDS.includes(fromSource) && !doc?.system?.meldClasses) return [fromSource];
+  const text = `${soulmeldHeader(doc, "Class(?:es)?")} ${doc?.system?.meldClasses || ""} ${doc?.system?.classLevels || ""} ${doc?.system?.classes || ""}`.toLowerCase();
   const kinds = MELDSHAPER_KINDS.filter((kind) => text.includes(kind));
   return kinds.length ? kinds : [...MELDSHAPER_KINDS];
 }
@@ -168,12 +184,15 @@ function soulmeldKindsFromDocument(doc) {
 export function soulmeldFromDocument(doc) {
   if (!doc) return null;
   const featureType = String(doc.system?.featureType || doc.featureType || "").toLowerCase();
-  const chakras = parseChakraList(doc.system?.chakras || doc.chakras || doc.system?.chakra || "");
+  const header = soulmeldHeader(doc, "Chakras?");
+  const chakras = parseChakraList(doc.system?.chakras || doc.chakras || doc.system?.chakra || header);
+  if (!header && !chakras.length && ["class", "domain", "racial"].includes(featureType) && /incarnum/i.test(String(doc.system?.source || ""))) return null;
   const looksLikeSoulmeld = featureType === "soulmeld" || chakras.length > 0 || /\bsoulmeld\b/i.test(String(doc.system?.description || doc.name || ""));
   if (!looksLikeSoulmeld) return null;
   const name = String(doc.name || "").trim();
   if (!name) return null;
-  const alignment = String(doc.system?.alignment || doc.alignment || "").trim().toLowerCase();
+  const descriptors = soulmeldHeader(doc, "Descriptors?").toLowerCase();
+  const alignment = String(doc.system?.alignment || doc.alignment || (/good/.test(descriptors) && /evil/.test(descriptors) ? "" : descriptors)).trim().toLowerCase();
   return {
     name,
     chakras,
@@ -374,7 +393,7 @@ export function meldshaperProfile(kind, classLevel, { conScore = 10, characterLe
   const conLimit = Math.max(0, con - 10);
   const meldCap = Math.min(row.melds, conLimit);
   const meldshaperLevel = kind === "soulborn" ? Math.floor(lvl / 2) : lvl;
-  const ability = kind === "incarnate" ? "wis" : "con";
+  const ability = kind === "incarnate" ? "wis" : kind === "soulborn" ? "cha" : "con";
   return {
     kind,
     classLevel: lvl,
@@ -433,9 +452,12 @@ export function findSoulmeld(kind, name) {
 export function registerImportedSoulmeldDocuments(docs) {
   const catalog = emptySoulmeldCatalog();
   let added = 0;
-  for (const doc of docs || []) {
-    const entry = soulmeldFromDocument(doc);
-    if (!entry) continue;
+  const entries = (docs || []).map((doc) => [doc, soulmeldFromDocument(doc)]).filter(([, e]) => e);
+  // When real soulmeld entries exist, skip features that merely mention soulmelds.
+  const strict = entries.some(([doc]) => soulmeldHeader(doc, "Chakras?"));
+  for (const [doc, entry] of entries) {
+    if (strict && !entry.chakras.length) continue;
+    if (typeof doc.system?.description === "string" && doc.system.description) soulmeldTexts.set(entry.name.toLowerCase(), doc.system.description);
     for (const kind of entry.kinds) {
       if (!catalog[kind]) continue;
       if (catalog[kind].some((row) => row.name.toLowerCase() === entry.name.toLowerCase())) continue;
@@ -566,7 +588,7 @@ export function hydrateSpecialClassSystem(name, system = {}) {
 
   if (kind === "incarnate" || kind === "soulborn" || kind === "totemist") {
     sc.type = "incarnum";
-    sc.ability = kind === "incarnate" ? "wis" : "con";
+    sc.ability = kind === "incarnate" ? "wis" : kind === "soulborn" ? "cha" : "con";
     sc.spellLists = sc.spellLists || name;
   }
 
@@ -672,7 +694,7 @@ export function buildSpecialClassState(actor, systemData = {}) {
     state.artificer = {
       level: levels.artificer,
       craftReserveMax: max,
-      craftReserve: Math.min(max, current),
+      craftReserve: Math.min(max + Math.max(0, Math.floor(Number(systemData.rules?.subsystems?.art?.retained) || 0)), current),
       infusions: artificerInfusionsPerDay(levels.artificer),
       itemCasterLevel: levels.artificer + 2,
     };

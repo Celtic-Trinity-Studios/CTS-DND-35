@@ -92,6 +92,7 @@ export function parseClassStartingGear(description) {
   let match;
   while ((match = re.exec(text))) {
     const sentence = match[1];
+    if (/\b(companion|animal|familiar|mount|selected from|chosen from|following list)/i.test(sentence)) continue;
     const masterwork = /\bmasterwork\b/i.test(sentence);
     const parts = sentence.split(/\s*(?:,| and )\s*/i);
     for (const part of parts) {

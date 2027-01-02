@@ -7,6 +7,7 @@ import { computeDamageApplication } from "../helpers/combat-resolution.mjs";
 import { computeHealingApplication } from "../helpers/spell-automation.mjs";
 import { AUTO_VITALITY_KEYS, vitalityLabel } from "../helpers/status-effects.mjs";
 import { actorForPersist } from "./persist-actor.mjs";
+import { emitRulesEvent, filterDamage } from "../helpers/rules-shared.mjs";
 
 /** @type {Map<string, (result: object) => void>} */
 export const pendingCombatRequests = new Map();
@@ -15,7 +16,7 @@ export const pendingCombatRequests = new Map();
  * Execute a damage update locally (must be called on a client with permission to update target).
  * @param {{ targetActorUuid: string, amount: number, nonlethal?: boolean }} params
  */
-export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = false }) {
+export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = false, damageType = "" }) {
   try {
     const doc = await fromUuid(targetActorUuid);
     const actor = doc?.documentName === "Token" ? doc.actor : doc;
@@ -34,7 +35,8 @@ export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = 
     for (const key of AUTO_VITALITY_KEYS) {
       beforeConds[key] = Boolean(target.system?.details?.status?.conditions?.[key]);
     }
-    const calc = computeDamageApplication({ hp, amount, nonlethal });
+    const hit = filterDamage(target, { amount, nonlethal, damageType });
+    const calc = computeDamageApplication({ hp, amount: hit.amount, nonlethal: hit.nonlethal });
     if (Object.keys(calc.patch).length) {
       await target.update(calc.patch);
     }
@@ -44,6 +46,7 @@ export async function executeApplyDamage({ targetActorUuid, amount, nonlethal = 
         statusAdded.push(vitalityLabel(key));
       }
     }
+    await emitRulesEvent("damageApplied", { actor: target, amount: hit.amount, nonlethal: hit.nonlethal, damageType, previousHp: calc.previousHp, nextHp: calc.nextHp });
     return {
       ok: true,
       targetName: target.name,
@@ -153,14 +156,15 @@ function _sendSocketRequest(payload) {
  * @param {Actor} targetActor
  * @param {{ amount: number, nonlethal?: boolean, sourceActorName?: string, attackName?: string }} opts
  */
-export async function applyDamageToTarget(targetActor, { amount, nonlethal = false, sourceActorName = "", attackName = "" }) {
+export async function applyDamageToTarget(targetActor, { amount, nonlethal = false, sourceActorName = "", attackName = "", damageType = "" }) {
   if (!targetActor) return { ok: false, error: "No target selected." };
   const targetActorUuid = targetActor.uuid;
   if (targetActor.isOwner || game.user?.isGM) {
-    return executeApplyDamage({ targetActorUuid, amount, nonlethal });
+    return executeApplyDamage({ targetActorUuid, amount, nonlethal, damageType });
   }
   return _sendSocketRequest({
     action: "combatApplyDamage",
+    damageType,
     targetActorUuid,
     amount,
     nonlethal,

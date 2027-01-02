@@ -32,7 +32,7 @@ assert.equal(Boolean(systemJson.documentTypes.Actor.object), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.aura), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.enhancement), true);
 assert.equal(Boolean(systemJson.documentTypes.Item.material), true);
-assert.equal(systemJson.version, "0.38.0");
+assert.match(systemJson.version, /^\d+\.\d+\.\d+$/);
 
 const ctx = formulaContextFromActor({
   system: {

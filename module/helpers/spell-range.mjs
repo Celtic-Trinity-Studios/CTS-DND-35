@@ -54,6 +54,17 @@ export function parseSpellRangeFt(rangeText, casterLevel = 1) {
   return { kind: "unknown", feet: null, label: raw };
 }
 
+/** Range of a spell item, doubled by Enlarge Spell. */
+export function spellRangeFor(spell, rangeText, casterLevel = 1) {
+  const r = parseSpellRangeFt(rangeText, casterLevel);
+  const e = spell?.system?.metamagic?.enlarge;
+  if ((e === true || e === "true") && Number.isFinite(r.feet) && r.feet > 0) {
+    const feet = r.feet * 2;
+    return { ...r, feet, label: String(r.label).replace(String(r.feet), String(feet)) };
+  }
+  return r;
+}
+
 /**
  * Detect whether a spell description mentions a melee or ranged touch attack.
  * @param {string} description

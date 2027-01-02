@@ -9,6 +9,80 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.56.0] — 2027-01-02
+
+### Classes and leveling
+
+- Core class features now work in play, with controls on each class tab. Martial maneuvers imported as spells work as maneuvers. Existing characters get them automatically. These include rage, bardic music, wild shape, ki strike, smite evil, lay on hands, favored enemy, combat style, evasion, uncanny dodge, trap sense, and rogue special abilities.
+- Turn undead uses the SRD table, stops when no uses remain, and can turn, rebuke, or destroy targeted undead.
+- Animal companions, familiars, and paladin mounts are built from bestiary creatures and grow with their master. Familiars grant their master's benefit.
+- Core class features show rules summaries, and the Leadership feat adds a panel with your score, cohort level, and followers.
+- Level-up grants the +1 ability increase every fourth level and both feats when a general feat and a bonus feat fall on the same level. Repeatable feats such as Toughness can be taken again.
+- Skills that belong only to another of your classes cost 2 points per rank at level-up. Druids and other classes no longer receive companion animals as starting gear. Delete any such items from existing characters.
+- Prestige classes advance the spellcasting of an existing class. Each caster's class tab has a Caster level panel for adjustments, and spells picked in the wizards belong to the class that learned them.
+- Paladins and rangers cast at half their class level. Adepts, assassins, blackguards, and imported casters now spend spell slots.
+- More prestige class prerequisites are checked, and requirements that need a judgment call ask for confirmation.
+- Prestige classes are exempt from the multiclass XP penalty. Epic characters get epic attack and save bonuses and the standard XP thresholds, and racial Hit Dice add saves and hit points.
+- Maenad, Xeph, Dromite, and Blue are available as built-in races.
+
+### Combat
+
+- Trip, bull rush, overrun, disarm, sunder, grapple, and feint roll both sides and apply the outcome. Grappling supports pinning, damage, and escape.
+- A new Combat actions panel on the Combat tab and in the Combat Window adds Delay, Ready, 5-foot step, Withdraw, shooting into melee, splash weapons, and coup de grace.
+- Cleave, Dodge, Mobility, Spring Attack, Whirlwind Attack, Shot on the Run, Stunning Fist, Deflect Arrows, Precise Shot, Combat Reflexes, and the improved maneuver feats now work.
+- Attacks of opportunity target the creature that provoked them. Casting, ranged attacks, and maneuvers can provoke.
+- Combatants start flat-footed until their first turn, and actions are spent as you use them. The Surprise button in the combat tracker starts a surprise round. World settings can turn off action tracking, automatic flat-footed, provoking actions, and automatic shooting into melee.
+- Weapon and armor nonproficiency penalties apply automatically to characters. The Proficiencies panel on the Combat tab can add proficiencies or turn penalties off.
+- Sneak attack dice from prestige and imported classes count, and concealment and fortification block sneak attack. Uncanny dodge and improved uncanny dodge protect the defender.
+- Prone, pinned, deafened, helpless, blinded, invisible, incorporeal, and confused apply their full effects. Cover adds its Reflex bonus, and massive damage follows its house rule.
+- Fixed light weapon and finesse detection, flurry of blows, Point Blank Shot, higher ground, Improved Trip, alchemical silver against damage reduction, plant immunity to critical hits, and combined charge and critical multipliers.
+- Extra damage dice are no longer multiplied on a critical hit. Sheet attacks confirm only threats that hit, the chat apply button keeps nonlethal damage nonlethal, and spent ammunition can be recovered after combat.
+- Mounted archery is penalized only on a double move or a run. The Mount tab has a double-move gait.
+
+### Spells
+
+- 478 SRD spells now have automatic effects, up from 223. Each target gets its own touch attack, spell resistance check, and save, including evasion and situational bonuses.
+- Conditions and temporary hit points from spells expire on time. A Spell effects panel on the Status tab lists active effects and lets you end them.
+- Fixed saves for spells such as Hold Monster, Deep Slumber, Delayed Blast Fireball, and Meteor Swarm, and stopped utility spells such as Teleport and Web from dealing damage. Partial saves, Sleep, Scare, Ice Storm, and Flame Strike resolve correctly.
+- Cure spells harm undead, inflict spells heal them, and creature immunities apply.
+- Maximize, Enlarge, and Widen Spell work, and Quicken Spell uses a swift action. Combat Casting adds +4, and bards ignore spell failure from light armor.
+- Dispel Magic removes effects on a target or in an area. You can ready a counterspell, and clerics and druids can convert prepared spells.
+- Summoning spells offer the SRD lists, apply celestial and fiendish templates, and place tokens that leave when the spell ends. Personal spells such as Mirror Image apply to the caster. Polymorph spells apply a chosen form, and spells such as Magic Weapon enchant a chosen item.
+- Common persistent spell areas reapply their effects when a creature enters or starts its turn there.
+- Specialist wizards choose a school and get an extra slot per level. Casting without a prepared spell or slot asks first, costly components and XP are deducted after confirmation, and a long rest restores preparations.
+
+### Magic items and gear
+
+- More than 1,400 magic items have working effects, including copies already in inventories. A Magic items panel on the Inventory tab holds their controls.
+- Potions, oils, scrolls, wands, and staves cast their spells and spend charges. Cloaks of Resistance give the bonus in their name.
+- Weapon and armor special abilities and materials apply their effects. Add them on the item's Details tab or drop them onto the sheet.
+- Item sheets have a multi-row Modifiers editor with formulas, bonus types, and conditions. Bonuses of the same type from gear, buffs, and custom modifiers no longer stack, and situational bonuses such as +2 against poison apply when they fit.
+- Craft item checks the required feat, spends gold and XP, and creates or enchants the item. Body slots are filled in automatically and conflicts show a warning.
+
+### Monsters
+
+- Monster base attack, grapple, AC, and natural attacks match their stat blocks. Monsters already in your worlds pick up most of these fixes.
+- The Monster attacks panel on the NPC Combat tab rolls full attacks and uses special attacks such as improved grab, rend, trample, gaze, swallow whole, and frightful presence. Poison, drain, and ability damage apply on a hit.
+- Creature type immunities, fast healing, and regeneration are filled in, and each spell-like ability tracks its own uses.
+- Advance Hit Dice under Monster tools on the Features tab previews and applies advancement. Build attacks from stat block creates attacks for imported NPCs, one at a time or in bulk from GM Tools.
+- Added the Phrenic, Pseudonatural, and Paragon Creature templates.
+
+### Health, skills, and GM tools
+
+- Dying creatures roll to stabilize each round in combat, and first aid is available on the Status tab. Fast healing and regeneration tick each turn.
+- Negative levels cost 5 hit points each, and Constitution damage, drain, and buffs change maximum hit points. Rest heals by Hit Dice.
+- SRD poisons and diseases track saves, incubation, and recovery over time. Falling and environmental hazards are on the Status tab and in GM Tools.
+- The Skills tab supports Take 10, Take 20, opposed checks against a target, and checks against a DC. Untrained attempts at trained-only skills ask first.
+- The treasure generator follows the SRD tables and can fill a loot chest. The encounter generator uses corrected encounter levels, filters by terrain and type, and places tokens.
+- 68 SRD traps can be found, disabled, and triggered. Objects use hardness and break checks, and auras affect allies or enemies in range.
+- A 3.5e Rules Reference journal is available from GM Tools and the Status tab.
+
+### Psionics and imported classes
+
+- Manifesting a power spends power points and lets you augment it. Most SRD powers now have effects, and psionic classes use the right ability and power limits.
+- Psionic focus, metapsionic feats, wild surge, the soulknife mind blade, and psicrystals work from the class tab.
+- Imported warlock, artificer, martial adept, meldshaping, binder, shadowcaster, and truenamer classes apply their abilities in play, with controls on each class tab.
+
 ## [0.55.0] — 2027-01-02
 
 - GMs can push settings to players from the new Player Settings button in the Settings sidebar. Send performance, sheet layout, combat bar, and other per-player options to everyone or to chosen players.

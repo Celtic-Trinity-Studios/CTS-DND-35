@@ -83,7 +83,6 @@ import {
 } from "../helpers/requirement-override.mjs";
 import {
   getSpellClassLevelEntries,
-  getSpellPickCapsByLevel,
   maxSpellLevelForClass,
   mergeChoiceListsWithWorld,
   normalizeSpellClassAlias,
@@ -123,7 +122,7 @@ import { getHouseRules } from "../utils/house-rules.mjs";
 import { resolveClassCombatProgression } from "../helpers/combat-rules.mjs";
 import {
   ABILITY_KEYS,
-  getLevel0AbilityPointsForLevel,
+  getAbilityPointsForLevel,
   isStandardClassName,
   validateLevel0AbilityAllocations
 } from "../helpers/level-zero.mjs";
@@ -147,6 +146,24 @@ import {
   isIncompleteClassVariantShell,
   resolveClassVariant,
 } from "../helpers/srd-variant-classes.mjs";
+
+import { castingGain, recordAdvanceChoice, storedCastingRow } from "../helpers/progression-casting.mjs";
+import { epicAdjustment, isRepeatableFeat, levelUpFeatSlots } from "../helpers/progression-advancement.mjs";
+import {
+  advancementView,
+  assignCasterClass,
+  backfillSpellClassLevels,
+  canAddFeatCopy,
+  casterForSpell,
+  castingKey,
+  cleanRequirementWarnings,
+  confirmRequirements,
+  isManifester,
+  isWizardCaster,
+  wizardCastingMode,
+  wizardPickCaps,
+  wizardPickTotal,
+} from "../helpers/progression-wizard.mjs";
 
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
 
@@ -197,6 +214,9 @@ export class LevelUpWizard extends BaseApplication {
       selectedFeatUuid: "",
       selectedFeatChoice: "",
       domainTradeFeatChoices: [],
+      extraFeats: [],
+      advancePicks: {},
+      advanceMode: "",
       spellSearch: "",
       spellSort: "level",
       spellLevelFilter: "all",
@@ -380,6 +400,7 @@ export class LevelUpWizard extends BaseApplication {
       classLevels: String(doc.system?.classLevels || ""),
       description: this._descriptionText(doc.system?.description)
     }));
+    await backfillSpellClassLevels(spellRows);
     const featureDocs = await getCompendiumItemChoiceDocs(game.packs, {
       itemType: "feature",
       fields: WIZARD_FEATURE_INDEX_FIELDS
@@ -644,7 +665,9 @@ export class LevelUpWizard extends BaseApplication {
   }
 
   _abilityPointsConfig() {
-    return getLevel0AbilityPointsForLevel(this._nextLevel(), { isLevel0Origin: this._isLevel0Origin() });
+    const hr = getHouseRules();
+    const level = hr.classLevelXp && !this._isLevel0Origin() ? this._classLevelAfterGain() : this._nextLevel();
+    return getAbilityPointsForLevel(level, { isLevel0Origin: this._isLevel0Origin() });
   }
 
   _abilityPointsSpent() {
@@ -699,18 +722,36 @@ export class LevelUpWizard extends BaseApplication {
   _hasAbleLearner() {
     if (actorHasAbleLearner(this.actor)) return true;
     const selected = this.featChoices.find((feat) => feat.uuid === this.state.selectedFeatUuid);
-    const traded = (this.state.domainTradeFeatUuids || [])
+    const traded = [...(this.state.domainTradeFeatUuids || []), ...this._extraFeats().map((f) => f.uuid)]
       .map((uuid) => this.featChoices.find((feat) => feat.uuid === uuid)?.name)
       .filter(Boolean);
     return hasAbleLearnerFeat([selected?.name, ...traded].filter(Boolean));
   }
 
+  /** Skills that are class skills only because of another class this character has. */
+  _otherClassSkillKeys() {
+    const selected = String(this._selectedClass()?.name || "").trim().toLowerCase();
+    if (this._otherSkillsMemo?.selected === selected) return this._otherSkillsMemo.keys;
+    const keys = new Set();
+    const catalog = characterSkillCatalog(this.actor?.system?.skills);
+    for (const item of this.actor.items.filter((i) => i.type === "class")) {
+      const name = String(item.name || "").trim().toLowerCase();
+      if (name === selected || !(Number(item.system?.level) > 0)) continue;
+      const choice = this.classChoices.find((c) => String(c.name || "").trim().toLowerCase() === name);
+      for (const k of [...(choice?.classSkills || []), ...normalizeClassSkillKeys(item.system?.classSkills, catalog)]) keys.add(k);
+    }
+    this._otherSkillsMemo = { selected, keys };
+    return keys;
+  }
+
   _buysAsClassSkill(skillKey) {
-    return (
-      this._isClassSkill(skillKey) ||
-      Boolean(this.actor.system?.skills?.[skillKey]?.classSkill) ||
-      Boolean(this.actor.system?.skills?.[classSkillKeyFor(skillKey)]?.classSkill)
-    );
+    if (this._isClassSkill(skillKey)) return true;
+    const parent = classSkillKeyFor(skillKey);
+    const flagged = Boolean(this.actor.system?.skills?.[skillKey]?.classSkill) || Boolean(this.actor.system?.skills?.[parent]?.classSkill);
+    if (!flagged) return false;
+    // A flag from another class keeps the higher cap but not the cheaper cost.
+    if (!(this.classSkillMap[this.state.selectedClassUuid] || []).length) return true;
+    return !this._otherClassSkillKeys().has(parent);
   }
 
   _skillCostOptions() {
@@ -763,7 +804,7 @@ export class LevelUpWizard extends BaseApplication {
     const names = [];
     const selected = this.featChoices.find((feat) => feat.uuid === this.state.selectedFeatUuid);
     if (selected?.name) names.push(selected.name);
-    for (const uuid of this.state.domainTradeFeatUuids || []) {
+    for (const uuid of [...(this.state.domainTradeFeatUuids || []), ...this._extraFeats().map((f) => f.uuid)]) {
       const feat = this.featChoices.find((entry) => entry.uuid === uuid);
       if (feat?.name) names.push(feat.name);
     }
@@ -853,8 +894,18 @@ export class LevelUpWizard extends BaseApplication {
     return isGeneralFeatLevel(this._nextLevel(), hr.featProgression);
   }
 
+  _extraFeats() {
+    return this.state.extraFeats || [];
+  }
+
   _getCurrentFeatNames() {
     const known = getKnownFeatNames(this.actor);
+    for (const { uuid, choice } of this._extraFeats()) {
+      const feat = this.featChoices.find((entry) => entry.uuid === uuid);
+      if (!feat?.name) continue;
+      known.add(feat.name.toLowerCase());
+      known.add(featDisplayName(feat.name, choice || "").toLowerCase());
+    }
     if (this.state.selectedFeatUuid) {
       const feat = this.featChoices.find((entry) => entry.uuid === this.state.selectedFeatUuid);
       if (feat?.name) {
@@ -873,6 +924,10 @@ export class LevelUpWizard extends BaseApplication {
 
   _pendingFeatChoiceItems() {
     const pending = [];
+    for (const { uuid, choice } of this._extraFeats()) {
+      const feat = this.featChoices.find((entry) => entry.uuid === uuid);
+      if (feat?.name) pending.push({ type: "feat", name: featDisplayName(feat.name, choice || ""), system: { selection: choice || "" } });
+    }
     if (this.state.selectedFeatUuid) {
       const feat = this.featChoices.find((entry) => entry.uuid === this.state.selectedFeatUuid);
       if (feat?.name) {
@@ -983,8 +1038,32 @@ export class LevelUpWizard extends BaseApplication {
       const racialTable = CTSDND35.babProgression[racialProg] || CTSDND35.babProgression.med;
       total += racialTable[Math.min(racialHd, 20) - 1] || 0;
     }
+    const epic = this._projectedEpic({ gestalt, fractional });
+    if (epic) total += epic.babDelta + epic.attack;
     total += Math.floor(Number(this.actor.system?.attributes?.bab?.effectBonus) || 0);
     return total;
+  }
+
+  _projectedEpic({ gestalt, fractional }) {
+    const rules = this.actor.system?.rules?.progression?.epic || {};
+    if (rules.off || this._nextLevel() <= 20) return null;
+    const selected = this._selectedClass();
+    const key = castingKey(selected?.name);
+    const rows = this.actor.items.filter((i) => i.type === "class").map((i) => ({
+      name: i.name, type: "class",
+      system: { ...i.system, level: (Number(i.system?.level) || 0) + (selected && castingKey(i.name) === key ? 1 : 0) },
+    }));
+    if (selected && !rows.some((r) => castingKey(r.name) === key)) {
+      rows.push({ name: selected.name, type: "class", system: { ...(selected.system || { classType: selected.classType }), level: 1 } });
+    }
+    return epicAdjustment(rows, { gestalt, fractional, order: this._epicOrder() });
+  }
+
+  _epicOrder() {
+    const order = [...(this.actor.system?.rules?.progression?.epic?.order || [])];
+    const selected = this._selectedClass();
+    if (selected && this._nextLevel() > 20 && !order.includes(castingKey(selected.name))) order.push(castingKey(selected.name));
+    return order;
   }
 
   /** Base saves after the class level this wizard is about to grant. */
@@ -1042,6 +1121,12 @@ export class LevelUpWizard extends BaseApplication {
         ref: Math.floor(Number(this.actor.system?.attributes?.savingThrows?.ref?.baseUsed ?? this.actor.system?.attributes?.savingThrows?.ref?.base) || 0),
         will: Math.floor(Number(this.actor.system?.attributes?.savingThrows?.will?.baseUsed ?? this.actor.system?.attributes?.savingThrows?.will?.base) || 0),
       };
+    }
+    const epic = this._projectedEpic({ gestalt, fractional });
+    const racial = this.actor.system?.attributes?.progression?.racial;
+    for (const key of ["fort", "ref", "will"]) {
+      if (epic) classSave[key] += epic.saveDelta[key] + epic.save;
+      if (racial?.applied) classSave[key] += racial.saves[key] || 0;
     }
     return classSave;
   }
@@ -1105,6 +1190,8 @@ export class LevelUpWizard extends BaseApplication {
     if (kind === "artificer") return "infusion";
     if (kind === "incarnate" || kind === "soulborn" || kind === "totemist") return "none";
     if (classDoc?.system?.spellcasting?.knowsAllSpells === true) return "prepared";
+    const inferred = wizardCastingMode(classDoc);
+    if (inferred) return inferred;
     const preparation = String(classDoc?.system?.spellcasting?.preparation || "").toLowerCase();
     if (preparation === "spontaneous" || preparation === "prepared") return preparation;
     const className = String(name).toLowerCase();
@@ -1116,15 +1203,89 @@ export class LevelUpWizard extends BaseApplication {
     return "prepared";
   }
 
+  /** Casting changes for this level, including prestige advancement of other classes. */
+  _castingGain(classDoc, to = this._classLevelAfterGain()) {
+    if (!classDoc) return null;
+    hydrateClassSystem(classDoc.name, classDoc.system);
+    const classes = this.actor.items.filter((i) => i.type === "class");
+    for (const c of classes) hydrateClassSystem(c.name, c.system);
+    const system = this.actor.system || {};
+    const rules = system.rules?.progression || {};
+    let gain = castingGain(classes, system, classDoc, to - 1, to, rules);
+    let entry = null;
+    if (gain.advancer) {
+      const key = gain.advancer.key;
+      let state = rules;
+      const mode = this.state.advanceMode || undefined;
+      if (mode) {
+        state = { ...rules, advance: { ...(rules.advance || {}), [key]: { ...(rules.advance?.[key] || {}), mode } } };
+        gain = castingGain(classes, system, classDoc, to - 1, to, state);
+      }
+      entry = recordAdvanceChoice(gain.advancer, to, this.state.advancePicks || {}, mode);
+      gain = castingGain(classes, system, classDoc, to - 1, to, { ...state, advance: { ...(state.advance || {}), [key]: entry } });
+    }
+    const picks = gain.gains.map((g) => ({
+      ...g, mode: this._spellcastingModeForClass(g.doc), maxLevel: g.caster.psionic ? g.caster.maxSpellLevel : maxSpellLevelForClass(g.doc.system, g.to, g.doc.name),
+    }));
+    return { ...gain, entry, picks };
+  }
+
+  _castingPickFor(spell, gain) {
+    const picks = (gain?.picks || []).filter((g) => g.mode !== "infusion");
+    if (!picks.length) return null;
+    if (picks.length === 1) return picks[0];
+    const filter = this.state.spellPickTargets?.[spell?.uuid] || this.state.spellClassFilter;
+    const hit = casterForSpell(spell, picks, filter && filter !== "all" ? filter : "");
+    return picks.find((g) => g.caster === hit?.caster) || picks[0];
+  }
+
+  _gainAvailability(spell, gain, fallbackDoc) {
+    const pick = this._castingPickFor(spell, gain);
+    if (!pick) {
+      const res = this._spellAvailability(spell, fallbackDoc || "", -1);
+      return { ...res, pick: null };
+    }
+    return { ...this._spellAvailability(spell, pick.doc, pick.maxLevel), pick };
+  }
+
+  _gainCaps(gain) {
+    const byLevel = {};
+    let total = 0;
+    let capped = false;
+    for (const g of gain?.picks || []) {
+      if (g.mode !== "spontaneous" && g.mode !== "invocation") continue;
+      capped = true;
+      total += this._spellPickCapForLevel(g.doc, g.from, g.to);
+      for (const [lvl, n] of Object.entries(this._spellPickCapsByLevelForGain(g.doc, g.from, g.to))) byLevel[lvl] = (byLevel[lvl] || 0) + n;
+    }
+    return { capped, total, byLevel };
+  }
+
+  /** Why the current spell picks exceed what this level allows, or "". */
+  _spellCapError(gain, uuids) {
+    for (const g of gain?.picks || []) {
+      if (g.mode !== "spontaneous" && g.mode !== "invocation") continue;
+      const mine = uuids.map((u) => this.spellChoices.find((s) => s.uuid === u)).filter((s) => s && this._castingPickFor(s, gain) === g);
+      const cap = this._spellPickCapForLevel(g.doc, g.from, g.to);
+      if (mine.length > cap) return `You may pick at most ${cap} new ${isManifester(g.doc) ? "powers" : "spells"} for this level.`;
+      const caps = this._spellPickCapsByLevelForGain(g.doc, g.from, g.to);
+      const counts = this._selectedSpellCountsByLevel(g.doc, mine.map((s) => s.uuid));
+      for (const [lvl, count] of Object.entries(counts)) {
+        const max = Number(caps[lvl]) || 0;
+        if (count > max) return `Too many level ${lvl} spells selected (${count}/${max}).`;
+      }
+    }
+    return "";
+  }
+
   _maxSpellLevelAfterGain(classDoc) {
     hydrateClassSystem(classDoc?.name, classDoc?.system);
-    return maxSpellLevelForClass(classDoc?.system, this._classLevelAfterGain());
+    return maxSpellLevelForClass(classDoc?.system, this._classLevelAfterGain(), classDoc?.name || "");
   }
 
   _spellPickCapForLevel(classDoc, oldLevel, newLevel) {
     if (this._spellcastingModeForClass(classDoc) === "invocation") return warlockInvocationPickGain(oldLevel, newLevel);
-    const caps = this._spellPickCapsByLevelForGain(classDoc, oldLevel, newLevel);
-    return Object.values(caps).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    return wizardPickTotal(classDoc, oldLevel, newLevel);
   }
 
   _spellPickCapsByLevelForGain(classDoc, oldLevel, newLevel) {
@@ -1135,13 +1296,13 @@ export class LevelUpWizard extends BaseApplication {
       for (let level = 1; level <= max; level++) caps[String(level)] = gain;
       return caps;
     }
-    return getSpellPickCapsByLevel(classDoc?.system, oldLevel, newLevel);
+    return wizardPickCaps(classDoc, oldLevel, newLevel);
   }
 
-  _selectedSpellCountsByLevel(classDoc = null) {
+  _selectedSpellCountsByLevel(classDoc = null, uuids = this.state.selectedSpellUuids) {
     const counts = {};
     const classTarget = classDoc || this._selectedClass()?.name || "";
-    for (const uuid of this.state.selectedSpellUuids) {
+    for (const uuid of uuids) {
       const spell = this.spellChoices.find((s) => s.uuid === uuid);
       if (!spell) continue;
       const availability = this._spellAvailability(spell, classTarget, Number.POSITIVE_INFINITY);
@@ -1211,13 +1372,17 @@ export class LevelUpWizard extends BaseApplication {
     return hasFrail ? Math.max(0, afterCon - 1) : afterCon;
   }
 
+  _featSlots(pendingFeatures = []) {
+    return levelUpFeatSlots({ general: this._isFeatLevel(), features: pendingFeatures });
+  }
+
   _requiresFeatSelection(pendingFeatures = []) {
-    if (this._isFeatLevel()) return true;
-    return pendingFeatures.some((f) => String(f.name || "").toLowerCase().includes("bonus feat"));
+    return this._featSlots(pendingFeatures) > 0;
   }
 
   async getData() {
     this._classAvailabilityCache = null;
+    this._otherSkillsMemo = null;
     this._allFeatNames = null;
     await this._loadClassChoices();
     await this._hydrateActorDomains();
@@ -1320,6 +1485,7 @@ export class LevelUpWizard extends BaseApplication {
         available,
         baseAvailable: check.ok,
         unavailableReason: combinedReasons.join(" "),
+        requirementWarnings: isOwned && currentLevel > 0 ? [] : cleanRequirementWarnings(check.warnings),
         currentLevel,
         isOwned,
         isApprentice,
@@ -1358,9 +1524,18 @@ export class LevelUpWizard extends BaseApplication {
     const pendingFeatures = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
     const isFeatLevel = this._isFeatLevel();
     const requiresFeatChoice = this._requiresFeatSelection(pendingFeatures);
+    const featSlots = this._featSlots(pendingFeatures);
+    this.state.extraFeats = this._extraFeats().slice(0, Math.max(0, featSlots - 1));
+    if (!this.state.selectedFeatUuid && this.state.extraFeats.length) {
+      const [first, ...rest] = this.state.extraFeats;
+      this.state.selectedFeatUuid = first.uuid;
+      this.state.selectedFeatChoice = first.choice;
+      this.state.extraFeats = rest;
+    }
+    const levelFeatsTaken = (this.state.selectedFeatUuid ? 1 : 0) + this.state.extraFeats.length;
     this._lastRequiresFeatChoice = requiresFeatChoice;
 
-    const isOptionalFeatTradeLevel = hasAbilityStep && !requiresFeatChoice;
+    const isOptionalFeatTradeLevel = hasAbilityStep && abilityCfg.tradable && !requiresFeatChoice;
     if (isOptionalFeatTradeLevel && this.state.selectedFeatUuid && this._abilityPointsSpent() > 0) {
       this.state.selectedFeatUuid = "";
     }
@@ -1374,11 +1549,15 @@ export class LevelUpWizard extends BaseApplication {
     context.isLevel0Origin = isLevel0Origin;
     context.isFreeLevel1 = isFreeLevel1;
     context.hasAbilityStep = hasAbilityStep;
+    context.abilityTradeAllowed = Boolean(abilityCfg.tradable);
+    context.multipleFeatSlots = featSlots > 1;
     context.tradedPointsForFeat = tradedPointsForFeat;
     context.featBlockedByAbilities = featBlockedByAbilities;
     const tradeSlotsPending = Math.max(0, this._sessionDomainTradeCount() - (this.state.domainTradeFeatUuids || []).length);
     context.featSummaryLabel = tradeSlotsPending
       ? `${tradeSlotsPending} domain`
+      : featSlots > 1 && levelFeatsTaken < featSlots
+        ? `${levelFeatsTaken}/${featSlots}`
       : this.state.selectedFeatUuid
         ? "Chosen"
         : requiresFeatChoice
@@ -1467,6 +1646,7 @@ export class LevelUpWizard extends BaseApplication {
       const trainingBlocked = activeClassRaw.available === false && activeClassRaw.baseAvailable !== false;
       context.activeClassIsAvailable = Boolean(activeClassRaw.available || (this._gmOverrideActive() && !trainingBlocked));
       context.activeClassRequirementText = activeClassRaw.unavailableReason || "";
+      context.activeClassWarnings = activeClassRaw.requirementWarnings || [];
       context.activeClassIsSelected = activeClassRaw.uuid === this.state.selectedClassUuid;
       context.activeClassParentName = activeClassRaw.isVariant ? (activeClassRaw.variantOf || "") : "";
       const parentNameKey = activeClassRaw.isVariant && activeClassRaw.variantOf
@@ -1598,14 +1778,24 @@ export class LevelUpWizard extends BaseApplication {
     context.ableLearnerActive = this._hasAbleLearner();
     context.languageStep = { ...this._languageStepContext(), bonusEditable: false };
 
-    const spellcastingMode = this._spellcastingModeForClass(classDoc);
+    const gain = this._castingGain(classDoc);
+    const leadPick = gain?.picks.find((g) => g.mode === "spontaneous") || gain?.picks[0] || null;
+    const ownMode = this._spellcastingModeForClass(classDoc);
+    const spellcastingMode = leadPick?.mode || (gain && !gain.picks.length && ownMode !== "infusion" ? "none" : ownMode);
+    const castingDoc = leadPick?.doc || classDoc;
+    context.advancement = gain ? advancementView(gain.advancer, gain.plan, { level: this._classLevelAfterGain() }) : null;
+    context.castingGains = (gain?.picks || []).map((g) => ({
+      name: g.caster.name, type: g.caster.type, casterLevel: g.caster.casterLevel, ability: g.caster.ability,
+      label: g.caster.psionic ? "manifester level" : "caster level", advanced: g.advanced,
+    }));
+    context.isManifester = Boolean(leadPick && isManifester(leadPick.doc));
     context.spellcastingMode = spellcastingMode;
     context.isPreparedCaster = spellcastingMode === "prepared";
     context.isSpontaneousCaster = spellcastingMode === "spontaneous" || spellcastingMode === "invocation";
-    context.knowsAllClassSpells = classDoc?.system?.spellcasting?.knowsAllSpells === true;
+    context.knowsAllClassSpells = castingDoc?.system?.spellcasting?.knowsAllSpells === true;
     context.isInfusionCaster = spellcastingMode === "infusion";
     context.infusionUses = context.isInfusionCaster
-      ? artificerInfusionUseSummary(this._classLevelAfterGain(), this.actor.system?.abilities?.int?.effective ?? this.actor.system?.abilities?.int?.value ?? 10)
+      ? artificerInfusionUseSummary(leadPick?.to ?? this._classLevelAfterGain(), this.actor.system?.abilities?.int?.effective ?? this.actor.system?.abilities?.int?.value ?? 10)
       : [];
     context.pendingFeatures = pendingFeatures;
     context.isFeatLevel = isFeatLevel;
@@ -1639,10 +1829,11 @@ export class LevelUpWizard extends BaseApplication {
     const featTypeFilter = this.state.featTypeFilter || "all";
     const chosenFeatUuids = new Set([
       this.state.selectedFeatUuid,
+      ...this._extraFeats().map((f) => f.uuid),
       ...(this.state.domainTradeFeatUuids || [])
     ].filter(Boolean));
     context.featChoices = availabilityFilteredFeats.filter((f) => {
-      if (chosenFeatUuids.has(f.uuid)) return false;
+      if (chosenFeatUuids.has(f.uuid) && !(isRepeatableFeat(f) && (levelFeatsTaken < featSlots || tradeSlotsPending > 0))) return false;
       const searchOk = !featSearch || featSearchKey(f.name).includes(featSearch);
       const typeOk = featTypeMatchesFilter(f.featType, featTypeFilter);
       return searchOk && typeOk;
@@ -1662,19 +1853,24 @@ export class LevelUpWizard extends BaseApplication {
         ? [this.featChoices.find((f) => f.uuid === this.state.selectedFeatUuid)].filter(Boolean).map((feat) => ({
           ...feat,
           name: featDisplayName(feat.name, this.state.selectedFeatChoice || ""),
+          slot: "main",
         }))
         : []),
+      ...this._extraFeats().map(({ uuid, choice }, index) => {
+        const feat = this.featChoices.find((f) => f.uuid === uuid);
+        return feat ? { ...feat, name: featDisplayName(feat.name, choice || ""), slot: `extra:${index}` } : null;
+      }).filter(Boolean),
       ...(this.state.domainTradeFeatUuids || [])
         .map((uuid, index) => {
           const feat = this.featChoices.find((f) => f.uuid === uuid);
           if (!feat) return null;
-          return { ...feat, name: featDisplayName(feat.name, this.state.domainTradeFeatChoices?.[index] || "") };
+          return { ...feat, name: featDisplayName(feat.name, this.state.domainTradeFeatChoices?.[index] || ""), slot: `trade:${index}` };
         })
         .filter(Boolean)
     ];
     const tradeSlots = context.domainTradeFeatSlots || 0;
     const tradeTaken = (this.state.domainTradeFeatUuids || []).length;
-    context.featsRemaining = (context.requiresFeatChoice && !this.state.selectedFeatUuid ? 1 : 0)
+    context.featsRemaining = Math.max(0, featSlots - levelFeatsTaken)
       + Math.max(0, tradeSlots - tradeTaken);
     context.showUnavailableOptions = showUnavailable;
     context.selectedClassSkills = new Set(selectedClassSkills);
@@ -1718,24 +1914,24 @@ export class LevelUpWizard extends BaseApplication {
       context.skillRows = context.skillRows.filter((row) => row.isClassSkill || row.currentRanks > 0 || row.addRanks > 0 || row.key === "spl");
     }
     hydrateClassSystem(classDoc?.name, classDoc?.system);
-    context.spellcastingPreview = getSpellcastingProgression(
-      classDoc?.system,
-      classDoc?.name || this._selectedClass()?.name || "",
-      this._classLevelAfterGain(),
-      this.actor.system?.spellcasting
-    );
-    const maxSpellLevel = this._maxSpellLevelAfterGain(classDoc);
+    context.spellcastingPreview = leadPick
+      ? { key: leadPick.caster.key, data: { ...storedCastingRow(leadPick.caster), casterLevel: leadPick.caster.casterLevel } }
+      : gain ? null : getSpellcastingProgression(classDoc?.system, classDoc?.name || "", this._classLevelAfterGain(), this.actor.system?.spellcasting);
+    const maxSpellLevel = gain?.picks.length ? Math.max(...gain.picks.map((g) => g.maxLevel)) : -1;
     const spellSearch = this.state.spellSearch.toLowerCase().trim();
-    const classTarget = classDoc || "";
     context.maxSpellLevel = maxSpellLevel;
-    const oldClassLevel = Math.max(0, this._classLevelAfterGain() - 1);
-    const newClassLevel = this._classLevelAfterGain();
-    const cappedMode = spellcastingMode === "spontaneous" || spellcastingMode === "invocation";
-    context.spellPickCap = cappedMode ? this._spellPickCapForLevel(classDoc, oldClassLevel, newClassLevel) : 0;
-    context.spellPickCapsByLevel = cappedMode ? this._spellPickCapsByLevelForGain(classDoc, oldClassLevel, newClassLevel) : {};
-    this.state.spellPickCapsByLevel = context.spellPickCapsByLevel;
+    const caps = this._gainCaps(gain);
+    context.spellPickCap = caps.total;
+    context.spellPickCapsByLevel = context.isManifester && gain.picks.length === 1 ? {} : caps.byLevel;
+    this.state.spellPickCapsByLevel = caps.byLevel;
     context.spellPickCount = this.state.selectedSpellUuids.length;
-    context.spellPickCountByLevel = this._selectedSpellCountsByLevel(classDoc);
+    context.spellPickCountByLevel = {};
+    for (const uuid of this.state.selectedSpellUuids) {
+      const spell = this.spellChoices.find((s) => s.uuid === uuid);
+      if (!spell) continue;
+      const lvl = String(Number(this._gainAvailability(spell, gain, classDoc).spellLevel) || 0);
+      context.spellPickCountByLevel[lvl] = (context.spellPickCountByLevel[lvl] || 0) + 1;
+    }
     for (const lvl of Object.keys(context.spellPickCapsByLevel)) {
       if (context.spellPickCountByLevel[lvl] === undefined) context.spellPickCountByLevel[lvl] = 0;
     }
@@ -1759,7 +1955,7 @@ export class LevelUpWizard extends BaseApplication {
       if (!name || seenCasting.has(key)) return;
       hydrateClassSystem(doc.name, doc.system);
       const type = String(doc.system?.spellcasting?.type || "").trim().toLowerCase();
-      if (!type || type === "none" || type === "incarnum") return;
+      if (type === "incarnum" || !isWizardCaster(doc)) return;
       seenCasting.add(key);
       actorCastingDocs.push(doc);
     };
@@ -1782,7 +1978,7 @@ export class LevelUpWizard extends BaseApplication {
     }
     const annotatedSpells = onSpellStep
       ? visibleBaseSpells.map((s) => {
-          const check = this._spellAvailability(s, classTarget, maxSpellLevel);
+          const check = this._gainAvailability(s, gain, classDoc);
           const casterClasses = [];
           const casterClassLevels = {};
           for (const doc of actorCastingDocs) {
@@ -1866,7 +2062,7 @@ export class LevelUpWizard extends BaseApplication {
     const martial = kind === "crusader" || kind === "swordsage" || kind === "warblade";
     context.showManeuverPicker = martial;
     context.maneuverOnly = martial && !context.spellcastingPreview;
-    context.spellStepLabel = context.maneuverOnly ? "Maneuvers" : (context.isInfusionCaster ? "Infusions" : "Spells");
+    context.spellStepLabel = context.maneuverOnly ? "Maneuvers" : (context.isInfusionCaster ? "Infusions" : context.isManifester ? "Powers" : "Spells");
     if (!martial) {
       context.availableManeuvers = [];
       context.selectedManeuvers = [];
@@ -1950,6 +2146,17 @@ export class LevelUpWizard extends BaseApplication {
       this.state.spellGroupCollapsed = {};
       this.state.selectedManeuverUuids = [];
       this.state.activeManeuverUuid = "";
+      this.state.advancePicks = {};
+      this.state.advanceMode = "";
+      this.state.extraFeats = [];
+      const owned = this.actor.items.some((i) => i.type === "class" && String(i.name || "").toLowerCase() === String(choice.name).toLowerCase() && Number(i.system?.level) > 0);
+      if (check.ok && check.warnings?.length && !owned && !this._gmOverrideActive() && this._confirmedClass !== uuid) {
+        return confirmRequirements(choice.name, check.warnings).then((yes) => {
+          if (!yes) return;
+          this._confirmedClass = uuid;
+          this._setLevelUpClass(uuid);
+        });
+      }
     }
     this.state.selectedClassUuid = uuid;
     this.render();
@@ -1975,6 +2182,7 @@ export class LevelUpWizard extends BaseApplication {
     if (savedActor.items.some((i) => i.type === "class" && String(i.name || "").trim().toLowerCase() === key)) {
       return;
     }
+    if (check.ok && check.warnings?.length && !this._gmOverrideActive() && !(await confirmRequirements(choice.name, check.warnings))) return;
     const classDoc = await fromUuid(uuid);
     if (!classDoc) return;
     const unlockCost = getNextClassUnlockCost(savedActor, hr);
@@ -1999,8 +2207,16 @@ export class LevelUpWizard extends BaseApplication {
     if (!uuid) return;
     const feat = this.featChoices.find((f) => f.uuid === uuid);
     if (!feat) return;
-    if (this.state.selectedFeatUuid === uuid && !isRepeatableChoiceFeat(feat.name)) return;
-    if ((this.state.domainTradeFeatUuids || []).includes(uuid) && !isRepeatableChoiceFeat(feat.name)) return;
+    let repeatable = isRepeatableFeat(feat);
+    const ownedFeat = this.actor.items.find((i) => i.type === "feat" && String(i.name || "").toLowerCase() === String(feat.name).toLowerCase());
+    const picked = this.state.selectedFeatUuid === uuid || (this.state.domainTradeFeatUuids || []).includes(uuid) || this._extraFeats().some((f) => f.uuid === uuid);
+    if (!repeatable && (picked || ownedFeat)) {
+      repeatable = isRepeatableFeat(ownedFeat) || isRepeatableFeat(await this._hydrateChoiceDescription(this.featChoices, uuid));
+      if (!repeatable) {
+        if (ownedFeat && !picked) ui.notifications?.warn?.(`${feat.name} can be taken only once.`);
+        return;
+      }
+    }
     const check = this._evaluateFeatPrerequisites(feat);
     if (!check.ok && !this._gmOverrideActive()) {
       this._warnUnmetRequirement(feat.name, check.reasons);
@@ -2011,7 +2227,15 @@ export class LevelUpWizard extends BaseApplication {
     const classDoc = await this._classDocument();
     const pending = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
     const requiresFeat = this._requiresFeatSelection(pending);
-    const abilityCfg = this._abilityPointsConfig();
+    if (this.state.selectedFeatUuid && 1 + this._extraFeats().length < this._featSlots(pending)) {
+      const choice = await this._choiceForFeat(feat);
+      if (featNeedsChoice(feat) && !choice) return;
+      this.state.extraFeats = [...this._extraFeats(), { uuid, choice }];
+      this.render();
+      return;
+    }
+    const pointsCfg = this._abilityPointsConfig();
+    const abilityCfg = pointsCfg.tradable ? pointsCfg : { budget: 0, maxPerStat: 0 };
     const abilityBlocksLevelFeat = abilityCfg.budget > 0 && !requiresFeat && this._abilityPointsSpent() > 0;
     const levelFeatOpen = !this.state.selectedFeatUuid && !abilityBlocksLevelFeat
       && (requiresFeat || abilityCfg.budget > 0 || tradeTaken >= tradeSlots);
@@ -2064,33 +2288,19 @@ export class LevelUpWizard extends BaseApplication {
   async _addSpell(uuid) {
     if (!uuid || !this.state.selectedClassUuid) return;
     if (this.state.selectedSpellUuids.includes(uuid)) return;
-    const selectedForMode = await fromUuid(this.state.selectedClassUuid);
-    if (this._spellcastingModeForClass(selectedForMode) === "infusion") return;
-    const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
-    const existingClass = this.actor.items.find((i) => i.type === "class" && i.name.toLowerCase() === (cls?.name || "").toLowerCase());
-    const oldClassLevel = Number(existingClass?.system?.level) || 0;
-    const newClassLevel = oldClassLevel + 1;
     const classDoc = await fromUuid(this.state.selectedClassUuid);
     if (!classDoc || this.state.selectedSpellUuids.includes(uuid)) return;
-    const mode = this._spellcastingModeForClass(classDoc);
-    const cappedMode = mode === "spontaneous" || mode === "invocation";
-    const cap = cappedMode ? this._spellPickCapForLevel(classDoc, oldClassLevel, newClassLevel) : 0;
-    const capsByLevel = cappedMode ? this._spellPickCapsByLevelForGain(classDoc, oldClassLevel, newClassLevel) : {};
+    const gain = this._castingGain(classDoc);
     const spell = this.spellChoices.find((s) => s.uuid === uuid);
-    const maxSpellLevel = this._maxSpellLevelAfterGain(classDoc);
-    const availability = this._spellAvailability(spell, classDoc || cls?.name || "", maxSpellLevel);
+    const availability = this._gainAvailability(spell, gain, classDoc);
+    if (availability.pick?.mode === "infusion") return;
     if (!availability.available && !this._gmOverrideActive()) {
       this._warnUnmetRequirement(spell?.name || "Spell", [availability.reason]);
       return;
     }
-    const lvlKey = String(Number(availability.spellLevel ?? spell?.spellLevel) || 0);
-    const currentByLevel = this._selectedSpellCountsByLevel(classDoc);
-    if (cappedMode && !this._gmOverrideActive()) {
-      if ((Number(capsByLevel[lvlKey]) || 0) <= 0) return;
-      if ((currentByLevel[lvlKey] || 0) >= (Number(capsByLevel[lvlKey]) || 0)) return;
-      if (this.state.selectedSpellUuids.length >= cap) return;
-    }
+    if (!this._gmOverrideActive() && this._spellCapError(gain, [...this.state.selectedSpellUuids, uuid])) return;
     this.state.selectedSpellUuids.push(uuid);
+    this.state.spellPickTargets = { ...(this.state.spellPickTargets || {}), [uuid]: availability.pick?.doc?.name || "" };
     this.render();
   }
 
@@ -2132,7 +2342,7 @@ export class LevelUpWizard extends BaseApplication {
       if (!key || !ABILITY_KEYS.includes(key)) return;
       const cfg = this._abilityPointsConfig();
       if (cfg.budget <= 0) return;
-      if (!this._lastRequiresFeatChoice && this.state.selectedFeatUuid) return;
+      if (cfg.tradable && !this._lastRequiresFeatChoice && this.state.selectedFeatUuid) return;
       const cur = Math.max(0, Math.floor(Number(this.state.abilityIncreases?.[key]) || 0));
       if (cur >= cfg.maxPerStat) return;
       const check = validateLevel0AbilityAllocations(this.state.abilityIncreases, cfg);
@@ -2316,6 +2526,18 @@ export class LevelUpWizard extends BaseApplication {
       this._setLevelUpClass(this.state.activeClassUuid);
     });
 
+    html.find("[data-advance-track]").change((ev) => {
+      this.state.advancePicks = { ...(this.state.advancePicks || {}), [ev.currentTarget.dataset.advanceTrack]: ev.currentTarget.value };
+      this.state.selectedSpellUuids = [];
+      this.render();
+    });
+    html.find("[data-advance-mode]").change((ev) => {
+      this.state.advanceMode = ev.currentTarget.value;
+      this.state.advancePicks = {};
+      this.state.selectedSpellUuids = [];
+      this.render();
+    });
+
     html.find("input[name='divineWarlock']").change((ev) => {
       this.state.divineWarlock = String(ev.currentTarget.value || "") === "divine";
     });
@@ -2424,7 +2646,16 @@ export class LevelUpWizard extends BaseApplication {
     html.find(".remove-feat").click((ev) => {
       ev.preventDefault();
       const uuid = ev.currentTarget.dataset.uuid;
-      if (uuid && (this.state.domainTradeFeatUuids || []).includes(uuid)) {
+      const [slot, at] = String(ev.currentTarget.dataset.slot || "").split(":");
+      if (slot === "extra") {
+        this.state.extraFeats = this._extraFeats().filter((_, i) => i !== Number(at));
+      } else if (slot === "trade") {
+        this.state.domainTradeFeatUuids = this.state.domainTradeFeatUuids.filter((_, i) => i !== Number(at));
+        this.state.domainTradeFeatChoices = (this.state.domainTradeFeatChoices || []).filter((_, i) => i !== Number(at));
+      } else if (slot === "main") {
+        this.state.selectedFeatUuid = "";
+        this.state.selectedFeatChoice = "";
+      } else if (uuid && (this.state.domainTradeFeatUuids || []).includes(uuid)) {
         const removeAt = this.state.domainTradeFeatUuids.indexOf(uuid);
         this.state.domainTradeFeatUuids = this.state.domainTradeFeatUuids.filter((id) => id !== uuid);
         if (removeAt >= 0) this.state.domainTradeFeatChoices = (this.state.domainTradeFeatChoices || []).filter((_, index) => index !== removeAt);
@@ -2562,11 +2793,17 @@ export class LevelUpWizard extends BaseApplication {
     const classDoc = await fromUuid(this.state.selectedClassUuid);
     const pendingFeaturePreview = getClassFeatureGrants(classDoc?.system, this._classLevelAfterGain() - 1, this._classLevelAfterGain());
     const requiresFeatChoice = this._requiresFeatSelection(pendingFeaturePreview);
-    const tradedPointsForFeat = abilityCfg.budget > 0 && !requiresFeatChoice && Boolean(this.state.selectedFeatUuid);
+    const tradedPointsForFeat = abilityCfg.tradable && !requiresFeatChoice && Boolean(this.state.selectedFeatUuid);
     if (abilityCfg.budget > 0) {
       const effectiveCfg = tradedPointsForFeat ? { budget: 0, maxPerStat: 0 } : abilityCfg;
       const abilityCheck = validateLevel0AbilityAllocations(this.state.abilityIncreases, effectiveCfg);
       if (!abilityCheck.ok || !abilityCheck.complete) {
+        if (!abilityCfg.tradable) {
+          this.state.step = "abilities";
+          this.render();
+          ui.notifications.warn("Choose an ability score to increase before applying this level.");
+          return;
+        }
         ui.notifications.warn(
           tradedPointsForFeat
             ? "Cannot allocate ability points and also trade them for an optional feat."
@@ -2579,6 +2816,14 @@ export class LevelUpWizard extends BaseApplication {
       ui.notifications.warn("This level grants a feat choice. Please choose one.");
       return;
     }
+    const featSlots = this._featSlots(pendingFeaturePreview);
+    const extraFeats = this._extraFeats().slice(0, Math.max(0, featSlots - 1));
+    if (featSlots > 1 && 1 + extraFeats.length < featSlots) {
+      this.state.step = "feats";
+      this.render();
+      ui.notifications.warn(`This level grants ${featSlots} feat choices. Please choose them all.`);
+      return;
+    }
     const tradeSlots = this._sessionDomainTradeCount();
     if ((this.state.domainTradeFeatUuids || []).length < tradeSlots) {
       this.state.step = "feats";
@@ -2586,7 +2831,7 @@ export class LevelUpWizard extends BaseApplication {
       ui.notifications.warn(`Choose ${tradeSlots} bonus feat${tradeSlots === 1 ? "" : "s"} for the domain${tradeSlots === 1 ? "" : "s"} given up.`);
       return;
     }
-    for (const uuid of this.state.domainTradeFeatUuids || []) {
+    for (const uuid of [...(this.state.domainTradeFeatUuids || []), ...extraFeats.map((f) => f.uuid)]) {
       const selectedFeat = this.featChoices.find((f) => f.uuid === uuid);
       if (!selectedFeat) continue;
       const check = this._evaluateFeatPrerequisites(selectedFeat);
@@ -2605,36 +2850,25 @@ export class LevelUpWizard extends BaseApplication {
         }
       }
     }
-    const previewOldClassLevel = Math.max(0, this._classLevelAfterGain() - 1);
     const newClassLevelPreview = this._classLevelAfterGain();
-    const mode = this._spellcastingModeForClass(classDoc);
-    const maxSpellLevelPreview = this._maxSpellLevelAfterGain(classDoc);
     const cls = this.classChoices.find((c) => c.uuid === this.state.selectedClassUuid);
+    const gain = this._castingGain(classDoc, newClassLevelPreview);
+    const spellTargets = {};
     for (const uuid of this.state.selectedSpellUuids) {
       const spell = this.spellChoices.find((s) => s.uuid === uuid);
-      const avail = this._spellAvailability(spell, classDoc || cls?.name || "", maxSpellLevelPreview);
+      const avail = this._gainAvailability(spell, gain, classDoc);
       if (!avail.available && !this._gmOverrideActive()) {
         ui.notifications.warn(`Selected spell "${spell?.name || uuid}" is not eligible for this class/level.`);
         return;
       }
+      spellTargets[uuid] = avail.pick?.doc || classDoc;
     }
-    const cappedPreview = mode === "spontaneous" || mode === "invocation";
-    const spellPickCap = cappedPreview ? this._spellPickCapForLevel(classDoc, previewOldClassLevel, newClassLevelPreview) : 0;
-    const spellPickCapsByLevel = cappedPreview ? this._spellPickCapsByLevelForGain(classDoc, previewOldClassLevel, newClassLevelPreview) : {};
-    if (cappedPreview && !this._gmOverrideActive()) {
-      if (this.state.selectedSpellUuids.length > spellPickCap) {
-        ui.notifications.warn(`You may pick at most ${spellPickCap} new spells for this level.`);
-        return;
-      }
-      const selectedByLevel = this._selectedSpellCountsByLevel(classDoc);
-      for (const [lvl, count] of Object.entries(selectedByLevel)) {
-        const capForLevel = Number(spellPickCapsByLevel[lvl]) || 0;
-        if (count > capForLevel) {
-          ui.notifications.warn(`Too many level ${lvl} spells selected (${count}/${capForLevel}).`);
-          return;
-        }
-      }
+    const capError = this._gmOverrideActive() ? "" : this._spellCapError(gain, this.state.selectedSpellUuids);
+    if (capError) {
+      ui.notifications.warn(capError);
+      return;
     }
+    const epicOrder = this._epicOrder();
 
     if (!cls) return;
     if (!classDoc) return;
@@ -2692,7 +2926,14 @@ export class LevelUpWizard extends BaseApplication {
       await this.actor.createEmbeddedDocuments("Item", [data]);
     }
 
-    const hpGain = this._hpGainForDisplay();
+    let hpGain = this._hpGainForDisplay();
+    const conAdd = abilityCfg.budget > 0 && !tradedPointsForFeat ? Math.max(0, Math.floor(Number(this.state.abilityIncreases?.con) || 0)) : 0;
+    if (conAdd && this.actor.type === "character" && !isFreeLevel1) {
+      // The Con hook adds the change for every level, this one included.
+      const con = Number(this.actor.system?.abilities?.con?.value) || 10;
+      const hookDelta = Math.floor((con + conAdd - 10) / 2) - Math.floor((con - 10) / 2);
+      hpGain = Math.max(0, hpGain - hookDelta);
+    }
     const hpValue = Number(this.actor.system?.attributes?.hp?.value) || 0;
     const hpMax = Number(this.actor.system?.attributes?.hp?.max) || 0;
     const nextHpMax = isFreeLevel1 ? hpGain : (hpMax + hpGain);
@@ -2733,10 +2974,30 @@ export class LevelUpWizard extends BaseApplication {
       updates[`system.skills.${spec.key}.classSkill`] = this._isClassSkill(spec.key);
     }
     hydrateClassSystem(classDoc.name, classDoc.system);
-    const spellcastingGain = getSpellcastingProgression(classDoc.system, classDoc.name, newClassLevel, this.actor.system?.spellcasting);
-    if (spellcastingGain) {
-      updates["system.spellcasting.classes"][spellcastingGain.key] = spellcastingGain.data;
+    const storedRows = updates["system.spellcasting.classes"];
+    for (const g of gain?.picks || []) {
+      const c = g.caster;
+      const row = storedCastingRow(c);
+      if (!g.advanced && !c.profile.special) {
+        // The class being leveled always takes its own table row.
+        const fresh = getSpellcastingProgression(classDoc.system, classDoc.name, c.effectiveLevel, this.actor.system?.spellcasting);
+        if (fresh && c.profile.hasTable) {
+          row.spellsPerDay = fresh.data.spellsPerDay;
+          row.spellsKnown = fresh.data.spellsKnown;
+          row.effectiveLevel = c.effectiveLevel;
+        }
+      } else if (!g.advanced) {
+        const fresh = getSpellcastingProgression(classDoc.system, classDoc.name, c.effectiveLevel, this.actor.system?.spellcasting);
+        if (fresh) storedRows[fresh.key] = { ...fresh.data, classLevel: newClassLevel };
+        continue;
+      }
+      if (c.legacyCasterLevel) row.casterLevel = c.autoCasterLevel + (g.to - g.from);
+      storedRows[c.key] = row;
     }
+    if (gain?.advancer && gain.entry && (gain.advancer.tracks.length || this.state.advanceMode)) {
+      updates[`system.rules.progression.advance.${gain.advancer.key}`] = gain.entry;
+    }
+    if (epicOrder.length) updates["system.rules.progression.epic.order"] = epicOrder;
     if (this.actor.type === "npc") {
       const currentCr = this.actor.system?.details?.cr ?? this.actor.system?.details?.challengeRating;
       const nextCr = advanceNpcCrForLevelUp(currentCr, newTotalLevel, { isFreeLevel1 });
@@ -2770,13 +3031,13 @@ export class LevelUpWizard extends BaseApplication {
       if (newFeatures.length) await this.actor.createEmbeddedDocuments("Item", newFeatures);
     }
 
-    if (this.state.selectedFeatUuid) {
-      const featDoc = await fromUuid(this.state.selectedFeatUuid);
+    for (const { uuid, choice } of [{ uuid: this.state.selectedFeatUuid, choice: this.state.selectedFeatChoice }, ...extraFeats]) {
+      const featDoc = uuid ? await fromUuid(uuid) : null;
       if (featDoc) {
         const featData = featDoc.toObject();
-        applyFeatChoiceToData(featData, this.state.selectedFeatChoice || "");
+        applyFeatChoiceToData(featData, choice || "");
         const exists = this.actor.items.some((i) => i.type === "feat" && i.name.toLowerCase() === String(featData.name || "").toLowerCase());
-        if (!exists) await this.actor.createEmbeddedDocuments("Item", [featData]);
+        if (!exists || canAddFeatCopy(featData)) await this.actor.createEmbeddedDocuments("Item", [featData]);
       }
     }
     for (const [index, uuid] of (this.state.domainTradeFeatUuids || []).entries()) {
@@ -2785,7 +3046,7 @@ export class LevelUpWizard extends BaseApplication {
       const featData = featDoc.toObject();
       applyFeatChoiceToData(featData, this.state.domainTradeFeatChoices?.[index] || "");
       const exists = this.actor.items.some((i) => i.type === "feat" && i.name.toLowerCase() === String(featData.name || "").toLowerCase());
-      if (!exists) await this.actor.createEmbeddedDocuments("Item", [featData]);
+      if (!exists || canAddFeatCopy(featData)) await this.actor.createEmbeddedDocuments("Item", [featData]);
     }
     const sacrificedOwned = (this.state.sacrificedDomains || []).filter((d) => d.session && d.owned);
     if (sacrificedOwned.length) {
@@ -2826,14 +3087,17 @@ export class LevelUpWizard extends BaseApplication {
       const exists = this.actor.items.some((i) => i.type === "spell" && i.name.toLowerCase() === spellDoc.name.toLowerCase());
       if (!exists) {
         const choice = this.spellChoices.find((row) => row.uuid === uuid);
-        const spellData = choice?.invocation || spellDoc.type === "feature"
-          ? invocationSpellItemData(spellDoc, classDoc?.name || "Warlock")
+        const target = spellTargets[uuid] || classDoc;
+        const isInvocation = Boolean(choice?.invocation || spellDoc.type === "feature");
+        const spellData = isInvocation
+          ? invocationSpellItemData(spellDoc, target?.name || "Warlock")
           : spellDoc.toObject();
-        const resolvedLevel = choice?.spellLevel ?? resolveSpellLevelForClass(spellDoc, classDoc);
+        const resolvedLevel = isInvocation ? choice?.spellLevel : (resolveSpellLevelForClass(spellDoc, target) ?? choice?.spellLevel);
         if (resolvedLevel !== null && resolvedLevel !== undefined) {
           spellData.system = spellData.system || {};
           spellData.system.spellLevel = resolvedLevel;
         }
+        if (!isInvocation) assignCasterClass(spellData, target?.name);
         await this.actor.createEmbeddedDocuments("Item", [spellData]);
       }
     }

@@ -9,7 +9,8 @@ import {
   classifyCombatant,
   compareCombatants,
 } from "../helpers/combat-xp.mjs";
-import { findNextActiveTurn } from "../helpers/combat-resolution.mjs";
+import { findNextActiveTurn, isCombatantTurnSkipped } from "../helpers/combat-resolution.mjs";
+import { firstAwareIndex, sitsOutSurprise } from "../helpers/combat-flow.mjs";
 import { buildHouseRuleInitiativeFormula } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { CombatXpDialog } from "../apps/combat-xp-dialog.mjs";
@@ -41,13 +42,41 @@ export class CTSDND35Combat extends Combat {
   }
 
   /** @override */
+  async startCombat() {
+    const surprise = this.getFlag?.(SYSTEM_ID, "surprise");
+    if (surprise?.active) {
+      this.setupTurns?.();
+      const turn = firstAwareIndex(this.turns ?? [], surprise, isCombatantTurnSkipped);
+      if (turn >= 0) {
+        const updateData = { round: 1, turn };
+        const updateOptions = { direction: 1 };
+        Hooks.callAll("combatStart", this, updateData);
+        return this.update(updateData, updateOptions);
+      }
+    }
+    return super.startCombat();
+  }
+
+  /** @override */
+  async _preUpdate(changed, options, user) {
+    const allowed = await super._preUpdate(changed, options, user);
+    if (allowed !== false && !this.round && changed.round > 0) options.ctsCombatStart = true;
+    return allowed;
+  }
+
+  /** @override */
   async nextTurn() {
     const turns = this.turns ?? [];
     if (!turns.length || this.turn === null || this.turn === undefined) {
       return super.nextTurn();
     }
 
-    const next = findNextActiveTurn(turns, this.turn);
+    const surprise = this.round <= 1 ? this.getFlag?.(SYSTEM_ID, "surprise") : null;
+    let next = findNextActiveTurn(turns, this.turn, surprise?.active ? (c) => isCombatantTurnSkipped(c) || sitsOutSurprise(c, surprise) : undefined);
+    if (surprise?.active && (!next || next.wrapped)) {
+      const first = findNextActiveTurn(turns, -1);
+      if (first) next = { turn: first.turn, wrapped: true, skippedCount: 1 };
+    }
     if (!next) {
       ui.notifications?.info(game.i18n.localize("CTSDND35.Combat.NoActiveCombatants"));
       return this;

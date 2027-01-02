@@ -1,20 +1,33 @@
 /**
  * Poison initial and secondary damage tracking.
+ * The full tables and effect parser live in world-afflictions.mjs.
  */
 
+import { afflictionInText, parseAfflictionEffect } from "./world-afflictions.mjs";
+
 export function parsePoisonText(text) {
-  const raw = String(text || "");
+  const raw = String(text || "").replace(/<[^>]+>/g, " ");
   if (!/poison/i.test(raw)) return null;
-  const dcMatch = raw.match(/Fort(?:itude)?\s*DC\s*(\d+)/i);
-  const dmgMatch = raw.match(/(\d+d\d+)\s*(Str|Dex|Con|Int|Wis|Cha)?/i) || raw.match(/DC\s*\d+[^0-9]{0,12}(\d+)\s*(Str|Dex|Con|Int|Wis|Cha)/i);
-  const dc = dcMatch ? Math.floor(Number(dcMatch[1])) : 13;
-  const damage = dmgMatch?.[1] || "1d4";
-  const ability = String(dmgMatch?.[2] || "con").toLowerCase();
+  const dcMatch = raw.match(/Fort(?:itude)?\s*(?:save\s*)?\(?DC\s*(\d+)/i) || raw.match(/DC\s*(\d+)\s*Fort/i);
+  const dmgMatch = raw.match(/(\d+d\d+)\s*(Str|Dex|Con|Int|Wis|Cha)/i) || raw.match(/(\d+d\d+)\s*(Str|Dex|Con|Int|Wis|Cha)?/i) || raw.match(/DC\s*\d+[^0-9]{0,12}(\d+)\s*(Str|Dex|Con|Int|Wis|Cha)/i);
+  const known = afflictionInText(raw, "poison");
+  const knownEffect = known ? parseAfflictionEffect(`${known.initial} + ${known.secondary}`).find((e) => e.type === "ability") : null;
+  const dc = dcMatch ? Math.floor(Number(dcMatch[1])) : known?.dc ?? 13;
+  const damage = knownEffect?.formula || dmgMatch?.[1] || "1d4";
+  const ability = (knownEffect?.ability || String(dmgMatch?.[2] || "con").toLowerCase()).slice(0, 3);
+  const ab = ability[0].toUpperCase() + ability.slice(1);
+  const eff = "(\\d+(?:d\\d+)?\\s*(?:Str|Dex|Con|Int|Wis|Cha)|paralysis|unconsciousness|death)";
+  const first = new RegExp(`initial(?:\\s+and\\s+secondary)?(?:\\s+damage)?\\s*(?:is\\s*)?${eff}`, "i").exec(raw)?.[1];
+  const second = new RegExp(`secondary(?:\\s+damage)?\\s*(?:is\\s*)?${eff}`, "i").exec(raw)?.[1];
+  const initial = known?.initial ?? first ?? `${damage} ${ab}`;
   return {
     dc,
     damage,
-    ability: ability.slice(0, 3),
+    ability,
     secondaryDelayRounds: 10,
+    name: known?.name || "Poison",
+    initial,
+    secondary: known?.secondary ?? second ?? initial,
   };
 }
 

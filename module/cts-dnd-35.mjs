@@ -28,6 +28,7 @@ import { registerQuestSockets } from "./hooks/quest-socket.mjs";
 import { registerQuestHooks } from "./hooks/quest.mjs";
 import { registerTalkHooks } from "./hooks/talk.mjs";
 import { registerCombatSockets } from "./hooks/combat-socket.mjs";
+import { registerRulesHooks, readyRulesHooks } from "./hooks/rules-hooks.mjs";
 import { registerLootSockets } from "./hooks/loot-socket.mjs";
 import { registerLootHooks } from "./hooks/loot.mjs";
 import { registerCombatTrackerHooks } from "./hooks/combat-tracker.mjs";
@@ -299,6 +300,8 @@ Hooks.once("init", function () {
   registerMerchantSockets();
   registerQuestSockets();
   registerCombatSockets();
+  registerRulesHooks();
+  Hooks.once("ready", () => readyRulesHooks());
   registerLootSockets();
   registerTokenLightSockets();
   registerCritFumbleSockets();

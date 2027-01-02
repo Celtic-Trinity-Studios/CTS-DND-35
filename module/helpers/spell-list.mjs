@@ -5,6 +5,7 @@
 
 import { preferDescribedDuplicate } from "./compendium-packs.mjs";
 import { applyClassVariantLink, resolveClassVariant } from "./srd-variant-classes.mjs";
+import { classCastingProfile, psionicRowAt } from "./progression-casting.mjs";
 
 const SPELL_CLASS_ALIASES = {
   sor: "sorcerer",
@@ -382,7 +383,36 @@ export function resolveSpellLevelForClass(spell, classDocOrName) {
     const lvl = lookupClassNameInMap(levelMap, candidate);
     if (lvl !== null && (best === null || lvl < best)) best = lvl;
   }
+  if (best === null && isObj && isPsionicClass(classDocOrName)) {
+    for (const candidate of classCastingProfile(classDocOrName).lists) {
+      const lvl = lookupClassNameInMap(levelMap, candidate);
+      if (lvl !== null && (best === null || lvl < best)) best = lvl;
+    }
+  }
   return best;
+}
+
+function isPsionicClass(classDoc) {
+  const type = String(classDoc?.system?.spellcasting?.type || "").toLowerCase();
+  if (type.includes("psion")) return true;
+  return (!type || type === "none") && Boolean(classDoc?.flags) && Boolean(classCastingProfile(classDoc).psionic);
+}
+
+function psionicProfileFor(classSystem, className) {
+  const type = String(classSystem?.spellcasting?.type || "").toLowerCase();
+  if (!classSystem || (!type.includes("psion") && !className)) return null;
+  if (type && type !== "none" && !type.includes("psion")) return null;
+  const profile = classCastingProfile({ name: className || "", system: classSystem });
+  return profile.psionic ? profile : null;
+}
+
+/** New powers a manifester learns between two levels, and the highest power level allowed. */
+export function getPowerPickAllowance(classDoc, fromLevel, toLevel) {
+  const profile = classDoc ? classCastingProfile(classDoc) : null;
+  if (!profile?.psionic) return null;
+  const before = psionicRowAt(profile, fromLevel);
+  const after = psionicRowAt(profile, toLevel);
+  return { picks: Math.max(0, after.known - before.known), maxLevel: after.max || -1 };
 }
 
 function parseProgressionTable(spellcasting) {
@@ -397,6 +427,14 @@ function parseProgressionTable(spellcasting) {
   return progression && typeof progression === "object" ? progression : {};
 }
 
+/** Table row for a class level. Levels past the end of the table keep the last row. */
+function progressionRow(progression, level) {
+  const row = progression[level] || progression[String(level)];
+  if (row) return row;
+  const last = Math.max(0, ...Object.keys(progression).map(Number).filter(Number.isFinite));
+  return last > 0 && Number(level) > last ? progression[last] || {} : {};
+}
+
 /**
  * Maximum spell level a class can cast at `classLevel`.
  * Returns `-1` for non-casters or levels with no slots/spells known in a defined progression table.
@@ -405,17 +443,21 @@ function parseProgressionTable(spellcasting) {
  * @param {number} classLevel
  * @returns {number}
  */
-export function maxSpellLevelForClass(classSystem, classLevel) {
+export function maxSpellLevelForClass(classSystem, classLevel, className = "") {
   const spellcasting = classSystem?.spellcasting || {};
   const type = String(spellcasting.type || "none").trim().toLowerCase();
+  const psi = psionicProfileFor(classSystem, className);
+  if (psi) return psionicRowAt(psi, classLevel).max || -1;
   if (!type || type === "none" || type === "incarnum") return -1;
 
   const progression = parseProgressionTable(spellcasting);
   if (Object.keys(progression).length === 0) {
+    // Prestige classes that advance another class have no spells of their own.
+    if (!classCastingProfile({ name: className || "", system: classSystem }).ownCaster) return -1;
     return 9;
   }
 
-  const row = progression[classLevel] || progression[String(classLevel)] || {};
+  const row = progressionRow(progression, classLevel);
   const perDay = row?.spellsPerDay || row?.perDay || {};
   const known = row?.spellsKnown || row?.known || {};
   const levels = [...Object.entries(perDay), ...Object.entries(known)]
@@ -434,14 +476,20 @@ export function maxSpellLevelForClass(classSystem, classLevel) {
  * @param {number} toLevel
  * @returns {Record<string, number>}
  */
-export function getSpellPickCapsByLevel(classSystem, fromLevel, toLevel) {
+export function getSpellPickCapsByLevel(classSystem, fromLevel, toLevel, className = "") {
+  const psi = psionicProfileFor(classSystem, className);
+  if (psi) {
+    const after = psionicRowAt(psi, toLevel);
+    const gain = after.known - psionicRowAt(psi, fromLevel).known;
+    return gain > 0 ? { [String(after.max)]: gain } : {};
+  }
   const progression = parseProgressionTable(classSystem?.spellcasting);
   const hasKnown = Object.values(progression).some((row) => {
     const known = row?.spellsKnown || row?.known;
     return known && typeof known === "object" && Object.keys(known).length > 0;
   });
-  const oldRow = fromLevel > 0 ? progression[fromLevel] || progression[String(fromLevel)] || {} : {};
-  const newRow = toLevel > 0 ? progression[toLevel] || progression[String(toLevel)] || {} : {};
+  const oldRow = fromLevel > 0 ? progressionRow(progression, fromLevel) : {};
+  const newRow = toLevel > 0 ? progressionRow(progression, toLevel) : {};
   const oldMap = hasKnown ? oldRow?.spellsKnown || oldRow?.known || {} : oldRow?.spellsPerDay || oldRow?.perDay || {};
   const newMap = hasKnown ? newRow?.spellsKnown || newRow?.known || {} : newRow?.spellsPerDay || newRow?.perDay || {};
   const allLvls = new Set([...Object.keys(oldMap), ...Object.keys(newMap)]);

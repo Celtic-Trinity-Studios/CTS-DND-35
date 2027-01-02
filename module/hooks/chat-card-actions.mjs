@@ -40,7 +40,7 @@ async function checkSpellResistance(caster, target, sr) {
   return result;
 }
 
-async function onChatClick(event) {
+async function onChatClick(event, flags = null) {
   const btn = event.currentTarget;
   const action = btn?.dataset?.ctsChat;
   if (!action) return;
@@ -52,10 +52,18 @@ async function onChatClick(event) {
   }
   const amount = Math.max(0, Math.floor(Number(btn.dataset.amount) || 0));
   if (action === "damage") {
+    const nonlethal = btn.dataset.nonlethal === "true" || Boolean(flags?.nonlethal);
+    const damageType = String(btn.dataset.damageType || flags?.damageType || "");
     for (const actor of targets) {
-      const result = await applyDamageToTarget(actor, { amount });
+      const result = await applyDamageToTarget(actor, { amount, nonlethal, damageType });
       if (!result?.ok) ui.notifications?.warn(result?.error || `Could not apply damage to ${actor.name}.`);
-      else ui.notifications?.info(`${actor.name} takes ${amount} damage.`);
+      else {
+        ui.notifications?.info(`${actor.name} takes ${amount} ${nonlethal ? "nonlethal " : ""}damage.`);
+        if (flags?.followUp) {
+          const { afterLateDamage } = await import("../utils/combat-actions.mjs");
+          await afterLateDamage(flags.followUp, actor, result);
+        }
+      }
     }
     return;
   }
@@ -99,7 +107,7 @@ export function registerChatCardActionHooks() {
     if (!buttons) return;
     card.insertAdjacentHTML("beforeend", buttons);
     card.querySelectorAll("[data-cts-chat]").forEach((btn) => {
-      btn.addEventListener("click", onChatClick);
+      btn.addEventListener("click", (event) => onChatClick(event, flags));
     });
   });
 }

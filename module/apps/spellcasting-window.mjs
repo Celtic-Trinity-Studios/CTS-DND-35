@@ -20,6 +20,7 @@ import {
   getPreparedSpellAllowance,
 } from "../helpers/combat-rules.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
+import { canManifest, mayInvoke } from "../helpers/subsystems-psionics.mjs";
 import { getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
 import {
   getActorDomains,
@@ -32,7 +33,7 @@ import { resolveKnowledgeDevotion } from "../helpers/knowledge-devotion.mjs";
 import { formatCreatureNameHtml, getVisibleCreatureName } from "../hooks/monster-knowledge.mjs";
 import {
   detectSpellTouchAttack,
-  parseSpellRangeFt,
+  spellRangeFor,
   spellSummarySnippet,
 } from "../helpers/spell-range.mjs";
 import {
@@ -55,6 +56,10 @@ import {
   tokensInSquares,
 } from "../hooks/spell-areas.mjs";
 import { applySpellAutomation } from "../hooks/spell-automation.mjs";
+import { beginCast, castOptions, commitCast, finishCast, spendPreparedPatch } from "../utils/magic-cast.mjs";
+import { defensiveCastingBonus, specialistSlotMisused } from "../helpers/magic-casting.mjs";
+import { touchAttackBonus } from "../helpers/magic-resolve.mjs";
+import { bindWindowTools, consumeOneShot } from "../utils/magic-ui.mjs";
 import {
   applyInfusionItemCast,
   infusionCastNeedsGearChoice,
@@ -164,6 +169,9 @@ function _activeMetamagicTags(spellSystem = {}) {
   if (flag(mm.still)) tags.push("Still");
   if (flag(mm.silent)) tags.push("Silent");
   if (flag(mm.quicken)) tags.push("Quicken");
+  if (flag(mm.maximize)) tags.push("Maximize");
+  if (flag(mm.enlarge)) tags.push("Enlarge");
+  if (flag(mm.widen)) tags.push("Widen");
   return tags;
 }
 
@@ -419,13 +427,8 @@ export class SpellcastingWindow extends BaseApplication {
     const concentration = Math.floor(Number(caster.system?.skills?.con?.total) || 0);
     const asf = Math.max(0, Math.floor(Number(caster.system?.spellcasting?.arcaneSpellFailureTotal) || 0));
 
-    const sizeKey = caster.system?.traits?.effectiveSize || caster.system?.traits?.size || "med";
-    const sizeAttack = CTSDND35.sizeMods[sizeKey]?.attack || 0;
-    const bab = Math.floor(Number(caster.system?.attributes?.bab?.total) || 0);
-    const strMod = Math.floor(Number(caster.system?.abilities?.str?.mod) || 0);
-    const dexMod = Math.floor(Number(caster.system?.abilities?.dex?.mod) || 0);
-    const meleeTouchBonus = bab + strMod + sizeAttack;
-    const rangedTouchBonus = bab + dexMod + sizeAttack;
+    const meleeTouchBonus = touchAttackBonus(caster, "melee");
+    const rangedTouchBonus = touchAttackBonus(caster, "ranged");
 
     const readActiveConditions = (act) => {
       const map = act?.system?.details?.status?.conditions ?? {};
@@ -661,7 +664,7 @@ export class SpellcastingWindow extends BaseApplication {
 
       const persistence = resolveSpellPersistence(spell, effCl);
       const rangeRaw = String(sys.range?.value ?? sys.range ?? persistence.headers.range ?? "").trim();
-      const parsedRange = parseSpellRangeFt(rangeRaw, effCl);
+      const parsedRange = spellRangeFor(spell, rangeRaw, effCl);
       const areaInfo = persistence.area ?? (
         Number.isFinite(parsedRange.feet)
           ? resolveSpellPersistence(spell, effCl, { rangeFt: parsedRange.feet }).area
@@ -921,6 +924,10 @@ export class SpellcastingWindow extends BaseApplication {
   /** @override */
   activateListeners(html) {
     super.activateListeners(html);
+    bindWindowTools(html?.[0] ?? html, this._getCasterActorSync(), {
+      cast: async (proxy) => { this._magicProxy = proxy; await this._castSpell(proxy.id); },
+      refresh: () => { if (this.rendered) this.render(false); },
+    });
 
     html.on("change", ".cts-sw-target-select", (ev) => {
       this.targetTokenId = String(ev.currentTarget.value || "") || null;
@@ -1039,6 +1046,10 @@ export class SpellcastingWindow extends BaseApplication {
         ui.notifications?.warn(formatPreparedLimitMessage(allowance));
         return;
       }
+      if (next > cur && specialistSlotMisused(caster, spell, next)) {
+        ui.notifications?.warn("The remaining slot at this level is reserved for your specialist school.");
+        if (!game.user?.isGM) return;
+      }
       if (next !== cur) await spell.update({ "system.prepared": next });
     });
 
@@ -1100,13 +1111,10 @@ export class SpellcastingWindow extends BaseApplication {
       const targetToken = this._getTargetToken();
       const target = targetToken?.actor ?? null;
 
-      const sizeKey = caster.system?.traits?.effectiveSize || caster.system?.traits?.size || "med";
-      const sizeAttack = CTSDND35.sizeMods[sizeKey]?.attack || 0;
-      const bab = Math.floor(Number(caster.system?.attributes?.bab?.total) || 0);
-      const abil = Math.floor(Number(caster.system?.abilities?.[mode === "ranged" ? "dex" : "str"]?.mod) || 0);
       const knowledgeDevotion = await resolveKnowledgeDevotion(caster, target);
       const knowledgeDevotionBonus = Math.max(0, Math.floor(Number(knowledgeDevotion.bonus) || 0));
-      const bonus = bab + abil + sizeAttack + knowledgeDevotionBonus;
+      const bonus = touchAttackBonus(caster, mode, { bonus: knowledgeDevotionBonus });
+      await consumeOneShot(caster);
 
       const roll = new foundry.dice.Roll(`1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`);
       await roll.evaluate();
@@ -1220,6 +1228,17 @@ export class SpellcastingWindow extends BaseApplication {
         await this._castWarlockBlast(caster, spell, blastKind);
         return;
       }
+      const subUse = canManifest(caster, spell) ? (await import("../utils/subsystems-psionics.mjs")).manifestPower
+        : mayInvoke(caster, spell) ? (await import("../utils/subsystems-warlock.mjs")).windowInvocation(caster, spell) : null;
+      if (subUse) {
+        const tok = this._getTargetToken();
+        const sq = this.targetSquare && canvas?.scene?.id === this.targetSquare.sceneId ? this.targetSquare : null;
+        await subUse(caster, spell, {
+          free: !this.state.spendSlot, mlBonus: Number(this.state.tempCl) || 0, dcBonus: Number(this.state.tempDc) || 0,
+          targets: tok?.actor ? [{ actor: tok.actor, token: tok }] : null, square: sq, wrap: (fn) => this._pickWithMinimize({}, fn),
+        });
+        return;
+      }
       if (this.state.spendSlot && spell._domain && Math.max(0, Math.floor(Number(spell._domain.remaining) || 0)) <= 0) {
         ui.notifications.warn(`${spell.name} has already been cast today. Domain spells renew after rest.`);
         return;
@@ -1243,12 +1262,16 @@ export class SpellcastingWindow extends BaseApplication {
       const effDc = derived.dc != null ? Math.floor(Number(derived.dc)) + tempDc : null;
       const schoolRaw = String(sys.school || "").trim();
 
+      const spendThis = this.state.spendSlot || Boolean(spell._converted);
+      const magicCast = await beginCast(caster, spell, { spend: spendThis, cl: effCl || 1 });
+      if (!magicCast) return;
       const basePersistence = resolveSpellPersistence(spell, effCl);
       const rangeRaw = String(sys.range?.value ?? sys.range ?? basePersistence.headers.range ?? "").trim();
-      const parsedRange = parseSpellRangeFt(rangeRaw, effCl);
-      const persistence = basePersistence.area || !Number.isFinite(parsedRange.feet)
+      const parsedRange = spellRangeFor(spell, rangeRaw, effCl);
+      let persistence = basePersistence.area || !Number.isFinite(parsedRange.feet)
         ? basePersistence
         : resolveSpellPersistence(spell, effCl, { rangeFt: parsedRange.feet });
+      if (magicCast.skipArea) persistence = { ...persistence, area: null };
 
       // Resolve placement square(s) BEFORE spending slots/rolling so cancelling aborts cleanly.
       // Works for both persistent areas (e.g. Web, Grease) and instantaneous areas (e.g. Fireball, Burning Hands).
@@ -1376,7 +1399,7 @@ export class SpellcastingWindow extends BaseApplication {
         if (!infusionSelections) return;
       }
 
-      if (this.state.spendSlot) {
+      if (spendThis) {
         if (derived.preparation === "domain" && derived.classKey) {
           const remaining = Math.max(0, Math.floor(Number(spell._domain?.remaining) || 0));
           if (remaining <= 0) {
@@ -1392,7 +1415,7 @@ export class SpellcastingWindow extends BaseApplication {
             lines.push("Not prepared.");
             notes.push("Not prepared");
           } else {
-            if (typeof spell.update === "function") await spell.update({ "system.prepared": count - 1 });
+            if (typeof spell.update === "function") await spell.update(spendPreparedPatch(spell, count));
             lines.push(`Prepared remaining: ${count - 1}`);
             notes.push(`${count - 1} prep left`);
           }
@@ -1437,7 +1460,7 @@ export class SpellcastingWindow extends BaseApplication {
       }
 
       if (this._isCastDefensively(caster)) {
-        const skill = Math.floor(Number(caster.system.skills?.con?.total) || 0);
+        const skill = Math.floor(Number(caster.system.skills?.con?.total) || 0) + defensiveCastingBonus(caster);
         const dc = Math.floor(Number(derived.concentrationDc) || 15 + slotLevel);
         const conc = new foundry.dice.Roll(`1d20 ${skill >= 0 ? "+" : "-"} ${Math.abs(skill)}`);
         await conc.evaluate();
@@ -1448,11 +1471,12 @@ export class SpellcastingWindow extends BaseApplication {
         notes.push(`Conc ${conc.total} vs ${dc} ${ok ? "ok" : "FAIL"}`);
       }
 
+      if (await commitCast(magicCast, lines, rolls, failed)) { failed = true; notes.push("Countered"); }
       const penetration = Math.floor(Number(derived.spellPenetration) || 0);
       const hasAreaCoverage = Boolean(areaSquares?.length);
       const targetSr = !hasAreaCoverage && target ? Math.max(0, Math.floor(Number(target.system?.attributes?.sr?.value) || 0)) : 0;
       let srResisted = false;
-      if ((effCl || penetration) && (hasAreaCoverage || !target || targetSr > 0)) {
+      if (!magicCast.auto && (effCl || penetration) && (hasAreaCoverage || !target || targetSr > 0)) {
         const srBonus = effCl + penetration;
         const srRoll = new foundry.dice.Roll(`1d20 ${srBonus >= 0 ? "+" : "-"} ${Math.abs(srBonus)}`);
         await srRoll.evaluate();
@@ -1481,6 +1505,8 @@ export class SpellcastingWindow extends BaseApplication {
           squares: areaPlacement.squares ?? null,
         });
         if (record.squares.length) {
+          Object.assign(record, { casterLevel: effCl, saveDc: effDc });
+          magicCast.magic.areaId = record.id;
           const saveRes = await addSpellArea(record, canvas.scene);
           if (saveRes?.ok) {
             const durText = formatRemainingDuration(record.roundsRemaining, record.durationLabel);
@@ -1526,7 +1552,9 @@ export class SpellcastingWindow extends BaseApplication {
           saveDc: effDc,
           rangeKind: parsedRange.kind,
           hasArea: hasAreaCoverage,
+          magic: castOptions(magicCast, areaSquares),
         });
+        await finishCast(magicCast, { targets: autoTargets, res: autoRes, defensive: this._isCastDefensively(caster) });
         if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
         if (autoRes.lines?.length) lines.push(...autoRes.lines);
         if (autoRes.notes?.length) notes.push(...autoRes.notes);
@@ -1667,6 +1695,7 @@ export class SpellcastingWindow extends BaseApplication {
   }
 
   async _resolveCastSpell(caster, spellId) {
+    if (this._magicProxy && this._magicProxy.id === spellId) return this._magicProxy;
     if (spellId === ELDRITCH_BLAST_ATTACK_ID || spellId === HEALING_BLAST_ATTACK_ID) {
       return buildWarlockCastEntries(caster).find((entry) => entry.id === spellId) || null;
     }

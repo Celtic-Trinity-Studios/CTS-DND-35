@@ -85,6 +85,7 @@ export async function syncToughnessHp(actor, { migrate = false, appliedOverride 
  * @param {Actor} actor
  */
 export async function rebaseToughnessHp(actor) {
+  if (actor?.getFlag?.("cts-dnd-35", "hpAdjustApplied")) await actor.update({ "flags.cts-dnd-35.hpAdjustApplied": 0 });
   return syncToughnessHp(actor, { appliedOverride: 0 });
 }
 

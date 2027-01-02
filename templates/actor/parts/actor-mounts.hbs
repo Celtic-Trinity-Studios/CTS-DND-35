@@ -11,7 +11,8 @@
     <label>Mount gait
       <select name="system.details.mount.gait">
         <option value="still" {{#if (cts-eq system.details.mount.gait "still")}}selected{{/if}}>Stand or 5-ft step</option>
-        <option value="moved" {{#if (cts-eq system.details.mount.gait "moved")}}selected{{/if}}>Moved more than 5 ft</option>
+        <option value="moved" {{#if (cts-eq system.details.mount.gait "moved")}}selected{{/if}}>Single move (no penalty)</option>
+        <option value="double" {{#if (cts-eq system.details.mount.gait "double")}}selected{{/if}}>Double move (−4 ranged)</option>
         <option value="run" {{#if (cts-eq system.details.mount.gait "run")}}selected{{/if}}>Running</option>
       </select>
     </label>

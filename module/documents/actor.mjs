@@ -79,7 +79,11 @@ import { collectActorItemBonuses } from "../helpers/item-bonuses.mjs";
 import { actorHasClassFeature } from "../helpers/martial-maneuvers.mjs";
 import { concealmentFromActiveFeatures } from "../helpers/feature-toggles.mjs";
 import { templateSkillBonuses } from "../helpers/creature-templates.mjs";
-import { applyItemChangeBonuses, collectItemChangeBonuses } from "../helpers/item-changes.mjs";
+import { runRulesStage } from "../helpers/rules-extensions.mjs";
+import { adjustBaseProgression, applyCastingPlan, finishCastingPlan, xpPenaltyClasses } from "../helpers/progression-actor.mjs";
+import { actorHitDice } from "../helpers/rules-shared.mjs";
+import { effectiveArmor } from "../helpers/gear-runtime.mjs";
+import { applyRemainingChanges, applySpellChanges, gatherChanges, poolAbilityChanges, poolScalarChanges } from "../helpers/rules-apply.mjs";
 
 /** 3.5e saving throws always key off these abilities unless a sheet stores an override. */
 const SAVE_ABILITY_KEYS = { fort: "con", ref: "dex", will: "wis" };
@@ -367,15 +371,18 @@ export class CTSDND35Actor extends Actor {
     const actorData = this;
     const systemData = actorData.system;
     this._ensureSystemData(systemData);
+    systemData.rules ??= {};
+    systemData.attributes.combat.toggles ??= {};
+    systemData.attributes.traits = {};
+    systemData.attributes.immunities = {};
+    systemData.attributes.hitDice = 0;
+    systemData.attributes.hitDice = actorHitDice(this);
+    runRulesStage("beforePrepare", this, systemData);
 
     this._applyBuffPrePass(systemData);
     this._applyItemAbilityBonuses(systemData);
-    const earlyChanges = collectItemChangeBonuses(this.items, { system: systemData });
-    for (const key of ["str", "dex", "con", "int", "wis", "cha"]) {
-      if (!systemData.abilities?.[key]) continue;
-      systemData.abilities[key].featBonus = Math.trunc(Number(systemData.abilities[key].featBonus) || 0) + Math.trunc(Number(earlyChanges[key]) || 0);
-    }
     this._prepareAbilities(systemData);
+    runRulesStage("afterAbilities", this, systemData);
 
     if (actorData.type === "character") {
       const identity = racialProfile(systemData.details?.race).identity
@@ -399,23 +406,30 @@ export class CTSDND35Actor extends Actor {
     this._applyFeatBonuses(systemData);
     this._prepareEncumbrance(systemData);
     this._applyItemBonuses(systemData);
-    applyItemChangeBonuses(systemData, collectItemChangeBonuses(this.items, { system: systemData }), { skipAbilities: true });
+    applyRemainingChanges(systemData, this._ctsChanges ?? gatherChanges(this, systemData), { stackAll: Boolean(getHouseRules().stackAllBonuses) });
+    this._ctsChanges = null;
     this._applyConditionModifiers(systemData, nl);
     this._applyCritFumbleModifiers(systemData);
+    runRulesStage("beforeCombatStats", this, systemData);
 
     this._prepareSpeed(systemData);
     this._applyMountAndVehicleSpeed(systemData);
     this._prepareCombatStats(systemData, nl);
     this._applyRoundModifiers(systemData);
+    runRulesStage("afterCombatStats", this, systemData);
     this._prepareSkills(systemData, nl);
+    runRulesStage("afterSkills", this, systemData);
     this._prepareSpellcasting(systemData);
+    applySpellChanges(systemData);
     this._prepareSpecialClasses(systemData);
+    runRulesStage("afterSpellcasting", this, systemData);
     this._prepareAttacksAndSpells(systemData);
     systemData.attributes.typeNotes = creatureTypeNotes(systemData.details?.creatureType || systemData.traits?.type);
 
     this._prepareProgress(actorData, systemData);
     systemData.details.xpMulticlassHint = this._multiclassXpHint(actorData, systemData);
     systemData.attributes.hp.tempSourcesSum = this._sumTempHpSources(systemData);
+    runRulesStage("afterPrepare", this, systemData);
   }
 
   /**
@@ -464,7 +478,7 @@ export class CTSDND35Actor extends Actor {
       systemData.attributes.speed.land.conditionHalves =
         (Math.floor(systemData.attributes.speed.land.conditionHalves) || 0) + summary.speedHalves;
     }
-    if (summary.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal" && !actorHasClassFeature(this, /(?:^|\b)uncanny dodge\b/i)) {
+    if (summary.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal" && !systemData.attributes.traits?.uncannyDodge && !actorHasClassFeature(this, /(?:^|\b)uncanny dodge\b/i)) {
       systemData.attributes.ac.dexMode = "loseBonus";
     }
   }
@@ -698,6 +712,7 @@ export class CTSDND35Actor extends Actor {
       }
       sizeSteps += nz(m.sizeSteps);
     }
+    poolAbilityChanges(pool, gatherChanges(this, systemData).active);
 
     for (const [k, ability] of Object.entries(systemData.abilities ?? {})) {
       if (ability && typeof ability === "object") {
@@ -789,6 +804,10 @@ export class CTSDND35Actor extends Actor {
         }
       }
     }
+    this._ctsChanges = gatherChanges(this, systemData);
+    poolScalarChanges(pool, this._ctsChanges.active, systemData, skillKeys, listSkillSpecialties);
+    systemData.attributes.buffMeleeDamageBonus = pool.total("meleeDamage");
+    systemData.attributes.buffRangedDamageBonus = pool.total("rangedDamage");
     systemData.attributes.buffAttackBonus = pool.total("attack");
     systemData.attributes.buffMeleeAttackBonus = pool.total("meleeAttack");
     systemData.attributes.buffRangedAttackBonus = pool.total("rangedAttack");
@@ -825,18 +844,19 @@ export class CTSDND35Actor extends Actor {
     let asfSum = 0;
     for (const armor of this.items.filter((i) => i.type === "armor")) {
       if (!armor.system.equipped) continue;
+      const worn = effectiveArmor(armor);
       if (armor.system.armorType === "shield") {
-        acpSum += armorCheckPenaltyMagnitude(armor.system);
-        asfSum += armorSpellFailurePercent(armor.system);
+        acpSum += armorCheckPenaltyMagnitude(worn);
+        asfSum += armorSpellFailurePercent(worn);
         continue;
       }
-      const md = armor.system.maxDex;
+      const md = worn.maxDex;
       if (md != null && md !== "") {
         const cap = Math.max(0, Number(md));
         if (cap < lowestMaxDex) lowestMaxDex = cap;
       }
-      acpSum += armorCheckPenaltyMagnitude(armor.system);
-      asfSum += armorSpellFailurePercent(armor.system);
+      acpSum += armorCheckPenaltyMagnitude(worn);
+      asfSum += armorSpellFailurePercent(worn);
     }
     return { lowestMaxDex, acpSum, asfSum };
   }
@@ -862,7 +882,7 @@ export class CTSDND35Actor extends Actor {
     let worst = "light";
     for (const armor of this.items.filter((i) => i.type === "armor")) {
       if (!armor.system.equipped || armor.system.armorType === "shield") continue;
-      const t = armor.system.armorType;
+      const t = effectiveArmor(armor).armorType;
       worst = CTSDND35Actor._worseLoadTier(worst, t === "heavy" ? "heavy" : t === "medium" ? "medium" : "light");
     }
     return worst;
@@ -971,7 +991,7 @@ export class CTSDND35Actor extends Actor {
     systemData.details.ecl = ecl;
     systemData.details.level.xpNext = isFreeLevel1 ? 0 : xpToReachNextLevelForCurve(xpLevelFromEcl(ecl || level), hr.xpCurve, 1);
     const classItems = actorData.items.filter((item) => item.type === "class");
-    const classes = classItems.map((item) => ({ name: item.name, level: item.system?.level || 0 }));
+    const classes = xpPenaltyClasses(classItems);
     const favored = systemData.details?.favoredClass || systemData.details?.racialFavoredClass || "";
     const useClassLevelXp = Boolean(hr.classLevelXp);
     systemData.details.xpPenalty = computeMulticlassXpPenalty(classes, favored, {
@@ -991,31 +1011,7 @@ export class CTSDND35Actor extends Actor {
       getClassFeatureGrants
     );
     systemData.attributes.slots = slotLoad(actorData.items);
-    let powerPoints = 0;
-    for (const row of classes) {
-      let kind = "";
-      let key = "";
-      if (/psychic warrior/i.test(row.name)) {
-        kind = "warrior";
-        key = "wis";
-      } else if (/wilder/i.test(row.name)) {
-        kind = "wilder";
-        key = "cha";
-      } else if (/psion/i.test(row.name)) {
-        kind = "psion";
-        key = "int";
-      }
-      if (!kind) continue;
-      powerPoints += psionPowerPoints(row.level, systemData.abilities?.[key]?.mod || 0, kind);
-    }
-    if (powerPoints && raceHasNaturallyPsionic({ race: systemData.details?.race || "", items: actorData.items })) {
-      powerPoints += 2;
-    }
-    if (powerPoints) {
-      systemData.spellcasting.powerPoints = powerPoints;
-      const current = systemData.spellcasting.powerPointsCurrent;
-      systemData.spellcasting.powerPointsCurrent = current == null || current === "" ? powerPoints : Math.max(0, Math.floor(Number(current) || 0));
-    }
+    // Power points are computed with spellcasting (see progression-actor.mjs).
   }
 
   /**
@@ -1121,9 +1117,10 @@ export class CTSDND35Actor extends Actor {
     for (const armor of armorItems) {
       if (!armor.system.equipped) continue;
       if (armor.system.armorType === "shield") continue;
-      let sp = armor.system.speedPenalty;
+      const worn = effectiveArmor(armor);
+      let sp = worn.speedPenalty;
       if (sp == null || sp === "") {
-        const t = armor.system.armorType;
+        const t = worn.armorType;
         if (t === "heavy") sp = 10;
         else if (t === "medium") sp = 5;
         else sp = 0;
@@ -1173,8 +1170,12 @@ export class CTSDND35Actor extends Actor {
       return base;
     };
     const mode = (key) => {
-      const base = Math.max(0, Number(systemData.attributes.speed[key].base) || 0);
-      const effect = Math.floor(Number(systemData.attributes.speed[key].effectBonus) || 0);
+      let base = Math.max(0, Number(systemData.attributes.speed[key].base) || 0);
+      let effect = Math.floor(Number(systemData.attributes.speed[key].effectBonus) || 0);
+      if (!base && effect > 0) {
+        base = effect;
+        effect = 0;
+      }
       systemData.attributes.speed[key].total = paceSpeed(base, {
         armorPenalty: armorPen,
         encumberedSpeed: base > 0 ? loadedSpeed(base) : 0,
@@ -1292,6 +1293,7 @@ export class CTSDND35Actor extends Actor {
       totalBAB += racialTable[Math.min(racialHd, 20) - 1] || 0;
     }
 
+    totalBAB = adjustBaseProgression(this, systemData, totalBAB, classSave, anyClassSave, hr);
     const saves = systemData.attributes?.savingThrows ?? {};
     const isNpc = this.type === "npc" || this.type === "trap" || this.type === "object" || this.type === "vehicle";
     for (const [key, save] of Object.entries(saves)) {
@@ -1359,7 +1361,7 @@ export class CTSDND35Actor extends Actor {
       systemData.attributes.featNotes = notes;
     }
 
-    if (systemData.attributes.combat?.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal" && !actorHasClassFeature(this, /(?:^|\b)uncanny dodge\b/i)) {
+    if (systemData.attributes.combat?.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal" && !systemData.attributes.traits?.uncannyDodge && !actorHasClassFeature(this, /(?:^|\b)uncanny dodge\b/i)) {
       systemData.attributes.ac.dexMode = "loseBonus";
     }
     const dexMode = systemData.attributes.ac.dexMode || "normal";
@@ -1575,6 +1577,7 @@ export class CTSDND35Actor extends Actor {
       };
     }
 
+    applyCastingPlan(this, systemData, merged);
     const summary = [];
     for (const [key, row] of Object.entries(merged)) {
       const ability = normalizeAbilityKey(row.ability) || normalizeAbilityKey(resolveClassCombatProgression(row.className, {}).ability);
@@ -1649,6 +1652,7 @@ export class CTSDND35Actor extends Actor {
         perDay,
       });
     }
+    finishCastingPlan(this, systemData, summary);
     if (systemData.details?.combineSlots && summary.length > 1) {
       const byLevel = new Map();
       for (const row of summary) {
@@ -1764,7 +1768,8 @@ export class CTSDND35Actor extends Actor {
       meleeAttackPenalty: (feats.flawNoncombatant ? 2 : 0) - buffMeleeAttack - Math.trunc(Number(systemData.attributes.itemMeleeAttackBonus) || 0),
       rangedAttackPenalty: (feats.flawShaky ? 2 : 0) - buffRangedAttack,
       damagePenalty: (systemData.attributes.damageRollPenalty || 0) - buffDamage - Math.trunc(Number(systemData.attributes.itemDamageBonus) || 0),
-      meleeDamageBonus: Math.trunc(Number(systemData.attributes.itemMeleeDamageBonus) || 0),
+      meleeDamageBonus: Math.trunc(Number(systemData.attributes.itemMeleeDamageBonus) || 0) + Math.trunc(Number(systemData.attributes.buffMeleeDamageBonus) || 0),
+      rangedDamageBonus: Math.trunc(Number(systemData.attributes.buffRangedDamageBonus) || 0),
       cannotAttack: !!systemData.attributes.conditionFlags?.cannotAttack,
       weaponFinesse: !!feats.weaponFinesse || Boolean(getHouseRules().freeWeaponFinesse),
       flanking: !!round.flanking,
@@ -1780,7 +1785,7 @@ export class CTSDND35Actor extends Actor {
       epicWeaponSpec: feats.epicWeaponSpec || [],
       improvedCritical: feats.improvedCritical || [],
       manyshot: !!feats.manyshot && !!systemData.attributes.combat?.manyshot,
-      sneakDice: sneakDiceForClasses(this.items),
+      sneakDice: sneakDiceForClasses(this.items) + Math.trunc(Number(systemData.attributes.changeTotals?.sneakDice) || 0),
       sneakAttack: !!systemData.attributes.combat?.sneakAttack,
       monkLevel: this.items.reduce((sum, item) => sum + (item.type === "class" && /^monk\b/i.test(item.name || "") ? Math.floor(Number(item.system?.level) || 0) : 0), 0),
       flurry: !!systemData.attributes.combat?.flurry,
@@ -1808,13 +1813,20 @@ export class CTSDND35Actor extends Actor {
       ambidexterity: !!feats.ambidexterity,
       twf: resolveTwf(this.items, feats),
     };
+    runRulesStage("attackContext", this, systemData, ctx);
+    systemData.attributes.sneakDice = Math.max(0, Math.trunc(Number(ctx.sneakDice) || 0));
+    Object.defineProperty(this, "ctsAttackContext", { value: ctx, configurable: true, enumerable: false, writable: true });
     const summary = (systemData.spellcasting.summary || []).filter((row) => row.key !== "combined");
     const actorSpells = [];
     for (const item of this.items) {
       if (item.type === "weapon" || item.type === "attack") {
-        item.system.derived = buildWeaponDerived(item.system, { ...ctx, itemName: item.name, itemType: item.type });
+        const itemCtx = { ...ctx, itemName: item.name, itemType: item.type, item };
+        runRulesStage("itemAttackContext", this, systemData, itemCtx);
+        item.system.derived = buildWeaponDerived(item.system, itemCtx);
+        runRulesStage("afterWeapon", this, systemData, item);
       } else if (item.type === "spell") {
         item.system.derived = buildSpellDerived(item.system, summary, systemData);
+        runRulesStage("afterSpell", this, systemData, item);
         actorSpells.push(item);
       }
     }

@@ -1,5 +1,3 @@
-2026/12/24-11:54:16.498 dcf0 Recovering log #3
-2026/12/24-11:54:16.499 dcf0 Level-0 table #5: started
-2026/12/24-11:54:16.503 dcf0 Level-0 table #5: 103953 bytes OK
-2026/12/24-11:54:16.507 dcf0 Delete type=0 #3
-2026/12/24-11:54:16.507 dcf0 Delete type=3 #2
+2026/12/24-11:54:16.606 14674 Recovering log #6
+2026/12/24-11:54:16.610 14674 Delete type=0 #6
+2026/12/24-11:54:16.610 14674 Delete type=3 #4

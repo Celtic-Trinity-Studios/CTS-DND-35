@@ -13,7 +13,7 @@
 
 import { CTSDND35 } from "../helpers/config.mjs";
 import { isCombatantForAttacker } from "../helpers/combat-resolution.mjs";
-import { describeDamageRoll, resolveEnergyDamage } from "../helpers/damage-breakdown.mjs";
+import { resolveEnergyDamage } from "../helpers/damage-breakdown.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel } from "../helpers/size-rules.mjs";
 import { formatRemainingDuration } from "../helpers/spell-area.mjs";
 import {
@@ -31,16 +31,15 @@ import {
 import {
   buildSpellBuffPayload,
   computeHealingApplication,
-  creatureIsPartySide,
   formatModifierSummary,
   gridSizeForSizeKey,
-  resolveSpellAutomation,
-  spellSkipsPartyDebuff,
 } from "../helpers/spell-automation.mjs";
 import { executeApplyDamage } from "../utils/combat-damage.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
 import { actorForPersist } from "../utils/persist-actor.mjs";
 import { getItemAndActorFromHookArgs } from "../utils/item-hook-args.mjs";
+import { afterBuffRemoved, applyExtraEffects, buffFlag, conditionPatch, fmtRounds, syncTimedEffects, tempTimer, timedList } from "../utils/magic-effects.mjs";
+import { bindEngine, prepareBuffPayload, resolveCast } from "../utils/magic-runtime.mjs";
 const FLAG_SCOPE = "cts-dnd-35";
 const FLAG_BUFF_KEY = "spellAutomation";
 const FLAG_BASE_TOKEN_SIZE = "baseTokenSize";
@@ -60,21 +59,6 @@ function _esc(str) {
     .replace(/"/g, "&quot;");
 }
 
-function _canSeeExactStats(actor) {
-  if (!actor) return false;
-  if (game.user?.isGM) return true;
-  if (actor.isOwner) return true;
-  const observer = globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OBSERVER ?? 2;
-  return Boolean(actor.testUserPermission?.(game.user, observer));
-}
-
-function _encodePayload(obj) {
-  try {
-    return encodeURIComponent(JSON.stringify(obj));
-  } catch {
-    return "";
-  }
-}
 
 function _decodePayload(str) {
   try {
@@ -239,6 +223,8 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
 
     const applied = [];
     let buffId = null;
+    let dealt = 0;
+    const breakdowns = [];
     const sizeSteps = Math.trunc(Number(payload.buff?.modifiers?.sizeSteps) || 0);
 
     // 1. Buff / Debuff item
@@ -278,9 +264,16 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
       for (const n of payload.notes || []) descParts.push(`<p>${_esc(n)}</p>`);
       if (payload.rawDescription) descParts.push(`<hr />${payload.rawDescription}`);
 
-      const existing = actor.items?.find(
+      const magicFlag = buffFlag(payload);
+      const changes = Array.isArray(payload.buff.changes) ? payload.buff.changes : [];
+      let existing = actor.items?.find(
         (i) => i.type === "buff" && String(i.name || "").trim().toLowerCase() === buffName.toLowerCase(),
       );
+      if (existing && (magicFlag || existing.flags?.[FLAG_SCOPE]?.magic)) {
+        // Replace outright so no stale modifiers or effect state survive.
+        await existing.delete();
+        existing = null;
+      }
       if (existing) {
         await existing.update({
           "system.active": true,
@@ -300,11 +293,13 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
               active: true,
               modifiers,
               modifierTypes,
+              ...(changes.length ? { changes } : {}),
               description: descParts.join(""),
             },
             flags: {
               [FLAG_SCOPE]: {
                 [FLAG_BUFF_KEY]: meta,
+                ...(magicFlag ? { magic: magicFlag } : {}),
               },
             },
           },
@@ -329,7 +324,16 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
     }
 
     // 2. Status conditions
-    if (Array.isArray(payload.conditions) && payload.conditions.length > 0) {
+    if (payload.magic && Array.isArray(payload.conditions) && payload.conditions.length > 0) {
+      const keys = payload.conditions.map((k) => String(k || "").trim().toLowerCase()).filter((k) => VALID_CONDITIONS.has(k));
+      if (keys.length) {
+        const timed = [...timedList(actor)];
+        const { patch, labels } = conditionPatch(actor, payload, keys, timed);
+        await actor.update({ ...patch, "system.rules.magic.timed": timed });
+        const text = labels.map(({ key, rounds }) => `${CTSDND35.statusConditions.find((c) => c.key === key)?.label || key}${rounds > 0 ? ` (${fmtRounds(rounds)})` : ""}`);
+        applied.push(`Condition: <strong>${_esc(text.join(", "))}</strong>`);
+      }
+    } else if (Array.isArray(payload.conditions) && payload.conditions.length > 0) {
       const condPatch = {};
       const addedLabels = [];
       for (const rawKey of payload.conditions) {
@@ -346,16 +350,20 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
     }
 
     // 3. Damage
-    if (payload.damage && Number(payload.damage.amount) > 0) {
-      const rolledAmt = Math.max(0, Math.floor(Number(payload.damage.rolled ?? payload.damage.amount)));
-      const damageType = String(payload.damage.damageType || "").trim().toLowerCase();
-      const nonlethal = Boolean(payload.damage.nonlethal);
+    const damageParts = Array.isArray(payload.damage?.parts)
+      ? payload.damage.parts.map((p) => ({ ...p, nonlethal: payload.damage.nonlethal }))
+      : [payload.damage];
+    for (const part of damageParts) {
+      if (!part || !(Number(part.amount) > 0)) continue;
+      const rolledAmt = Math.max(0, Math.floor(Number(part.rolled ?? part.amount)));
+      const damageType = String(part.damageType || "").trim().toLowerCase();
+      const nonlethal = Boolean(part.nonlethal);
       const targetEnergy = actor.system?.attributes?.energy ?? {};
       const energyRes = resolveEnergyDamage({
         rolled: rolledAmt,
         damageType,
         energy: targetEnergy,
-        halved: Boolean(payload.damage.halved),
+        halved: Boolean(part.halved),
       });
       const finalAmt = Math.max(0, Math.floor(Number(energyRes.finalAmount) || 0));
       const dmgRes = finalAmt > 0
@@ -363,6 +371,7 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
             targetActorUuid: actor.uuid,
             amount: finalAmt,
             nonlethal,
+            damageType,
           })
         : { ok: true, tempAbsorbed: 0, statusAdded: [] };
       if (!dmgRes?.ok) {
@@ -373,7 +382,8 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
       const breakdownNote = energyRes.breakdown ? ` (${_esc(energyRes.breakdown)})` : "";
       const tempNote = dmgRes.tempAbsorbed ? ` (${dmgRes.tempAbsorbed} absorbed by temp HP)` : "";
       applied.push(`Took <strong>${finalAmt}</strong>${typeLabel}${nlLabel} damage${breakdownNote}${tempNote}`);
-      if (energyRes.breakdown) applied.damageBreakdown = energyRes.breakdown;
+      dealt += finalAmt;
+      if (energyRes.breakdown) breakdowns.push(energyRes.breakdown);
       if (dmgRes.statusAdded?.length) {
         applied.push(`Now ${_esc(dmgRes.statusAdded.join(", "))}`);
       }
@@ -406,12 +416,20 @@ export async function executeApplySpellEffect({ targetActorUuid, targetTokenUuid
       } else {
         curSources.push({ label, amount: amt });
       }
-      await actor.update({ "system.attributes.hp.tempSources": curSources });
+      const timer = payload.magic ? tempTimer(payload, label) : null;
+      await actor.update({
+        "system.attributes.hp.tempSources": curSources,
+        ...(timer ? { "system.rules.magic.timed": [...timedList(actor).filter((t) => !(t.kind === "temp" && t.label === label)), timer] } : {}),
+      });
       applied.push(`Gained <strong>+${amt}</strong> temporary HP`);
     }
 
+    await applyExtraEffects(actor, payload, applied);
+
     return {
       ok: true,
+      dealt,
+      breakdown: breakdowns.join("; "),
       targetActorUuid: actor.uuid,
       targetName: tokenDoc?.name || actor.name,
       buffId,
@@ -553,7 +571,7 @@ export async function executeRemoveSpellBuff({ targetActorUuid, buffId }) {
 }
 
 async function _dispatchApply(targetActor, targetToken, payload) {
-  const needsSizeSync = Math.trunc(Number(payload.buff?.modifiers?.sizeSteps) || 0) !== 0;
+  const needsSizeSync = Math.trunc(Number(payload.buff?.modifiers?.sizeSteps) || 0) !== 0 || Boolean(payload.buff?.fx?.form);
   const targetActorUuid = targetActor.uuid;
   const targetTokenUuid = targetToken?.document?.uuid ?? targetToken?.uuid ?? null;
   if (game.user?.isGM) {
@@ -633,6 +651,8 @@ export async function applySpellAsBuff({ targetActor, spell, targetToken = null,
     delete payload.buff.dynamicModifiers;
   }
 
+  await prepareBuffPayload(payload, spell, cl, targetActor);
+
   let res = await _dispatchApply(targetActor, targetToken, payload);
   const needsSizeSync = Math.trunc(Number(payload.buff?.modifiers?.sizeSteps) || 0) !== 0;
   if (!res?.ok && needsSizeSync && targetActor.isOwner) {
@@ -676,224 +696,21 @@ export async function applySpellAutomation({
   saveDc = null,
   rangeKind = "",
   hasArea = false,
+  magic = {},
 } = {}) {
   if (!getHouseRules().autoApplySpellEffects) {
     return { enabled: false, lines: [], notes: [], rolls: [] };
   }
 
-  const plan = resolveSpellAutomation(spell, casterLevel);
-  if (!plan) {
-    return { enabled: true, lines: [], notes: [], rolls: [] };
+  try {
+    return await resolveCast({ spell, caster, casterToken, targets, casterLevel, saveDc, rangeKind, hasArea, magic });
+  } catch (err) {
+    console.error("CTS 3.5e SRD | Spell automation failed.", err);
+    return { enabled: true, lines: [`<span class="notes">Could not apply spell effects (${_esc(err?.message || err)}).</span>`], notes: [], rolls: [] };
   }
-
-  const rolls = [];
-  const lines = [];
-  const notes = [];
-
-  // Roll numeric effects once per casting (3.5e SRD RAW)
-  let baseDamage = null;
-  if (plan.damage?.formula) {
-    try {
-      const { roll, total } = await _rollFormula(plan.damage.formula, { empowered: plan.damage.empowered });
-      rolls.push(roll);
-      baseDamage = {
-        amount: total,
-        damageType: plan.damage.damageType,
-        nonlethal: plan.damage.nonlethal,
-        formula: plan.damage.formula,
-        empowered: plan.damage.empowered,
-      };
-      const typeLabel = baseDamage.damageType ? ` ${_esc(baseDamage.damageType)}` : "";
-      const empLabel = baseDamage.empowered ? " (empowered ×1.5)" : "";
-      const rollDetail = describeDamageRoll(roll, { formula: baseDamage.formula, total: roll.total });
-      baseDamage.rollDetail = rollDetail;
-      lines.push(`Spell damage: <strong>${total}</strong>${typeLabel} <small>(${_esc(rollDetail)}${empLabel})</small>`);
-      notes.push(`Dmg ${rollDetail}${baseDamage.damageType ? ` ${baseDamage.damageType}` : ""}`);
-    } catch (err) {
-      console.warn(`CTS 3.5e SRD | Could not roll spell damage formula "${plan.damage.formula}":`, err);
-    }
-  }
-
-  let baseHeal = null;
-  if (plan.heal?.formula) {
-    try {
-      const { roll, total } = await _rollFormula(plan.heal.formula, { empowered: plan.heal.empowered });
-      rolls.push(roll);
-      baseHeal = { amount: total, formula: plan.heal.formula, empowered: plan.heal.empowered };
-      const empLabel = baseHeal.empowered ? " (empowered ×1.5)" : "";
-      lines.push(`Healing: <strong>${total}</strong> HP <small>(${_esc(baseHeal.formula)}${empLabel})</small>`);
-      notes.push(`Heal ${total}`);
-    } catch (err) {
-      console.warn(`CTS 3.5e SRD | Could not roll spell heal formula "${plan.heal.formula}":`, err);
-    }
-  }
-
-  let baseTempHp = null;
-  if (plan.tempHp?.formula) {
-    try {
-      const { roll, total } = await _rollFormula(plan.tempHp.formula);
-      rolls.push(roll);
-      baseTempHp = { amount: total, label: plan.tempHp.label, formula: plan.tempHp.formula };
-      lines.push(`Temporary HP: <strong>+${total}</strong> <small>(${_esc(baseTempHp.formula)})</small>`);
-      notes.push(`+${total} temp HP`);
-    } catch (err) {
-      console.warn(`CTS 3.5e SRD | Could not roll temp HP formula "${plan.tempHp.formula}":`, err);
-    }
-  }
-
-  let resolvedBuff = plan.buff ? foundry.utils.deepClone(plan.buff) : null;
-  if (resolvedBuff?.dynamicModifiers) {
-    for (const [modKey, cfg] of Object.entries(resolvedBuff.dynamicModifiers)) {
-      if (!cfg?.formula) continue;
-      try {
-        const { roll, total } = await _rollFormula(cfg.formula);
-        rolls.push(roll);
-        const sign = Number(cfg.sign) < 0 ? -1 : 1;
-        resolvedBuff.modifiers[modKey] = (Number(resolvedBuff.modifiers[modKey]) || 0) + sign * total;
-      } catch (err) {
-        console.warn(`CTS 3.5e SRD | Could not roll dynamic modifier "${modKey}":`, err);
-      }
-    }
-    delete resolvedBuff.dynamicModifiers;
-  }
-
-  const combat = globalThis.game?.combat ?? null;
-  const createdRound = combat?.started && Number.isFinite(Number(combat.round)) ? Number(combat.round) : null;
-  const basePayload = {
-    spellName: plan.spellName,
-    casterName: casterToken?.name || caster?.name || "Caster",
-    casterActorUuid: caster?.uuid ?? null,
-    casterActorId: caster?.id ?? null,
-    casterTokenId: casterToken?.id ?? null,
-    createdRound,
-    buff: resolvedBuff,
-    conditions: plan.conditions,
-    damage: baseDamage,
-    heal: baseHeal,
-    tempHp: baseTempHp,
-    notes: plan.notes,
-  };
-
-  // Resolve effective target list
-  let resolvedTargets = Array.isArray(targets)
-    ? targets.filter((t) => t?.actor && t.actor.documentName === "Actor")
-    : [];
-  if (!resolvedTargets.length && rangeKind === "personal" && caster) {
-    resolvedTargets = [{ actor: caster, token: casterToken }];
-  }
-
-  let skippedParty = 0;
-  if (hasArea && spellSkipsPartyDebuff(plan) && creatureIsPartySide(_partySideInfo(caster, casterToken))) {
-    const kept = [];
-    for (const entry of resolvedTargets) {
-      if (creatureIsPartySide(_partySideInfo(entry.actor, entry.token))) skippedParty += 1;
-      else kept.push(entry);
-    }
-    resolvedTargets = kept;
-  }
-
-  if (!resolvedTargets.length) {
-    const encoded = _encodePayload(basePayload);
-    const btn = encoded
-      ? ` <button type="button" class="cts-spell-auto-btn cts-sa-apply-selected" data-cts-spell-payload="${encoded}">Apply to Selected Token</button>`
-      : "";
-    const emptyMsg = skippedParty
-      ? "Party members in the area were left unaffected."
-      : hasArea
-        ? "No creatures in the spell's area — nothing was applied automatically."
-        : "No target selected — nothing was applied automatically.";
-    lines.push(`<div class="cts-spell-auto-box">${emptyMsg}${btn}</div>`);
-    return { enabled: true, lines, notes, rolls };
-  }
-
-  const targetLines = [];
-  for (const entry of resolvedTargets) {
-    const targetActor = entry.actor;
-    const targetToken = entry.token ?? null;
-    const tName = targetToken?.name || targetActor.name || "Target";
-    const payload = foundry.utils.deepClone(basePayload);
-
-    // Automatic saving throw for hostile (non-harmless) spells with a save & DC
-    let savePrefix = "";
-    if (plan.isHostile && !plan.isHarmless && plan.save.ability && saveDc != null && Number.isFinite(Number(saveDc))) {
-      const saveKey = plan.save.ability;
-      const saveAbbr = CTSDND35.saveAbbreviations[saveKey] || saveKey.toUpperCase();
-      const bonus = Math.floor(Number(targetActor.system?.attributes?.savingThrows?.[saveKey]?.total) || 0);
-      const saveRoll = new foundry.dice.Roll(`1d20 ${bonus >= 0 ? "+" : "-"} ${Math.abs(bonus)}`);
-      await saveRoll.evaluate();
-      rolls.push(saveRoll);
-      const nat = saveRoll.terms?.find((t) => t.faces === 20)?.results?.[0]?.result ?? saveRoll.total;
-      const saved = nat !== 1 && (nat === 20 || saveRoll.total >= Number(saveDc));
-      const natTag = nat === 20 ? " (Nat 20)" : nat === 1 ? " (Nat 1)" : "";
-      savePrefix = `${_esc(saveAbbr)} save <strong>${saveRoll.total}</strong>${natTag} vs DC ${saveDc}: ${saved ? "saved" : "failed"} — `;
-
-      if (saved) {
-        if (plan.save.negates) {
-          targetLines.push(`<li><strong>${_esc(tName)}</strong>: ${savePrefix}effect negated.</li>`);
-          notes.push(`${tName} saved`);
-          continue;
-        }
-        if (plan.save.half && payload.damage) {
-          payload.damage.rolled = Math.max(0, Math.floor(Number(payload.damage.rolled ?? payload.damage.amount) || 0));
-          payload.damage.amount = Math.floor(payload.damage.rolled / 2);
-          payload.damage.halved = true;
-          // Half-damage spells also suppress secondary conditions/debuffs on a save
-          payload.conditions = [];
-          payload.buff = null;
-        }
-      }
-    }
-
-    const res = await _dispatchApply(targetActor, targetToken, payload);
-    if (res?.ok) {
-      const summary = res.applied?.length ? res.applied.join("; ") : "Applied.";
-      const removeBtn =
-        res.buffId && res.targetActorUuid
-          ? ` <button type="button" class="cts-spell-auto-btn cts-sa-remove-buff" data-actor-uuid="${_esc(res.targetActorUuid)}" data-buff-id="${_esc(res.buffId)}" title="Remove this buff">Remove</button>`
-          : "";
-      targetLines.push(`<li><strong>${_esc(tName)}</strong>: ${savePrefix}${summary}${removeBtn}</li>`);
-      if (resolvedBuff) notes.push(`Applied to ${tName}`);
-      if (res?.applied?.damageBreakdown) notes.push(`${tName}: ${res.applied.damageBreakdown}`);
-    } else {
-      targetLines.push(`<li><strong>${_esc(tName)}</strong>: <span class="notes">Could not apply (${_esc(res?.error || "unknown error")}).</span></li>`);
-    }
-  }
-
-  if (targetLines.length) {
-    lines.push(`<div class="cts-spell-auto-box"><ul class="cts-spell-auto-list">${targetLines.join("")}</ul></div>`);
-  }
-  if (skippedParty) {
-    lines.push(`<span class="notes">Party members in the area were left unaffected.</span>`);
-  }
-
-  if (plan.notes?.length && !resolvedBuff) {
-    for (const n of plan.notes) {
-      lines.push(`<span class="notes">${_esc(n)}</span>`);
-    }
-  } else if (plan.notes?.length && resolvedBuff) {
-    lines.push(`<span class="notes">${_esc(plan.notes[0])}</span>`);
-  }
-
-  return { enabled: true, lines, notes, rolls };
 }
 
-/**
- * Party-side facts for a caster or target. Unlinked tokens read folder and
- * ownership from the world actor, and disposition from the placed token.
- * @param {Actor | null | undefined} actor
- * @param {Token | null | undefined} token
- */
-function _partySideInfo(actor, token) {
-  const actorId = token?.document?.actorId ?? actor?.id ?? null;
-  const base = (actorId && globalThis.game?.actors?.get?.(actorId)) || actor;
-  const disposition = token?.document?.disposition ?? token?.disposition ?? base?.prototypeToken?.disposition;
-  return {
-    type: base?.type ?? actor?.type ?? "",
-    hasPlayerOwner: Boolean(base?.hasPlayerOwner ?? actor?.hasPlayerOwner),
-    folderName: base?.folder?.name ?? actor?.folder?.name ?? "",
-    disposition,
-  };
-}
+bindEngine({ apply: _dispatchApply, remove: _dispatchRemoveBuff, itemStatus: dispatchItemStatusChange });
 
 function _collectWorldActors() {
   const actors = new Map();
@@ -991,6 +808,11 @@ export async function syncSpellBuffsToWorldTime(worldTime = currentWorldTime()) 
       }
     }
     await _syncItemStatusDurationsToWorldTime(actor, worldTime);
+    try {
+      await syncTimedEffects(actor, worldTime);
+    } catch (err) {
+      console.warn("CTS 3.5e SRD | Failed to expire timed spell effects.", err);
+    }
 
     if (toDelete.length) {
       try {
@@ -1194,6 +1016,8 @@ export function registerSpellAutomationHooks() {
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
     if (!item || item.type !== "buff" || !owner) return;
     _maybeSyncSizeAfterBuffChange(item, owner);
+    const gm = game.users?.activeGM;
+    if (gm ? gm.id === game.user?.id : owner.isOwner) afterBuffRemoved(owner, item).catch((err) => console.warn(err));
   });
 
   // Timed buffs now expire from world time. Combat advances that clock by 6 seconds per round.

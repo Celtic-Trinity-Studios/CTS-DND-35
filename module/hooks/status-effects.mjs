@@ -479,6 +479,11 @@ export function registerStatusEffectHooks() {
       hpDecreased: nextHpValue < prevHpValue,
       deathThreshold,
     });
+    const breathStage = foundry.utils.getProperty(changed, "system.rules.world.breath.stage") ?? actor.system?.rules?.world?.breath?.stage;
+    if (Number(breathStage) === 1 && nextHpValue === 0 && !result.immuneToNonlethal) {
+      result.vitality = "unconscious";
+      result.conditions = ["unconscious"];
+    }
 
     const prevAuto = actor.getFlag?.(FLAG_SCOPE, FLAG_AUTO_KEY) ?? [];
     const currentConditions = foundry.utils.mergeObject(

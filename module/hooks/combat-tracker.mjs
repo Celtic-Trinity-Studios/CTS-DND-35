@@ -126,6 +126,20 @@ export function registerCombatTrackerHooks() {
       });
       bar.appendChild(promptBtn);
 
+      if (!combat.started) {
+        const surpriseBtn = document.createElement("button");
+        surpriseBtn.type = "button";
+        surpriseBtn.className = "cts-ct-btn";
+        surpriseBtn.title = "Start combat with a surprise round. Selected tokens are marked aware.";
+        surpriseBtn.innerHTML = `<i class="fas fa-user-ninja"></i> <span>Surprise</span>`;
+        surpriseBtn.addEventListener("click", async (ev) => {
+          ev.preventDefault();
+          const { startSurpriseRound } = await import("../utils/combat-initiative.mjs");
+          await startSurpriseRound(combat);
+        });
+        bar.appendChild(surpriseBtn);
+      }
+
       const xpBtn = document.createElement("button");
       xpBtn.type = "button";
       xpBtn.className = "cts-ct-btn cts-ct-btn-xp";

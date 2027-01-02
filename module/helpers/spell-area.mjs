@@ -4,6 +4,40 @@
  */
 
 import { parseSpellRangeFt } from "./spell-range.mjs";
+import { parentSpellName, spellKey, srdSpell } from "./magic-meta.mjs";
+
+/** Areas that variant spells inherit or that their headers leave out. */
+const INHERITED_AREAS = {
+  "deep slumber": "One or more living creatures within a 10-ft.-radius burst",
+  "solid fog": "Fog spreads in 20-ft. radius, 20 ft. high",
+  "dispel magic, greater": "20-ft.-radius burst",
+  "shout, greater": "60-ft. cone",
+  darkness: "20-ft.-radius emanation",
+  "deeper darkness": "60-ft.-radius emanation",
+  "invisibility purge": (cl) => `${cl * 5}-ft.-radius emanation centered on you`,
+  confusion: "All creatures in a 15-ft.-radius burst",
+  "globe of invulnerability": "10-ft.-radius spherical emanation, centered on you",
+  "delayed blast fireball": "20-ft.-radius spread",
+};
+
+function inheritedArea(spell, cl, desc) {
+  const key = spellKey(spell?.name);
+  if (!key) return "";
+  const own = INHERITED_AREAS[key];
+  if (own) return typeof own === "function" ? own(cl) : own;
+  if (KNOWN_SPELL_AREAS[key]) return KNOWN_SPELL_AREAS[key];
+  const parent = spellKey(parentSpellName(desc));
+  return (parent && KNOWN_SPELL_AREAS[parent]) || "";
+}
+
+/** Widen Spell doubles the measurements of a burst, emanation, or spread. */
+function widenArea(area) {
+  if (!area || area.paintable || area.shape === "line" || /\bwall\b/i.test(area.raw || "")) return area;
+  const out = { ...area, widened: true };
+  for (const k of ["radiusFt", "diameterFt", "widthFt", "heightFt", "lengthFt"]) if (Number(out[k]) > 0) out[k] = Number(out[k]) * 2;
+  out.label = String(area.label || "").replace(/(\d+)(?=\s*-?\s*(?:ft|x|×))/g, (m) => String(Number(m) * 2));
+  return out;
+}
 
 const MAX_AREA_DIM_FT = 400;
 const MAX_PAINT_SQUARES = 200;
@@ -628,6 +662,8 @@ export function parseSpellArea(spell, casterLevel = 1, { rangeFt = null, headers
     }
   }
 
+  if (!areaRaw && !sys.automation && (srdSpell(spell?.name) || !hasExplicitTarget)) areaRaw = inheritedArea(spell, cl, descRaw);
+
   // 0. Player-painted / shapeable square-based areas (e.g. Caltrops, Fire Storm, Spike Growth, Wall of Stone)
   const paintArea = parsePaintableSpellArea(spell, cl, { areaRaw, descRaw });
   if (paintArea) return paintArea;
@@ -884,7 +920,7 @@ export function resolveSpellPersistence(spell, casterLevel = 1, { rangeFt = null
   const mm = sys.metamagic || {};
   const extended = mm.extend === true || mm.extend === "true";
   const cl = Math.max(1, Math.floor(Number(casterLevel) || 1));
-  const durationRaw = String(sys.duration?.value ?? sys.duration ?? headers.duration ?? "").trim();
+  const durationRaw = String(sys.duration?.value ?? sys.duration ?? headers.duration ?? "").trim() || (sys.automation ? "" : srdSpell(spell?.name)?.duration || "");
   let duration = parseSpellDuration(durationRaw, cl, { extended });
   const nameKey = String(spell?.name ?? "").trim().toLowerCase().replace(/\s*\([^)]*\)\s*$/, "").trim();
   const paintSpec = PAINTABLE_SPELL_SPECS[nameKey];
@@ -899,7 +935,8 @@ export function resolveSpellPersistence(spell, casterLevel = 1, { rangeFt = null
       raw: paintSpec.defaultDurationLabel || "",
     };
   }
-  const area = parseSpellArea(spell, cl, { rangeFt, headers });
+  let area = parseSpellArea(spell, cl, { rangeFt, headers });
+  if (area && (mm.widen === true || mm.widen === "true")) area = widenArea(area);
   return {
     headers,
     duration,

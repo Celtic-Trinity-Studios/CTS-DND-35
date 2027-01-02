@@ -166,6 +166,14 @@
 
   {{!-- Scrollable Body: Attacks + Results --}}
   <div class="cts-cw-body">
+    {{#if combatActions.length}}
+    <div class="cts-rules-buttons cts-combat-actions">
+      {{#each combatActions}}
+      <button type="button" class="cts-btn secondary cts-cw-combat-action {{#if this.active}}active{{/if}}" data-combat-action="{{this.id}}" title="{{this.title}}" {{#unless ../canAttack}}disabled{{/unless}} {{#if this.disabled}}disabled{{/if}}>{{this.label}}</button>
+      {{/each}}
+    </div>
+    {{/if}}
+
     <section class="cts-cw-section">
       <h4>Available Attacks</h4>
       <div class="cts-cw-attack-list">

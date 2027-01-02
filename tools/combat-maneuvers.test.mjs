@@ -111,7 +111,7 @@ test("sunder uses the two-handed bonus and leaves special size off the attack ro
 });
 
 test("combat window lists trip and the other special maneuvers", () => {
-  assert.deepEqual(MANEUVER_ACTIONS.map((row) => row.kind), ["trip", "disarm", "bullrush", "sunder"]);
+  assert.deepEqual(MANEUVER_ACTIONS.map((row) => row.kind), ["trip", "disarm", "bullrush", "sunder", "grapple", "overrun", "feint"]);
   assert.equal(maneuverTitle("trip"), "Trip");
   assert.equal(maneuverTitle("bullrush"), "Bull rush");
 });

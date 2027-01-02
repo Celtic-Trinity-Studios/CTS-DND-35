@@ -15,7 +15,7 @@ export const RIDE_TASKS = Object.freeze([
   { id: "fast-mount", label: "Fast mount or dismount", dc: 20 },
 ]);
 
-export const MOUNT_GAITS = Object.freeze(["still", "moved", "run"]);
+export const MOUNT_GAITS = Object.freeze(["still", "moved", "double", "run"]);
 
 export function rideTask(id) {
   return RIDE_TASKS.find((row) => row.id === id) || RIDE_TASKS[0];
@@ -74,7 +74,7 @@ export function rideCheckModifier({ items = [], bareback = false, animalAffinity
 
 export function mountedArcheryPenalty(gait, mountedArchery = false) {
   if (gait === "run") return mountedArchery ? -4 : -8;
-  if (gait === "moved") return mountedArchery ? -2 : -4;
+  if (gait === "double") return mountedArchery ? -2 : -4;
   return 0;
 }
 

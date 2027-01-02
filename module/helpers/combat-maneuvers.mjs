@@ -6,6 +6,9 @@
 import { hasPowerfulBuild } from "./phb-rest.mjs";
 import { getSizeIndex, getSizeKey, getSizeLabel, getSizeMods } from "./size-rules.mjs";
 import { isLightWeapon } from "./table-combat.mjs";
+import { combatFeats } from "./combat-feats.mjs";
+import { catalogKeyFor, nameIsLightWeapon } from "./combat-traits.mjs";
+import { effectiveItemEnhancement } from "./item-status.mjs";
 
 function n(value) {
   return Math.trunc(Number(value) || 0);
@@ -25,7 +28,7 @@ function featName(item) {
 }
 
 function hasNamedFeat(items, pattern) {
-  return [...(items || [])].some((item) => item?.type === "feat" && pattern.test(featName(item)));
+  return [...(items || [])].some((item) => (item?.type === "feat" || item?.type === "feature") && pattern.test(featName(item)));
 }
 
 /**
@@ -193,7 +196,7 @@ export function buildManeuverRoll(kind, actor, target = {}) {
     ];
     if (powerfulBuild) notes.push("Powerful Build: treated as one size larger.");
     if (improved.bullrush) parts.push(part("Improved Bull Rush", 4));
-    if (charging) parts.push(part("Charge", 4));
+    if (charging) parts.push(part("Charge", 2));
     const built = formulaFrom(parts);
     return {
       kind,
@@ -212,6 +215,7 @@ export function buildManeuverRoll(kind, actor, target = {}) {
       part("Str", system.abilities?.str?.mod),
       part(`Size (${getSizeLabel(maneuverSizeKey(sizeKey, powerfulBuild))})`, specialSizeModifier(sizeKey, powerfulBuild)),
     ];
+    if (combatFeats(actor).improvedTrip) opposeParts.push(part("Improved Trip", 4));
     if (powerfulBuild) notes.push("Powerful Build: treated as one size larger on the opposed check.");
     const oppose = formulaFrom(opposeParts);
     return {
@@ -232,6 +236,41 @@ export function buildManeuverRoll(kind, actor, target = {}) {
         "The defender may use Strength or Dexterity, whichever is higher, and adds their own size modifier.",
         ...notes,
       ],
+    };
+  }
+
+  if (kind === "overrun") {
+    const parts = [part("Str", system.abilities?.str?.mod), part(`Size (${getSizeLabel(maneuverSizeKey(sizeKey, powerfulBuild))})`, specialSizeModifier(sizeKey, powerfulBuild))];
+    if (combatFeats(actor).improvedOverrun) parts.push(part("Improved Overrun", 4));
+    return { kind, rolls: [{ label: "Overrun", ...formulaFrom(parts) }], notes: ["Opposed Strength check. Success knocks the defender prone."] };
+  }
+  if (kind === "grapple") {
+    const touchBonus = baseAttackBonus(system, unarmed);
+    return {
+      kind,
+      rolls: [
+        { label: "Grapple touch", ...formulaFrom([part("Touch attack", touchBonus)]) },
+        { label: "Grapple check", ...formulaFrom([part("Grapple", grappleBonus(actor))]) },
+      ],
+      notes: ["Melee touch attack, then an opposed grapple check."],
+    };
+  }
+  if (kind === "grapple-pin" || kind === "grapple-damage" || kind === "grapple-escape") {
+    let bonus = grappleBonus(actor);
+    let label = "Grapple";
+    const esc = n(system.skills?.esc?.total);
+    if (kind === "grapple-escape" && esc > bonus) { bonus = esc; label = "Escape Artist"; }
+    return { kind, rolls: [{ label: maneuverTitle(kind), ...formulaFrom([part(label, bonus)]) }], notes: ["Opposed grapple check."] };
+  }
+  if (kind === "grapple-release") return { kind, rolls: [{ label: "Release", ...formulaFrom([]) }], notes: ["Free action."] };
+  if (kind === "feint") {
+    const parts = [part("Bluff", system.skills?.blf?.total)];
+    const pen = feintPenalty(target);
+    if (pen.value) parts.push(part(pen.label, pen.value));
+    return {
+      kind,
+      rolls: [{ label: "Feint", ...formulaFrom(parts) }],
+      notes: [`${combatFeats(actor).improvedFeint ? "Move action" : "Standard action"}. Opposed by Sense Motive + base attack bonus.`],
     };
   }
 
@@ -274,7 +313,124 @@ export const MANEUVER_ACTIONS = [
   { kind: "disarm", label: "Disarm", img: "icons/skills/melee/weapons-crossed-swords-yellow.webp", hint: "Opposed attack roll" },
   { kind: "bullrush", label: "Bull rush", img: "icons/skills/melee/shield-bash-blunt-blue.webp", hint: "Opposed Strength check" },
   { kind: "sunder", label: "Sunder", img: "icons/skills/melee/strike-axe-energy-orange.webp", hint: "Opposed attack roll against a held item" },
+  { kind: "grapple", label: "Grapple", img: "icons/skills/melee/unarmed-punch-fist.webp", hint: "Melee touch, then opposed grapple check" },
+  { kind: "overrun", label: "Overrun", img: "icons/skills/melee/shield-bash-blunt-blue.webp", hint: "Opposed Strength check to knock prone" },
+  { kind: "feint", label: "Feint", img: "icons/skills/melee/weapons-crossed-swords-yellow.webp", hint: "Bluff vs Sense Motive + BAB" },
 ];
+
+export const GRAPPLE_ACTIONS = [
+  { kind: "grapple-damage", label: "Grapple damage", img: "icons/skills/melee/unarmed-punch-fist.webp", hint: "Opposed grapple check to deal unarmed damage" },
+  { kind: "grapple-pin", label: "Pin", img: "icons/skills/melee/unarmed-punch-fist.webp", hint: "Opposed grapple check to pin" },
+  { kind: "grapple-escape", label: "Escape grapple", img: "icons/skills/melee/unarmed-punch-fist.webp", hint: "Grapple or Escape Artist vs grapple" },
+  { kind: "grapple-release", label: "Release grapple", img: "icons/skills/melee/unarmed-punch-fist.webp", hint: "Let go (free action)" },
+];
+
+export function isGrappling(actor) {
+  const c = actor?.system?.details?.status?.conditions || {};
+  return truthy(c.grappled) || truthy(c.pinned);
+}
+
+/** Maneuvers offered right now. */
+export function maneuverActionsFor(actor) {
+  if (!isGrappling(actor)) return MANEUVER_ACTIONS;
+  const pinned = truthy(actor.system.details.status.conditions.pinned);
+  return GRAPPLE_ACTIONS.filter((a) => !pinned || a.kind === "grapple-escape");
+}
+
+export function grappleBonus(actor) {
+  const s = actor?.system || {};
+  if (s.attributes?.grapple?.total != null) return n(s.attributes.grapple.total);
+  const info = maneuverTargetInfo(actor);
+  return n(s.attributes?.bab?.total) + n(s.abilities?.str?.mod) + specialSizeModifier(info.targetSize || "med", info.targetPowerfulBuild);
+}
+
+export function feintPenalty(target = {}) {
+  const intScore = target.targetInt == null ? 10 : n(target.targetInt);
+  if (target.targetMindless || intScore <= 0) return { value: 0, label: "", impossible: true };
+  if (intScore <= 2) return { value: -8, label: "Animal Intelligence" };
+  const type = String(target.targetType || "").toLowerCase();
+  if (type && !/humanoid/.test(type.replace(/monstrous humanoid/g, ""))) return { value: -4, label: "Nonhumanoid" };
+  return { value: 0, label: "" };
+}
+
+function stability(actor) {
+  const s = actor?.system || {};
+  const named = [...(actor?.items || [])].some((i) => (i?.type === "feature" || i?.type === "feat") && /^stability\b/i.test(featName(i)));
+  if (named || /\bdwarf|duergar/i.test(String(s.details?.race || ""))) return 4;
+  return truthy(s.details?.mount?.quadruped) || truthy(s.traits?.quadruped) ? 4 : 0;
+}
+
+/** Held manufactured weapon a disarm or sunder can target. */
+export function heldWeapon(actor) {
+  const held = [...(actor?.items || [])].filter((i) => i?.type === "weapon" && weaponIsEquipped(i)
+    && i.system?.weaponType !== "natural" && !truthy(i.system?.natural)
+    && i.system?.weaponType !== "unarmed" && !/unarmed|gauntlet|spiked armor|armor spikes/i.test(i.name || ""));
+  held.sort((a, b) => (isMeleeWeapon(b) - isMeleeWeapon(a)) || n(b.system?.derived?.attackBonuses?.[0]) - n(a.system?.derived?.attackBonuses?.[0]));
+  return held[0] || null;
+}
+
+/** The defender's side of an opposed maneuver. */
+export function buildManeuverDefense(kind, defender) {
+  const s = defender?.system || {};
+  const info = maneuverTargetInfo(defender);
+  const size = info.targetSize || "med";
+  const sizePart = part(`Size (${getSizeLabel(maneuverSizeKey(size, info.targetPowerfulBuild))})`, specialSizeModifier(size, info.targetPowerfulBuild));
+  const str = n(s.abilities?.str?.mod);
+  const dex = n(s.abilities?.dex?.mod);
+  const stable = stability(defender);
+  if (kind === "trip" || kind === "overrun" || kind === "bullrush") {
+    const parts = [kind !== "bullrush" && dex > str ? part("Dex", dex) : part("Str", str), sizePart];
+    if (stable) parts.push(part("Stability", stable));
+    return { label: "Defense", ...formulaFrom(parts) };
+  }
+  if (kind.startsWith("grapple")) return { label: "Grapple check", ...formulaFrom([part("Grapple", grappleBonus(defender))]) };
+  if (kind === "feint") return { label: "Sense Motive", ...formulaFrom([part("Sense Motive", s.skills?.sen?.total), part("BAB", s.attributes?.bab?.total)]) };
+  const weapon = heldWeapon(defender) || pickManeuverWeapon(defender?.items || []);
+  const grip = maneuverGripModifier(weapon);
+  const parts = [part(weapon ? `${weapon.name} attack` : "Unarmed attack", baseAttackBonus(s, weapon))];
+  if (grip.value) parts.push(part(grip.label, grip.value));
+  return { label: "Defense", ...formulaFrom(parts) };
+}
+
+/** Opposed check: ties go to the higher modifier. */
+export function opposedWins(aTotal, aMod, dTotal, dMod) {
+  return aTotal > dTotal || (aTotal === dTotal && aMod > dMod);
+}
+
+/** Reason a maneuver cannot target this defender, or "". */
+export function maneuverBlocked(kind, attacker, defender) {
+  const a = maneuverTargetInfo(attacker);
+  const d = maneuverTargetInfo(defender);
+  const diff = getSizeIndex(d.targetSize || "med") - getSizeIndex(maneuverSizeKey(a.targetSize || "med", a.targetPowerfulBuild));
+  if (["trip", "bullrush", "overrun"].includes(kind) && diff > 1) return "The target is more than one size larger.";
+  if (kind === "grapple" && diff > 1) return "The target is more than one size larger.";
+  const imm = defender?.system?.attributes?.immunities || {};
+  if (!kind.startsWith("grapple-") && (imm[kind] || (kind === "bullrush" && (imm["bull rush"] || imm["bull-rush"])))) return "The target is immune to this maneuver.";
+  if (kind === "grapple" && defender?.system?.attributes?.traits?.freedomOfMovement) return "Freedom of movement protects the target from grappling.";
+  if (kind === "feint" && feintPenalty(d).impossible) return "A creature without Intelligence cannot be feinted.";
+  if ((kind === "disarm" || kind === "sunder") && !heldWeapon(defender)) return "The target holds no weapon.";
+  return "";
+}
+
+const IMPROVED = { trip: "improvedTrip", disarm: "improvedDisarm", sunder: "improvedSunder", bullrush: "improvedBullRush", grapple: "improvedGrapple", overrun: "improvedOverrun" };
+export function maneuverProvokes(kind, attacker) {
+  return Boolean(IMPROVED[kind]) && !combatFeats(attacker)[IMPROVED[kind]];
+}
+
+/** Hardness and hit points of a held weapon. */
+export function weaponDurability(item) {
+  const s = item?.system || {};
+  const key = catalogKeyFor(item?.name) || String(item?.name || "").toLowerCase();
+  const enh = effectiveItemEnhancement(s);
+  const wood = /club|quarterstaff|staff|bow|sling|sap|nunchaku/.test(key) && !/crossbow/.test(key);
+  const hafted = /axe|spear|glaive|guisarme|halberd|ranseur|lance|scythe|pick|hammer|trident|waraxe|urgrosh/.test(key);
+  let hardness = wood || hafted ? 5 : 10;
+  let hp = nameIsLightWeapon(key) ? 2 : truthy(s.twoHanded) || /great|glaive|guisarme|halberd|ranseur|lance|scythe|falchion|longspear|spear|heavy flail|chain|flail, dire|dire flail/.test(key) ? 10 : 5;
+  if (hafted && hp === 2) hp = 5;
+  if (/adamantine/i.test(`${s.material || ""} ${item?.name || ""}`)) { hardness = 20; hp = Math.floor((hp * 4) / 3); }
+  if (n(s.hardness)) hardness = n(s.hardness);
+  return { hardness: hardness + enh * 2, hp: (n(s.objectHp) || hp) + enh * 10 };
+}
 
 /**
  * Target size and name used by trip, disarm, sunder, and bull rush.
@@ -292,12 +448,31 @@ export function maneuverTargetInfo(targetActor = null, targetToken = null) {
     targetSize: size,
     targetPowerfulBuild: powerfulBuild,
     targetName: targetToken?.name || targetActor?.name || "",
+    targetType: targetActor?.system?.details?.creatureType || "",
+    targetMindless: Boolean(targetActor && isMindless(targetActor)),
+    targetInt: targetActor ? (targetActor.system?.abilities?.int?.effective ?? targetActor.system?.abilities?.int?.value ?? null) : null,
   };
+}
+
+/** Compendium monsters keep Int 10 on the sheet when the stat block prints "Int -". */
+const mindlessCache = new Map();
+function isMindless(actor) {
+  const s = actor.system || {};
+  if (s.attributes?.traits?.mindless || s.abilities?.int?.none === true) return true;
+  if (actor.type !== "npc" || n(s.abilities?.int?.value) !== 10) return false;
+  const bio = String(s.details?.biography || "");
+  if (!bio.includes("Int")) return false;
+  if (mindlessCache.has(bio)) return mindlessCache.get(bio);
+  if (mindlessCache.size > 300) mindlessCache.clear();
+  const all = [...bio.replace(/<[^>]+>/g, " ").matchAll(/\bInt\s+(\d+|[-—–]+)/g)];
+  const out = all.length > 0 && !/\d/.test(all.at(-1)[1]);
+  mindlessCache.set(bio, out);
+  return out;
 }
 
 export function maneuverTitle(kind) {
   if (kind === "bullrush") return "Bull rush";
-  const row = MANEUVER_ACTIONS.find((entry) => entry.kind === kind);
+  const row = [...MANEUVER_ACTIONS, ...GRAPPLE_ACTIONS].find((entry) => entry.kind === kind);
   return row?.label || String(kind || "Maneuver");
 }
 
@@ -309,6 +484,10 @@ export function maneuverTitle(kind) {
  */
 export async function postManeuverChat(kind, actor, options = {}) {
   const targetActor = options.targetActor ?? options.targetToken?.actor ?? null;
+  if ((targetActor && targetActor !== actor) || kind.startsWith("grapple-")) {
+    const { resolveManeuver } = await import("../utils/combat-maneuver-actions.mjs");
+    return resolveManeuver(kind, actor, targetActor, options);
+  }
   const built = buildManeuverRoll(kind, actor, maneuverTargetInfo(targetActor, options.targetToken ?? null));
   const ChatMessageDoc = globalThis.foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
   const speaker = ChatMessageDoc.getSpeaker({

@@ -6,15 +6,8 @@
 
 import { GmToolsApp } from "../apps/gm-tools-app.mjs";
 import { PartyHudApp, PartyWindow } from "../apps/party-hud.mjs";
-import { recoverableAmmo, isAmmoItem } from "../helpers/ammo-recovery.mjs";
-import {
-  movementIgnoresAoo,
-  sameToken,
-  threatenedByTokens,
-  tokenPose,
-  tokensLeavingThreat,
-} from "../helpers/aoo-provoke.mjs";
-import { auraAppliesTo, normalizeAura, tokenInAura } from "../helpers/aura-rules.mjs";
+import { ammoExpendedAfter, recoverableAmmo, isAmmoItem } from "../helpers/ammo-recovery.mjs";
+import { movementIgnoresAoo } from "../helpers/aoo-provoke.mjs";
 import {
   canPlaceInContainer,
   containerContents,
@@ -32,10 +25,6 @@ import { registerChatCardActionHooks } from "./chat-card-actions.mjs";
 
 const FLAG_SCOPE = "cts-dnd-35";
 
-function escapeHtml(value) {
-  return foundry.utils.escapeHTML(String(value ?? ""));
-}
-
 function userAnswersForAoo(token) {
   const actor = token?.actor;
   if (!game.user) return false;
@@ -45,22 +34,6 @@ function userAnswersForAoo(token) {
   ));
   if (game.user.isGM) return !playerOwnerActive;
   return Boolean(actor.testUserPermission?.(game.user, "OWNER"));
-}
-
-async function confirmAoo(moverName, threatenerNames) {
-  const content = `<p>${escapeHtml(moverName)} left a threatened square. ${escapeHtml(threatenerNames)} may make an attack of opportunity.</p>`;
-  const DialogV2 = foundry?.applications?.api?.DialogV2;
-  if (typeof DialogV2?.confirm === "function") {
-    return Boolean(await DialogV2.confirm({
-      window: { title: "Attack of opportunity" },
-      content,
-      rejectClose: false,
-    }));
-  }
-  return Boolean(await Dialog.confirm({
-    title: "Attack of opportunity",
-    content,
-  }));
 }
 
 async function applyDetectionToActorTokens(actor) {
@@ -86,6 +59,10 @@ async function syncSharedVision() {
 }
 
 async function handleConsumableUse(item) {
+  if (item?.actor) {
+    const { handleGearUse } = await import("../utils/gear-use.mjs");
+    if (await handleGearUse(item, item.actor)) return;
+  }
   if (!item || item.type !== "consumable") return;
   if (itemUsesCharges(item)) {
     const spent = spendCharge(item.system, 1);
@@ -101,7 +78,7 @@ async function handleConsumableUse(item) {
 }
 
 async function recoverAmmoAfterCombat() {
-  if (!game.user?.isGM) return;
+  if (!game.user?.isGM || (game.users?.activeGM && game.users.activeGM.id !== game.user.id)) return;
   for (const actor of game.actors ?? []) {
     for (const item of actor.items ?? []) {
       if (!isAmmoItem(item) && !(item.type === "weapon" && item.system?.consumeAmmo)) continue;
@@ -133,47 +110,14 @@ async function promptAooForMove(tokenDoc, movement, operation) {
   };
   if (origin.x === destination.x && origin.y === destination.y) return;
 
-  const gridSize = canvas.grid?.size || 100;
-  const gridDistanceFt = Number(canvas.scene?.grid?.distance) || 5;
-  const others = (canvas.tokens?.placeables ?? []).filter((token) => !sameToken(token, tokenDoc));
-  const before = threatenedByTokens(tokenPose(tokenDoc, origin), others, null, { gridSize, gridDistanceFt });
-  const after = threatenedByTokens(tokenPose(tokenDoc, destination), others, null, { gridSize, gridDistanceFt });
-  const leavers = tokensLeavingThreat(before, after).filter((token) => !sameToken(token, tokenDoc));
-  if (!leavers.length) return;
-
-  const mine = leavers.filter((token) => userAnswersForAoo(token));
-  if (!mine.length) return;
-
-  const names = mine.map((token) => token.name).join(", ");
-  const go = await confirmAoo(tokenDoc.name, names);
-  if (!go) return;
-  for (const token of mine) {
-    const weapon = token.actor?.items?.find((item) => item.type === "weapon" && item.system?.equipped !== false);
-    if (weapon) await weapon.roll();
-    else ui.notifications?.warn(`${token.name} has no equipped weapon for the attack of opportunity.`);
-  }
+  if (movement?.method === "undo" || movement?.autoRotate) return;
+  const { handleAooMove } = await import("../utils/combat-aoo.mjs");
+  await handleAooMove(tokenDoc, movement, origin, destination, userAnswersForAoo);
 }
 
 async function applyAuras() {
-  const tokens = canvas.tokens?.placeables ?? [];
-  for (const source of tokens) {
-    const auras = source.actor?.items?.filter((item) => item.type === "aura") ?? [];
-    for (const auraItem of auras) {
-      const aura = normalizeAura(auraItem.system);
-      if (!aura.active) continue;
-      for (const target of tokens) {
-        if (!tokenInAura(source, target, aura.radiusFt, canvas.scene?.grid?.distance || 5)) continue;
-        if (!auraAppliesTo({
-          sourceDisposition: source.document?.disposition,
-          targetDisposition: target.document?.disposition,
-          affects: aura.affects,
-        })) continue;
-        if (aura.saveAbility && aura.saveDc != null && target.actor?.isOwner) {
-          /* Save buttons live on the aura chat card when the GM posts it. */
-        }
-      }
-    }
-  }
+  const { scheduleAuras } = await import("../utils/world-auras.mjs");
+  scheduleAuras();
 }
 
 function injectItemExtras(app, html) {
@@ -185,25 +129,16 @@ function injectItemExtras(app, html) {
   if (!["weapon", "armor", "equipment", "consumable", "buff", "feat", "feature"].includes(item.type)) return;
   const identified = isItemIdentified(item, { gmSeesAll: true, isGM: game.user?.isGM });
   const charges = item.system?.charges ?? { value: 0, max: 0 };
-  const changes = Array.isArray(item.system?.changes) ? item.system.changes : [];
   const wrap = document.createElement("div");
   wrap.className = "cts-item-gear-extras";
   wrap.innerHTML = `
-    <h4>Identification, charges, container, and changes</h4>
+    <h4>Identification, charges, and container</h4>
     <div class="flexrow" style="gap:8px;flex-wrap:wrap;">
       <label><input type="checkbox" name="system.identified" ${identified ? "checked" : ""} /> Identified</label>
       <label>Charges <input type="number" name="system.charges.value" value="${charges.value ?? 0}" min="0" /></label>
       <label>Max <input type="number" name="system.charges.max" value="${charges.max ?? 0}" min="0" /></label>
       <label><input type="checkbox" name="system.container" ${item.system?.container ? "checked" : ""} /> Container</label>
       <label>Capacity (lb) <input type="number" name="system.containerCapacity" value="${item.system?.containerCapacity ?? 0}" min="0" /></label>
-    </div>
-    <p class="notes">Changes use formulas such as +2 or floor(@level/2).</p>
-    <div class="cts-item-changes">
-      ${(changes.length ? changes : [{ key: "ac", formula: "" }]).map((change, index) => `
-        <div class="flexrow" style="gap:6px;">
-          <input type="text" name="system.changes.${index}.key" value="${change.key || "ac"}" placeholder="ac" />
-          <input type="text" name="system.changes.${index}.formula" value="${change.formula || ""}" placeholder="+1" />
-        </div>`).join("")}
     </div>
   `;
   details.appendChild(wrap);
@@ -371,14 +306,12 @@ export function registerMissingFeatureHooks() {
     }
   });
 
-  Hooks.on("updateItem", async (item, changed) => {
+  // preUpdateItem still holds the old quantity.
+  Hooks.on("preUpdateItem", (item, changed) => {
+    if (!game.combat?.started || !item.actor) return;
     if (foundry.utils.hasProperty(changed, "system.quantity") && (isAmmoItem(item) || item.system?.consumeAmmo)) {
-      const before = Math.floor(Number(item.system?.quantity) || 0);
-      const after = Math.floor(Number(foundry.utils.getProperty(changed, "system.quantity")) || 0);
-      if (after < before) {
-        const expended = Math.max(0, Math.floor(Number(item.getFlag(FLAG_SCOPE, "ammoExpended")) || 0)) + (before - after);
-        await item.setFlag(FLAG_SCOPE, "ammoExpended", expended);
-      }
+      const expended = ammoExpendedAfter(item.system?.quantity, foundry.utils.getProperty(changed, "system.quantity"), item.getFlag(FLAG_SCOPE, "ammoExpended"));
+      if (expended != null) foundry.utils.setProperty(changed, `flags.${FLAG_SCOPE}.ammoExpended`, expended);
     }
   });
 

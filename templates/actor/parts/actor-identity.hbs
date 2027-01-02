@@ -76,7 +76,7 @@
       <h4>Body slots over the cap</h4>
       <ul>
         {{#each system.attributes.slots.overflow}}
-        <li>{{slot}}: {{count}} equipped, cap {{cap}}</li>
+        <li>{{slot}}: {{count}} equipped, cap {{cap}}{{#if items}} ({{items}}){{/if}}</li>
         {{/each}}
       </ul>
       {{/if}}

@@ -18,6 +18,9 @@ import {
   templateSpecialAbilityChoices,
   templateSpellLikeAbilities,
 } from "../helpers/creature-templates.mjs";
+import { pseudonaturalTier, slasForHd, templateKey } from "../helpers/monster-templates.mjs";
+import { slaFields, slaNameVariants, slaNote, usesFor, usesFromText } from "../helpers/monster-sla.mjs";
+import { spellData } from "./rules-actions.mjs";
 import { xpRequiredForCurve } from "../helpers/house-rules.mjs";
 import { getHouseRules } from "./house-rules.mjs";
 import { getActorEffectiveCharacterLevel, templateLevelAdjustmentDelta } from "./class-xp.mjs";
@@ -65,6 +68,14 @@ export async function applyTemplateToActor(actor, templateItem, { rename = true,
     await raiseCharacterXpToEclFloor(actor, templateItem);
     await grantTemplateSpellLikeAbilities(actor, templateItem);
     await grantTemplateSpecialAbilities(actor, templateItem);
+    if (templateKey(templateItem) === "pseudonatural") {
+      const count = pseudonaturalTier(actorHitDice(actor)).tentacles;
+      await actor.createEmbeddedDocuments("Item", [{
+        name: "Tentacle Rake", type: "weapon", img: "icons/svg/combat.svg",
+        system: { description: "Extra tentacle rake attacks at the creature's best attack bonus.", quantity: count, equipped: true, proficient: true, weaponType: "natural", weaponSubtype: "melee", natural: true, damageFormula: "2d8", damageType: "slashing", damage: { parts: [["2d8", "slashing"]] }, rules: { monsters: { count, best: true } } },
+        flags: { "cts-dnd-35": { templateSource: templateItem.id, templateName: templateItem.name } },
+      }]);
+    }
     if (/half[-\s]?dragon/i.test(String(templateItem.name || ""))) {
       const { grantHalfDragonBreath } = await import("./breath-weapon-sync.mjs");
       await grantHalfDragonBreath(actor, templateItem);
@@ -282,9 +293,22 @@ export async function promptTemplateAbilityChoices(templateItem, { hd = 1, picks
   });
 }
 
-function spellLikeItemData(entry, templateItem) {
+function spellLikeItemData(entry, templateItem, base = null) {
   const name = String(entry.name || "").trim();
-  return {
+  const listed = entry.uses && typeof entry.uses === "object" ? entry.uses : null;
+  const uses = entry.atWill ? usesFor(0)
+    : listed ? usesFor(Number(listed.max) || 0, listed.per || "day")
+    : entry.perDay != null ? usesFor(Number(entry.perDay) || 0)
+    : usesFromText(`${entry.frequency || ""} ${entry.perDay || ""} ${typeof entry.uses === "string" ? entry.uses : ""} ${entry.description || ""}`) || usesFor(1);
+  const casterLevel = Math.max(0, Math.floor(Number(entry.casterLevel) || 0));
+  const spellLevel = Math.max(0, Math.floor(Number(entry.spellLevel) || Number(base?.system?.spellLevel) || 0));
+  const sla = { uses, casterLevel, dc: Number(entry.dc) || 0, note: entry.note || "", psi: Boolean(entry.psi), clFromHd: !casterLevel };
+  const listedSave = String(entry.save || "none");
+  const save = listedSave === "none" && base?.system?.save?.ability && !entry.minHd
+    ? { ...base.system.save }
+    : { ability: listedSave, half: entry.half === true || (listedSave !== "none" && base?.system?.save?.half === true) };
+  const fields = slaFields(sla, { level: spellLevel, save });
+  const data = {
     name,
     type: "spell",
     img: "icons/svg/book.svg",
@@ -309,6 +333,23 @@ function spellLikeItemData(entry, templateItem) {
       },
     },
   };
+  const own = data.system;
+  const found = base?.system ? foundry.utils.deepClone(base.system) : {};
+  delete found.derived;
+  const text = own.description || slaNote(sla);
+  data.system = {
+    ...found,
+    ...own,
+    ...fields,
+    description: found.description ? `${text}${found.description}` : text,
+    spellLevel,
+    school: own.school || found.school || "",
+    range: own.range.value ? own.range : found.range || own.range,
+    castingTime: entry.castingTime || found.castingTime || own.castingTime,
+    spellResistance: entry.spellResistance ?? found.spellResistance === true,
+  };
+  if (base?.img) data.img = base.img;
+  return data;
 }
 
 /**
@@ -319,16 +360,25 @@ function spellLikeItemData(entry, templateItem) {
 export async function grantTemplateSpellLikeAbilities(actor, templateItem) {
   if (!actor || !templateItem) return [];
   return withTemplateGrantLock(actor, async () => {
-    const entries = templateSpellLikeEntries(templateItem);
+    const entries = slasForHd(templateSpellLikeEntries(templateItem), actorHitDice(actor), actor.system?.abilities, templateKey(templateItem));
     if (!entries.length) return [];
     const owned = new Set(
       [...(actor.items ?? [])]
         .filter((item) => item.type === "spell")
         .map((item) => String(item.name || "").trim().toLowerCase()),
     );
-    const create = entries
-      .filter((entry) => !owned.has(String(entry.name || "").trim().toLowerCase()))
-      .map((entry) => spellLikeItemData(entry, templateItem));
+    const missing = entries.filter((entry) => !owned.has(String(entry.name || "").trim().toLowerCase()));
+    const create = [];
+    for (const entry of missing) {
+      let base = null;
+      if (entry.minHd) {
+        try {
+          base = await spellData(slaNameVariants(String(entry.name).replace(/\s*\([^)]*\)/, "")), entry.psi ? "cts-dnd-35.srd-powers" : "cts-dnd-35.srd-spells");
+        } catch { base = null; }
+        if (base && base.type !== "spell" && !entry.psi) base = null;
+      }
+      create.push(spellLikeItemData(entry, templateItem, base));
+    }
     if (!create.length) return [];
     return actor.createEmbeddedDocuments("Item", create);
   });
@@ -485,7 +535,7 @@ export async function repairAppliedTemplateAbilityChoices(actor, { promptChoices
 
 async function removeTemplateSpellLikeAbilities(actor, templateItem) {
   const ids = [...(actor.items ?? [])]
-    .filter((item) => item.type === "spell" && item.flags?.["cts-dnd-35"]?.templateSource === templateItem.id)
+    .filter((item) => (item.type === "spell" || item.type === "weapon") && item.flags?.["cts-dnd-35"]?.templateSource === templateItem.id)
     .map((item) => item.id);
   if (ids.length) await actor.deleteEmbeddedDocuments("Item", ids);
 }

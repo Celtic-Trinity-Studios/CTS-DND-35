@@ -20,7 +20,9 @@ import { isDomainItem, resolveDomainData } from "../helpers/domains.mjs";
 import { BONUS_TYPE_LABELS } from "../helpers/house-rules.mjs";
 import { SERVICE_EFFECT_TYPES, isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
 import { sheetLightSourceData } from "../helpers/light-sources.mjs";
-import { CHANGE_TARGETS, normalizeItemChanges } from "../helpers/item-changes.mjs";
+import { changeList } from "../helpers/item-changes.mjs";
+import { BODY_SLOTS, effectiveSlot } from "../helpers/gear-effects.mjs";
+import { changesFromRows } from "../helpers/gear-edit.mjs";
 import { isItemIdentified } from "../helpers/item-identify.mjs";
 import { containerCapacityLb, isContainerItem } from "../helpers/containers.mjs";
 import { canonicalWeaponSize, sameWeaponSize, weaponDamageFormula } from "../helpers/item-wizard-data.mjs";
@@ -126,9 +128,10 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     context.config = CTSDND35;
     if (["weapon", "armor", "equipment", "consumable"].includes(this.item.type)) {
       context.identifiedChecked = isItemIdentified(this.item);
-      const changes = normalizeItemChanges(this.item.system?.changes);
-      context.itemChanges = changes.length ? changes : [{ key: "ac", formula: "" }];
-      context.changeTargets = CHANGE_TARGETS;
+      const slot = effectiveSlot(this.item) || "slotless";
+      context.gearSlots = (BODY_SLOTS.includes(slot) ? BODY_SLOTS : [...BODY_SLOTS, slot]).map((k) => ({ key: k, label: k === "slotless" ? "None" : k[0].toUpperCase() + k.slice(1), selected: k === slot }));
+      const et = String(this.item.system?.equipmentType || "");
+      context.gearOtherType = ["", "service", "wondrous", "ring", "rod", "staff", "treasure"].includes(et) ? "" : et;
       context.showContainerFields = this.item.type === "equipment";
       context.containerChecked = isContainerItem(this.item);
       const storedCap = Number(this.item.system?.containerCapacity);
@@ -299,7 +302,11 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       if (enhancement > 0) push(`+${enhancement}`, "is-magic");
     } else if (type === "equipment") {
       push(sys.equipmentType || "Standard");
-      if (sys.slot) push(sys.slot);
+      const slot = effectiveSlot(this.item);
+      if (slot && slot !== "slotless") push(slot);
+    } else if (type === "enhancement") {
+      push(sys.slot);
+      if (Number(sys.bonus) > 0) push(`+${sys.bonus} bonus`, "is-magic");
     } else if (type === "consumable") {
       push(sys.consumableType || "consumable");
     } else if (type === "spell") {
@@ -410,6 +417,25 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       }
       if (this.item.type === "equipment") this._assignSubmittedCheckbox(formData, "system.container");
       if (this.item.type === "armor") this._assignSubmittedCheckbox(formData, "system.barding");
+    }
+    const changeKeys = Object.keys(formData).filter((k) => k.startsWith("system.changes."));
+    if (changeKeys.length) {
+      const rows = foundry.utils.expandObject(Object.fromEntries(changeKeys.map((k) => [k, formData[k]]))).system.changes;
+      for (const k of changeKeys) delete formData[k];
+      formData["system.changes"] = changesFromRows(changeList(rows));
+    }
+    if (this.item.type === "equipment" && "system.slot" in formData) {
+      const slot = String(formData["system.slot"] || "slotless");
+      if (slot === (effectiveSlot(this.item) || "slotless")) delete formData["system.slot"];
+      else formData["system.slotFixed"] = true;
+    }
+    if (this.item.type === "armor") {
+      // Legacy copies of these fields would otherwise override a value cleared to 0.
+      for (const [key, legacy] of [["checkPenalty", "acp"], ["arcaneSpellFailure", "spellFailure"]]) {
+        const next = formData[`system.${key}`];
+        const cur = this.item.system[key];
+        if (next != null && cur != null && this.item.system[legacy] != null && Number(next) !== Number(cur)) formData[`system.${legacy}`] = next;
+      }
     }
     if (this.item.type === "weapon" && foundry.utils.hasProperty(formData, "system.weaponSize")) {
       const nextSize = String(foundry.utils.getProperty(formData, "system.weaponSize") ?? "");

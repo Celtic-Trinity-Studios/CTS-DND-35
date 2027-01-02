@@ -6,6 +6,7 @@
 
 import { sneakDiceForClasses } from "./open-rules.mjs";
 import { critImmuneType } from "./phb-rest.mjs";
+import { canBeFlanked, concealmentAgainst, deniedDexAgainst, isIncorporeal } from "./combat-traits.mjs";
 
 export const SNEAK_RANGE_FT = 30;
 export const BLIND_SPOT_RANGE_SQUARES = 6;
@@ -120,24 +121,29 @@ export function blindSpotSquares(token, opts = {}) {
 }
 
 export function sneakDiceForActor(actor) {
+  const prepared = actor?.system?.attributes?.sneakDice;
+  if (Number.isFinite(prepared)) return prepared;
   const items = actor?.items ? [...actor.items] : [];
   return sneakDiceForClasses(items);
 }
 
-export function targetDeniedDex(targetSystem = {}) {
-  const attrs = targetSystem.attributes || {};
-  const ac = attrs.ac || {};
-  if (truthy(attrs.combat?.flatFooted)) return true;
-  if (ac.dexMode === "loseBonus" || ac.dexMode === "helpless") return true;
+export function targetDeniedDex(targetSystem = {}, attacker = null, opts = {}) {
+  const sys = targetSystem?.system ?? targetSystem ?? {};
+  if (deniedDexAgainst(targetSystem, attacker, opts)) return true;
+  targetSystem = sys;
   const conditions = targetSystem.details?.status?.conditions || {};
   return DENIED_DEX_CONDITIONS.some((key) => truthy(conditions[key]));
 }
 
 export function targetImmuneToSneak(targetSystem = {}) {
+  if (targetSystem.attributes?.subsystems?.loseImmunity?.includes("sneak")) return false;
   const creatureType = String(targetSystem.details?.creatureType || targetSystem.traits?.type || "");
   if (critImmuneType(creatureType)) return true;
   if (/\b(plant|incorporeal)\b/i.test(creatureType)) return true;
   if (truthy(targetSystem.attributes?.critImmune)) return true;
+  const imm = targetSystem.attributes?.immunities || {};
+  if (imm.sneak || imm.critical) return true;
+  if (isIncorporeal(targetSystem)) return true;
   const conditions = targetSystem.details?.status?.conditions || {};
   if (truthy(conditions.incorporeal)) return true;
   return false;
@@ -163,10 +169,15 @@ export function sneakAttackEligibility({
   isRanged = false,
   acMode = "auto",
   gridSize = 100,
+  concealment = null,
 } = {}) {
   const sneakDice = sneakDiceForActor(attacker);
-  const deniedDex = Boolean(target && (targetDeniedDex(target.system || target) || acMode === "flatFooted"));
+  const deniedDex = Boolean(target && (targetDeniedDex(target, attacker, { isRanged, distanceFt }) || acMode === "flatFooted"));
   const immune = Boolean(target && targetImmuneToSneak(target.system || target));
+  const unflankable = Boolean(flanking && target && !canBeFlanked(target, attacker));
+  if (unflankable) flanking = false;
+  const hidden = target ? Math.max(concealmentAgainst(target, attacker, distanceFt), Number(concealment) || 0, Number(attacker?.system?.attributes?.missChance) || 0) : 0;
+  const fortification = Math.max(0, Math.min(100, Math.floor(Number((target?.system || target)?.attributes?.fortification) || 0)));
   const inBlindSpot = Boolean(
     attackerToken &&
       targetToken &&
@@ -190,10 +201,17 @@ export function sneakAttackEligibility({
   if (rangedTooFar) {
     return { eligible: false, reason: "Ranged sneak attack needs 30 ft or closer", deniedDex, inBlindSpot, flanking: Boolean(flanking), immune, outOfRange: true, sneakDice };
   }
+  if (hidden > 0) {
+    return { eligible: false, reason: "Concealment blocks sneak attack", deniedDex, inBlindSpot, flanking: Boolean(flanking), immune, outOfRange: false, sneakDice, concealed: true };
+  }
+  if (fortification >= 100) {
+    return { eligible: false, reason: "Fortification blocks sneak attack", deniedDex, inBlindSpot, flanking: Boolean(flanking), immune, outOfRange: false, sneakDice, fortification };
+  }
   if (deniedDex || flanking || inBlindSpot) {
     return {
       eligible: true,
-      reason: reasons.join(", "),
+      reason: reasons.join(", ") + (fortification ? `; fortification ${fortification}%` : ""),
+      fortification,
       deniedDex,
       inBlindSpot,
       flanking: Boolean(flanking),
@@ -204,7 +222,7 @@ export function sneakAttackEligibility({
   }
   return {
     eligible: false,
-    reason: "Need blind spot, flanking, or denied Dex",
+    reason: unflankable ? ((target?.system || target)?.attributes?.immunities?.flanking ? "Target cannot be flanked" : "Improved uncanny dodge prevents flanking") : "Need blind spot, flanking, or denied Dex",
     deniedDex,
     inBlindSpot,
     flanking: Boolean(flanking),

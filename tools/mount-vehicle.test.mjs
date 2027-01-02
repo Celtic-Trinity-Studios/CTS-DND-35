@@ -25,9 +25,9 @@ assert.equal(quad.heavyMax, Math.floor(biped.heavyMax * 1.5));
 
 assert.equal(isContainerItem({ type: "equipment", name: "Saddlebags", system: {} }), true);
 
-assert.equal(mountedArcheryPenalty("moved", false), -4);
+assert.equal(mountedArcheryPenalty("double", false), -4);
 assert.equal(mountedArcheryPenalty("run", false), -8);
-assert.equal(mountedArcheryPenalty("moved", true), -2);
+assert.equal(mountedArcheryPenalty("double", true), -2);
 assert.equal(mountedArcheryPenalty("run", true), -4);
 assert.equal(mountedArcheryPenalty("still", false), 0);
 

@@ -14,9 +14,15 @@ export function buildChatCardFlags({
   actorUuid = "",
   itemUuid = "",
   targetUuids = [],
+  nonlethal = false,
+  damageType = "",
+  followUp = null,
 } = {}) {
   return {
     kind,
+    nonlethal: Boolean(nonlethal),
+    damageType: String(damageType || ""),
+    ...(followUp ? { followUp } : {}),
     damage: Math.max(0, Math.floor(Number(damage) || 0)),
     critDamage: Math.max(0, Math.floor(Number(critDamage) || 0)),
     heal: Math.max(0, Math.floor(Number(heal) || 0)),
@@ -33,11 +39,12 @@ export function buildChatCardFlags({
 export function chatCardButtonsHtml(flags) {
   const data = buildChatCardFlags(flags);
   const buttons = [];
+  const extra = `${data.nonlethal ? ' data-nonlethal="true"' : ""}${data.damageType ? ` data-damage-type="${data.damageType.replace(/[<>"&]/g, "")}"` : ""}`;
   if (data.damage > 0) {
-    buttons.push(`<button type="button" class="cts-chat-btn" data-cts-chat="damage" data-amount="${data.damage}">Apply ${data.damage} damage</button>`);
+    buttons.push(`<button type="button" class="cts-chat-btn" data-cts-chat="damage" data-amount="${data.damage}"${extra}>Apply ${data.damage} ${data.nonlethal ? "nonlethal " : ""}damage</button>`);
   }
   if (data.critDamage > 0 && data.critDamage !== data.damage) {
-    buttons.push(`<button type="button" class="cts-chat-btn" data-cts-chat="damage" data-amount="${data.critDamage}">Apply ${data.critDamage} critical</button>`);
+    buttons.push(`<button type="button" class="cts-chat-btn" data-cts-chat="damage" data-amount="${data.critDamage}"${extra}>Apply ${data.critDamage} critical${data.nonlethal ? " nonlethal" : ""}</button>`);
   }
   if (data.heal > 0) {
     buttons.push(`<button type="button" class="cts-chat-btn" data-cts-chat="heal" data-amount="${data.heal}">Apply ${data.heal} healing</button>`);
@@ -60,6 +67,7 @@ export function parseDamageFromChatHtml(html) {
   return {
     damage: normal ? Math.floor(Number(normal[1]) || 0) : 0,
     critDamage: crit ? Math.floor(Number(crit[1]) || 0) : 0,
+    nonlethal: /Damage[^<]*\bnonlethal[^<]*<strong>/i.test(text),
   };
 }
 

@@ -1,4 +1,6 @@
 import { CTSDND35 } from "./config.mjs";
+import { baseCasterLevel, buildCastingPlan, castingAbility, classCastingProfile, preparationFromText } from "./progression-casting.mjs";
+import * as prereq from "./progression-prereqs.mjs";
 import { hydrateSpecialClassSystem } from "./special-classes.mjs";
 import { characterSkillCatalog } from "./imported-skills.mjs";
 import { getSizeIndex } from "./size-rules.mjs";
@@ -950,7 +952,7 @@ function checkExtraVariableClause(clause, { actor, actorFeatures, knownFeatNames
     const map = { fort: "fort", fortitude: "fort", ref: "ref", reflex: "ref", will: "will" };
     const key = map[saveMatch[1].toLowerCase()];
     const need = Number(saveMatch[2]) || 0;
-    const have = Number(saves?.[key]?.base) || 0;
+    const have = Number(saves?.[key]?.baseUsed ?? saves?.[key]?.base) || 0;
     return { matched: true, ok: have >= need, reason: have >= need ? "" : `Base ${key.toUpperCase()} save +${need} required` };
   }
 
@@ -1544,6 +1546,8 @@ function inferSpellcastingType(text) {
 }
 
 function inferSpellPreparation(text) {
+  const named = preparationFromText(text);
+  if (named) return named;
   if (/without preparing|like a sorcerer|spontaneous/i.test(text)) return "spontaneous";
   if (/\bprepares?\b[\s\S]{0,40}\bspells?\b|\bmust prepare\b/i.test(text)) return "prepared";
   return "";
@@ -1689,6 +1693,8 @@ export function getSpellcastingProgression(classSystem, className, classLevel, a
   const spellcasting = classSystem?.spellcasting || {};
   const type = String(spellcasting.type || "none").toLowerCase();
   if (!type || type === "none" || type === "incarnum") return null;
+  const profile = classCastingProfile({ name: className, system: classSystem });
+  if (!profile.ownCaster) return null;
 
   const key = slugify(className) || "class";
   const level = Math.max(0, Number(classLevel) || 0);
@@ -1697,16 +1703,17 @@ export function getSpellcastingProgression(classSystem, className, classLevel, a
   const progression = typeof progressionRaw === "string" ? (() => {
     try { return JSON.parse(progressionRaw); } catch { return {}; }
   })() : progressionRaw;
-  const levelRow = progression?.[level] || progression?.[String(level)] || {};
+  const levelRow = progression?.[level] || progression?.[String(level)]
+    || (profile.lastLevel && level > profile.lastLevel ? progression[profile.lastLevel] : null) || {};
 
   return {
     key,
     data: {
       className,
       type,
-      ability: spellcasting.ability || existing.ability || "",
+      ability: castingAbility(spellcasting.ability) ? spellcasting.ability : profile.ability || existing.ability || spellcasting.ability || "",
       classLevel: level,
-      casterLevel: level,
+      casterLevel: baseCasterLevel(profile, level),
       spellsPerDay: levelRow.spellsPerDay || levelRow.perDay || existing.spellsPerDay || {},
       spellsKnown: levelRow.spellsKnown || levelRow.known || existing.spellsKnown || {}
     }
@@ -1720,55 +1727,118 @@ export function normalizeClassRequirements(requirements) {
   return { req_special: text };
 }
 
+/** One context per synchronous burst of availability checks on the same actor. */
+let prereqMemo = null;
+function prereqContextFor(actor, knownFeatNames) {
+  const items = actor?.items ? Array.from(actor.items) : [];
+  const sig = `${[...(knownFeatNames || [])].join("|")}#${items.length}#${items.map((i) => (i?.type === "class" ? `${i.name}${i.system?.level}` : "")).join("")}`;
+  if (prereqMemo && prereqMemo.actor === actor && prereqMemo.sig === sig && prereqMemo.rows === actor?.system?.spellcasting?.classes) return prereqMemo.ctx;
+  const ctx = prereq.prereqContext(actor, knownFeatNames);
+  prereqMemo = { actor, sig, ctx, rows: actor?.system?.spellcasting?.classes };
+  queueMicrotask(() => { prereqMemo = null; });
+  return ctx;
+}
+
+function skillFamilyRanks(actorSkills, family) {
+  const out = [];
+  for (const [key, skill] of Object.entries(actorSkills || {})) {
+    const label = actorSkillLabel(key, skill).toLowerCase();
+    const parent = String(key).split("--")[0];
+    const parentLabel = String(CTSDND35.skills[skill?.parent || parent]?.label || "").toLowerCase();
+    if (label.startsWith(family) || parentLabel.startsWith(family)) out.push(Number(skill?.ranks) || 0);
+  }
+  return out;
+}
+
+/** Race check shared by class availability and the wizard's race list. */
+export function classRaceRequirementMet(reqRace, actorRace, identity = {}) {
+  const text = cleanPrereqClause(reqRace);
+  if (!text || text.toLowerCase() === "none") return { ok: true, warning: "" };
+  const races = text.split(/\s+or\s+|,/i).map((r) => r.replace(/^or\s+/i, "").trim().toLowerCase()).filter(Boolean);
+  const race = String(actorRace || "").toLowerCase();
+  const generic = prereq.checkRace(text, { race, type: identity.creatureType || racialCreatureIdentity(race)?.creatureType || "", subtype: identity.creatureSubtype || "" });
+  if (generic?.status === "verify" && races.some((r) => raceRequirementMatches(race, r))) return { ok: true, warning: "" };
+  if (generic) return { ok: generic.status !== "fail", warning: generic.status === "verify" ? generic.reason : "" };
+  return { ok: !races.length || races.some((r) => raceRequirementMatches(race, r)), warning: "" };
+}
+
 export function evaluateClassAvailability({ requirements = {}, actor = {}, knownFeatNames = new Set(), skillCatalog = {}, ignoreAlignmentRestrictions = false, totalLevel, source = "", classType = "" }) {
   requirements = normalizeClassRequirements(requirements);
   const reasons = [];
   const warnings = [];
+  const record = (res) => {
+    if (!res) return false;
+    if (res.status === "fail" && !reasons.includes(res.reason)) reasons.push(res.reason);
+    if (res.status === "verify" && !warnings.includes(res.reason)) warnings.push(res.reason);
+    return true;
+  };
   if (totalLevel !== undefined && isEpicClass({ requirements, source, classType }) && !isEpicLevelUnlocked(totalLevel)) {
     reasons.push(`Combined level ${EPIC_MIN_COMBINED_LEVEL}+ required (Epic class)`);
   }
-  const race = String(actor?.system?.details?.race || "").toLowerCase();
-  const bab = Number(actor?.system?.attributes?.bab?.total) || 0;
-  const alignment = String(actor?.system?.details?.alignment || "").toLowerCase();
+  const details = actor?.system?.details || {};
+  const race = String(details.race || "").toLowerCase();
+  const babInfo = actor?.system?.attributes?.bab || {};
+  const bab = (Number(babInfo.total) || 0) + (Number(babInfo.epic) || 0);
+  const alignment = String(details.alignment || "").toLowerCase();
   const actorSkills = actor?.system?.skills || {};
   const skillLabelMap = buildSkillLabelMap(skillCatalog);
-  const actorFeatures = new Set((actor?.items || []).map((i) => String(i.name || "").toLowerCase()));
-  const spellClasses = Object.values(actor?.system?.spellcasting?.classes || {});
+  const actorFeatures = new Set(Array.from(actor?.items || []).map((i) => String(i.name || "").toLowerCase()));
   const actorClassLevels = getActorClassLevels(actor);
+  const actorRegion = String(details.region || "");
+  let ctxMemo = null;
+  const ctx = () => (ctxMemo ??= prereqContextFor(actor, knownFeatNames));
+  const spellClasses = () => prereq.casterRows(ctx());
+  const ranksOf = (name) => {
+    const clean = String(name).trim().replace(/^(?:and|or)\s+/i, "");
+    const direct = getActorSkillRanks(actorSkills, skillLabelMap, clean, actorRegion);
+    const family = clean.toLowerCase().match(/^(craft|perform|profession|knowledge)\b/)?.[1];
+    if (!family) return direct;
+    if (clean.toLowerCase() === family) return Math.max(direct, 0, ...skillFamilyRanks(actorSkills, family));
+    if (direct > 0 || family === "knowledge") return direct;
+    // Ranks kept on the generic parent skill count toward a named specialty.
+    return Math.max(0, ...Object.entries(actorSkills).filter(([k, s]) => actorSkillLabel(k, s).toLowerCase() === family).map(([, s]) => Number(s?.ranks) || 0));
+  };
 
   const reqBab = Number(String(requirements.req_base_attack_bonus || "").match(/\d+/)?.[0]) || 0;
   if (reqBab > 0 && bab < reqBab) reasons.push(`BAB +${reqBab} required`);
 
-  const reqRace = cleanPrereqClause(requirements.req_race);
-  if (reqRace && reqRace.toLowerCase() !== "none") {
-    const races = reqRace.split(/\s+or\s+|,/i).map((r) => r.replace(/^or\s+/i, "").trim().toLowerCase()).filter(Boolean);
-    if (races.length && !races.some((r) => raceRequirementMatches(race, r))) reasons.push(`Race requirement: ${reqRace}`);
-  }
+  const checkRaceReq = (raw) => {
+    const reqRace = cleanPrereqClause(raw);
+    if (!reqRace || reqRace.toLowerCase() === "none") return;
+    const res = classRaceRequirementMet(reqRace, race, { creatureType: details.creatureType || actor?.system?.traits?.type, creatureSubtype: details.creatureSubtype });
+    if (!res.ok) reasons.push(`Race requirement: ${reqRace}`);
+    if (res.warning) warnings.push(res.warning);
+  };
+  checkRaceReq(requirements.req_race);
 
-  const reqFeat = stripHlMarkup(requirements.req_feat);
-  if (reqFeat && reqFeat.toLowerCase() !== "none") {
-    const featClauses = reqFeat.includes(";") ? reqFeat.split(";") : [reqFeat];
-    for (const rawClause of featClauses) {
+  const featMet = (feat) => {
+    if (hasFeatMatch(knownFeatNames, feat)) return { status: "ok" };
+    return prereq.checkFeatGroup(feat, ctx()) || prereq.checkChoiceFeat(feat, ctx()) || { status: "fail", reason: `Requires feat: ${feat}` };
+  };
+  const checkFeatReq = (raw, prefix = "Requires feat") => {
+    const reqFeat = prereq.splitFeatRequirement(stripHlMarkup(raw));
+    if (!reqFeat || reqFeat.toLowerCase() === "none") return;
+    const relabel = (res) => (res.status === "fail" ? { ...res, reason: res.reason.replace(/^Requires feat/, prefix) } : res);
+    for (const rawClause of reqFeat.split(";")) {
       const clause = cleanPrereqClause(rawClause);
       if (!clause) continue;
-      if (/\bor\b/i.test(clause)) {
-        const opts = splitTopLevel(clause, ",")
-          .flatMap((seg) => seg.split(/\s+or\s+/i))
-          .map((o) => cleanPrereqClause(o.replace(/^or\s+/i, "")))
-          .filter(Boolean);
-        if (opts.length && !opts.some((o) => hasFeatMatch(knownFeatNames, o))) {
-          reasons.push(`Requires feat: ${clause}`);
+      const whole = prereq.checkFeatGroup(clause, ctx());
+      if (whole) { record(relabel(whole)); continue; }
+      const parts = splitTopLevel(clause, ",").map(cleanPrereqClause).filter(Boolean);
+      const outside = clause.replace(/\([^)]*\)/g, "");
+      if (/\bor\b/i.test(outside) && !parts.some((p) => prereq.checkFeatGroup(p, ctx()))) {
+        const opts = parts.flatMap((seg) => seg.split(/\s+or\s+/i)).map((o) => cleanPrereqClause(o.replace(/^or\s+/i, ""))).filter(Boolean);
+        const results = opts.map(featMet);
+        if (opts.length && !results.some((r) => r.status === "ok")) {
+          if (results.some((r) => r.status === "verify")) warnings.push(`Verify manually: ${clause}`);
+          else reasons.push(`${prefix}: ${clause}`);
         }
       } else {
-        const feats = splitTopLevel(clause, ",").map(cleanPrereqClause).filter(Boolean);
-        for (const feat of feats) {
-          if (!hasFeatMatch(knownFeatNames, feat)) {
-            reasons.push(`Requires feat: ${feat}`);
-          }
-        }
+        for (const feat of parts) record(relabel(featMet(feat)));
       }
     }
-  }
+  };
+  checkFeatReq(requirements.req_feat);
 
   const reqAlign = String(requirements.req_alignment || "").trim().toLowerCase();
   if (!ignoreAlignmentRestrictions && reqAlign && reqAlign !== "none") {
@@ -1777,85 +1847,158 @@ export function evaluateClassAvailability({ requirements = {}, actor = {}, known
     }
   }
 
-  const actorRegion = String(actor?.system?.details?.region || "");
-  const reqSkill = stripHlMarkup(requirements.req_skill);
-  if (reqSkill && reqSkill.toLowerCase() !== "none") {
-    eachSkillRankRequirement(reqSkill, (skillName, req) => {
-      const have = getActorSkillRanks(actorSkills, skillLabelMap, skillName, actorRegion);
-      if (have < req) reasons.push(`Skill requirement: ${skillName} ${req} ranks`);
+  const checkSkillReq = (raw) => {
+    const reqSkill = stripHlMarkup(raw);
+    if (!reqSkill || reqSkill.toLowerCase() === "none") return;
+    const grouped = prereq.checkSkillGroup(reqSkill, {
+      ranksOf,
+      familyRanks: (fam) => skillFamilyRanks(actorSkills, fam),
+      allRanks: () => Object.values(actorSkills).map((s) => Number(s?.ranks) || 0),
     });
-  }
+    grouped.results.forEach(record);
+    eachSkillRankRequirement(grouped.rest, (skillName, req) => {
+      const name = skillName.replace(/^(?:and|or)\s+/i, "");
+      if (ranksOf(name) < req) reasons.push(`Skill requirement: ${name} ${req} ranks`);
+    });
+  };
+  checkSkillReq(requirements.req_skill);
 
-  const reqSpells = stripHlMarkup(requirements.req_spells);
-  if (reqSpells && reqSpells.toLowerCase() !== "none") {
+  const checkSpellReq = (raw) => {
+    const reqSpells = stripHlMarkup(raw);
+    if (!reqSpells || reqSpells.toLowerCase() === "none") return;
+    const generic = prereq.checkSpells(reqSpells, ctx());
+    if (generic) { generic.forEach(record); return; }
     for (const clause of splitPrereqClauses(reqSpells)) {
-      const sp = checkSpellcastingClause(clause, spellClasses, actor?.items);
+      const sp = checkSpellcastingClause(clause, spellClasses(), Array.from(actor?.items || []));
       if (sp.matched) {
         if (!sp.ok) reasons.push(sp.reason);
-      } else if (!spellClasses.length) {
+      } else if (!spellClasses().length) {
         reasons.push(`Spell requirement: ${clause}`);
       } else {
         warnings.push(`Verify spell requirement manually: ${clause}`);
       }
     }
-  }
+  };
+  checkSpellReq(requirements.req_spells);
 
-  const reqSpecial = stripHlMarkup(requirements.req_special);
-  if (reqSpecial && reqSpecial.toLowerCase() !== "none") {
-    const clauses = splitPrereqClauses(reqSpecial);
-    for (const clause of clauses) {
-      if (!clause || clause.toLowerCase() === "none") continue;
-      // Check if a structured requirement ended up in req_special
-      const sp = checkSpellcastingClause(clause, spellClasses, actor?.items);
-      if (sp.matched) { if (!sp.ok) reasons.push(sp.reason); continue; }
-      const ex = checkExtraVariableClause(clause, { actor, actorFeatures, knownFeatNames, actorClassLevels });
-      if (ex.matched) { if (!ex.ok) reasons.push(ex.reason); continue; }
-      const regional = checkRegionalFeatQualification(clause, actor);
-      if (regional.matched) { if (!regional.ok) reasons.push(regional.reason); continue; }
-      const babM = clause.match(/(?:base attack bonus|bab)\s*\+?\s*([0-9]+)/i);
-      if (babM) {
-        const need = Number(babM[1]) || 0;
-        if (bab < need) reasons.push(`BAB +${need} required`);
-        continue;
-      }
-      if (isAdvisoryNarrativeClause(clause)) {
-        warnings.push(`Verify manually: ${clause}`);
-        continue;
-      }
-      const lower = clause.toLowerCase();
-      const ok = Array.from(actorFeatures).some((f) => f.includes(lower)) || hasFeatMatch(knownFeatNames, lower);
-      if (!ok) reasons.push(`Special requirement: ${clause}`);
-    }
-  }
-
-  const reqLang = String(requirements.req_languages || "").trim();
-  if (reqLang && reqLang.toLowerCase() !== "none") {
-    const missing = missingLanguageRequirements(actor, reqLang);
-    if (missing.length) reasons.push(`Language requirement: ${reqLang}`);
-  }
-
-  const reqPsi = String(requirements.req_psionics || "").trim();
-  if (reqPsi && reqPsi.toLowerCase() !== "none") {
-    const hasPsionics = spellClasses.some((c) => String(c?.type || "").toLowerCase().includes("psionic"))
-      || Array.from(actorFeatures).some((f) => f.includes("psionic"));
+  const checkPsiReq = (raw) => {
+    const reqPsi = stripHlMarkup(raw);
+    if (!reqPsi || reqPsi.toLowerCase() === "none") return;
+    const generic = prereq.checkPsionics(reqPsi, ctx());
+    if (generic) { generic.forEach(record); return; }
+    const hasPsionics = ctx().casters.some((c) => c.kind === "psionic") || Array.from(actorFeatures).some((f) => f.includes("psionic"));
     if (!hasPsionics) reasons.push(`Psionics requirement: ${reqPsi}`);
-  }
+    else warnings.push(`Verify manually: ${reqPsi}`);
+  };
 
-  const reqWeapon = cleanPrereqClause(requirements.req_weapon_proficiency);
-  if (reqWeapon && reqWeapon.toLowerCase() !== "none") {
+  const checkProfReq = (raw) => {
+    const reqWeapon = cleanPrereqClause(raw);
+    if (!reqWeapon || reqWeapon.toLowerCase() === "none") return;
     const clauses = reqWeapon.includes(";") ? reqWeapon.split(";") : [reqWeapon];
     for (const c of clauses.map(cleanPrereqClause).filter(Boolean)) {
       const ok = Array.from(actorFeatures).some((f) => f.includes(c.toLowerCase()))
         || hasFeatMatch(knownFeatNames, c)
         || Array.from(knownFeatNames).some((f) => f.includes(c.toLowerCase()));
-      if (!ok) reasons.push(`Proficiency requirement: ${c}`);
+      if (ok) continue;
+      if (record(prereq.checkProficiency(c, ctx()))) continue;
+      reasons.push(`Proficiency requirement: ${c}`);
+    }
+  };
+
+  const checkLangReq = (raw) => {
+    const reqLang = String(raw || "").trim();
+    if (!reqLang || reqLang.toLowerCase() === "none") return;
+    if (/\b(?:two|three|four|any|other|languages|able)\b/i.test(reqLang)) {
+      warnings.push(`Verify manually: ${reqLang}`);
+      return;
+    }
+    const missing = missingLanguageRequirements(actor, reqLang);
+    if (missing.length) reasons.push(`Language requirement: ${reqLang}`);
+  };
+
+  const checkSpecialClause = (clause) => {
+    if (!clause || prereq.isNoise(clause)) return;
+    if (record(prereq.checkFeatGroup(clause, ctx()))) return;
+    if (record(prereq.checkFeature(clause, ctx()))) return;
+    if (/\bmanifest/i.test(clause) && prereq.checkPsionics(clause, ctx())?.every(record)) return;
+    if (/^(?:must be )?(?:able|ability) to cast\b|caster level/i.test(clause) && !isAdvisoryNarrativeClause(clause)) {
+      const generic = prereq.checkSpells(clause, ctx());
+      if (generic) { generic.forEach(record); return; }
+    }
+    // Check if a structured requirement ended up in req_special
+    const sp = checkSpellcastingClause(clause, spellClasses(), Array.from(actor?.items || []));
+    if (sp.matched) { if (!sp.ok) reasons.push(sp.reason); return; }
+    const regional = checkRegionalFeatQualification(clause, actor);
+    if (regional.matched) { if (!regional.ok) reasons.push(regional.reason); return; }
+    const member = /^must be an?\s+(?:member|worship|follower|servant|native|citizen|resident|priest|devotee|initiate)/i.test(clause);
+    const ex = member ? { matched: false } : checkExtraVariableClause(clause, { actor, actorFeatures, knownFeatNames, actorClassLevels });
+    if (ex.matched) {
+      if (!ex.ok) {
+        if (/^Requires class:/.test(ex.reason) && !isKnownClassName(ex.reason.slice(16))) warnings.push(`Verify manually: ${clause}`);
+        else if (/\bor\b/i.test(clause) && /fly speed/i.test(clause)) warnings.push(`Verify manually: ${clause}`);
+        else reasons.push(ex.reason);
+      }
+      return;
+    }
+    const babM = clause.match(/(?:base attack bonus|bab)\s*:?\s*\+?\s*([0-9]+)/i);
+    if (babM) {
+      const need = Number(babM[1]) || 0;
+      if (bab < need) reasons.push(`BAB +${need} required`);
+      return;
+    }
+    if (isAdvisoryNarrativeClause(clause)) {
+      warnings.push(`Verify manually: ${clause}`);
+      return;
+    }
+    const lower = clause.toLowerCase();
+    const ok = Array.from(actorFeatures).some((f) => f.includes(lower)) || hasFeatMatch(knownFeatNames, lower);
+    if (ok) return;
+    if (/proficien/i.test(clause) && record(prereq.checkProficiency(clause, ctx()))) return;
+    if (prereq.isNarrative(clause)) warnings.push(`Verify manually: ${clause}`);
+    else reasons.push(`Special requirement: ${clause}`);
+  };
+
+  const reqSpecial = stripHlMarkup(requirements.req_special);
+  if (reqSpecial && reqSpecial.toLowerCase() !== "none") {
+    for (const section of prereq.splitSpecialSections(reqSpecial)) {
+      const { kind, text } = section;
+      if (/feat/.test(kind)) { checkFeatReq(text); continue; }
+      if (/^spell/.test(kind)) { checkSpellReq(text); continue; }
+      if (/psionic|manifest/.test(kind)) { checkPsiReq(text); continue; }
+      if (/^skill/.test(kind)) { checkSkillReq(text); continue; }
+      if (kind === "race") { checkRaceReq(text); continue; }
+      if (/^language/.test(kind)) { checkLangReq(text); continue; }
+      if (/proficiency/.test(kind)) { checkProfReq(text); continue; }
+      if (kind === "base attack bonus") { checkSpecialClause(`Base attack bonus ${text}`); continue; }
+      if (/^domain/.test(kind)) { checkSpecialClause(`${text.replace(/\s+domains?$/i, "")} domain`); continue; }
+      if (/save/.test(kind)) {
+        for (const m of text.matchAll(/(fort(?:itude)?|ref(?:lex)?|will)\s*(?:save)?\s*\+?(\d+)/gi)) checkSpecialClause(`Base ${m[1]} save +${m[2]}`);
+        continue;
+      }
+      if (kind === "alignment") {
+        if (!ignoreAlignmentRestrictions && !alignmentRequirementMatches(text.toLowerCase().replace(/non-/g, "non"), alignment)) reasons.push(`Alignment requirement: ${text}`);
+        continue;
+      }
+      if (/patron|deity|region|gender|maneuver|invocation/.test(kind)) {
+        warnings.push(`Verify manually: ${section.heading}: ${text}`);
+        continue;
+      }
+      for (const sentence of text.split(/(?<=[a-z0-9)])\.\s+(?=[A-Z])/)) {
+        const clauses = sentence.includes(";") || !prereq.isNarrative(sentence) || sentence.split(" ").length < 6
+          ? splitPrereqClauses(sentence) : [cleanPrereqClause(sentence)];
+        for (const clause of clauses) checkSpecialClause(clause);
+      }
     }
   }
 
-  const reqEpic = cleanPrereqClause(requirements.req_epic_feat);
-  if (reqEpic && reqEpic.toLowerCase() !== "none") {
-    if (!hasFeatMatch(knownFeatNames, reqEpic)) reasons.push(`Epic feat requirement: ${reqEpic}`);
-  }
+  checkLangReq(requirements.req_languages);
+  checkPsiReq(requirements.req_psionics);
+  checkProfReq(requirements.req_weapon_proficiency);
+  checkFeatReq(requirements.req_epic_feat, "Epic feat requirement");
 
   return { ok: reasons.length === 0, reasons, warnings };
+}
+
+function isKnownClassName(text) {
+  return /\b(?:barbarian|bard|cleric|druid|fighter|monk|paladin|ranger|rogue|sorcerer|wizard|adept|aristocrat|expert|warrior|commoner|psion|wilder|soulknife)\b/i.test(text);
 }

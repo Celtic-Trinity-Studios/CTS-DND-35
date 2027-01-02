@@ -45,12 +45,12 @@ function isNaturalOrUnarmed(item) {
 export function weaponMeleeReach(actor, item) {
   const natural = actorNaturalReachFt(actor);
   const text = weaponText(item);
-  const namedReach = REACH_WEAPON_RX.test(String(item?.name || "")) || /\bhas reach\b/i.test(text) || /\breach weapon\b/i.test(text);
+  const namedReach = REACH_WEAPON_RX.test(String(item?.system?.baseWeapon || item?.name || "")) || /\bhas reach\b/i.test(text) || /\breach weapon\b/i.test(text);
   if (!namedReach) {
     return { reachFt: natural || 5, minReachFt: 0, threatens: true, reachWeapon: false };
   }
   const whip = WHIP_RX.test(String(item?.name || "")) || /\bstrike opponents 15 feet\b/i.test(text);
-  const adjacentOk = ADJACENT_REACH_RX.test(String(item?.name || "")) || /\badjacent foe\b/i.test(text);
+  const adjacentOk = ADJACENT_REACH_RX.test(String(item?.system?.baseWeapon || item?.name || "")) || /\badjacent foe\b/i.test(text);
   const reachFt = whip ? Math.max(15, natural + 10) : Math.max(natural * 2, natural + 5);
   return {
     reachFt,
@@ -62,12 +62,13 @@ export function weaponMeleeReach(actor, item) {
 
 export function weaponRangeIncrementFt(item) {
   const sys = item?.system || {};
+  if (sys.derived?.gearRange) return sys.derived.gearRange;
   return rangeIncrementFeet(sys.range) ?? rangeIncrementFeet(sys.rangeIncrement) ?? lookupWeaponCatalog(item?.name)?.range ?? null;
 }
 
 export function weaponIsThrown(item) {
   const sys = item?.system || {};
-  if (truthy(sys.thrown)) return true;
+  if (truthy(sys.thrown) || sys.derived?.gearThrown) return true;
   const catalog = lookupWeaponCatalog(item?.name);
   if (catalog?.subtype === "melee" && catalog?.range) return true;
   return THROWN_RX.test(String(item?.name || "")) && catalog?.subtype !== "ranged";
@@ -145,7 +146,7 @@ export function threateningReachFt(actor) {
 
 export function isDoubleWeapon(item) {
   if (truthy(item?.system?.double)) return true;
-  return DOUBLE_WEAPON_RX.test(String(item?.name || ""));
+  return DOUBLE_WEAPON_RX.test(String(item?.system?.baseWeapon || item?.name || ""));
 }
 
 /**

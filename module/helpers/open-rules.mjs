@@ -3,6 +3,8 @@
  * Pure functions so they can be checked without Foundry.
  */
 
+import { normalizeBypassTerm, sneakDiceFromItems } from "./combat-traits.mjs";
+
 /** XP required to reach this character level (3.5e SRD Table 3–2). Level 1 is 0. */
 const XP_FOR_LEVEL = [
   0, 1000, 3000, 6000, 10000, 15000, 21000, 28000, 36000, 45000,
@@ -44,7 +46,7 @@ const SLOT_CAPS = {
 export function xpRequiredForLevel(level) {
   const n = Math.floor(Number(level) || 1);
   if (n <= 1) return 0;
-  if (n > 20) return XP_FOR_LEVEL[19] + (n - 20) * 20000;
+  if (n > 20) return 500 * n * (n - 1);
   return XP_FOR_LEVEL[n - 1];
 }
 
@@ -134,15 +136,7 @@ export function rangeIncrementPenalty(increments) {
 }
 
 export function sneakDiceForClasses(items = []) {
-  let dice = 0;
-  for (const item of items) {
-    if (item.type !== "class") continue;
-    const name = String(item.name || "").trim().toLowerCase();
-    const level = Math.max(0, Math.floor(Number(item.system?.level) || 0));
-    if (!level) continue;
-    if (name === "rogue" || name.startsWith("rogue ")) dice += Math.ceil(level / 2);
-  }
-  return dice;
+  return sneakDiceFromItems(items);
 }
 
 /**
@@ -152,14 +146,15 @@ export function sneakDiceForClasses(items = []) {
  */
 export function applyDamageReduction(amount, attack = {}) {
   const rows = Array.isArray(attack.dr) ? attack.dr : [];
-  const material = String(attack.material || "").toLowerCase();
+  const material = normalizeBypassTerm(attack.material);
   const alignment = String(attack.alignment || "").toLowerCase();
   const damageType = String(attack.damageType || "").toLowerCase();
   const matchesTerm = (term) => {
-    const t = term.trim();
+    const t = normalizeBypassTerm(term);
     if (!t) return false;
     if (t.includes("magic") && attack.magic) return true;
-    if (material && t.includes(material)) return true;
+    if (Array.isArray(attack.bypass) && attack.bypass.some((b) => b && t.includes(normalizeBypassTerm(b)))) return true;
+    if (material && (t.includes(material) || material.includes(t))) return true;
     if (alignment && t.includes(alignment)) return true;
     if (damageType) {
       for (const phys of ["bludgeoning", "piercing", "slashing"]) {

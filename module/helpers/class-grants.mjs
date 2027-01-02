@@ -18,6 +18,8 @@ import {
   resolveSpellLevelForClass,
 } from "./spell-list.mjs";
 
+import { featureSummaryHtml } from "./classes-feature-text.mjs";
+
 const SYNC_FLAG = "classContentSync";
 const syncingActors = new Set();
 
@@ -85,6 +87,7 @@ export async function syncActorClassGrants(actor) {
         const key = String(grant.name || "").trim().toLowerCase();
         if (!key) continue;
         const writeup = classFeatureWriteup(cls.system?.description, grant.name)
+          || featureSummaryHtml(grant.name, cls.name, grant.level)
           || `<p>Granted by ${cls.name} at class level ${grant.level}.</p>`;
         if (!ownedFeatures.has(key)) {
           ownedFeatures.add(key);
@@ -101,7 +104,7 @@ export async function syncActorClassGrants(actor) {
           });
         } else {
           const existing = actor.items.find((item) => item.type === "feature" && String(item.name || "").trim().toLowerCase() === key);
-          const current = String(existing?.system?.description || "");
+          const current = String(existing?._source?.system?.description ?? existing?.system?.description ?? "");
           if (existing && /^<p>Granted by /i.test(current) && writeup && writeup !== current) {
             updates.push({ _id: existing.id, "system.description": writeup });
           }

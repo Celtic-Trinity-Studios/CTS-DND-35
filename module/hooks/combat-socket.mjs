@@ -47,6 +47,7 @@ export function registerCombatSockets() {
         targetActorUuid: data.targetActorUuid,
         amount: Math.floor(amount),
         nonlethal: Boolean(data.nonlethal),
+        damageType: String(data.damageType || ""),
       });
       game.socket.emit("system.cts-dnd-35", {
         type: "combatDamageResponse",

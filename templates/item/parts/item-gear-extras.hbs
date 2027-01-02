@@ -8,17 +8,4 @@
     <label>{{localize "CTSDND35.ItemContainerCapacity"}} <input type="number" name="system.containerCapacity" value="{{containerCapacity}}" min="0" /></label>
     {{/if}}
   </div>
-  <p class="notes">{{localize "CTSDND35.ItemChangesHint"}}</p>
-  <div class="cts-item-changes">
-    {{#each itemChanges}}
-    <div class="flexrow" style="gap:6px;">
-      <select name="system.changes.{{@index}}.key">
-        {{#each ../changeTargets}}
-        <option value="{{this.key}}" {{#if (cts-eq this.key ../key)}}selected{{/if}}>{{this.label}}</option>
-        {{/each}}
-      </select>
-      <input type="text" name="system.changes.{{@index}}.formula" value="{{this.formula}}" />
-    </div>
-    {{/each}}
-  </div>
 </div>

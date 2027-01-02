@@ -9,6 +9,12 @@
 
 import { extractSpellHeaderFields, parseSpellDuration } from "./spell-area.mjs";
 import { normalizeBonusType } from "./house-rules.mjs";
+import { powerAutomationSpec } from "./subsystems-powers.mjs";
+import { ownsInfusion } from "./infusion-effects.mjs";
+import { isArtificerInfusion } from "./infusion-items.mjs";
+import { isPower } from "./subsystems-powers.mjs";
+import { spellKey, spellMeta, srdSpell } from "./magic-meta.mjs";
+import { decoratePlan, genericTouch, hasExtraBuff, hasExtraEffect, mergeMagicSpec, readSave, spellMetamagic } from "./magic-resolve.mjs";
 
 const NAME_ALIASES = Object.freeze({
   enlarge: "enlarge person",
@@ -1070,22 +1076,36 @@ export function resolveSpellAutomation(spell, casterLevel = 1, { extended = fals
   const isExtended = extended || mm.extend === true || mm.extend === "true";
   const isEmpowered = Boolean(derived.empower) || mm.empower === true || mm.empower === "true";
 
-  const durationRaw = String(sys.duration?.value ?? sys.duration ?? headers.duration ?? "").trim();
+  const custom = Boolean(sys.automation && typeof sys.automation === "object" && Object.keys(sys.automation).length > 0);
+  const foreign = (isPower({ type: "spell", system: sys }) && !/psionicspells/i.test(String(sys.source || ""))) || isArtificerInfusion(spell);
+  let meta = spellMeta({ name: spell.name, system: sys });
+  if (foreign) meta = { ...meta, known: false, isPower: meta.isPower || !isArtificerInfusion(spell) };
+  const durationRaw = String(sys.duration?.value ?? sys.duration ?? headers.duration ?? "").trim() || (custom || foreign ? "" : meta.duration);
   const duration = parseSpellDuration(durationRaw, cl, { extended: isExtended });
-  const saveHeader = String(headers["saving throw"] ?? "").trim();
-  const save = parseSpellSaveInfo(saveHeader, derived);
+  let saveHeader = String(sys.saveText || headers["saving throw"] || "").trim();
+  let save;
+  if (custom) save = parseSpellSaveInfo(String(headers["saving throw"] ?? (sys.subsystemsResolved ? sys.saveText : "") ?? "").trim(), derived);
+  else {
+    let saveDerived = derived;
+    if (!saveHeader && !foreign) {
+      saveHeader = meta.save;
+      // Callers that only read the header report "none" for variants.
+      if (saveHeader && sys.subsystemsResolved) saveDerived = {};
+    }
+    save = readSave(saveHeader, saveDerived);
+  }
 
   // 1. Custom spell-item override (`system.automation`)
-  let spec = null;
-  if (sys.automation && typeof sys.automation === "object" && Object.keys(sys.automation).length > 0) {
-    spec = sys.automation;
-  }
+  let spec = custom ? sys.automation : null;
+  let magicKey = foreign ? "" : spellKey(spell.name);
 
   // 2. Curated SRD registry
   const normName = normalizeSpellName(spell.name);
   if (!spec && normName && Object.prototype.hasOwnProperty.call(SPELL_REGISTRY, normName)) {
     spec = SPELL_REGISTRY[normName](cl);
   }
+  if (!custom && !foreign) spec = mergeMagicSpec(spec, magicKey, cl, meta);
+  spec ??= powerAutomationSpec(spell, cl);
 
   // 2b. Invocations that duplicate a spell ("functions as the darkness spell")
   if (!spec) {
@@ -1093,6 +1113,15 @@ export function resolveSpellAutomation(spell, casterLevel = 1, { extended = fals
     const aliasKey = alias ? normalizeSpellName(alias) : "";
     if (aliasKey && Object.prototype.hasOwnProperty.call(SPELL_REGISTRY, aliasKey)) {
       spec = SPELL_REGISTRY[aliasKey](cl);
+    }
+    if (aliasKey && srdSpell(alias)) {
+      const aliasMeta = spellMeta({ name: alias, system: {} });
+      spec = mergeMagicSpec(spec, aliasMeta.key, cl, aliasMeta);
+      if (spec) {
+        magicKey = aliasMeta.key;
+        meta = { ...aliasMeta, sr: meta.sr };
+        if (!saveHeader) save = readSave(aliasMeta.save, derived);
+      }
     }
   }
 
@@ -1120,17 +1149,28 @@ export function resolveSpellAutomation(spell, casterLevel = 1, { extended = fals
   }
 
   // 4. Generic description fallback parser
-  if (!spec && descRaw) {
+  if (!spec && descRaw && ownsInfusion(spell, cl)) return null;
+  // SRD spells outside the curated tables are utility spells; incidental dice in their text are not effects.
+  if (!spec && descRaw && !meta.known) {
     const plain = stripStatBlockHeader(descRaw);
     spec = parseGenericDamageOrHeal(plain, cl) || parseGenericBuffModifiers(plain);
   }
 
   if (!spec) return null;
+  if (!custom && !foreign) {
+    const touch = genericTouch(spec, meta, descRaw);
+    if (touch) spec = { ...spec, touch };
+  }
 
+  const baseSave = save;
+  const maximized = spellMetamagic(sys).maximize;
+  const build = (spec) => {
+  if (sys.subsystemsRounds > 0 && spec.rounds !== 0) spec = { ...spec, rounds: sys.subsystemsRounds, condRounds: undefined };
+  const save = spec.save ? readSave(spec.save) : baseSave;
   const hasModifiers = Boolean(spec.modifiers && Object.keys(spec.modifiers).length > 0);
   const hasDynamicModifiers = Boolean(spec.dynamicModifiers && Object.keys(spec.dynamicModifiers).length > 0);
   const conditions = Array.isArray(spec.conditions) ? [...spec.conditions].filter(Boolean) : [];
-  const hasBuff = hasModifiers || hasDynamicModifiers || Boolean(spec.buffOnly);
+  const hasBuff = hasModifiers || hasDynamicModifiers || Boolean(spec.buffOnly) || hasExtraBuff(spec);
   const damage = spec.damage
     ? {
         formula: String(spec.damage.formula || "").trim(),
@@ -1153,22 +1193,28 @@ export function resolveSpellAutomation(spell, casterLevel = 1, { extended = fals
       }
     : null;
 
-  if (!hasBuff && !conditions.length && !damage?.formula && !heal?.formula && !tempHp?.formula) {
+  if (!hasBuff && !conditions.length && !damage?.formula && !heal?.formula && !tempHp?.formula && !hasExtraEffect(spec)) {
     return null;
   }
 
   const isHostile = Boolean(spec.hostile) && !spec.harmless;
   const isHarmless = Boolean(spec.harmless) || (save.harmless && !isHostile);
-  const durationRounds = duration.rounds != null && duration.rounds > 0 ? duration.rounds : null;
-  const durationLabel = duration.label || durationRaw || "";
+  const baseRounds = duration.rounds != null && duration.rounds > 0 ? duration.rounds : null;
+  let durationRounds = baseRounds;
+  let durationLabel = duration.label || durationRaw || "";
+  if (typeof spec.rounds === "number") {
+    durationRounds = spec.rounds > 0 ? spec.rounds * (isExtended ? 2 : 1) : null;
+    if (durationRounds) durationLabel = `${durationRounds} round${durationRounds === 1 ? "" : "s"}`;
+  }
 
   let kind = "mixed";
   if (damage && !heal && !hasBuff && !conditions.length) kind = "damage";
   else if (heal && !damage && !hasBuff && !conditions.length) kind = "heal";
   else if (conditions.length && !hasBuff && !damage && !heal) kind = "condition";
   else if ((hasBuff || tempHp) && !damage && !heal) kind = isHostile ? "debuff" : "buff";
+  else if (spec.special?.kind && !damage && !heal && !hasBuff && !conditions.length) kind = spec.special.kind;
 
-  return {
+  return decoratePlan({
     spellName: String(spell.name || "Spell"),
     spellKey: normName,
     casterLevel: cl,
@@ -1200,7 +1246,9 @@ export function resolveSpellAutomation(spell, casterLevel = 1, { extended = fals
     durationLabel,
     notes: Array.isArray(spec.notes) ? [...spec.notes] : [],
     hitsAllies: spec.hitsAllies === true,
+  }, spec, { key: magicKey, meta, custom, extended: isExtended, baseRounds, duration, durationRaw, maximized, empowered: isEmpowered, rebuild: build });
   };
+  return build(spec);
 }
 
 /**
@@ -1421,5 +1469,7 @@ export function spellSkipsPartyDebuff(plan) {
   if (!plan || plan.isHarmless || !plan.isHostile) return false;
   if (plan.damage?.formula) return false;
   if (plan.heal?.formula) return false;
-  return Boolean(plan.buff || (Array.isArray(plan.conditions) && plan.conditions.length));
+  const m = plan.magic || {};
+  return Boolean(plan.buff || (Array.isArray(plan.conditions) && plan.conditions.length)
+    || m.kill || m.ability?.length || m.negLevels || m.byTarget || m.special || m.affliction);
 }

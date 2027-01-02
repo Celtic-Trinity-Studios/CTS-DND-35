@@ -43,7 +43,7 @@ function packed(name) {
   assert.equal(system.abilities.cha.value, 16);
   assert.equal(system.attributes.ac.naturalArmor, 21);
   assert.equal(system.attributes.ac.normal, 29);
-  assert.equal(system.attributes.bab.effectBonus, 22);
+  assert.equal(system.rules.monsters.bab, 22);
   assert.equal(system.attributes.speed.land.base, 40);
   assert.equal(system.attributes.speed.fly.base, 150);
   assert.equal(system.attributes.speed.fly.maneuverability, "poor");

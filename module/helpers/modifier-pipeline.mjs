@@ -51,6 +51,9 @@ export function resetActorEffectBuckets(systemData) {
   systemData.attributes.speed ??= {};
   systemData.attributes.speed.land ??= {};
   systemData.attributes.speed.land.effectBonus = 0;
+  for (const mode of ["fly", "swim", "climb", "burrow"]) {
+    if (systemData.attributes.speed[mode]) systemData.attributes.speed[mode].effectBonus = 0;
+  }
 
   const saves = systemData.attributes.savingThrows ?? {};
   for (const key of Object.keys(saves)) {

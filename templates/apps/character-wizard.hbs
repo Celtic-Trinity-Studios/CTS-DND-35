@@ -295,6 +295,12 @@
             <p>{{activeClassRequirementText}}</p>
           </div>
           {{/unless}}
+          {{#if activeClassWarnings.length}}
+          <div class="wizard-class-requirements">
+            <strong>Requirements to confirm</strong>
+            <ul style="margin:4px 0;">{{#each activeClassWarnings}}<li>{{this}}</li>{{/each}}</ul>
+          </div>
+          {{/if}}
           {{/if}}
           <div class="wizard-detail-body">{{#if activeClass}}{{{activeClass.description}}}{{else}}<p class="notes">Choose a class from the list.</p>{{/if}}</div>
           <div class="wizard-inline-actions flexcol" style="margin-top:8px;">
@@ -337,6 +343,49 @@
             {{/if}}
           </div>
           {{/unless}}
+          {{#if levelIncreases}}
+          <div class="wizard-selected-classes" style="margin-top:8px;">
+            <div class="wizard-selected-classes-head">
+              <strong>Ability increases</strong>
+              <span class="notes">+1 every 4 levels. Remaining: <strong>{{levelIncreases.remaining}}</strong> / {{levelIncreases.budget}}</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px 12px;">
+              {{#each levelIncreases.rows as |r|}}
+              <div style="display:flex;align-items:center;gap:3px;">
+                <span>{{r.abbr}}</span>
+                <button type="button" class="wizard-skill-adjust level-increase-adjust" data-ability="{{r.key}}" data-delta="-1" {{#unless r.canDec}}disabled{{/unless}}>−</button>
+                <span>+{{r.add}}</span>
+                <button type="button" class="wizard-skill-adjust level-increase-adjust" data-ability="{{r.key}}" data-delta="1" {{#unless r.canInc}}disabled{{/unless}}>+</button>
+                <strong>{{r.total}}</strong>
+              </div>
+              {{/each}}
+            </div>
+          </div>
+          {{/if}}
+          {{#each advancements as |a|}}
+          {{#if a}}
+          <div class="wizard-selected-classes" style="margin-top:8px;">
+            <div class="wizard-selected-classes-head"><strong>{{a.name}} casting advancement</strong></div>
+            {{#if a.optIn}}
+            <div class="form-group">
+              <label>Advances an existing class</label>
+              <select data-advance-mode="{{a.key}}">
+                {{#each a.modes as |m|}}<option value="{{m.value}}" {{#if m.selected}}selected{{/if}}>{{m.label}}</option>{{/each}}
+              </select>
+            </div>
+            {{/if}}
+            {{#each a.tracks as |t|}}
+            <div class="form-group">
+              <label>{{t.label}}</label>
+              <select data-advance-class="{{t.key}}" data-advance-track="{{t.id}}">
+                {{#each t.options as |o|}}<option value="{{o.value}}" {{#if o.selected}}selected{{/if}}>{{o.label}}</option>{{/each}}
+              </select>
+              {{#if t.note}}<span class="notes">{{t.note}}</span>{{/if}}
+            </div>
+            {{/each}}
+          </div>
+          {{/if}}
+          {{/each}}
           {{#if domainAllowance}}
           <div class="notes wizard-class-limit-note">This class grants domains. Open <strong>Domains</strong> under Class to choose them, read their descriptions, or give one up for a bonus feat. ({{selectedDomainCount}} / {{domainAllowance}} filled)</div>
           {{/if}}
@@ -482,6 +531,25 @@
           {{else if isPointBuy}}
           <div class="wizard-pointbuy-bar {{#if isPointBuyOver}}is-over{{/if}}">
             Point Buy Remaining: <strong>{{pointBuyRemaining}}</strong> / 25
+          </div>
+          {{/if}}
+          {{#if levelIncreases}}
+          <div class="wizard-selected-classes" style="margin-top:8px;">
+            <div class="wizard-selected-classes-head">
+              <strong>Ability increases</strong>
+              <span class="notes">+1 every 4 levels. Remaining: <strong>{{levelIncreases.remaining}}</strong> / {{levelIncreases.budget}}</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px 12px;">
+              {{#each levelIncreases.rows as |r|}}
+              <div style="display:flex;align-items:center;gap:3px;">
+                <span>{{r.abbr}}</span>
+                <button type="button" class="wizard-skill-adjust level-increase-adjust" data-ability="{{r.key}}" data-delta="-1" {{#unless r.canDec}}disabled{{/unless}}>−</button>
+                <span>+{{r.add}}</span>
+                <button type="button" class="wizard-skill-adjust level-increase-adjust" data-ability="{{r.key}}" data-delta="1" {{#unless r.canInc}}disabled{{/unless}}>+</button>
+                <strong>{{r.total}}</strong>
+              </div>
+              {{/each}}
+            </div>
           </div>
           {{/if}}
         </div>
@@ -857,8 +925,32 @@
       {{else if maneuverOnly}}
       {{> "systems/cts-dnd-35/templates/apps/wizard-maneuver-step.hbs"}}
       {{else}}
+      {{#each advancements as |a|}}
+      {{#if a}}
+      <div class="wizard-selected-classes" style="margin-top:8px;">
+        <div class="wizard-selected-classes-head"><strong>{{a.name}} casting advancement</strong></div>
+        {{#if a.optIn}}
+        <div class="form-group">
+          <label>Advances an existing class</label>
+          <select data-advance-mode="{{a.key}}">
+            {{#each a.modes as |m|}}<option value="{{m.value}}" {{#if m.selected}}selected{{/if}}>{{m.label}}</option>{{/each}}
+          </select>
+        </div>
+        {{/if}}
+        {{#each a.tracks as |t|}}
+        <div class="form-group">
+          <label>{{t.label}}</label>
+          <select data-advance-class="{{t.key}}" data-advance-track="{{t.id}}">
+            {{#each t.options as |o|}}<option value="{{o.value}}" {{#if o.selected}}selected{{/if}}>{{o.label}}</option>{{/each}}
+          </select>
+          {{#if t.note}}<span class="notes">{{t.note}}</span>{{/if}}
+        </div>
+        {{/each}}
+      </div>
+      {{/if}}
+      {{/each}}
       {{#if isSpontaneousCaster}}
-      <p class="notes">Known picks: <strong>{{spellPickCount}}</strong> / {{spellPickCap}}</p>
+      <p class="notes">{{#if isManifester}}Powers can be chosen from any level you can manifest. {{/if}}Known picks: <strong>{{spellPickCount}}</strong> / {{spellPickCap}}</p>
       {{/if}}
       {{#if knowsAllClassSpells}}
       <p class="notes">This class automatically knows every spell on its list for each spell level it can cast. Those spells are added when the character is finished.</p>
@@ -876,13 +968,13 @@
       </p>
       {{/if}}
       {{/if}}
-      {{#if isSpontaneousCaster}}
+      {{#if isSpontaneousCaster}}{{#unless manifesterOnly}}
       <p class="notes" style="margin-top:2px;">
         {{#each spellPickCapsByLevel}}
           L{{@key}}: {{lookup ../spellPickCountByLevel @key}} / {{this}}&nbsp;
         {{/each}}
       </p>
-      {{/if}}
+      {{/unless}}{{/if}}
       <div class="wizard-split">
         <div class="wizard-detail-column" style="flex: 1 1 42%; min-width:0;">
           <div class="form-group">

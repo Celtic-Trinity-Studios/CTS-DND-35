@@ -3,6 +3,8 @@
  * Extends the base Item class to implement system-specific logic.
  */
 
+import { runItemUseHandlers } from "../helpers/rules-shared.mjs";
+import { stubReplacement } from "../helpers/classes-feature-text.mjs";
 import {
   classifyAttackMode,
   isAttackOutOfReach,
@@ -11,6 +13,7 @@ import {
   resolveIncomingDamage,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
+import { isThrowableMelee } from "../helpers/combat-traits.mjs";
 import { applyLiveRangeToAttack, resolveAttackCombatRange } from "../helpers/weapon-range.mjs";
 import { resolveKnowledgeDevotion } from "../helpers/knowledge-devotion.mjs";
 import { isBreathWeaponItem } from "../helpers/breath-weapons.mjs";
@@ -55,7 +58,7 @@ import {
   resolveSpellPersistence,
   schoolColorHex,
 } from "../helpers/spell-area.mjs";
-import { parseSpellRangeFt } from "../helpers/spell-range.mjs";
+import { spellRangeFor } from "../helpers/spell-range.mjs";
 import {
   addSpellArea,
   buildSpellAreaRecord,
@@ -67,6 +70,9 @@ import {
   tokensInSquares,
 } from "../hooks/spell-areas.mjs";
 import { applySpellAutomation } from "../hooks/spell-automation.mjs";
+import { beginCast, castOptions, commitCast, finishCast, spendPreparedPatch } from "../utils/magic-cast.mjs";
+import { defensiveCastingBonus } from "../helpers/magic-casting.mjs";
+
 import {
   applyInfusionItemCast,
   infusionCastNeedsGearChoice,
@@ -158,6 +164,8 @@ export class CTSDND35Item extends Item {
     }
 
     if (itemData.type === "feature") {
+      const summary = stubReplacement(itemData);
+      if (summary) systemData.description = summary;
       systemData.toggleable = featureIsToggleable(itemData);
       systemData.active = systemData.active === true || systemData.active === "true";
       const storedConcealment = Number(systemData.concealment ?? systemData.modifiers?.concealment);
@@ -284,6 +292,7 @@ export class CTSDND35Item extends Item {
       });
     }
 
+    if (await runItemUseHandlers(item, actor, event)) return null;
     if (isBreathWeaponItem(item)) return this._rollBreathWeapon(actor);
     if (item.type === "weapon" || item.type === "attack") return this._rollAttack(actor);
     if (item.type === "spell") return this._rollSpell(actor);
@@ -383,15 +392,10 @@ export class CTSDND35Item extends Item {
     const cfSettings = getCritFumbleSettings();
     const targetToken = game.user?.targets?.size ? Array.from(game.user.targets)[0] : null;
     const targetActor = targetToken?.actor ?? null;
-    const targetDefense = targetActor
-      ? resolveTargetDefenseForAttack(targetActor.system, this.system, {
-          crittingUndeadConstructs: hr.crittingUndeadConstructs,
-        })
-      : null;
     const targetName = targetToken?.name || targetActor?.name || "";
     const showExactAc = Boolean(game.user?.isGM || targetActor?.isOwner);
 
-    let attackMode = classifyAttackMode(this.system);
+    let attackMode = classifyAttackMode(isThrowableMelee(this.system) ? { ...this.system, thrown: false } : this.system);
     const attackerTokenForReach = actor.getActiveTokens?.()?.[0] ?? null;
     const gridSize = canvas?.grid?.size || 100;
     const gridDist = Number(canvas?.scene?.grid?.distance) || 5;
@@ -438,7 +442,14 @@ export class CTSDND35Item extends Item {
       derived.attackBonuses = live.attackBonuses;
       derived.notes = live.notes;
     }
-    const flanked = !attackMode.isRanged && detectFlanking(actor) && !actorHasClassFeature(actor, /improved uncanny dodge/i);
+    const { startSheetAttack } = await import("../utils/combat-sheet-attack.mjs");
+    const sheetLines = [];
+    const sheet = await startSheetAttack({
+      item: this, actor, target: targetActor, targetToken, attackerToken: attackerTokenForReach, mode: attackMode,
+      derived, distanceFt, flanking: !attackMode.isRanged && detectFlanking(actor), rolls, lines: sheetLines,
+    });
+    const targetDefense = sheet.defense;
+    const flanked = sheet.flanked;
     if (targetActor) {
       const acNote = showExactAc ? ` (${targetDefense.acLabel} ${targetDefense.ac})` : "";
       lines.push(`Target: <strong>${foundry.utils.escapeHTML(targetName)}</strong>${acNote}`);
@@ -457,6 +468,7 @@ export class CTSDND35Item extends Item {
       }
     }
     for (const note of derived.notes || []) lines.push(note);
+    lines.push(...sheetLines.map(esc));
     const knowledgeDevotion = await resolveKnowledgeDevotion(actor, targetActor, { rolls });
     const knowledgeDevotionBonus = Math.max(0, Math.floor(Number(knowledgeDevotion.bonus) || 0));
     if (knowledgeDevotion.note) lines.push(knowledgeDevotion.note);
@@ -477,7 +489,7 @@ export class CTSDND35Item extends Item {
 
     for (let i = 0; i < derived.attackBonuses.length; i++) {
       attacksRolled += 1;
-      let bonus = derived.attackBonuses[i] + knowledgeDevotionBonus;
+      let bonus = derived.attackBonuses[i] + knowledgeDevotionBonus + sheet.attackMod;
       if (flanked && !(derived.notes || []).some((note) => String(note).includes("Flanking"))) bonus += (hr.flankingBonus ?? 2);
       if (actor.system?.details?.mount?.mounted && targetActor && !attackMode.isRanged) {
         const mountId = actor.system.details.mount.actorId;
@@ -491,9 +503,10 @@ export class CTSDND35Item extends Item {
       await roll.evaluate();
       rolls.push(roll);
       const natural = roll.terms.find((term) => term.faces === 20)?.results?.[0]?.result ?? 0;
-      const isNat20 = natural === 20;
+      const judged = await sheet.judge(i, roll.total, natural, derived.attackBonuses[i]);
+      const isNat20 = natural === 20 && judged.hit;
       const isNat1 = natural === 1;
-      const isExpandedThreat = !isNat20 && !isNat1 && natural >= derived.threat;
+      const isExpandedThreat = judged.hit && !isNat20 && !isNat1 && natural >= derived.threat;
       const critImmune = targetDefense ? targetDefense.critImmune : false;
       const fortification = targetDefense ? targetDefense.fortification : 0;
 
@@ -536,6 +549,7 @@ export class CTSDND35Item extends Item {
         });
         const confHit = confirmNatural !== 1 && (confirmNatural === 20 || (targetDefense ? confirm.total >= targetDefense.ac : false));
         anyNat20Crit = anyNat20Crit || Boolean(cfSettings.nat20AutoCrit || cfSettings.autoConfirmCrits || confHit);
+        if (cfSettings.nat20AutoCrit || cfSettings.autoConfirmCrits || confHit) sheet.markCrit();
 
         if (cfSettings.triple20AutoKill && seq.autoKill) {
           anyAutoKill = true;
@@ -644,7 +658,7 @@ export class CTSDND35Item extends Item {
       }
 
       const threat = isExpandedThreat || (!(cfSettings.nat20AutoCrit || cfSettings.autoConfirmCrits || cfSettings.critConfirmDrawsTable || cfSettings.triple20AutoKill) && isNat20);
-      lines.push(`Attack ${i + 1}: <strong>${roll.total}</strong>${threat ? " — threat" : ""}${isNat1 ? " — natural 1" : ""}`);
+      lines.push(`Attack ${i + 1}: <strong>${roll.total}</strong>${judged.label}${threat ? " — threat" : ""}${isNat1 ? " — natural 1" : ""}`);
       if (threat && critImmune) {
         lines.push("Critical immune: the threat is a normal hit.");
       } else if (threat) {
@@ -676,6 +690,7 @@ export class CTSDND35Item extends Item {
               lines.push(`Confirm: <strong>${confirm.total}</strong> (critical ×${derived.multiplier} if this hits)`);
             }
           }
+          if (threatConfirmed) sheet.markCrit();
           if (threatConfirmed && cfSettings.critConfirmDrawsTable && cfSettings.expandedCritDrawsTable) {
             const effect = await drawCritFumbleEffect("crit");
             if (effect?.roll) rolls.push(effect.roll);
@@ -714,64 +729,17 @@ export class CTSDND35Item extends Item {
     const boostExtra = meleeStrike ? activeMartialBoostFormula(actor) : "";
     const martialExtra = [stanceExtra, boostExtra].filter(Boolean).join(" + ");
     const martialDamage = martialMeleeDamageBonus(actor, { flanked, targetActor, ranged: !meleeStrike });
-    const damageFormula = composeDamageFormula(
-      derived.damageFormula,
-      knowledgeDevotionBonus + martialDamage,
-      1,
-      martialExtra,
-    );
-    if (!skipDamage && damageFormula && damageFormula !== "0") {
+    if (!skipDamage && sheet.anyHit) {
       try {
-        const damage = new foundry.dice.Roll(damageFormula);
-        await damage.evaluate();
-        rolls.push(damage);
-        const targetDefense = targetActor
-          ? { dr: targetActor.system?.attributes?.dr ?? [], energy: targetActor.system?.attributes?.energy ?? {} }
-          : null;
-        const reduced = targetDefense
-          ? resolveIncomingDamage({
-              rawAmount: damage.total,
-              damageType: derived.damageType,
-              derived,
-              targetDefense,
-            })
-          : { finalAmount: Math.max(0, Math.floor(Number(damage.total) || 0)), notes: [] };
-        const typeNote = derived.damageType ? ` ${esc(derived.damageType)}` : "";
-        const lethal = derived.nonlethal ? " nonlethal" : "";
-        const rollDetail = describeDamageRoll(damage, { formula: damageFormula, total: damage.total });
-        const steps = targetDefense ? mitigationSteps(reduced) : [];
-        const breakdown = [rollDetail, ...steps, `Total ${reduced.finalAmount}`].filter(Boolean).join(" · ");
-        lines.push(`Damage${typeNote}${lethal}: <strong>${reduced.finalAmount}</strong> <small>(${esc(breakdown)})</small>`);
-
+        const opts = { bonus: knowledgeDevotionBonus + martialDamage + sheet.damageMod, extra: martialExtra };
+        const line = await sheet.damage(opts);
+        if (line) lines.push(line);
         if (anyNat20Crit && (derived.multiplier ?? 2) > 1) {
-          const critMult = Math.max(2, Math.floor(Number(derived.multiplier) || 2)) + critExtraMult;
-          const multBase = composeDamageFormula(
-            derived.damageFormulaNoSneak || derived.damageFormula,
-            knowledgeDevotionBonus + martialDamage,
-            1,
-          );
-          let critFormula = multiplyDamageFormula(multBase, critMult, cfSettings.critDamageMode);
-          if (derived.sneakDamageFormula) critFormula = `${critFormula} + ${derived.sneakDamageFormula}`;
-          if (martialExtra) critFormula = `${critFormula} + ${martialExtra}`;
-          const critDamage = new foundry.dice.Roll(critFormula);
-          await critDamage.evaluate();
-          rolls.push(critDamage);
-          const critRaw = Math.max(0, Math.floor(Number(critDamage.total) || 0)) + critExtraDamage;
-          const critReduced = targetDefense
-            ? resolveIncomingDamage({
-                rawAmount: critRaw,
-                damageType: derived.damageType,
-                derived: critIgnoreDr ? { ...derived, ignoreDr: true } : derived,
-                targetDefense,
-              })
-            : { finalAmount: critRaw };
-          const critRollDetail = describeDamageRoll(critDamage, { formula: critFormula, total: critDamage.total });
-          const critSteps = targetDefense ? mitigationSteps(critReduced) : [];
-          const critExtraNote = critExtraDamageLabels.length ? critExtraDamageLabels.join(", ") : "";
-          const critBreakdown = [critRollDetail, critExtraNote, ...critSteps, critIgnoreDr ? "DR ignored" : "", `Total ${critReduced.finalAmount}`]
-            .filter(Boolean)
-            .join(" · ");
-          lines.push(`Critical Damage (×${critMult})${typeNote}${lethal}: <strong>${critReduced.finalAmount}</strong> <small>(${esc(critBreakdown)})</small>`);
+          const critLine = await sheet.damage({
+            ...opts, crit: true, mult: Math.max(2, Math.floor(Number(derived.multiplier) || 2)) + critExtraMult,
+            mode: cfSettings.critDamageMode, flat: critExtraDamage, flatLabel: critExtraDamageLabels.join(", "), ignoreDr: critIgnoreDr,
+          });
+          if (critLine) lines.push(critLine);
         }
       } catch (err) {
         lines.push(`Damage formula could not be rolled (${esc(derived.damageFormula)}).`);
@@ -779,16 +747,14 @@ export class CTSDND35Item extends Item {
       }
     }
 
-    const concealment = targetActor
-      ? Math.max(0, Math.floor(Number(targetActor.system?.attributes?.combat?.concealment) || 0))
-      : 0;
+    const concealment = targetActor ? 0 : sheet.missChance;
     if (concealment) {
       const miss = new foundry.dice.Roll("1d100");
       await miss.evaluate();
       rolls.push(miss);
-      lines.push(`Concealment ${concealment}%: rolled <strong>${miss.total}</strong> — ${miss.total <= concealment ? "miss" : "the attack can hit"}`);
+      lines.push(`Miss chance ${concealment}%: rolled <strong>${miss.total}</strong> — ${miss.total <= concealment ? "miss" : "the attack can hit"}`);
     }
-    const returning = this.system.returning === true || this.system.returning === "true";
+    const returning = this.system.returning === true || this.system.returning === "true" || Boolean(this.system.derived?.returning);
     const consumeAmmo = !returning && (this.system.consumeAmmo === true || this.system.consumeAmmo === "true");
     if (this.system.ammoDamage) lines.push(`Ammunition damage: ${esc(this.system.ammoDamage)}`);
     if (consumeAmmo && Math.floor(Number(this.system.quantity) || 0) > 0) {
@@ -808,35 +774,23 @@ export class CTSDND35Item extends Item {
     });
 
     const attackHtml = `<div class="cts-dnd-35 chat-card"><h3>${esc(this.name)}</h3><p>${esc(derived.attackLabel)} · ${esc(derived.damageFormula)}</p>${renderedLines.join("")}</div>`;
-    const parsedDamage = parseDamageFromChatHtml(attackHtml);
+    const attackFlags = buildChatCardFlags({
+      kind: "attack",
+      ...sheet.cardFlags(),
+      saveAbility: poison ? "fort" : "",
+      saveDc: poison ? poison.dc : null,
+      actorUuid: actor.uuid,
+      itemUuid: this.uuid,
+      targetUuids: targetActor ? [targetActor.uuid] : [],
+    });
     const msg = await ChatMessageDoc.create({
       speaker,
       rolls,
       flavor: esc(this.name),
       content: attackHtml,
-      flags: {
-        "cts-dnd-35": {
-          chatCard: buildChatCardFlags({
-            kind: "attack",
-            damage: parsedDamage.damage,
-            critDamage: parsedDamage.critDamage,
-            saveAbility: poison ? "fort" : "",
-            saveDc: poison ? poison.dc : null,
-            actorUuid: actor.uuid,
-            itemUuid: this.uuid,
-          }),
-        },
-      },
+      flags: { "cts-dnd-35": { chatCard: attackFlags } },
     });
-    await attachChatCardFlags(msg, buildChatCardFlags({
-      kind: "attack",
-      damage: parsedDamage.damage,
-      critDamage: parsedDamage.critDamage,
-      saveAbility: poison ? "fort" : "",
-      saveDc: poison ? poison.dc : null,
-      actorUuid: actor.uuid,
-      itemUuid: this.uuid,
-    }));
+    await sheet.finish({ autoKill: anyAutoKill });
 
     if (fumbleEndedTurn && cfSettings.autoEndTurn) {
       await endActorTurnIfActive(actor);
@@ -880,12 +834,15 @@ export class CTSDND35Item extends Item {
     // If this is an area spell (persistent or instantaneous) cast while a scene canvas is active,
     // pick the target square before spending slots/rolling so cancelling aborts cleanly.
     const casterToken = actor?.getActiveTokens?.()?.[0] ?? null;
+    const magicCast = await beginCast(actor, this, { cl: casterLevel || 1 });
+    if (!magicCast) return null;
     const basePersistence = resolveSpellPersistence(this, casterLevel);
     const rangeRaw = String(this.system.range?.value ?? this.system.range ?? basePersistence.headers.range ?? "").trim();
-    const parsedRange = parseSpellRangeFt(rangeRaw, casterLevel);
-    const persistence = basePersistence.area || !Number.isFinite(parsedRange.feet)
+    const parsedRange = spellRangeFor(this, rangeRaw, casterLevel);
+    let persistence = basePersistence.area || !Number.isFinite(parsedRange.feet)
       ? basePersistence
       : resolveSpellPersistence(this, casterLevel, { rangeFt: parsedRange.feet });
+    if (magicCast.skipArea) persistence = { ...persistence, area: null };
     let areaPlacement = null;
     let paintedSquares = null;
     let areaSquares = null;
@@ -991,7 +948,7 @@ export class CTSDND35Item extends Item {
       const count = Math.max(0, Math.floor(Number(derived.prepared) || 0));
       if (count <= 0) lines.push("Not prepared.");
       else {
-        await this.update({ "system.prepared": count - 1 });
+        await this.update(spendPreparedPatch(this, count));
         lines.push(`Prepared remaining: ${count - 1}`);
       }
     } else if (derived.preparation === "invocation") {
@@ -1029,16 +986,17 @@ export class CTSDND35Item extends Item {
     }
     const castDefensively = actor.system.attributes?.combat?.castDefensively === true || actor.system.attributes?.combat?.castDefensively === "true";
     if (castDefensively) {
-      const skill = Math.floor(Number(actor.system.skills?.con?.total) || 0);
+      const skill = Math.floor(Number(actor.system.skills?.con?.total) || 0) + defensiveCastingBonus(actor);
       const dc = Math.floor(Number(derived.concentrationDc) || 15 + level);
-      const conc = new foundry.dice.Roll(`1d20 + ${skill}`);
+      const conc = new foundry.dice.Roll(`1d20 ${skill >= 0 ? "+" : "-"} ${Math.abs(skill)}`);
       await conc.evaluate();
       rolls.push(conc);
       if (conc.total < dc) castFailed = true;
       lines.push(`Defensive casting: <strong>${conc.total}</strong> vs DC ${dc} — ${conc.total >= dc ? "maintained" : "spell lost"}`);
     }
+    if (await commitCast(magicCast, lines, rolls, castFailed)) castFailed = true;
     const penetration = Math.floor(Number(derived.spellPenetration) || 0);
-    if (casterLevel || penetration) {
+    if ((casterLevel || penetration) && !magicCast.auto) {
       const sr = new foundry.dice.Roll(`1d20 + ${casterLevel + penetration}`);
       await sr.evaluate();
       rolls.push(sr);
@@ -1056,6 +1014,7 @@ export class CTSDND35Item extends Item {
         squares: areaPlacement.squares ?? null,
       });
       if (record.squares.length) {
+        magicCast.magic.areaId = record.id;
         const saveRes = await addSpellArea(record, globalThis.canvas.scene);
         if (saveRes?.ok) {
           const durText = formatRemainingDuration(record.roundsRemaining, record.durationLabel);
@@ -1091,7 +1050,9 @@ export class CTSDND35Item extends Item {
         saveDc: derived.dc != null ? Math.floor(Number(derived.dc)) : null,
         rangeKind: parsedRange.kind,
         hasArea: hasAreaCoverage,
+        magic: castOptions(magicCast, areaSquares),
       });
+      await finishCast(magicCast, { targets: autoTargets, res: autoRes, defensive: castDefensively });
       if (autoRes.rolls?.length) rolls.push(...autoRes.rolls);
       if (autoRes.lines?.length) lines.push(...autoRes.lines);
       const infusionRes = await applyInfusionItemCast({

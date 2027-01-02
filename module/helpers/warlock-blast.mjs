@@ -14,6 +14,7 @@ import {
 } from "./special-classes.mjs";
 import { analyzeFeats, resolveRoundModifiers } from "./table-combat.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
+import { blastSetup, blastPenetration, describeEssence, describeShape, invocationInfo, isInvocation } from "./warlock-essences.mjs";
 
 export const ELDRITCH_BLAST_ATTACK_ID = "__eldritch_blast__";
 export const HEALING_BLAST_ATTACK_ID = "__healing_blast__";
@@ -62,7 +63,31 @@ export function knownBlastShapes(actor) {
 }
 
 export function warlockBlastRangeFt(actor) {
+  const stored = actor?.system?.rules?.subsystems?.warlock;
+  if (stored?.shape !== undefined) return blastSetup(actor).range;
   return knownBlastShapes(actor).has("eldritch spear") ? 250 : 60;
+}
+
+/** Shape and essence for one blast, honoring an explicitly used invocation. */
+export function warlockBlastSetup(actor, named = "") {
+  const setup = blastSetup(actor, named);
+  if (actor?.system?.rules?.subsystems?.warlock?.shape === undefined && !setup.shape) setup.range = warlockBlastRangeFt(actor);
+  setup.srBonus = blastPenetration(actor, setup);
+  return setup;
+}
+
+/** Attach spell resistance and essence riders so the Combat Window resolves them too. */
+function attachBlastRiders(row, setup, { weapon = false } = {}) {
+  const d = row.derived;
+  const e = setup.essence;
+  d.subBlast = { srCheck: setup.srCheck, srBonus: setup.srBonus, weapon };
+  d.onHit = [...(d.onHit || [])];
+  if (e?.rider) d.onHit.push({ kind: "sub", label: e.name, dc: setup.dc, level: setup.level, plan: e.rider });
+  if (e?.extra?.length) {
+    d.extraDamage = [...(d.extraDamage || []), ...e.extra.filter((x) => !x.also).map((x) => ({ formula: x.formula, type: e.type, label: e.name, vs: x.vs }))];
+    for (const x of e.extra.filter((y) => y.also)) d.onHit.push({ kind: "sub", label: e.name, needs: [x.vs, x.also], plan: { hostile: true, damage: { formula: x.formula, type: e.type } } });
+  }
+  if (e) row.notes.push(`${e.name}: ${describeEssence(e) || "applied"}`);
 }
 
 function divineHealingWarlockRule() {
@@ -105,6 +130,7 @@ export function warlockSpellCastKind(spell, actor = null) {
   if (base === "hideous blow") return "hideous";
   const parsed = parseInvocationLabel(spell.name);
   if (parsed?.blastShape || parsed?.eldritchEssence) return divine ? "heal" : "blast";
+  if (!parsed && actor && !spell._warlockBlast && warlockLevelOf(actor) > 0 && isInvocation(spell) && invocationInfo(spell).kind !== "invocation") return divine ? "heal" : "blast";
   if (actor && warlockLevelOf(actor) > 0 && isWarlockBlastName(base)) {
     return divine ? "heal" : "blast";
   }
@@ -234,19 +260,22 @@ function bestMeleeSource(actor) {
  * @param {object} actor
  * @returns {Array<object>}
  */
-export function buildWarlockAttackRows(actor) {
+export function buildWarlockAttackRows(actor, named = "") {
   const level = warlockLevelOf(actor);
   const blast = warlockEldritchBlast(level);
   if (!blast) return [];
 
   const ctx = attackContext(actor);
-  const rangeFt = warlockBlastRangeFt(actor);
   const divine = warlockIsDivine(actor);
+  const setup = divine ? null : warlockBlastSetup(actor, named);
+  const shape = setup?.shape || null;
+  const rangeFt = setup ? setup.range : warlockBlastRangeFt(actor);
   const blastName = warlockBlastDisplayName(actor);
+  const blastType = setup?.essence?.type || "";
   const blastSystem = {
-    weaponSubtype: "rangedTouch",
+    weaponSubtype: shape?.melee ? "touch" : "rangedTouch",
     damageFormula: blast.damage,
-    damageType: "",
+    damageType: blastType,
     proficient: true,
     critRange: 20,
     critMultiplier: 2,
@@ -261,14 +290,18 @@ export function buildWarlockAttackRows(actor) {
       derived: blastDerived,
       notes: divine
         ? [`Ranged touch, ${rangeFt} ft`, `Heals ${blast.damage}`]
-        : [`Ranged touch, ${rangeFt} ft`, `${blast.damage} eldritch`],
+        : [shape && describeShape(shape) ? `${shape.name}: ${describeShape(shape)}` : `Ranged touch, ${rangeFt} ft`, `${blast.damage} ${blastType || "eldritch"}`],
       rangeFt,
       healingBlast: divine,
       ignoreDr: true,
     }),
   ];
+  if (setup) {
+    if (blastType) { rows[0].damageType = blastType; rows[0].derived.damageType = blastType; }
+    attachBlastRiders(rows[0], setup);
+  }
 
-  if (knownBlastShapes(actor).has("hideous blow")) {
+  if (knownBlastShapes(actor).has("hideous blow") || shape?.weapon) {
     const melee = bestMeleeSource(actor);
     const damageFormula = `${melee.damageFormula} + ${blast.damage}`;
     const derived = {
@@ -308,12 +341,13 @@ export function buildWarlockAttackRows(actor) {
         label: "Eldritch blast",
         formula: blast.damage || "0",
         sneakFormula: "",
-        damageType: "",
+        damageType: blastType,
         derived: { ignoreDr: true, magic: true },
         ignoreDr: true,
         group: "blast",
       },
     ];
+    if (setup) attachBlastRiders(rows[rows.length - 1], setup, { weapon: true });
   }
 
   return rows;
@@ -327,8 +361,9 @@ export function buildWarlockCastEntries(actor) {
   const level = warlockLevelOf(actor);
   const blast = warlockEldritchBlast(level);
   if (!blast) return [];
-  const rangeFt = warlockBlastRangeFt(actor);
   const divine = warlockIsDivine(actor);
+  const setup = divine ? null : warlockBlastSetup(actor);
+  const rangeFt = setup ? setup.range : warlockBlastRangeFt(actor);
   const blastName = warlockBlastDisplayName(actor);
   return [
     {
@@ -345,7 +380,7 @@ export function buildWarlockCastEntries(actor) {
         range: { value: `${rangeFt} ft` },
         description: divine
           ? `<p>Eldritch heal automatically affects a creature within ${rangeFt} ft. It heals a living creature for ${blast.damage}, deals that damage to undead, and has no effect on constructs or objects. Equivalent spell level ${blast.spellLevel}, caster level ${blast.casterLevel}.</p>`
-          : `<p>Eldritch blast is a ${rangeFt} ft ranged touch attack that deals ${blast.damage}. Equivalent spell level ${blast.spellLevel}, caster level ${blast.casterLevel}.</p>`,
+          : `<p>Eldritch blast is a ${rangeFt} ft ranged touch attack that deals ${blast.damage}. Equivalent spell level ${blast.spellLevel}, caster level ${blast.casterLevel}.${setup.label ? ` Active: ${setup.label}.` : ""}</p>`,
         derived: {
           preparation: "invocation",
           casterLevel: blast.casterLevel,

@@ -6,6 +6,7 @@
 
 import { CTSDND35 } from "./config.mjs";
 import { featureIsOn } from "./feature-toggles.mjs";
+import { subsystemOwnedFeatures } from "./subsystems-gate.mjs";
 import {
   martialStanceIsActive,
   parseMartialManeuver,
@@ -13,6 +14,8 @@ import {
 } from "./martial-maneuvers.mjs";
 import { characterSkillCatalog } from "./imported-skills.mjs";
 import { SPECIALTY_KEY_SEP } from "./skill-specialties.mjs";
+import { NO_EFFECT, gearEffects, hasGearEffect } from "./gear-effects.mjs";
+import { parseConditionalBonuses } from "./gear-conditional.mjs";
 
 const ABILITY_WORDS = {
   strength: "str",
@@ -109,7 +112,7 @@ const HL_SKILLS = {
 };
 
 const SITUATIONAL_RX =
-  /\b(when|while|against|versus|vs\.?|during|unless|if|as long as|to resist|to notice|to avoid|confirm(?:ing)? a|cover|flanking|charge|mounted|underwater|poison|enchantment|fear effects?|illusion|disbelief|disbelieve|stone or metal|unusual stonework|within \d+|per day|spell slot|caster level checks?|rage|raging|defensive stance|fight(?:ing)? defensively|total defense|favored enem(?:y|ies)|favored terrain|traps?|psionically focused|you make to|mount's|animal companion|familiar|inspire|smite|wild shape|selected weapon|chosen weapon|weapon you selected|weapon (?:he|she|the character) has selected|nonlethal|hot environment|the same skill|other checks|bright light)\b/i;
+  /\b(when|while|against|versus|vs\.?|during|unless|if|as long as|to resist|to notice|to avoid|confirm(?:ing)? a|cover|flanking|charge|mounted|underwater|poison|enchantment|fear effects?|illusion|disbelief|disbelieve|stone or metal|unusual stonework|within \d+|per day|spell slot|caster level checks?|rage|raging|defensive stance|fight(?:ing)? defensively|total defense|favored enem(?:y|ies)|favored terrain|traps?|psionically focused|you make to|mount's|animal companion|familiar|inspire|smite|wild shape|selected weapon|chosen weapon|weapon you selected|weapon (?:he|she|the character) has selected|nonlethal|hot environment|the same skill|other checks|bright light|when resisting|saving throw bonus)\b/i;
 
 const SAVE_WORDS = {
   fortitude: "fort",
@@ -467,7 +470,7 @@ export function parseBonusText(raw, options = {}) {
     ) {
       bonuses.lowLight = true;
     }
-    const featDr = sentence.match(/\bdamage reduction\s+(\d+)\s*\/\s*([^\s,.]+)/i);
+    const featDr = sentence.match(/\bdamage reduction\s+(\d+)\s*\/\s*(cold iron|[^\s,.):;]+)/i);
     if (featDr) {
       bonuses.dr = Math.max(bonuses.dr, Number(featDr[1]));
       bonuses.drBypass = /^[—–-]+$/.test(featDr[2]) ? "" : featDr[2];
@@ -724,12 +727,71 @@ function itemNameKey(item) {
   return String(item?.name || "").trim().toLowerCase();
 }
 
+const GEAR_TYPES = ["weapon", "armor", "equipment", "consumable", "enhancement"];
+
+/** Passive bonuses of a magic item. At runtime these arrive as typed Changes (ext/gear-ext.mjs). */
+function gearBonuses(item) {
+  const bonuses = emptyBonuses();
+  const name = String(item?.name || "");
+  if (NO_EFFECT.test(name)) return bonuses;
+  const fx = gearEffects(item);
+  if (hasGearEffect(fx)) {
+    for (const row of fx.changes) {
+      if (row.condition) continue;
+      const v = Math.trunc(Number(row.formula) || 0);
+      const k = row.key;
+      if (k in bonuses.abilities) bonuses.abilities[k] += v;
+      else if (k.startsWith("skill:")) addSkill(bonuses, k.slice(6), v);
+      else if (k === "saves") for (const s of ["fort", "ref", "will"]) bonuses[s] += v;
+      else if (k === "dr") {
+        bonuses.dr = v;
+        bonuses.drBypass = row.note || "";
+      } else if (k === "deflection" || k === "armor") bonuses.ac += v;
+      else if (typeof bonuses[k] === "number") bonuses[k] += v;
+    }
+    return bonuses;
+  }
+  if (item.type === "consumable" || item.type === "enhancement") return bonuses;
+  // "+1 to +5 resistance bonus" takes the value in the item's name.
+  const named = /\+(\d+)/.exec(name)?.[1];
+  const text = plainText(itemDescriptionText(item))
+    .replace(/\+\s*\d+\s*(?:to|through|-)\s*\+\s*\d+/gi, named ? `+${named}` : "a variable")
+    .split(/(?<=[.!?])\s+/)
+    .filter((s) => !/\b(?:hardness|for \d+ (?:rounds?|minutes?|hours?|days?)|lasts? (?:for )?\d|once per|times per|(?:rope|bag|object|figurine|statue|golem) (?:itself )?(?:has|gains))\b/i.test(s))
+    .join(" ");
+  const parsed = parseBonusText(text);
+  const stored = storedBonuses(item?.system || {});
+  return stored ? mergeSupplement(parsed, stored) : parsed;
+}
+
+/** Drop stored copies of bonuses that the item's text says are conditional. */
+function dropConditionalCopies(stored, text) {
+  if (!stored) return stored;
+  for (const row of parseConditionalBonuses(text)) {
+    const v = Math.trunc(Number(row.formula) || 0);
+    for (const k of row.key === "saves" ? ["fort", "ref", "will"] : [row.key]) {
+      if (k.startsWith("skill:")) {
+        if (stored.skills[k.slice(6)] === v) delete stored.skills[k.slice(6)];
+      } else if (typeof stored[k] === "number" && stored[k] === v) stored[k] = 0;
+    }
+  }
+  return stored;
+}
+
+/** Feature blocks a class has granted so far, for reading conditional bonuses. */
+export function grantedClassBlocks(item) {
+  const granted = grantedFeatureKeys(item);
+  if (!granted.size) return [];
+  return classFeatureBlocks(itemDescriptionText(item)).filter((b) => blockGranted(b, granted) && !activatedFeature(b));
+}
+
 /**
  * Bonuses granted by one item.
  * @param {object} item
  */
 export function bonusesFromItem(item) {
   const system = item?.system || {};
+  if (GEAR_TYPES.includes(String(item?.type || ""))) return gearBonuses(item);
   const selection = String(system.selection || "").trim() || parenChoice(item?.name);
   const parsed = parseBonusText(itemDescriptionText(item), { selection });
   const textDarkvision = parsed.darkvision;
@@ -743,7 +805,7 @@ export function bonusesFromItem(item) {
   if (parsed.chosenSkill && selection && !Object.keys(parsed.skills).length) {
     addSkill(parsed, skillKeyFromLabel(selection) || selection.toLowerCase(), parsed.chosenSkill);
   }
-  const stored = storedBonuses(system);
+  const stored = dropConditionalCopies(storedBonuses(system), itemDescriptionText(item));
   if (stored) mergeSupplement(parsed, stored);
   const fieldNaturalArmor = naturalArmorFromHlFields(hl?.fields);
   if (fieldNaturalArmor) {
@@ -819,7 +881,7 @@ const SRD_RACE_BONUSES = {
 
 export function bonusesForRaceLabel(label, raceDef = null) {
   const bonuses = emptyBonuses();
-  if (raceDef?.modifiers) mergeBonuses(bonuses, storedBonuses({ modifiers: raceDef.modifiers }) || raceDef.modifiers);
+  if (raceDef?.modifiers) mergeBonuses(bonuses, dropConditionalCopies(storedBonuses({ modifiers: raceDef.modifiers }), raceDef.description || "") || raceDef.modifiers);
   // The stored modifiers were already read from this same writeup. Fill only gaps.
   if (raceDef?.description) mergeSupplement(bonuses, parseBonusText(raceDef.description));
   const key = String(label || raceDef?.label || "")
@@ -1199,10 +1261,12 @@ export function collectActorItemBonuses(items = [], systemData = {}) {
   const notes = [];
   let initiativeBest = 0;
   const list = [...items];
+  const subsystemOwned = subsystemOwnedFeatures(list);
 
   for (const item of list) {
     if (!["feat", "feature", "race", "class"].includes(item?.type)) continue;
     if (item?.type === "feature" && !featureIsOn(item)) continue;
+    if (subsystemOwned(item)) continue;
     const martial = item?.type === "feature" ? parseMartialManeuver(item) : null;
     if (martial) {
       if (!martial.stance || !martialStanceIsActive(item)) continue;

@@ -511,7 +511,52 @@ function compendiumImageFor(kind, row) {
     return COMPENDIUM_IMAGES[kind] || "icons/svg/item-bag.svg";
 }
 
+// Keep existing document IDs across rebuilds so links to compendium entries survive.
+let previousIds = new Map();
+async function readPreviousIds(dbPath) {
+    const ids = new Map();
+    if (!fs.existsSync(path.join(dbPath, 'CURRENT'))) return ids;
+    try {
+        const cur = path.join(dbPath, 'CURRENT');
+        fs.writeFileSync(cur, fs.readFileSync(cur, 'utf8').trim() + '\n');
+        const old = new ClassicLevel(dbPath, { keyEncoding: 'utf8', valueEncoding: 'json' });
+        await old.open();
+        const rows = [];
+        for await (const [k, v] of old.iterator()) {
+            if (/^!(items|actors)!/.test(k)) rows.push(v);
+        }
+        await old.close();
+        rows.sort((a, b) => (a.flags?.['cts-dnd-35']?.srdId ?? 0) - (b.flags?.['cts-dnd-35']?.srdId ?? 0));
+        for (const v of rows) {
+            const key = v.flags?.['cts-dnd-35']?.srdName ?? v.name;
+            if (!ids.has(key)) ids.set(key, []);
+            ids.get(key).push(v._id);
+        }
+    } catch (err) {
+        console.warn('  Could not read previous IDs:', err.message);
+    }
+    return ids;
+}
+function stableId(name) {
+    return previousIds.get(name)?.shift() || generateId();
+}
+async function loadBuilder(kind) {
+    const mod = await import(`./tools/pack-builders/${kind}.mjs`);
+    const ctx = { readJson, cache: {} };
+    return (doc, row) => {
+        const out = mod.transform(doc, row, ctx);
+        if (!out) return null;
+        out._id = stableId(row.name);
+        out.flags = { ...(out.flags || {}), 'cts-dnd-35': { ...(out.flags?.['cts-dnd-35'] || {}), srdName: row.name, srdId: row.id ?? 0 } };
+        return out;
+    };
+}
+function putBuilt(batch, doc) {
+    if (doc) batch.put(`!items!${doc._id}`, JSON.stringify(doc));
+}
+
 async function openFreshDb(dbPath) {
+    previousIds = await readPreviousIds(dbPath);
     if (fs.existsSync(dbPath)) fs.rmSync(dbPath, { recursive: true, force: true });
     const db = new ClassicLevel(dbPath, { keyEncoding: 'utf8', valueEncoding: 'utf8' });
     await db.open();
@@ -526,13 +571,15 @@ async function packData() {
     const domainsOnly = process.argv.includes('--domains-only');
     const templatesOnly = process.argv.includes('--templates-only');
     const skillsOnly = process.argv.includes('--skills-only');
-    const hasOnly = monstersOnly || featsOnly || classesOnly || equipmentOnly || domainsOnly || templatesOnly || skillsOnly;
+    const only = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7);
+    const hasOnly = Boolean(only) || monstersOnly || featsOnly || classesOnly || equipmentOnly || domainsOnly || templatesOnly || skillsOnly;
     const basePath = path.join(__dirname, 'packs');
     let batch;
 
     // ===================== SPELLS =====================
-    if (!hasOnly) {
+    if (!hasOnly || only === 'spells') {
     console.log("Packing Spells...");
+    const build = await loadBuilder('spells');
     const spellsDb = await openFreshDb(path.join(basePath, 'srd-spells'));
     const rawSpells = readJson('raw_spells.json');
     batch = spellsDb.batch();
@@ -557,7 +604,7 @@ async function packData() {
                 quantity: 1, weight: 0, price: 0, identified: true
             }
         };
-        batch.put(`!items!${item._id}`, JSON.stringify(item));
+        putBuilt(batch, build(item, row));
     }
     await batch.write(); await spellsDb.close();
     console.log(`  ${rawSpells.length} spells packed.`);
@@ -574,7 +621,7 @@ async function packData() {
     for (const row of rawFeats) {
         if (row.type === "Type of Feat" && row.name === "Feat Name") continue;
         const item = {
-            _id: generateId(), name: row.name, type: "feat", img: compendiumImageFor("feats", row),
+            _id: stableId(row.name), name: row.name, type: "feat", img: compendiumImageFor("feats", row),
             system: {
                 description: row.full_text || row.benefit || "", source: row.reference || "",
                 featType: (row.type || "general").toLowerCase(), prerequisites: row.prerequisite || "",
@@ -641,7 +688,7 @@ async function packData() {
         const hpFormula = parseMonsterHitDiceFormula(row.hit_dice);
         const monsterImg = compendiumImageFor("monsters", row);
         if (monsterImg.startsWith("systems/cts-dnd-35/assets/monsters/")) matchedMonsterTokens++;
-        const actorId = generateId();
+        const actorId = stableId(row.name);
         const equipmentItems = buildMonsterEquipment(row, equipIndex, { sharedPossessions });
         const generatedItems = [
             ...equipmentItems,
@@ -687,6 +734,7 @@ async function packData() {
     const { parseClassProgressionTables, parseClassCombatProgressionFromDescription } = await import('./module/helpers/progression-rules.mjs');
     const { getStartingGoldSpec } = await import('./module/helpers/starting-gold.mjs');
     const { getDomainAllowanceForClass } = await import('./module/helpers/domains.mjs');
+    const build = await loadBuilder('classes');
     const classesDb = await openFreshDb(path.join(basePath, 'srd-classes'));
     const rawClasses = readJson('raw_classes.json');
     batch = classesDb.batch();
@@ -703,7 +751,7 @@ async function packData() {
         baseSpellProgressions.set(String(row.name || "").trim().toLowerCase(), progression.spellsPerDayByLevel || {});
         seenClassNames.add(String(row.name || "").trim().toLowerCase());
         const item = {
-            _id: generateId(), name: row.name, type: "class", img: compendiumImageFor("classes", row),
+            _id: stableId(row.name), name: row.name, type: "class", img: compendiumImageFor("classes", row),
             system: {
                 description: row.full_text || "", source: row.reference || "",
                 classType,
@@ -735,7 +783,7 @@ async function packData() {
                 quantity: 1, weight: 0, price: 0, identified: true
             }
         };
-        batch.put(`!items!${item._id}`, JSON.stringify(item));
+        putBuilt(batch, build(item, row));
     }
     await batch.write(); await classesDb.close();
     console.log(`  ${rawClasses.length} SRD classes packed.`);
@@ -792,7 +840,7 @@ async function packData() {
         const packedLight = catalogLightSource(row.name) || parseLightFromDescription(row.full_text);
         if (packedLight) extra.lightSource = lightSourceSystemData(packedLight);
         const item = {
-            _id: generateId(), name: row.name, type, img: compendiumImageFor("equipment", row),
+            _id: stableId(row.name), name: row.name, type, img: compendiumImageFor("equipment", row),
             system: { description: row.full_text||"", source: row.reference||"", quantity:1, weight:parseFloat(row.weight)||0,
                 price: row.cost ? parseFloat(row.cost.replace(/[^0-9.]/g,''))||0 : 0, identified:true, ...extra }
         };
@@ -803,7 +851,7 @@ async function packData() {
     for (const preset of SRD_NPC_SERVICES) {
         if (seenEquipNames.has(preset.name.toLowerCase())) continue;
         seenEquipNames.add(preset.name.toLowerCase());
-        const item = { _id: generateId(), ...buildServiceItemData(preset) };
+        const item = { _id: stableId(preset.name), ...buildServiceItemData(preset) };
         batch.put(`!items!${item._id}`, JSON.stringify(item));
         serviceCount++;
     }
@@ -816,8 +864,9 @@ async function packData() {
     }
 
     // ===================== MAGIC ITEMS =====================
-    if (!hasOnly) {
+    if (!hasOnly || only === 'items') {
     console.log("Packing Magic Items...");
+    const build = await loadBuilder('items');
     const { catalogLightSource, lightSourceSystemData } = await import('./module/helpers/light-sources.mjs');
     const itemsDb = await openFreshDb(path.join(basePath, 'srd-items'));
     const rawItems = readJson('raw_items.json');
@@ -825,12 +874,12 @@ async function packData() {
     for (const row of rawItems) {
         const packedLight = catalogLightSource(row.name);
         const item = {
-            _id: generateId(), name: row.name, type: "equipment", img: compendiumImageFor("items", row),
+            _id: stableId(row.name), name: row.name, type: "equipment", img: compendiumImageFor("items", row),
             system: { description: row.full_text||"", source: row.reference||"", equipmentType:"wondrous", equipped:false, slot:"slotless",
                 quantity:1, weight:parseFloat(row.weight)||0, price: row.price ? parseFloat(row.price.replace(/[^0-9.]/g,''))||0 : 0, identified:true,
                 ...(packedLight ? { lightSource: lightSourceSystemData(packedLight) } : {}) }
         };
-        batch.put(`!items!${item._id}`, JSON.stringify(item));
+        putBuilt(batch, build(item, row));
     }
     await batch.write(); await itemsDb.close();
     console.log(`  ${rawItems.length} magic items packed.`);
@@ -849,7 +898,7 @@ async function packData() {
         const domainSpells = normalizeDomainSpells(row);
         const bonusClassSkills = extractDomainClassSkills(grantedPower, CTSDND35.skills);
         const item = {
-            _id: generateId(), name: row.name, type: "feature", img: compendiumImageFor("domains", row),
+            _id: stableId(row.name), name: row.name, type: "feature", img: compendiumImageFor("domains", row),
             system: {
                 description: row.full_text||"", source: row.reference||"", featureType:"domain", classSource:"Cleric",
                 grantedPower, domainSpells, bonusClassSkills,
@@ -869,13 +918,14 @@ async function packData() {
     }
 
     // ===================== POWERS (Psionic) =====================
-    if (!hasOnly) {
+    if (!hasOnly || only === 'powers') {
+    const build = await loadBuilder('powers');
     const powersDb = await openFreshDb(path.join(basePath, 'srd-powers'));
     const rawPowers = readJson('raw_powers.json');
     batch = powersDb.batch();
     for (const row of rawPowers) {
         const item = {
-            _id: generateId(), name: row.name, type: "spell", img: compendiumImageFor("powers", row),
+            _id: stableId(row.name), name: row.name, type: "spell", img: compendiumImageFor("powers", row),
             system: { description: row.full_text||row.description||"", source: row.reference||"",
                 spellLevel: parseSpellLevel(row.level), school: row.discipline||"",
                 components:{verbal:false,somatic:false,material:false,focus:false,divineFocus:false},
@@ -887,7 +937,7 @@ async function packData() {
                 damage:{parts:[]}, save:{ability:"",dc:null}, critical:{range:20,multiplier:2},
                 quantity:1, weight:0, price:0, identified:true }
         };
-        batch.put(`!items!${item._id}`, JSON.stringify(item));
+        putBuilt(batch, build(item, row));
     }
     await batch.write(); await powersDb.close();
     console.log(`  ${rawPowers.length} psionic powers packed.`);
@@ -902,7 +952,7 @@ async function packData() {
     batch = templatesDb.batch();
     for (const tpl of SRD_CREATURE_TEMPLATES) {
         const item = {
-            _id: generateId(),
+            _id: stableId(tpl.name),
             name: tpl.name,
             type: "template",
             img: tpl.img || DEFAULT_TEMPLATE_IMG,
@@ -922,7 +972,7 @@ async function packData() {
     batch = skillsDb.batch();
     for (const skill of SRD_SKILLS) {
         const item = {
-            _id: generateId(),
+            _id: stableId(skill.name),
             name: skill.name,
             type: "skill",
             img: "icons/svg/book.svg",

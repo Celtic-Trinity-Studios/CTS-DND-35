@@ -1,0 +1,120 @@
+.cts-rules-panel {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  border-radius: 6px;
+}
+.cts-rules-panel > h3 { margin: 0 0 6px; }
+.cts-rules-panel ul { margin: 4px 0 8px; padding-left: 18px; }
+.cts-rules-panel p { margin: 4px 0; }
+.cts-rules-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.cts-rules-buttons button,
+.cts-rules-card button {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  line-height: 1.6;
+}
+.cts-rules-buttons button.active { outline: 2px solid #c9a227; font-weight: bold; }
+.cts-rules-card h3 { margin: 0 0 4px; }
+.cts-rules-card ul { margin: 4px 0; padding-left: 18px; }
+.cts-rules-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.cts-rules-row > * { flex: 1 1 0; min-width: 0; }
+.cts-rules-row > button { flex: 0 0 auto; width: auto; }
+
+/* combat */
+.cts-combat-actions { margin: 0 0 10px; }
+.cts-combat-actions button { margin: 0; }
+
+.cts-class-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 4px 0; border-top: 1px solid rgba(128, 128, 128, 0.25); }
+.cts-class-row-text { flex: 1 1 220px; min-width: 0; }
+.cts-class-row-text > strong { margin-right: 4px; }
+
+/* world */
+.cts-world-panel .cts-rules-buttons { margin-top: 6px; }
+.cts-world-panel .cts-rules-buttons:empty { display: none; }
+.cts-world-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px 10px; margin: 6px 0; align-items: end; }
+.cts-world-grid label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cts-world-grid label.cts-world-check { flex-direction: row; align-items: center; gap: 6px; grid-column: 1 / -1; }
+.cts-world-check input { flex: 0 0 auto; width: auto; margin: 0; }
+.cts-world-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 4px 0; border-bottom: 1px solid rgba(128, 128, 128, 0.25); }
+.cts-world-row > span:first-child { flex: 1 1 220px; }
+.cts-world-row .cts-rules-buttons { margin-top: 0; }
+.cts-world-skills { margin: 0 0 8px; padding: 6px 8px; }
+.cts-world-skills > h3 { display: none; }
+.cts-world-untrained { opacity: 0.55; font-style: italic; }
+.cts-world-state { text-transform: uppercase; }
+.cts-world-armed { color: #d9534f; }
+.cts-world-sprung { color: #c9a227; }
+.cts-world-disabled { color: #4caf50; }
+.cts-world-details summary { cursor: pointer; font-weight: bold; }
+.cts-world-aura-row { display: grid; grid-template-columns: 2fr 1fr 1.4fr 1.2fr 1fr auto; gap: 4px; margin: 4px 0; }
+.cts-world-aura-row > * { min-width: 0; }
+.cts-world-aura-row button { width: auto; padding: 0 6px; }
+
+/* gear */
+.cts-gear-panel { margin: 10px 0; }
+.cts-gear-panel h3 { font-size: 1.05em; }
+.cts-gear-row { display: grid; grid-template-columns: minmax(110px, 1.6fr) minmax(60px, 0.8fr) minmax(90px, 1.1fr) minmax(80px, 1fr) minmax(70px, 1fr) 26px; gap: 4px; align-items: center; margin: 3px 0; }
+.cts-gear-row > * { min-width: 0; width: 100%; }
+.cts-gear-row button, .cts-gear-ability button { width: 26px; flex: 0 0 26px; padding: 0; line-height: 22px; }
+.cts-gear-head { font-size: 0.85em; font-weight: bold; opacity: 0.8; }
+.cts-gear-changes .cts-rules-buttons { margin-top: 6px; }
+.cts-gear-check { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.cts-gear-check input { margin: 0; }
+.cts-gear-ability { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid rgba(128, 128, 128, 0.25); }
+.cts-gear-ability > span { flex: 1 1 auto; }
+.cts-gear-ability > select { flex: 0 0 160px; width: 160px; }
+.cts-gear-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 6px; }
+.cts-gear-grid label { display: flex; flex-direction: column; gap: 2px; }
+.cts-gear-use { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.cts-gear-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px; border: 1px solid rgba(128, 128, 128, 0.35); border-radius: 4px; }
+.cts-gear-spell { cursor: pointer; text-decoration: underline dotted; }
+.cts-gear-spell i { margin-right: 3px; }
+.cts-gear-warn { margin: 0 0 8px; padding: 6px 8px; border-left: 4px solid #d08a1e; background: rgba(208, 138, 30, 0.15); }
+.cts-gear-warn ul { margin-bottom: 0; }
+[data-cts-panel="gear"] { flex: 0 0 auto; }
+
+/* Monsters */
+.cts-monster-panel { margin: 0 0 10px; }
+.cts-monster-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 3px 0; border-top: 1px solid rgba(128, 128, 128, 0.25); }
+.cts-monster-row > span:first-child { flex: 1 1 220px; min-width: 0; }
+.cts-monster-panel > .cts-rules-buttons { margin-top: 6px; }
+.cts-monster-panel .cts-rules-buttons:empty { display: none; }
+.cts-dnd-35.sheet.item .cts-gear-panel { margin-top: 12px; padding: 10px 12px; border: 1px solid #d3c29e; border-radius: 12px; background: rgba(255, 251, 243, 0.7); }
+
+/* Magic */
+.cts-magic-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.cts-magic-tools button { flex: 0 0 auto; width: auto; }
+.cts-magic-list { margin: 2px 0 6px; padding-left: 18px; }
+
+/* Subsystems */
+.cts-sub-rows { margin-top: 6px; max-height: 420px; overflow-y: auto; }
+.cts-sub-row { padding: 3px 0; border-top: 1px solid rgba(128, 128, 128, 0.25); }
+.cts-sub-row > button { padding: 1px 8px; line-height: 1.5; }
+.cts-sub-row > button.active { outline: 2px solid #c9a227; font-weight: bold; }
+
+/* Readable buttons on every sheet theme */
+:is(.cts-rules-panel, .cts-rules-buttons, .cts-gear-panel, .cts-gear-changes, .cts-gear-use, .cts-gear-ability, .cts-gear-row) button:not(.cts-btn) {
+  background: var(--cts-secondary, #2c3e50);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--cts-radius, 4px);
+  font-size: 12px;
+  font-weight: bold;
+  text-shadow: none;
+  cursor: pointer;
+}
+:is(.cts-rules-panel, .cts-rules-buttons, .cts-gear-panel, .cts-gear-changes, .cts-gear-use, .cts-gear-ability, .cts-gear-row) button:not(.cts-btn):hover:not(:disabled) {
+  background: #3d556e;
+  box-shadow: none;
+}
+:is(.cts-rules-panel, .cts-rules-buttons) button.active:not(.cts-btn) {
+  background: #6b5514;
+  outline: 2px solid #c9a227;
+  outline-offset: -1px;
+}
+:is(.cts-rules-panel, .cts-rules-buttons, .cts-gear-panel) button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

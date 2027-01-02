@@ -36,7 +36,7 @@
       <span class="wizard-summary-chip-value">{{featSummaryLabel}}</span>
     </button>
     <button type="button" class="wizard-summary-chip{{#if isStep4}} active{{/if}}" data-step="spells" title="Go to Spells">
-      <span class="wizard-summary-chip-label">{{#if spellStepLabel}}{{spellStepLabel}}{{else if isInfusionCaster}}Infusions{{else}}Spells{{/if}}</span>
+      <span class="wizard-summary-chip-label">{{#if spellStepLabel}}{{spellStepLabel}}{{else if isInfusionCaster}}Infusions{{else if isManifester}}Powers{{else}}Spells{{/if}}</span>
       <span class="wizard-summary-chip-value">{{spellSummaryValue}}</span>
     </button>
   </div>
@@ -218,6 +218,12 @@
             <p>{{activeClassRequirementText}}</p>
           </div>
           {{/unless}}
+          {{#if activeClassWarnings.length}}
+          <div class="wizard-class-requirements">
+            <strong>Requirements to confirm</strong>
+            <ul style="margin:4px 0;">{{#each activeClassWarnings}}<li>{{this}}</li>{{/each}}</ul>
+          </div>
+          {{/if}}
           {{/if}}
           <div class="wizard-detail-body">
             {{#if activeClass}}{{{activeClass.description}}}{{else}}<p class="notes">Choose a class from the list.</p>{{/if}}
@@ -255,6 +261,29 @@
       </div>
       {{/if}}
 
+      {{#if advancement}}
+      <div class="wizard-selected-classes" style="margin-top:8px;">
+        <div class="wizard-selected-classes-head"><strong>{{advancement.name}} casting advancement</strong></div>
+        {{#if advancement.optIn}}
+        <div class="form-group">
+          <label>Advances an existing class</label>
+          <select data-advance-mode="{{advancement.key}}">
+            {{#each advancement.modes as |m|}}<option value="{{m.value}}" {{#if m.selected}}selected{{/if}}>{{m.label}}</option>{{/each}}
+          </select>
+        </div>
+        {{/if}}
+        {{#each advancement.tracks as |t|}}
+        <div class="form-group">
+          <label>{{t.label}}</label>
+          <select data-advance-class="{{t.key}}" data-advance-track="{{t.id}}">
+            {{#each t.options as |o|}}<option value="{{o.value}}" {{#if o.selected}}selected{{/if}}>{{o.label}}</option>{{/each}}
+          </select>
+          {{#if t.note}}<span class="notes">{{t.note}}</span>{{/if}}
+        </div>
+        {{/each}}
+      </div>
+      {{/if}}
+
       <div class="wizard-levelup-hp-panel">
         <div class="wizard-levelup-hp-row">
           <div class="form-group">
@@ -279,12 +308,12 @@
           {{#each pendingFeatures as |feat|}}<span class="wizard-source-tag">{{feat.name}}</span>{{/each}}
         </div>
         {{/if}}
-        {{#if spellcastingPreview}}
+        {{#each castingGains as |g|}}
         <p class="notes" style="margin:4px 0 0 0;">
-          Spellcasting update: <strong>{{spellcastingPreview.data.className}}</strong> ({{spellcastingPreview.data.type}})
-          caster level <strong>{{spellcastingPreview.data.casterLevel}}</strong>{{#if spellcastingPreview.data.ability}} using {{spellcastingPreview.data.ability}}{{/if}}.
+          Casting update: <strong>{{g.name}}</strong> ({{g.type}})
+          {{g.label}} <strong>{{g.casterLevel}}</strong>{{#if g.ability}} using {{g.ability}}{{/if}}.
         </p>
-        {{/if}}
+        {{/each}}
       </div>
       {{/if}}
 
@@ -294,12 +323,16 @@
 
       {{#if isStepAbilities}}
       <div class="wizard-step-head">
-        <h3>Ability Score Increases — Zero to Hero</h3>
+        <h3>{{#if abilityTradeAllowed}}Ability Score Increases — Zero to Hero{{else}}Ability Score Increase{{/if}}</h3>
       </div>
       {{#if tradedPointsForFeat}}
       <div class="wizard-level0-banner wizard-level0-banner--compact">
         Your <strong>{{abilityPointsBudget}} ability points</strong> are being used for your chosen feat. Remove that feat on the <strong>Feats</strong> tab to allocate ability points instead.
       </div>
+      {{else unless abilityTradeAllowed}}
+      <p class="notes" style="margin:0 0 8px 0;">
+        Every fourth level, add <strong>+1</strong> to one ability score.
+      </p>
       {{else}}
       <p class="notes" style="margin:0 0 8px 0;">
         Up to Level 12, Zero to Hero characters gain <strong>{{abilityPointsBudget}} stat points</strong> per level. Only <strong>{{abilityMaxPerStat}} point</strong> may be allocated to any single ability per level.{{#unless requiresFeatChoice}} You may also trade all {{abilityPointsBudget}} points for <strong>1 feat</strong> on the Feats tab instead.{{/unless}}
@@ -394,7 +427,7 @@
       <p class="notes">
         {{#if requiresFeatChoice}}
           {{#if featsRemaining}}
-          This level grants a feat choice. Remaining: <strong>{{featsRemaining}}</strong>{{#if domainTradeFeatSlots}} (includes {{domainTradeFeatSlots}} from domains given up){{/if}}.
+          This level grants {{#if multipleFeatSlots}}more than one feat choice{{else}}a feat choice{{/if}}. Remaining: <strong>{{featsRemaining}}</strong>{{#if domainTradeFeatSlots}} (includes {{domainTradeFeatSlots}} from domains given up){{/if}}.
           {{else}}
           No more feats may be added. Remaining: <strong>0</strong>{{#if domainTradeFeatSlots}} (includes {{domainTradeFeatSlots}} from domains given up){{/if}}.
           {{/if}}
@@ -402,7 +435,7 @@
           Using your <strong>{{abilityPointsBudget}} ability points</strong> for this feat. Remove it to allocate ability points instead.{{#if domainTradeFeatSlots}} Also choose {{domainTradeFeatSlots}} feat{{#unless (cts-eq domainTradeFeatSlots 1)}}s{{/unless}} for domains given up.{{/if}}
         {{else if featBlockedByAbilities}}
           No feat available — you are spending your ability points on the <strong>Abilities</strong> tab. Remove them to pick a feat instead.{{#if domainTradeFeatSlots}} Domains given up still grant {{domainTradeFeatSlots}} bonus feat{{#unless (cts-eq domainTradeFeatSlots 1)}}s{{/unless}}.{{/if}}
-        {{else if hasAbilityStep}}
+        {{else if abilityTradeAllowed}}
           Optional: trade your <strong>{{abilityPointsBudget}} ability points</strong> to choose <strong>1 feat</strong> instead.{{#if domainTradeFeatSlots}} Domains given up grant {{domainTradeFeatSlots}} bonus feat{{#unless (cts-eq domainTradeFeatSlots 1)}}s{{/unless}}.{{/if}}
         {{else if domainTradeFeatSlots}}
           Domains given up grant <strong>{{domainTradeFeatSlots}}</strong> bonus feat{{#unless (cts-eq domainTradeFeatSlots 1)}}s{{/unless}}. Remaining: <strong>{{featsRemaining}}</strong>.
@@ -467,7 +500,7 @@
               {{#each selectedFeats as |feat|}}
               <div class="flexrow" style="align-items:center; margin-top:4px;">
                 <span style="flex:1;">{{feat.name}}</span>
-                <button type="button" class="remove-feat cts-btn secondary" data-uuid="{{feat.uuid}}">Remove</button>
+                <button type="button" class="remove-feat cts-btn secondary" data-uuid="{{feat.uuid}}" data-slot="{{feat.slot}}">Remove</button>
               </div>
               {{/each}}
             {{else}}
@@ -483,14 +516,37 @@
 
       {{#if isStep4}}
       <div class="wizard-step-head">
-        <h3>{{#if maneuverOnly}}Maneuvers and Stances{{else if isInfusionCaster}}Infusions{{else}}Spells{{/if}}</h3>
+        <h3>{{#if maneuverOnly}}Maneuvers and Stances{{else if isInfusionCaster}}Infusions{{else if isManifester}}Powers{{else}}Spells{{/if}}</h3>
         {{> "systems/cts-dnd-35/templates/apps/wizard-availability-toggle.hbs"}}
       </div>
+      {{#if advancement}}
+      <div class="wizard-selected-classes" style="margin-top:8px;">
+        <div class="wizard-selected-classes-head"><strong>{{advancement.name}} casting advancement</strong></div>
+        {{#if advancement.optIn}}
+        <div class="form-group">
+          <label>Advances an existing class</label>
+          <select data-advance-mode="{{advancement.key}}">
+            {{#each advancement.modes as |m|}}<option value="{{m.value}}" {{#if m.selected}}selected{{/if}}>{{m.label}}</option>{{/each}}
+          </select>
+        </div>
+        {{/if}}
+        {{#each advancement.tracks as |t|}}
+        <div class="form-group">
+          <label>{{t.label}}</label>
+          <select data-advance-class="{{t.key}}" data-advance-track="{{t.id}}">
+            {{#each t.options as |o|}}<option value="{{o.value}}" {{#if o.selected}}selected{{/if}}>{{o.label}}</option>{{/each}}
+          </select>
+          {{#if t.note}}<span class="notes">{{t.note}}</span>{{/if}}
+        </div>
+        {{/each}}
+      </div>
+      {{/if}}
       {{#if maneuverOnly}}
       {{> "systems/cts-dnd-35/templates/apps/wizard-maneuver-step.hbs"}}
       {{else if spellcastingPreview}}
       <p class="notes">
-        Caster progression allows spells up to level <strong>{{maxSpellLevel}}</strong>.
+        {{#each castingGains as |g|}}{{#if g.advanced}}<strong>{{g.name}}</strong> advances to {{g.label}} {{g.casterLevel}}. {{/if}}{{/each}}
+        {{#if isManifester}}Manifester progression allows powers up to level{{else}}Caster progression allows spells up to level{{/if}} <strong>{{maxSpellLevel}}</strong>.
         {{#if isSpontaneousCaster}}Known picks: <strong>{{spellPickCount}}</strong> / {{spellPickCap}}.{{/if}}
         {{#if knowsAllClassSpells}}This class automatically knows every spell on its list for each spell level it can cast. Newly available spells are added when the level is finished.{{else if isPreparedCaster}}Prepared caster mode: spell picks are optional references (no strict known-spell cap).{{/if}}
         {{#if isInfusionCaster}}Artificers know every infusion of a level they can use. Newly available infusions are added automatically, and daily uses work like a sorcerer's slots.{{/if}}

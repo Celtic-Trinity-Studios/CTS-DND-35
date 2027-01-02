@@ -162,6 +162,17 @@ export function getLevel0AbilityPointsForLevel(newLevel, { isLevel0Origin = fals
 }
 
 /**
+ * Ability increases for any level-up: Zero to Hero points while they last,
+ * otherwise the standard +1 at every fourth character level.
+ */
+export function getAbilityPointsForLevel(newLevel, { isLevel0Origin = false } = {}) {
+  const zero = getLevel0AbilityPointsForLevel(newLevel, { isLevel0Origin });
+  if (zero.budget > 0) return { ...zero, tradable: true };
+  const lvl = Math.floor(Number(newLevel) || 0);
+  return lvl > 0 && lvl % 4 === 0 ? { budget: 1, maxPerStat: 1, tradable: false } : { budget: 0, maxPerStat: 0, tradable: false };
+}
+
+/**
  * Validate per-level ability-score allocations against the budget and one-point-per-stat rule.
  * @param {Record<string, number>} allocations
  * @param {{ budget?: number, maxPerStat?: number }} [options]

@@ -9,6 +9,7 @@ import {
   slugifyClassKey,
 } from "./combat-rules.mjs";
 import { CTSDND35 } from "./config.mjs";
+import { classCastingProfile } from "./progression-casting.mjs";
 import { characterSkillCatalog } from "./imported-skills.mjs";
 import { actorHasDomainSpellSlots, collectDomainSpellRows, getDomainAllowanceForClass, isDomainItem, normalizeSacrificedDomains, resolveDomainData } from "./domains.mjs";
 import { getClassFeatureGrants, hydrateClassSystem, normalizeClassSkillKeys } from "./progression-rules.mjs";
@@ -127,7 +128,7 @@ export function buildClassTabEntries({
     const raw = String(cls?.system?.spellcasting?.type || "").trim();
     const clsName = String(cls?.name || "").trim();
     const clsKey = slugifyClassKey(clsName) || "class";
-    const hasType = raw.length > 0 && raw.toLowerCase() !== "none" && raw.toLowerCase() !== "incarnum";
+    const hasType = raw.length > 0 && raw.toLowerCase() !== "none" && raw.toLowerCase() !== "incarnum" && classCastingProfile(cls).ownCaster;
     const hasRow = Boolean(findSpellcastingSummary(spellcastingSummary, clsName, clsKey));
     return count + (hasType || hasRow ? 1 : 0);
   }, 0);
@@ -212,7 +213,7 @@ export function buildClassTabEntries({
     const rawSpellType = String(sys.spellcasting?.type || "").trim();
     const classKey = slugifyClassKey(name) || "class";
     const summaryRow = findSpellcastingSummary(spellcastingSummary, name, classKey);
-    const hasSpellType = rawSpellType.length > 0 && !["none", "incarnum"].includes(rawSpellType.toLowerCase());
+    const hasSpellType = rawSpellType.length > 0 && !["none", "incarnum"].includes(rawSpellType.toLowerCase()) && classCastingProfile(cls).ownCaster;
     let spellcasting = null;
     if (hasSpellType || summaryRow) {
       const resolvedKey = summaryRow?.key || classKey;

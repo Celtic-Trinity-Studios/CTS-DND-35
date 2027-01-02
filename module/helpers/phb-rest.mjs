@@ -6,6 +6,8 @@
 import { BASE_SIZE_ORDER, getSizeIndex, getSizeKey, scaleDamageDie } from "./size-rules.mjs";
 import { bestSkillTotalForParent } from "./skill-specialties.mjs";
 import { racialProfile } from "./racial-traits.mjs";
+import { generateTreasure } from "./treasure-generate.mjs";
+import { leadershipTable } from "./classes-leadership.mjs";
 
 const SIZE_ORDER = BASE_SIZE_ORDER;
 
@@ -151,12 +153,12 @@ export function itemCreation(basePriceGp, { ignoreXp = false } = {}) {
 
 export function leadership(score) {
   const leadershipScore = n(score);
-  const cohort = Math.max(0, Math.floor((leadershipScore - 2) / 1) - 1);
-  const followers = leadershipScore >= 10 ? [2, 2, 1] : [];
+  const { cohortLevel, followers } = leadershipTable(leadershipScore);
+  const bands = followers.map((count, i) => (count ? `${count} level ${i + 1}` : "")).filter(Boolean);
   return {
-    cohortLevel: Math.max(1, leadershipScore - 2),
-    followerBands: followers,
-    note: `Leadership ${leadershipScore}: cohort level ${Math.max(1, leadershipScore - 2)}. Followers use the core 3.5e SRD Leadership table (the score is character level + Cha + modifiers).`,
+    cohortLevel,
+    followerBands: followers.filter(Boolean),
+    note: `Leadership ${leadershipScore}: ${cohortLevel ? `cohort up to level ${cohortLevel}` : "no cohort"}. Followers: ${bands.join(", ") || "none"}.`,
   };
 }
 
@@ -189,13 +191,16 @@ export function naturalHealing(level, care = false, { rule = "raw", conMod = 0, 
 }
 
 export function fallingObjectDice(pounds, feet) {
-  const weightDice = Math.max(0, Math.floor(n(pounds) / 200));
-  const fallDice = Math.min(20, Math.floor(n(feet) / 10));
-  return weightDice + fallDice;
+  const weight = Math.max(0, Number(pounds) || 0);
+  const drop = Math.max(0, n(feet));
+  if (weight < 1) return 0;
+  if (weight >= 200) return drop < 10 ? 0 : Math.min(20, Math.floor(weight / 200) + Math.floor(drop / 10) - 1);
+  const step = weight > 100 ? 20 : weight > 50 ? 30 : weight > 30 ? 40 : weight > 10 ? 50 : weight > 5 ? 60 : 70;
+  return Math.min(20, Math.floor(drop / step));
 }
 
 export function suffocationRounds(conScore) {
-  return Math.max(0, n(conScore));
+  return Math.max(0, n(conScore)) * 2;
 }
 
 export function bonusPowerPoints(abilityMod, manifesterLevel) {
@@ -211,7 +216,8 @@ export function dispelDc(opposingCasterLevel) {
 
 export function turningDestructionMaxHd(clericLevel, checkTotal) {
   const level = n(clericLevel);
-  const margin = Math.max(-4, Math.min(4, Math.floor((n(checkTotal) - 10) / 3)));
+  const check = n(checkTotal);
+  const margin = check <= 0 ? -4 : check >= 22 ? 4 : Math.floor((check - 1) / 3) - 3;
   return Math.max(0, level + margin);
 }
 
@@ -240,7 +246,7 @@ export function halfTemplate(kind, { level = 1, str = 0, dex = 0, con = 0, int =
 
 export function critImmuneType(creatureType = "") {
   const type = String(creatureType || "").toLowerCase();
-  return ["undead", "construct", "elemental", "ooze", "swarm"].some((key) => type.includes(key));
+  return ["undead", "construct", "elemental", "ooze", "swarm", "plant"].some((key) => type.includes(key));
 }
 
 export function settlementPricePercent(size = "") {
@@ -284,7 +290,7 @@ const RUNNERS = {
   "gestalt": (ctx) => linesOf(ctx.gestalt ? "Gestalt is on: BAB and each save use the better class at this level, not the sum." : "Turn on Gestalt on Identity to stop multiclass BAB and saves from stacking."),
   "companion": (ctx) => linesOf(ctx.companion ? `Linked companion: ${ctx.companion}.` : "Paste the companion actor’s id into Linked companion on Identity."),
   "aid-another": (ctx, amount) => ({ formula: `1d20 + ${skillTotal(ctx, "any") || n(ctx.bab)}`, lines: [`Aid another DC ${amount || 10}. Success gives the ally +2.`] }),
-  "opposed": (ctx, amount) => ({ formula: `1d20 + ${amount || 0}`, lines: ["Opposed check. Higher total wins. A tie favors the defender or is rolled again."] }),
+  "opposed": (ctx, amount) => ({ formula: `1d20 + ${amount || 0}`, lines: ["Opposed check. Higher total wins. A tie goes to the higher modifier; if those match, roll again."] }),
   "take-10": (ctx) => linesOf(ctx.distracted ? "Take 10 is not allowed while threatened or distracted." : "Take 10 is the skill total plus 10. Hover a skill total to see it."),
   "craft-income": (ctx, amount) => {
     const check = 10 + specialtySkillTotal(ctx, "crf");
@@ -318,13 +324,13 @@ const RUNNERS = {
   leadership: (ctx, amount) => linesOf(leadership((amount || n(ctx.level) + n(ctx.cha))).note),
   "flaw": () => linesOf("A flaw is a −2 penalty you write into the matching misc field, and it grants one bonus feat. Two flaws is the usual cap."),
   "monk-unarmed": (ctx) => linesOf(`Monk ${levelOf(ctx, /^monk\b/i)} unarmed damage is ${monkUnarmedDamage(levelOf(ctx, /^monk\b/i), ctx.size)}. An unarmed strike on the sheet uses that die.`),
-  flurry: (ctx) => linesOf(`Flurry of blows at monk ${levelOf(ctx, /^monk\b/i)}: extra unarmed attack, all flurry attacks at −${flurryPenalty(levelOf(ctx, /^monk\b/i))}. Turn Flurry on under This round.`),
+  flurry: (ctx) => linesOf(`Flurry of blows at monk ${levelOf(ctx, /^monk\b/i)}: extra attack with unarmed strikes or monk weapons at full base attack bonus, all flurry attacks at −${flurryPenalty(levelOf(ctx, /^monk\b/i))}. Turn Flurry on under This round.`),
   "touch-attack": (ctx) => linesOf(`Touch AC is ${n(ctx.touchAc)}. A touch or ranged-touch weapon compares against that, not normal AC ${n(ctx.ac)}.`),
   "holding-charge": () => linesOf("A held touch charge stays until you touch a target or cast another spell. Attacking with a weapon discharges it into the weapon’s next hit."),
   fortification: (ctx, amount) => ({ formula: "1d100", lines: [`Fortification ${amount || n(ctx.fortification)}%. If the d100 is that number or less, the critical becomes a normal hit.`] }),
-  "crit-immune": (ctx) => linesOf(critImmuneType(ctx.creatureType) || ctx.critImmune ? `${ctx.creatureType || "This creature"} is immune to critical hits. Confirmation is ignored.` : "No critical immunity from the creature type. Undead, constructs, elementals, oozes, and swarms are immune."),
+  "crit-immune": (ctx) => linesOf(critImmuneType(ctx.creatureType) || ctx.critImmune ? `${ctx.creatureType || "This creature"} is immune to critical hits. Confirmation is ignored.` : "No critical immunity from the creature type. Undead, constructs, elementals, oozes, plants, and swarms are immune."),
   nonlethal: (ctx, amount) => linesOf(`Nonlethal dealt ${amount || 0}. Current nonlethal ${n(ctx.nonlethal)}. At nonlethal equal to current HP (${n(ctx.hp)}) the creature is staggered. Past that, it falls unconscious.`),
-  splash: (_ctx, amount) => linesOf(`Splash weapon: direct hit takes ${amount || 1} plus the splash die. Creatures within 5 feet take the splash damage (often 1 point) and can save for none.`),
+  splash: (_ctx, amount) => linesOf(`Splash weapon: a ranged touch attack. A direct hit deals ${amount || "the weapon's"} damage, and every creature within 5 feet takes splash damage (usually 1 point).`),
   "weapon-size": (ctx, amount) => {
     const baseIdx = getSizeIndex(ctx.size || "med");
     const weapon = baseIdx >= 0 ? getSizeKey(Math.max(0, baseIdx + (amount || 0))) : ctx.size;
@@ -339,19 +345,19 @@ const RUNNERS = {
   withdraw: () => linesOf("Withdraw: the first square does not provoke. Later movement does. You cannot take a 5-foot step in the same round."),
   grapple: (ctx) => ({ formula: `1d20 + ${n(ctx.grapple)}`, lines: ["Grapple check. Starting a grapple is a melee touch, then this opposed check. Pin is another grapple check. Escape is grapple or Escape Artist opposed by the grapple check."] }),
   overrun: (ctx) => ({ formula: `1d20 + ${n(ctx.str)} + ${n(ctx.sizeMod)}`, lines: ["Overrun is an opposed Strength check. The defender may dodge aside instead."] }),
-  feint: (ctx) => ({ formula: `1d20 + ${skillTotal(ctx, "blf")}`, lines: ["Feint is a Bluff check opposed by Sense Motive (or BAB + Wisdom if that is better). Success denies the Dex bonus on your next attack."] }),
-  "improved-trip": () => linesOf("Improved Trip: no attack of opportunity when you try to trip, and a trip drops the foe prone and gives you a free attack."),
-  mounted: () => linesOf("Mounted: the mount’s action is usually a move. Mounted archery is −4 if the mount moves its speed, −8 on a run, unless you have Mounted Archery. A lance charge deals double damage."),
+  feint: (ctx) => ({ formula: `1d20 + ${skillTotal(ctx, "blf")}`, lines: ["Feint is a Bluff check opposed by a Sense Motive check plus the target's base attack bonus (−4 against a nonhumanoid, −8 against animal Intelligence). Success denies the target its Dex bonus against your next melee attack."] }),
+  "improved-trip": () => linesOf("Improved Trip: no attack of opportunity when you try to trip, +4 on the Strength check, and a successful trip gives you a free attack."),
+  mounted: () => linesOf("Mounted: the mount’s action is usually a move. Mounted archery is −4 on a double move and −8 on a run (−2 and −4 with Mounted Archery). A lance charge deals double damage."),
   "soft-cover": () => linesOf("Soft cover from an ally is +4 AC to the defender and does not let you use Precise Shot’s ignore-cover. It does not stack with other cover."),
   provoke: () => linesOf("These provoke: leaving a threatened square, ranged attacks, spells with somatic components, and standing from prone. A 5-foot step, teleport, and cease concentration do not."),
   squeeze: () => linesOf("Squeezing through a tight space costs double movement, −4 AC, and −4 on attack rolls."),
   "coup-de-grace": (ctx, amount) => linesOf(`Coup de grace hits automatically and is a critical. The target Fortitude saves DC ${10 + (amount || 0)} or dies. Your Fortitude total is ${n(ctx.fort)} if you are the one being finished.`),
   "massive-damage": (ctx, amount) => ({ formula: `1d20 + ${n(ctx.fort)}`, lines: [`Damage ${amount || 0}. If a single blow is 50 or more, Fortitude DC 15 or die.`] }),
   heal: (ctx, amount) => linesOf(`Natural healing ${naturalHealing(ctx.level, amount === 2).hp} hp and ${naturalHealing(ctx.level, amount === 2).ability} ability point(s) per day. Enter 2 in the box for long-term care.`),
-  "fast-healing": (_ctx, amount) => linesOf(`Fast healing ${amount || 1}: regain that many hit points at the start of each turn. It does not restore death, ability damage, or lost limbs. Regeneration stops bleed and regrows limbs on its own schedule.`),
+  "fast-healing": (_ctx, amount) => linesOf(`Fast healing ${amount || 1}: regain that many hit points at the start of each turn. It does not work on the dead. Regeneration ${amount || 1}: damage is nonlethal and heals at that rate each round, except from the listed bypass types. Set either on the Resistances tab.`),
   restoration: () => linesOf("Lesser restoration ends ability damage and fatigue. Restoration also removes a negative level and ability drain. Raise dead restores a slain creature at −1 level. Resurrection does not cost a level."),
   poison: (_ctx, amount) => linesOf(`Poison Fortitude DC ${amount || 15}, initial and secondary (one minute later). Failure is the listed ability damage. Immunity to poison ignores both.`),
-  disease: (_ctx, amount) => linesOf(`Disease Fortitude DC ${amount || 15} after the incubation period, then each day. Two successes in a row end it. Failure is the listed ability damage.`),
+  disease: (_ctx, amount) => linesOf(`Disease Fortitude DC ${amount || 15} on exposure. After incubation the victim takes damage, then saves each day. Two successes in a row end it.`),
   "energy-drain": (ctx, amount) => linesOf(`Energy drain: ${amount || 1} negative level(s). Fortitude DC 10 + half the attacker’s HD + Cha removes one after 24 hours; otherwise it becomes level loss. Current negative levels: ${n(ctx.negativeLevels)}.`),
   dying: (ctx) => {
     const hp = n(ctx.hp);
@@ -361,12 +367,12 @@ const RUNNERS = {
     return linesOf(`Stable enough to act with ${hp} hp.`);
   },
   "energy-vulnerable": (_ctx, amount) => linesOf(`Vulnerability adds half again (+50%) of ${amount || 0} energy damage, for ${Math.floor((amount || 0) * 1.5)}. Set Vulnerable on the energy row and the attack chat does this.`),
-  hardness: (_ctx, amount) => linesOf(`Object hardness ${amount || 5} is subtracted from each blow. Adamantine bypasses hardness up to 20. A door’s HP is separate from hardness.`),
-  incorporeal: () => linesOf("Incorporeal: 50% miss chance against nonmagical attacks. Magic weapons have no miss chance. The Incorporeal condition notes it, and a nonmagical attack rolls the concealment die when concealment is set to 50."),
+  hardness: (_ctx, amount) => linesOf(`Object hardness ${amount || 5} is subtracted from each blow. Fire and electricity deal half damage and cold a quarter before hardness. Adamantine bypasses hardness below 20.`),
+  incorporeal: () => linesOf("Incorporeal: immune to nonmagical attacks, and 50% chance to ignore damage from corporeal magic attacks. Ghost touch weapons and force effects always work. Attacks apply this automatically."),
   "object-attack": () => linesOf("Objects are immune to critical hits and usually have Dex 0. Armor class is 10 minus size, or 5 if immobile. Hardness applies first."),
   "domain-slot": () => linesOf("A cleric prepares one domain spell of each level in the domain slot, in addition to the normal slots. Mark that spell prepared and do not spend a normal slot for it."),
-  "forbidden-school": (ctx) => linesOf(ctx.forbidden ? `Forbidden schools: ${ctx.forbidden}. Those spells are unavailable, and the specialist’s own school is +1 DC (Spell Focus still stacks).` : "Write forbidden schools on the spellcasting notes. A specialist gives up two schools."),
-  dispel: (ctx, amount) => ({ formula: `1d20 + ${n(ctx.casterLevel)}`, lines: [`Dispel check vs DC ${dispelDc(amount || 10)} (11 + the opposing caster level).`] }),
+  "forbidden-school": (ctx) => linesOf(ctx.forbidden ? `Forbidden schools: ${ctx.forbidden}. Those spells are unavailable. A specialist prepares one extra spell per spell level each day from the chosen school. Specialization gives no DC bonus; Spell Focus does.` : "Write forbidden schools on the spellcasting notes. A specialist gives up two schools (one for a diviner) and prepares one extra school spell per spell level each day."),
+  dispel: (ctx, amount) => ({ formula: `1d20 + ${Math.min(10, n(ctx.casterLevel))}`, lines: [`Dispel check vs DC ${dispelDc(amount || 10)} (11 + the opposing caster level). Dispel magic caps the bonus at +10; greater dispel magic caps it at +20 (yours would be +${Math.min(20, n(ctx.casterLevel))}).`] }),
   counterspell: () => linesOf("Counterspell: ready to counter, identify the spell with Spellcraft DC 15 + spell level, then cast the same spell or dispel magic. Dispel uses the dispel check."),
   antimagic: () => linesOf("An antimagic or dead-magic area suppresses spells, magic items, and spell-like abilities inside it. Supernatural abilities usually still work. Mark the scene and do not roll those spells."),
   "somatic-grapple": () => linesOf("Casting with a somatic component while grappled requires a Concentration check DC 20 + spell level, and the spell must have no somatic component unless you succeed. Still spell removes the somatic component."),
@@ -377,24 +383,25 @@ const RUNNERS = {
   "power-points": (ctx) => linesOf(`Suggested power points ${n(ctx.powerPoints)} (class table plus half the key ability modifier times manifester level). Current pool ${n(ctx.powerPointsCurrent)}. Use Spend and Rest on this panel.`),
   augment: (ctx, amount) => linesOf(`You may spend up to your manifester level (${n(ctx.manifesterLevel) || n(ctx.casterLevel)}) power points on one power, including the base cost. This manifestation spends ${amount || 1}.`),
   "power-resistance": (ctx) => ({ formula: `1d20 + ${n(ctx.manifesterLevel) || n(ctx.casterLevel)}`, lines: ["Power resistance is a manifester level check, like spell resistance."] }),
-  "wild-surge": (ctx) => {
+  "wild-surge": (ctx, amount) => {
     const wilder = levelOf(ctx, /^wilder\b/i);
-    const surge = Math.ceil(wilder / 2) || 1;
-    return { formula: "1d%", lines: [`Wild surge +${surge} manifester level. Psychic enervation on a 1–${Math.min(15, surge * 5)} (d100) exhausts you for the surge’s extra points.`] };
+    const max = wilder >= 19 ? 6 : wilder >= 15 ? 5 : wilder >= 11 ? 4 : wilder >= 7 ? 3 : wilder >= 3 ? 2 : 1;
+    const surge = amount > 0 ? Math.min(max, Math.floor(amount)) || 1 : max;
+    return { formula: "1d%", lines: [`Wild surge +${surge} manifester level (maximum +${max}). Psychic enervation on a 1–${surge * 5} (d100): you are dazed until the end of your next turn and lose ${wilder || 1} power points.`] };
   },
   "psi-item": (_ctx, amount) => linesOf(`A dorje holds 50 charges of a power (cost like a wand). A power stone is one use. A cognizance crystal stores ${amount || 1} power points.`),
-  "encounter-el": (_ctx, amount) => linesOf(`${amount || 1} creatures of the same CR raise the encounter level by the core 3.5e SRD pair table. Two is +2, three +3, four +4. Put the CR in the box and read same-CR EL ${sameCrEncounter(amount || 1, 2)} for a pair, ${sameCrEncounter(amount || 1, 4)} for four.`),
+  "encounter-el": (_ctx, amount) => linesOf(`Creatures of CR ${amount || 1}: one is EL ${amount || 1}, two EL ${sameCrEncounter(amount || 1, 2)}, three EL ${sameCrEncounter(amount || 1, 3)}, four EL ${sameCrEncounter(amount || 1, 4)}, eight EL ${sameCrEncounter(amount || 1, 8)}.`),
   "breath-fill": (ctx) => linesOf(`Breath weapon DC ${10 + Math.floor(n(ctx.hd) / 2) + n(ctx.con)} (10 + half HD + Con). HD ${n(ctx.hd)}.`),
   "sla-uses": (_ctx, amount) => linesOf(`Spell-like ability usable ${amount || 1} time(s) per day. At-will is unlimited. Caster level is in the monster stat block, and there is no somatic failure.`),
-  treasure: (_ctx, amount) => linesOf(`Treasure for CR ${amount || 1}: coins, goods, and items each have a core 3.5e SRD percent. A quick parcel is wealth-by-level for a party of four at that CR divided by 4, about ${Math.floor(wealthByLevel(Math.max(2, (amount || 1) + 1)) / 4)} gp of gear.`),
+  treasure: (_ctx, amount) => linesOf(generateTreasure(amount || 1).summary.split("\n")),
   template: (ctx, amount) => linesOf(halfTemplate(amount === 2 ? "fiend" : amount === 3 ? "lich" : "celestial", ctx).note + " Enter 2 for half-fiend or 3 for lich."),
   swarm: () => linesOf("A swarm is immune to critical hits, flanking, and trip, and takes half damage from slashing and piercing. It deals automatic damage to creatures inside its space."),
-  "falling-object": (_ctx, amount) => linesOf(`Falling object: ${fallingObjectDice(amount || 200, 10)}d6 for ${amount || 200} lb falling 10 feet (1d6 per 200 lb, plus 1d6 per 10 feet).`),
-  suffocate: (ctx) => linesOf(`Hold breath for ${suffocationRounds(ctx.conScore)} rounds (Constitution score). After that, DC 10 Fortitude, and the DC rises by 1 each round. Failure is unconscious, then dying.`),
-  drown: (ctx) => linesOf(`Drowning uses the same breath count (${suffocationRounds(ctx.conScore)} rounds) and then the rising Fortitude DC.`),
-  "env-damage": (_ctx, amount) => linesOf(`Environmental damage ${amount || "1d6"} per interval. Lava is 20d6 per round, immersion in acid is often 10d6, a forest fire is 1d6 per round and smoke forces Fortitude.`),
-  starvation: () => linesOf("After 3 days without water, or 3 weeks without food, the creature takes 1d6 nonlethal damage each day and is fatigued. Water is the harsher clock."),
-  "extreme-temp": () => linesOf("Extreme cold or heat: Fortitude DC 15 + 1 per previous check, every 10 minutes in severe conditions or each hour in milder ones. Failure is 1d4 nonlethal. Cold weather gear or endure elements skips it."),
+  "falling-object": (_ctx, amount) => linesOf(`Falling object: ${fallingObjectDice(amount || 200, 20)}d6 for ${amount || 200} lb falling 20 feet (1d6 per 200 lb, plus 1d6 per 10 feet beyond the first 10, max 20d6). Lighter objects must fall farther.`),
+  suffocate: (ctx) => linesOf(`Hold breath for ${suffocationRounds(ctx.conScore)} rounds (2 × Constitution score). After that, a DC 10 Constitution check each round, +1 DC per previous success. On a failure: unconscious at 0 HP, dying at −1 HP the next round, dead the round after.`),
+  drown: (ctx) => linesOf(`Drowning: hold breath for ${suffocationRounds(ctx.conScore)} rounds (2 × Constitution score), then a DC 10 Constitution check each round, +1 DC per round. On a failure: unconscious at 0 HP, dying at −1 HP the next round, drowned the round after.`),
+  "env-damage": (_ctx, amount) => linesOf(`Environmental damage ${amount || "1d6"} per interval. Lava is 2d6 per round (20d6 immersed), acid 1d6 (10d6 immersed), catching fire 1d6 per round (Reflex DC 15), and heavy smoke forces a Fortitude save DC 15 + 1 per previous check.`),
+  starvation: (ctx) => linesOf(`Without water for 1 day + ${n(ctx.conScore)} hours (${24 + Math.max(0, n(ctx.conScore))} hours), make a Constitution check each hour. Without food for 3 days, make one each day. DC 10 + 1 per previous check; failure is 1d6 nonlethal and fatigue. This damage cannot heal until the creature eats or drinks.`),
+  "extreme-temp": () => linesOf("Cold or heat: Fortitude DC 15 + 1 per previous check, each hour or every 10 minutes in severe conditions. Failure is 1d6 nonlethal (cold) or 1d4 nonlethal (heat, −4 on saves in armor) and fatigue. Extreme temperatures also deal 1d6 lethal per minute. Endure elements protects against ordinary cold and heat."),
   weather: () => linesOf("Storm winds: ranged attacks take −2, and Tiny or smaller fliers are checked. Strong wind is −4, severe −8. A tornado picks creatures up."),
   wind: (ctx) => linesOf(`Wind on flight: checked fliers move at half speed (${Math.floor(n(ctx.fly) / 2)} ft if you have a fly speed of ${n(ctx.fly)}).`),
   trap: (_ctx, amount) => linesOf(`Trap CR ${amount || 1}. A typical Search and Disable Device DC is 20 + CR (${20 + (amount || 1)}). Reflex save is often 15 + CR. Damage scales with CR, about ${amount || 1}d6.`),
@@ -505,7 +512,7 @@ export const PROCEDURES = [
   ["Psionics", "power-points", "Power point pool", ""],
   ["Psionics", "augment", "Augment a power", "Points spent"],
   ["Psionics", "power-resistance", "Power resistance", ""],
-  ["Psionics", "wild-surge", "Wild surge", ""],
+  ["Psionics", "wild-surge", "Wild surge", "Surge amount (blank = max)"],
   ["Psionics", "psi-item", "Dorje, stone, crystal", "Points stored"],
   ["Monsters", "encounter-el", "Encounter level", "CR"],
   ["Monsters", "breath-fill", "Breath weapon DC", ""],

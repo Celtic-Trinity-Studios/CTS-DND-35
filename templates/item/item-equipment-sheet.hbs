@@ -19,11 +19,15 @@
             <option value="ring" {{#if (cts-eq system.equipmentType "ring")}}selected{{/if}}>Ring</option>
             <option value="rod" {{#if (cts-eq system.equipmentType "rod")}}selected{{/if}}>Rod</option>
             <option value="staff" {{#if (cts-eq system.equipmentType "staff")}}selected{{/if}}>Staff</option>
+            <option value="treasure" {{#if (cts-eq system.equipmentType "treasure")}}selected{{/if}}>Treasure</option>
+            {{#if gearOtherType}}<option value="{{gearOtherType}}" selected>{{gearOtherType}}</option>{{/if}}
           </select>
         </div>
         <div class="form-group flex-grow">
           <label>Body slot</label>
-          <input type="text" name="system.slot" value="{{system.slot}}" placeholder="ring, head, neck" />
+          <select name="system.slot">
+            {{#each gearSlots}}<option value="{{this.key}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+          </select>
         </div>
       </div>
       {{> "systems/cts-dnd-35/templates/item/parts/item-light-source.hbs"}}

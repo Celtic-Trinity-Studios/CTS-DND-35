@@ -275,6 +275,10 @@ CTSDND35.races = {
   centaur:     { label: "Centaur",     size: "lg",  speed: 50, la: 2, rhd: 4, category: "nonstandard", source: "MM",  abilities: { str: 8, dex: 4, con: 4, int: -2, wis: 2 } },
   elan:        { label: "Elan",        size: "med", speed: 30, la: 0, category: "nonstandard", source: "XPH", abilities: { cha: -2 } },
   halfGiant:   { label: "Half-Giant",  size: "med", speed: 30, la: 1, category: "nonstandard", source: "XPH", abilities: { str: 2, dex: -2, con: 2 } },
+  maenad:      { label: "Maenad",      size: "med", speed: 30, la: 0, category: "nonstandard", source: "XPH", abilities: {} },
+  xeph:        { label: "Xeph",        size: "med", speed: 30, la: 0, category: "nonstandard", source: "XPH", abilities: { dex: 2, str: -2 } },
+  dromite:     { label: "Dromite",     size: "sm",  speed: 20, la: 1, category: "nonstandard", source: "XPH", abilities: { cha: 2, str: -2, wis: -2 } },
+  blue:        { label: "Blue",        size: "sm",  speed: 30, la: 1, category: "nonstandard", source: "XPH", abilities: { int: 2, str: -2, cha: -2 } },
 };
 
 /**

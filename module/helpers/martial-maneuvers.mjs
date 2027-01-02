@@ -135,11 +135,33 @@ export function looksLikeMartialFeatureIndex(doc) {
   return source.includes("tome of battle") || source.includes("tome of battle:") || /\btob\b/.test(source);
 }
 
+/** Maneuvers some importers store as spells, with the discipline in the school field. */
+export function isSpellShapedManeuver(doc) {
+  return doc?.type === "spell" && Boolean(normalizeMartialDiscipline(doc.system?.school));
+}
+
+function spellShapedManeuver(doc) {
+  const system = doc.system || {};
+  const discipline = normalizeMartialDiscipline(system.school);
+  let body = descriptionText(system.description);
+  const field = (label) => new RegExp(`<strong>\\s*${label}:\\s*</strong>\\s*([^<]*)`, "i").exec(body)?.[1]?.trim() || "";
+  const action = String(system.castingTime || "").trim();
+  const duration = field("Duration");
+  const type = /^stance/i.test(duration) ? "Stance" : /immediate/i.test(action) ? "Counter" : /swift/i.test(action) ? "Boost" : "Strike";
+  const level = Math.max(1, Math.floor(Number(system.spellLevel) || Number(/(\d)/.exec(String(system.classLevels || ""))?.[1]) || 1));
+  const range = String(system.range?.value ?? (typeof system.range === "string" ? system.range : "")).trim();
+  body = body.replace(/<p>\s*<strong>\s*(?:Components|Spell Resistance):\s*<\/strong>[^<]*<\/p>/gi, "");
+  const head = [`<p><strong>${discipline} ${level}</strong> (${type})</p>`, action && `<p><strong>Initiation Action:</strong> ${action}</p>`, range && `<p><strong>Range:</strong> ${range}</p>`].filter(Boolean).join("");
+  return { uuid: doc.uuid || "", name: doc.name, type: "feature", img: doc.img, system: { description: head + body, source: system.source || "", classSource: discipline, spellLevel: level } };
+}
+
 export function parseMartialManeuver(doc) {
   if (!doc) return null;
+  if (isSpellShapedManeuver(doc)) return parseMartialManeuver(spellShapedManeuver(doc));
   const name = String(doc.name || "").trim();
-  if (!name || CLASS_FEATURE_NAME.test(name)) return null;
+  if (!name) return null;
   const system = doc.system || {};
+  if (CLASS_FEATURE_NAME.test(name) && !MANEUVER_HEADER.test(descriptionText(system.description ?? doc.description))) return null;
   const featureType = String(system.featureType || doc.featureType || "").trim().toLowerCase();
   if (["class", "domain", "racial", "deity", "invocation", "soulmeld"].includes(featureType)) return null;
   const description = descriptionText(system.description ?? doc.description);
@@ -195,6 +217,7 @@ export function maneuverAllowedForAdept(choice, kindOrName, classLevel, { allowA
 }
 
 export function martialManeuverItemData(doc, parsed = parseMartialManeuver(doc)) {
+  if (isSpellShapedManeuver(doc)) doc = spellShapedManeuver(doc);
   const data = typeof doc?.toObject === "function" ? doc.toObject() : {
     name: doc?.name,
     type: "feature",
@@ -233,18 +256,22 @@ export function martialStanceIsActive(item) {
   return item?.system?.active === true || item?.system?.active === "true";
 }
 
+const CONDITIONAL_STANCE = /(?:^|, |\s)(?:if|whenever|each time|each successful|for each)\b|\bwhen you (?:flank|charge|move|attack)|against (?:an? )?(?:creatures?|opponents?|opponents|foes|enemies|all other|that|any)|allies gain|stacks with each/i;
+
 export function parseMartialMechanics(itemOrText) {
   const text = plainMartialText(
     typeof itemOrText === "string"
       ? itemOrText
       : (itemOrText?.system?.description ?? itemOrText?.description ?? ""),
   );
+  // Conditional bonuses in a stance are left to the broader parser, which offers them as toggles.
+  const steady = /\(Stance\)/i.test(text) ? text.split(/(?<=[.!?])\s+/).filter((s, i, all) => !CONDITIONAL_STANCE.test(s) && !/stacks with each/i.test(all[i + 1] || "")).join(" ") : text;
   const extra = text.match(/extra\s+(\d+d\d+(?:\s*[+-]\s*\d+)?)\s+points?\s+of(?:\s+[a-z]+)?\s+damage/i);
-  const acPenalty = text.match(/-\s*(\d+)\s+penalty to (?:armor class|ac)\b/i);
-  const dodgeBonus = text.match(/\+(\d+)\s+dodge bonus to (?:armor class|ac)\b/i);
-  const acBonus = dodgeBonus ? null : text.match(/\+(\d+)\s+bonus to (?:armor class|ac)\b/i);
-  const meleeDamage = text.match(/\+(\d+)\s+bonus on (?:melee )?damage rolls/i);
-  const meleeAttack = text.match(/\+(\d+)\s+bonus on (?:melee )?attack rolls/i);
+  const acPenalty = steady.match(/-\s*(\d+)\s+penalty to (?:armor class|ac)\b/i);
+  const dodgeBonus = steady.match(/\+(\d+)\s+dodge bonus to (?:armor class|ac)\b/i);
+  const acBonus = dodgeBonus ? null : steady.match(/\+(\d+)\s+bonus to (?:armor class|ac)\b/i);
+  const meleeDamage = steady.match(/\+(\d+)\s+bonus on (?:melee )?damage rolls/i);
+  const meleeAttack = steady.match(/\+(\d+)\s+bonus on (?:melee )?attack rolls/i);
   const initiation = text.match(/initiation action:\s*([^.]*)/i);
   return {
     extraDamage: extra ? extra[1].replace(/\s+/g, "") : "",
@@ -274,6 +301,8 @@ export function activeMartialStances(actor) {
 }
 
 export function activeStanceDamageFormula(actor) {
+  // Prepared actors carry stance damage on each weapon's derived.extraDamage.
+  if (actor?.system?.attributes?.subsystems) return "";
   const extras = activeMartialStances(actor)
     .map((item) => parseMartialMechanics(item).extraDamage)
     .filter(Boolean);
@@ -390,7 +419,18 @@ export async function loadMartialManeuverChoices() {
     fields: [...MARTIAL_FEATURE_INDEX_FIELDS],
   });
   const worldDocs = Array.from(game.items ?? []).filter((doc) => doc?.type === "feature");
-  const merged = mergeChoiceListsWithWorld(indexDocs, worldDocs);
+  let spellDocs = [];
+  try {
+    // Read each pack directly: shared lookups drop maneuvers that share a name with a spell.
+    for (const pack of game.packs.values?.() ?? []) {
+      if (pack?.documentName !== "Item" || pack.visible === false) continue;
+      const index = await pack.getIndex({ fields: ["system.school"] });
+      const ids = [...index].filter(isSpellShapedManeuver).map((e) => e._id);
+      if (ids.length) spellDocs.push(...(await pack.getDocuments({ _id__in: ids })));
+    }
+  } catch (err) { console.warn("CTS 3.5e SRD | Could not read maneuvers stored as spells", err); }
+  spellDocs = [...spellDocs, ...Array.from(game.items ?? [])].filter(isSpellShapedManeuver);
+  const merged = [...mergeChoiceListsWithWorld(indexDocs, worldDocs), ...spellDocs];
   const choices = [];
   const seen = new Set();
   for (const doc of merged) {

@@ -3,6 +3,7 @@
  * Extends ActorSheet to display character / NPC data.
  */
 
+import { storedDrRows, stripDerivedFormValues } from "../helpers/rules-apply.mjs";
 import { applySensesToTokens } from "../hooks/token-combat.mjs";
 import { applySpellAsBuff } from "../hooks/spell-automation.mjs";
 import { CTSDND35 } from "../helpers/config.mjs";
@@ -916,6 +917,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     if (updateData.system?.merchant) this._normalizeMerchantSubmitData(updateData.system.merchant);
     if (updateData.system?.questGiver) this._normalizeQuestGiverSubmitData(updateData.system.questGiver);
     this._normalizeIndexedArrays(updateData.system?.attributes);
+    stripDerivedFormValues(updateData.system, this.actor._source?.system, this.actor.system);
     return super._updateObject(event, updateData);
   }
 
@@ -1689,8 +1691,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     html.find(".cts-add-dr").click(async (ev) => {
       ev.preventDefault();
-      const raw = this.actor.system.attributes?.dr;
-      const rows = Array.isArray(raw) ? foundry.utils.deepClone(raw) : [];
+      const rows = storedDrRows(this.actor);
       rows.push({ amount: 0, bypass: "" });
       await this.actor.update({ "system.attributes.dr": rows });
       this.render(false);
@@ -1699,8 +1700,11 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
     html.on("click", ".cts-remove-dr", async (ev) => {
       ev.preventDefault();
       const idx = Number(ev.currentTarget.dataset.index);
-      const raw = this.actor.system.attributes?.dr;
-      const rows = Array.isArray(raw) ? foundry.utils.deepClone(raw) : [];
+      const rows = storedDrRows(this.actor);
+      if (idx >= rows.length) {
+        ui.notifications?.info("That damage reduction comes from an active feature or effect.");
+        return;
+      }
       rows.splice(idx, 1);
       await this.actor.update({ "system.attributes.dr": rows });
       this.render(false);
@@ -1829,7 +1833,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const kind = String(ev.currentTarget.dataset.kind || "").trim();
       const name = String(ev.currentTarget.dataset.name || "").trim();
       if (!kind || !name) return;
-      const stored = this.actor.system.specialClasses?.[kind] || {};
+      const stored = storedSpecialClass(this.actor, kind);
       const active = Array.isArray(stored.active) ? [...stored.active] : [];
       const key = name.toLowerCase();
       const index = active.findIndex((row) => String(row).toLowerCase() === key);
@@ -1855,11 +1859,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       if (!this.isEditable) return;
       const warlock = this.actor.system.specialClasses?.warlock;
       if (!warlock?.resilience || warlock.resilienceUsed) return;
-      await this.actor.update({ "system.spellcasting.warlock.resilienceUsed": true });
-      await ChatMessage.create({
-        speaker: ChatMessage.getSpeaker({ actor: this.actor }),
-        content: `<p><strong>Fiendish resilience</strong>: fast healing ${warlock.resilience} for 2 minutes.</p>`,
-      });
+      const { fiendishResilience } = await import("../utils/subsystems-warlock.mjs");
+      await fiendishResilience(this.actor);
     });
     html.on("change", ".cts-warlock-energy", async (ev) => {
       if (!this.isEditable) return;
@@ -2162,6 +2163,11 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
   }
 
   async _onProcedure(id, amount) {
+    if (["grapple", "overrun", "feint", "coup-de-grace", "splash", "withdraw", "five-foot"].includes(id) && !Number(amount)) {
+      const { runCombatProcedure } = await import("../utils/combat-menu.mjs");
+      if (await runCombatProcedure(id, this.actor)) return null;
+    }
+    if (await game.ctsdnd35?.runWorldProcedure?.(id, this.actor, amount)) return null;
     const result = runProcedure(id, this._procedureContext(), amount);
     const rolls = [];
     if (result.formula) {
@@ -2182,24 +2188,12 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
   async _onTurnUndead() {
     const turning = this.actor.system.attributes?.turning || {};
-    const cha = this.actor.system.abilities?.cha?.mod || 0;
-    const speaker = foundry.documents.ChatMessage.getSpeaker({ actor: this.actor });
-    if (!turning.pool) {
-      ui.notifications.warn(`${this.actor.name} has no turn undead uses.`);
+    if (!turning.pool || !(turning.remaining > 0)) {
+      ui.notifications.warn(`${this.actor.name} has no turn undead uses left.`);
       return;
     }
-    const check = new foundry.dice.Roll(`1d20 + ${cha}`);
-    const damage = new foundry.dice.Roll(`2d6 + ${Math.floor(turning.level || 0) + cha}`);
-    await check.evaluate();
-    await damage.evaluate();
-    const spent = Math.max(0, Math.floor(Number(turning.expended) || 0)) + 1;
-    await this.actor.update({ "system.attributes.turning.expended": spent });
-    return foundry.documents.ChatMessage.create({
-      speaker,
-      rolls: [check, damage],
-      flavor: "Turn undead",
-      content: `<div class="cts-dnd-35 chat-card"><h3>Turn undead</h3><p>Check <strong>${check.total}</strong> · damage <strong>${damage.total}</strong></p><p>Uses left after this: ${Math.max(0, (turning.pool || 0) - spent)}</p></div>`,
-    });
+    const { turnUndead } = await import("../utils/classes-actions.mjs");
+    return turnUndead(this.actor);
   }
 
   async _onConcentration() {
@@ -2786,6 +2780,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       });
     }
 
+    if (await game.ctsdnd35?.handleSkillRoll?.(this.actor, skillKey, event)) return null;
     const hr = getHouseRules();
     const total = skillData.total;
     const roll = new foundry.dice.Roll("1d20 + @total", { total });

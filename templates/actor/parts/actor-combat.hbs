@@ -144,14 +144,14 @@
     <label>Higher ground</label>
     <select name="system.attributes.combat.higherGround">
       <option value="false" {{#unless (cts-eq system.attributes.combat.higherGround "true")}}selected{{/unless}}>No</option>
-      <option value="true" {{#if (cts-eq system.attributes.combat.higherGround "true")}}selected{{/if}}>Yes (+2 melee)</option>
+      <option value="true" {{#if (cts-eq system.attributes.combat.higherGround "true")}}selected{{/if}}>Yes (+1 melee)</option>
     </select>
   </div>
   <div class="form-group">
     <label>Point blank</label>
-    <select name="system.attributes.combat.pointBlank">
+    <select name="system.attributes.combat.pointBlank" title="Target is within 30 ft. +1 attack and damage needs the Point Blank Shot feat.">
       <option value="false" {{#unless (cts-eq system.attributes.combat.pointBlank "true")}}selected{{/unless}}>No</option>
-      <option value="true" {{#if (cts-eq system.attributes.combat.pointBlank "true")}}selected{{/if}}>Yes (+1 ranged)</option>
+      <option value="true" {{#if (cts-eq system.attributes.combat.pointBlank "true")}}selected{{/if}}>Within 30 ft</option>
     </select>
   </div>
   <div class="form-group">
@@ -163,7 +163,7 @@
   </div>
   <div class="form-group">
     <label>Sneak attack</label>
-    <select name="system.attributes.combat.sneakAttack" title="Adds rogue sneak attack dice. Ranged sneak attack also needs Point blank.">
+    <select name="system.attributes.combat.sneakAttack" title="Adds sneak attack dice. Ranged sneak attack also needs Point blank.">
       <option value="false" {{#unless system.attributes.combat.sneakAttack}}selected{{/unless}}>Off</option>
       <option value="true" {{#if system.attributes.combat.sneakAttack}}selected{{/if}}>On</option>
     </select>
@@ -301,6 +301,9 @@
   <button type="button" class="cts-btn secondary cts-maneuver" data-maneuver="disarm">Disarm</button>
   <button type="button" class="cts-btn secondary cts-maneuver" data-maneuver="bullrush">Bull rush</button>
   <button type="button" class="cts-btn secondary cts-maneuver" data-maneuver="sunder">Sunder</button>
+  <button type="button" class="cts-btn secondary cts-maneuver" data-maneuver="grapple">Grapple</button>
+  <button type="button" class="cts-btn secondary cts-maneuver" data-maneuver="overrun">Overrun</button>
+  <button type="button" class="cts-btn secondary cts-maneuver" data-maneuver="feint">Feint</button>
   <button type="button" class="cts-btn secondary cts-apply-senses">Apply senses to token</button>
 </div>
 
@@ -327,7 +330,7 @@
 <div class="combat-stats mb-md">
   <div class="stat-box">
     <div class="stat-label">BAB</div>
-    <div class="stat-value derived" title="Negative levels apply −1 per level on attacks">{{cts-sign system.attributes.bab.total}}{{#if system.attributes.bab.attackPenalty}} <small>(−{{system.attributes.bab.attackPenalty}} atk)</small>{{/if}}</div>
+    <div class="stat-value derived" title="Negative levels apply −1 per level on attacks">{{cts-sign system.attributes.bab.total}}{{#if system.attributes.bab.epic}} <small title="Epic attack bonus (no extra attacks)">(+{{system.attributes.bab.epic}} epic)</small>{{/if}}{{#if system.attributes.bab.attackPenalty}} <small>(−{{system.attributes.bab.attackPenalty}} atk)</small>{{/if}}</div>
   </div>
   <div class="stat-box">
     <div class="stat-label">Grapple</div>

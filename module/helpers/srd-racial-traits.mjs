@@ -168,6 +168,40 @@ export const SRD_RACIAL_TRAITS = {
     trait("Naturally Psionic", "Half-giants gain 2 bonus power points at 1st level. This benefit does not grant them the ability to manifest powers unless they gain that ability through another source, such as levels in a psionic class."),
     trait("Psi-Like Ability", "1/day—stomp. Manifester level is equal to 1/2 Hit Dice (minimum 1st). The save DC is Charisma-based."),
   ],
+  maenad: [
+    trait("Naturally Psionic", "Maenads gain 2 bonus power points at 1st level. This does not by itself let them manifest powers."),
+    trait("Psi-Like Ability", "1/day—energy ray (sonic damage only). Manifester level equals 1/2 Hit Dice (minimum 1st)."),
+    trait("Outburst", "Once per day for up to 4 rounds, a maenad gains a +2 bonus to Strength and takes a −2 penalty to Intelligence and Wisdom."),
+  ],
+  xeph: [
+    trait("Darkvision", "Darkvision out to 60 feet."),
+    trait("Naturally Psionic", "Xephs gain 1 bonus power point at 1st level. This does not by itself let them manifest powers."),
+    trait("Magic Resistance", "+1 racial bonus on saving throws against powers, spells, and spell-like effects."),
+    trait("Burst", "Three times per day, a xeph gains a +10 ft competence bonus to speed for 3 rounds. The bonus rises by 10 ft for every four character levels beyond 1st, to a maximum of +30 ft."),
+  ],
+  dromite: [
+    trait("Natural Armor", "+3 natural armor bonus from chitin."),
+    trait("Naturally Psionic", "Dromites gain 1 bonus power point at 1st level. This does not by itself let them manifest powers."),
+    trait("Psi-Like Ability", "1/day—energy ray, matching the energy type of the dromite's resistance. Manifester level equals 1/2 Hit Dice (minimum 1st)."),
+    trait("Energy Resistance", "Resistance 5 to one energy type chosen at creation: cold, electricity, fire, or sonic."),
+    trait("Scent", "A dromite has the scent ability."),
+    trait("Compound Eyes", "+2 racial bonus on Spot checks."),
+    trait("Blind-Fight", "Dromites gain Blind-Fight as a bonus feat."),
+  ],
+  blue: [
+    trait("Darkvision", "Darkvision out to 60 feet."),
+    trait("Naturally Psionic", "Blues gain 1 bonus power point at 1st level. This does not by itself let them manifest powers."),
+    trait("Racial Skills", "+4 racial bonus on Move Silently and Ride checks."),
+  ],
+};
+
+/** Mechanics for the psionic races added by the world rules. */
+export const PSIONIC_RACE_MECHANICS = {
+  maenad: { powerPoints: 2, ray: "sonic", ability: "outburst" },
+  // The +1 save against spells and powers is read from the trait text.
+  xeph: { powerPoints: 1, darkvision: 60, ability: "burst" },
+  dromite: { powerPoints: 1, naturalArmor: 3, skills: { spt: 2 }, scent: true, resist: 5, ray: "chosen" },
+  blue: { powerPoints: 1, darkvision: 60, skills: { mov: 4, rid: 4 } },
 };
 
 export const SRD_RACIAL_IDENTITY = {
@@ -193,6 +227,10 @@ export const SRD_RACIAL_IDENTITY = {
   centaur: { creatureType: "Monstrous Humanoid", creatureSubtype: "" },
   elan: { creatureType: "Aberration", creatureSubtype: "" },
   "half-giant": { creatureType: "Giant", creatureSubtype: "psionic" },
+  maenad: { creatureType: "Humanoid", creatureSubtype: "maenad, psionic" },
+  xeph: { creatureType: "Humanoid", creatureSubtype: "xeph, psionic" },
+  dromite: { creatureType: "Monstrous Humanoid", creatureSubtype: "psionic" },
+  blue: { creatureType: "Humanoid", creatureSubtype: "goblinoid, psionic" },
 };
 
 export const SRD_FAVORED_CLASS = {
@@ -218,4 +256,28 @@ export const SRD_FAVORED_CLASS = {
   centaur: "Ranger",
   elan: "Psion",
   "half-giant": "Psychic Warrior",
+  maenad: "Wilder",
+  xeph: "Soulknife",
+  dromite: "Wilder",
+  blue: "Psion",
 };
+
+export const DROMITE_ENERGIES = ["fire", "cold", "electricity", "sonic"];
+
+/** Mechanics entry for a psionic race label, or null. */
+export function psionicRace(label) {
+  const key = String(label || "").trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(PSIONIC_RACE_MECHANICS, key) ? { key, ...PSIONIC_RACE_MECHANICS[key] } : null;
+}
+
+/** Xeph burst bonus in feet. */
+export function xephBurstSpeed(level) {
+  return Math.min(30, 10 + 10 * Math.floor(Math.max(0, (Math.trunc(Number(level) || 1) - 1)) / 4));
+}
+
+/** Energy ray damage for a psi-like ability at half Hit Dice. */
+export function energyRay(level, type) {
+  const ml = Math.max(1, Math.floor((Math.trunc(Number(level) || 1)) / 2));
+  const adj = type === "cold" || type === "fire" ? ml : type === "sonic" ? -ml : 0;
+  return { manifesterLevel: ml, formula: `${ml}d6${adj > 0 ? `+${adj}` : adj < 0 ? adj : ""}` };
+}

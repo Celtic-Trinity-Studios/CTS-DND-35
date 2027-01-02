@@ -10,11 +10,10 @@ import {
   parseActorBreathWeapons,
 } from "../helpers/breath-weapons.mjs";
 import { monsterMatchKey, spellNameKey } from "../helpers/monster-cast.mjs";
-import {
-  dragonAgeRank,
-  parseSpellLikeAbilities,
-  parseSpellsKnown,
-} from "../helpers/monster-stats.mjs";
+import { parseSpellsKnown } from "../helpers/monster-stats.mjs";
+import { deriveLooseSla } from "../helpers/ext/monsters-ext.mjs";
+import { monsterProfile } from "../helpers/monster-profile.mjs";
+import { isSlaItem, slaItemData, slaKey, slaNameVariants } from "../helpers/monster-sla.mjs";
 import { getCompendiumItemDocuments } from "../helpers/compendium-packs.mjs";
 import { ensureActorBreathWeapons } from "./breath-weapon-sync.mjs";
 
@@ -75,7 +74,7 @@ async function spellLookup() {
       preferredIds: ["cts-dnd-35.srd-spells"],
     });
     for (const doc of docs) {
-      const key = spellNameKey(doc?.name);
+      const key = slaKey(doc?.name);
       if (key && !map.has(key)) map.set(key, doc);
     }
     return map;
@@ -87,9 +86,22 @@ async function spellLookup() {
   return spellLookupPromise;
 }
 
+const findSpell = (lookup, name) => slaNameVariants(name).map((v) => lookup.get(slaKey(v))).find(Boolean) || null;
+const plainSystem = (doc) => foundry.utils.deepClone(doc?._source?.system || doc?.system || {});
+
+/** Spell items for parsed spell-like abilities, filled in from the compendium. */
+export async function buildSlaItems(slas, casterLevel = 0) {
+  if (!slas?.length) return [];
+  const lookup = await spellLookup();
+  return slas.map((sla) => {
+    const found = findSpell(lookup, sla.name);
+    return slaItemData({ ...sla, casterLevel: sla.casterLevel || casterLevel }, found ? { name: found.name, img: found.img, system: plainSystem(found) } : null);
+  });
+}
+
 function spellItemData(name, level, lookup, extras = {}) {
-  const found = lookup.get(spellNameKey(name));
-  const system = found?.system ? foundry.utils.deepClone(found.system) : {};
+  const found = findSpell(lookup, name);
+  const system = found?.system ? plainSystem(found) : {};
   system.spellLevel = Math.max(0, Math.floor(Number(level) || 0));
   system.casterClass = extras.casterClass || system.casterClass || "innate";
   system.prepared = false;
@@ -111,40 +123,47 @@ function ownedSpellNames(actor) {
   );
 }
 
+const profileOf = (doc) => monsterProfile({ name: doc.name, items: [...(doc.items || [])], _source: doc._source, system: doc.system || {} });
+
 async function plannedMonsterSpells(actor, srd) {
+  const own = profileOf(actor);
+  const theirs = srd && srd !== actor ? profileOf(srd) : null;
+  const srdSpells = [...(srd?.items || [])].filter((item) => item.type === "spell");
+  const casting = own.casting || theirs?.casting || null;
+  const slas = own.slas.length ? own.slas : theirs?.slas || [];
+  const known = casting ? (parseSpellsKnown(actorText(actor)).length ? parseSpellsKnown(actorText(actor)) : casting.spells || []) : [];
+  if (!srdSpells.length && !slas.length && !known.length) return [];
   const lookup = await spellLookup();
   const planned = [];
   const seen = new Set();
   const add = (data) => {
-    const key = spellNameKey(data?.name);
-    if (!key || seen.has(key)) return;
+    const key = `${isSlaItem(data) ? "sla:" : ""}${slaKey(data?.name)}`;
+    if (seen.has(key)) return;
     seen.add(key);
     planned.push(data);
   };
 
-  for (const item of srd?.items || []) {
-    if (item.type !== "spell") continue;
-    add({
-      name: item.name,
-      type: "spell",
-      img: item.img || "icons/svg/book.svg",
-      system: foundry.utils.deepClone(item.system || {}),
-    });
+  for (const item of srdSpells) {
+    const system = plainSystem(item);
+    delete system.derived;
+    if (isSlaItem(item) && !system.rules?.monsters?.sla) {
+      // Older bestiary entries carry no level or spell text; rebuild them from the listing.
+      const max = Math.max(0, Math.floor(Number(system.uses?.max) || 0));
+      const listed = theirs?.slaByKey.get(slaKey(item.name))
+        || (theirs?.slas.length ? null : { name: item.name, uses: max ? { value: max, max, per: system.uses.per || "day" } : { value: 0, max: 0, per: "will" }, casterLevel: Number(srd.system?.spellcasting?.classes?.innate?.casterLevel) || 0 });
+      if (listed) {
+        const found = findSpell(lookup, listed.name);
+        add(slaItemData({ ...listed, casterLevel: listed.casterLevel || casting?.casterLevel || 0 }, found ? { name: found.name, img: found.img, system: plainSystem(found) } : null));
+        continue;
+      }
+      continue;
+    }
+    add({ name: item.name, type: "spell", img: item.img || "icons/svg/book.svg", system });
   }
-
-  const texts = [actorText(actor), actorText(srd)].filter((text) => text.trim());
-  const ageRank = dragonAgeRank(srd?.name || actor?.name);
-  for (const text of texts) {
-    for (const known of parseSpellsKnown(text)) {
-      add(spellItemData(known.name, known.level, lookup, { casterClass: "innate" }));
-    }
-    for (const sla of parseSpellLikeAbilities(text, ageRank)) {
-      add(spellItemData(sla.name, 0, lookup, {
-        casterClass: "innate",
-        uses: sla.uses,
-        description: sla.note ? `<p>Spell-like ability (${sla.note}).</p>` : "<p>Spell-like ability.</p>",
-      }));
-    }
+  for (const k of known) add(spellItemData(k.name, k.level, lookup, { casterClass: "innate" }));
+  for (const sla of slas) {
+    const found = findSpell(lookup, sla.name);
+    add(slaItemData({ ...sla, casterLevel: sla.casterLevel || casting?.casterLevel || 0 }, found ? { name: found.name, img: found.img, system: plainSystem(found) } : null));
   }
   return planned;
 }
@@ -203,7 +222,8 @@ export async function ensureMonsterCasting(actor) {
   }
 
   const innate = srd?.system?.spellcasting?.classes?.innate;
-  if (innate && !actor.system?.spellcasting?.classes?.innate) {
+  const realCaster = innate && (srd.system?.rules?.monsters?.built || profileOf(srd).casting);
+  if (realCaster && !actor.system?.spellcasting?.classes?.innate) {
     await actor.update({ "system.spellcasting.classes.innate": foundry.utils.deepClone(innate) });
     changed = true;
   }
@@ -232,6 +252,7 @@ export async function monsterCastFallbacks(actor) {
   if (![...(actor.items || [])].some((item) => item.type === "spell")) {
     const planned = await plannedMonsterSpells(actor, srd);
     planned.forEach((item, index) => {
+      if (isSlaItem(item)) item.system.derived = deriveLooseSla(item, actor.system || {});
       spells.push({
         ...item,
         id: `cts-spell-${index}`,

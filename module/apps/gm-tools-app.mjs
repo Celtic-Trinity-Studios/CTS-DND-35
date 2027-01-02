@@ -2,9 +2,12 @@
  * GM tools: statblock import, treasure, encounters, crafting, formulas, companions, SRD extras.
  */
 
+import { gmToolOverrides, gmTools } from "../helpers/rules-shared.mjs";
 import { parseStatblock } from "../helpers/statblock-parse.mjs";
-import { generateTreasure } from "../helpers/treasure-generate.mjs";
-import { encounterElFromCrs, pickEncounterMonsters } from "../helpers/encounter-generate.mjs";
+import { bindWorldGmTools } from "../utils/world-gm-tools.mjs";
+import { ensureRulesJournal } from "../utils/world-reference.mjs";
+import { seedTrapsAndObjects } from "../utils/world-traps.mjs";
+import { SAMPLE_AURAS, auraItemData } from "../helpers/aura-rules.mjs";
 import { craftQuote } from "../helpers/crafting-rules.mjs";
 import { evaluateFormula, formulaContextFromActor } from "../helpers/formula-eval.mjs";
 import { SRD_FAMILIARS, companionActorData, familiarHp } from "../helpers/companion-rules.mjs";
@@ -17,8 +20,6 @@ import {
 } from "../helpers/enhancements-materials.mjs";
 import {
   COMMON_BUFFS,
-  CONDITION_JOURNAL,
-  RULES_JOURNAL,
   SPELL_SCHOOLS,
   commonBuffData,
   enhancementItemData,
@@ -55,40 +56,14 @@ async function seedWorldExtras() {
     const data = enhancementItemData(entry, "armor");
     if (!existingItems.has(`${data.type}:${data.name}`)) toCreate.push(data);
   }
+  for (const aura of SAMPLE_AURAS) {
+    const data = auraItemData(aura);
+    if (!existingItems.has(`${data.type}:${data.name}`)) toCreate.push(data);
+  }
   if (toCreate.length) await Item.createDocuments(toCreate);
 
-  const journals = [
-    { name: "CTS Conditions", content: CONDITION_JOURNAL },
-    { name: "CTS 3.5e Table Reference", content: RULES_JOURNAL },
-  ];
-  for (const journal of journals) {
-    if ([...(game.journal ?? [])].some((entry) => entry.name === journal.name)) continue;
-    await JournalEntry.create({
-      name: journal.name,
-      pages: [{ name: journal.name, type: "text", text: { content: journal.content, format: 1 } }],
-    });
-  }
-
-  if (![...(game.actors ?? [])].some((actor) => actor.type === "trap" && actor.name === "Basic Arrow Trap")) {
-    await Actor.create({
-      name: "Basic Arrow Trap",
-      type: "trap",
-      system: {
-        details: { cr: "1", trap: { kind: "mechanical", searchDc: 20, disableDc: 20, attackBonus: 10, damage: "1d6", reset: "manual" } },
-        attributes: { hp: { value: 1, max: 1 } },
-      },
-    });
-  }
-  if (![...(game.actors ?? [])].some((actor) => actor.type === "object" && actor.name === "Wooden Door")) {
-    await Actor.create({
-      name: "Wooden Door",
-      type: "object",
-      system: {
-        details: { object: { hardness: 5, breakDc: 18 } },
-        attributes: { hp: { value: 10, max: 10 } },
-      },
-    });
-  }
+  await ensureRulesJournal();
+  await seedTrapsAndObjects();
   ui.notifications?.info("SRD extras are in this world.");
 }
 
@@ -134,28 +109,41 @@ export class GmToolsApp extends BaseApplication {
         });
       });
     });
+    for (const [action, fn] of gmToolOverrides) {
+      const btn = root.querySelector(`[data-action='${action}']`);
+      if (!btn) continue;
+      const fresh = btn.cloneNode(true);
+      fresh.removeAttribute("data-action");
+      fresh.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        Promise.resolve(fn(root)).catch((err) => ui.notifications?.error(err?.message || String(err)));
+      });
+      btn.replaceWith(fresh);
+    }
+    if (gmTools.length) {
+      const bar = document.createElement("section");
+      bar.className = "cts-rules-panel";
+      bar.innerHTML = `<h3>More tools</h3><div class="cts-rules-buttons"></div>`;
+      for (const tool of gmTools) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = tool.label;
+        b.title = tool.title;
+        b.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          Promise.resolve(tool.fn(root)).catch((err) => ui.notifications?.error(err?.message || String(err)));
+        });
+        bar.lastElementChild.appendChild(b);
+      }
+      (root.querySelector(".cts-gm-tools-tabs")?.parentElement ?? root).appendChild(bar);
+    }
     root.querySelector("[data-action='import-statblock']")?.addEventListener("click", async () => {
       const text = root.querySelector("[name='statblock']")?.value || "";
       const parsed = parseStatblock(text);
       await Actor.create(parsed);
       ui.notifications?.info(`Created ${parsed.name}.`);
     });
-    root.querySelector("[data-action='roll-treasure']")?.addEventListener("click", () => {
-      const el = root.querySelector("[name='treasureEl']")?.value;
-      const result = generateTreasure(el);
-      root.querySelector("[data-output='treasure']").textContent = result.summary;
-    });
-    root.querySelector("[data-action='roll-encounter']")?.addEventListener("click", async () => {
-      const el = Number(root.querySelector("[name='encounterEl']")?.value) || 1;
-      const pack = game.packs.get("cts-dnd-35.srd-monsters");
-      const index = pack ? await pack.getIndex({ fields: ["system.details.cr"] }) : [];
-      const monsters = [...index].map((row) => ({ name: row.name, cr: row.system?.details?.cr, id: row._id }));
-      const picks = pickEncounterMonsters(monsters, el);
-      const encounterEl = encounterElFromCrs(picks.map((row) => row.cr));
-      root.querySelector("[data-output='encounter']").textContent = picks.length
-        ? `EL ${encounterEl}: ${picks.map((row) => `${row.name} (CR ${row.cr || "?"})`).join(", ")}`
-        : "No monsters with CR were found in the bestiary.";
-    });
+    bindWorldGmTools(root);
     root.querySelector("[data-action='quote-craft']")?.addEventListener("click", () => {
       const quote = craftQuote({
         kind: root.querySelector("[name='craftKind']")?.value,

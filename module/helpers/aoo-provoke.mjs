@@ -4,8 +4,10 @@
 
 import { tokenDistanceFt } from "./combat-resolution.mjs";
 import { threateningReachFt } from "./weapon-range.mjs";
+import { combatFeats } from "./combat-feats.mjs";
+import { concealmentAgainst, truthy } from "./combat-traits.mjs";
 
-const BLOCKING_CONDITIONS = ["dead", "dying", "unconscious", "helpless", "paralyzed", "petrified", "stunned"];
+const BLOCKING_CONDITIONS = ["dead", "dying", "unconscious", "helpless", "paralyzed", "petrified", "stunned", "dazed", "cowering", "nauseated", "fascinated", "grappled", "pinned", "panicked"];
 
 export function threatensSquare({ attackerReachFt = 5, distanceFt = 5, attackerHelpless = false } = {}) {
   if (attackerHelpless) return false;
@@ -16,13 +18,13 @@ export function threatensSquare({ attackerReachFt = 5, distanceFt = 5, attackerH
 
 export function movementProvokesAoo({
   fromThreatened = false,
-  toThreatened = false,
   usedWithdraw = false,
   isFiveFootStep = false,
   teleported = false,
 } = {}) {
   if (usedWithdraw || isFiveFootStep || teleported) return false;
-  return Boolean(fromThreatened && !toThreatened);
+  // Leaving any threatened square provokes, even into another threatened square.
+  return Boolean(fromThreatened);
 }
 
 /** Document id for a Token, TokenDocument, or plain pose. Placeable `id` is a getter and is lost by object spread. */
@@ -47,7 +49,8 @@ export function cannotMakeAoo(actor) {
   if (!actor) return true;
   const conditions = actor.system?.details?.status?.conditions || {};
   if (BLOCKING_CONDITIONS.some((key) => conditions[key] === true || actor.statuses?.has?.(key))) return true;
-  if (actor.system?.attributes?.combat?.flatFooted === true) return true;
+  if (truthy(actor.system?.attributes?.combat?.flatFooted) && !combatFeats(actor).combatReflexes && !actor.system?.attributes?.featProfile?.combatReflexes) return true;
+  if (actor.system?.attributes?.conditionFlags?.cannotAttack || actor.system?.attributes?.round?.cannotAttack) return true;
   const remaining = actor.system?.attributes?.aoo?.remaining;
   if (remaining != null && Number(remaining) <= 0) return true;
   return false;
@@ -123,6 +126,50 @@ export function tokensLeavingThreat(before, after) {
     const id = tokenDocumentId(token);
     return Boolean(id) && !afterIds.has(id);
   });
+}
+
+/** Whether `threatener` can take an attack of opportunity against `provoker`. */
+export function canTakeAoo(threatener, provoker, distanceFt = null) {
+  if (cannotMakeAoo(threatener)) return false;
+  if (!provoker) return true;
+  const cover = String(provoker.system?.attributes?.combat?.coverSelf || "none");
+  if (cover !== "none" && cover !== "") return false;
+  if (concealmentAgainst(provoker, threatener, distanceFt) >= 50) return false;
+  return !(Number(threatener.system?.attributes?.missChance) >= 50);
+}
+
+/** Poses along a move, one per grid square. */
+export function pathPoses(points, gridSize = 100) {
+  const out = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const steps = Math.max(1, Math.min(60, Math.round(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) / gridSize)));
+    for (let k = 0; k < steps; k++) out.push({ x: a.x + ((b.x - a.x) * k) / steps, y: a.y + ((b.y - a.y) * k) / steps });
+  }
+  return out;
+}
+
+/**
+ * Opponents provoked by a move: each one whose threatened square is left, once.
+ * Withdrawing spares only the opponents that threaten the starting square.
+ */
+export function tokensProvokedByMove(mover, points, tokens, { gridSize = 100, gridDistanceFt = 5, withdraw = false, exemptId = "" } = {}) {
+  const opts = { gridSize, gridDistanceFt };
+  const poses = pathPoses(points, gridSize);
+  const spared = new Set(exemptId ? [exemptId] : []);
+  if (withdraw && poses[0]) for (const t of threatenedByTokens(tokenPose(mover, poses[0]), tokens, null, opts)) spared.add(tokenDocumentId(t));
+  const out = [];
+  for (const p of poses) {
+    for (const t of threatenedByTokens(tokenPose(mover, p), tokens, null, opts)) {
+      const id = tokenDocumentId(t);
+      if (spared.has(id)) continue;
+      if (!canTakeAoo(t.actor, mover.actor, gridDistanceBetween(tokenPose(mover, p), tokenPose(t), gridSize, gridDistanceFt))) continue;
+      spared.add(id);
+      out.push(t);
+    }
+  }
+  return out;
 }
 
 export function movementIgnoresAoo(movement, operation = {}, actor = null) {

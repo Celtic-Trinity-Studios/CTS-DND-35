@@ -63,6 +63,10 @@ export const RACIAL_LANGUAGES = {
   centaur: { automatic: ["Common", "Elven", "Sylvan"], bonus: ["Gnome", "Halfling"] },
   elan: { automatic: ["Common"], bonus: [ANY_BONUS_LANGUAGE] },
   halfGiant: { automatic: ["Common", "Giant"], bonus: ["Draconic", "Dwarven", "Goblin", "Ignan", "Terran"] },
+  maenad: { automatic: ["Common", "Maenad"], bonus: ["Aquan", "Draconic", "Dwarven", "Elven", "Goblin"] },
+  xeph: { automatic: ["Common", "Xeph"], bonus: ["Draconic", "Elven", "Gnoll", "Goblin", "Halfling", "Sylvan"] },
+  dromite: { automatic: ["Common"], bonus: ["Dwarven", "Gnome", "Goblin", "Terran"] },
+  blue: { automatic: ["Common", "Goblin"], bonus: ["Draconic", "Elven", "Giant", "Gnoll", "Orc"] },
 };
 
 const CLASS_LANGUAGE_RULES = [

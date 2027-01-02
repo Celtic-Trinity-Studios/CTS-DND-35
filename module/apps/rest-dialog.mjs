@@ -44,6 +44,7 @@ export async function applyActorRest(actor, options = {}) {
     healAbilities: options.healAbilities !== false,
     resetResources: options.resetResources !== false,
     clearFatigue: options.clearFatigue !== false,
+    advanceCalendar: Boolean(options.advanceCalendar && game.user?.isGM),
   });
 
   if (plan.isDead) {
@@ -57,6 +58,7 @@ export async function applyActorRest(actor, options = {}) {
   if (plan.itemUpdates.length > 0) {
     await target.updateEmbeddedDocuments("Item", plan.itemUpdates);
   }
+  globalThis.Hooks?.callAll?.("ctsRest", target, plan);
 
   if (options.advanceCalendar && game.user?.isGM) {
     const hours = Math.max(0, Number(plan.hours ?? REST_TYPES[plan.restType]?.hours) || 0);

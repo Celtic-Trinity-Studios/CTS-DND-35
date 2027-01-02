@@ -9,7 +9,8 @@
       {{> "systems/cts-dnd-35/templates/item/parts/item-description-pane.hbs"}}
     </div>
     <div class="tab" data-group="primary" data-tab="details">
-      <div class="form-group"><label>Bonus</label><input type="number" name="system.bonus" value="{{system.bonus}}" min="1" max="10" /></div>
+      <div class="form-group"><label>Bonus equivalent</label><input type="number" name="system.bonus" value="{{system.bonus}}" min="0" max="20" title="0 for abilities with a flat price" /></div>
+      <div class="form-group"><label>Flat price (gp)</label><input type="number" name="system.price" value="{{system.price}}" min="0" step="any" /></div>
       <div class="form-group"><label>Slot</label>
         <select name="system.slot">
           <option value="weapon" {{#if (cts-eq system.slot "weapon")}}selected{{/if}}>Weapon</option>

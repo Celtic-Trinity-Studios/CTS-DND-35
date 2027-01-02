@@ -249,6 +249,10 @@ export function buildSpellAreaRecord({
     permanent: Boolean(duration?.permanent),
     createdRound: combat?.started && Number.isFinite(Number(combat.round)) ? Number(combat.round) : null,
     createdAt: Date.now(),
+    casterLevel: Math.floor(Number(spell?.system?.derived?.casterLevel) || 0),
+    saveDc: spell?.system?.derived?.dc ?? null,
+    spellLevel: Math.floor(Number(spell?.system?.spellLevel) || 0),
+    metamagic: { ...(spell?.system?.metamagic || {}) },
     ...durationTiming(
       duration?.rounds != null && Number.isFinite(Number(duration.rounds))
         ? Math.max(1, Math.floor(Number(duration.rounds)))

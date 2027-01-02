@@ -16,6 +16,14 @@ export function ammoRecoveryPatch(item, expended) {
   };
 }
 
+/** New expended total when a quantity change spends ammunition, or null. */
+export function ammoExpendedAfter(before, after, expended = 0) {
+  const from = Math.floor(Number(before) || 0);
+  const to = Math.floor(Number(after) || 0);
+  if (after == null || !Number.isFinite(Number(after)) || to >= from) return null;
+  return Math.max(0, Math.floor(Number(expended) || 0)) + (from - Math.max(0, to));
+}
+
 export function isAmmoItem(item) {
   const name = String(item?.name || "").toLowerCase();
   const props = String(item?.system?.properties || "").toLowerCase();

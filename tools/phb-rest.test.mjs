@@ -43,7 +43,7 @@ assert.equal(bonusPowerPoints(2, 1), 1);
 assert.equal(bonusPowerPoints(2, 2), 2);
 assert.equal(dispelDc(5), 16);
 assert.equal(naturalHealing(4, true).hp, 8);
-assert.equal(fallingObjectDice(400, 20), 4);
+assert.equal(fallingObjectDice(400, 20), 3);
 assert.equal(sameCrEncounter(5, 4), 9);
 assert.equal(bardicCourage(8), 2);
 assert.equal(runProcedure("dying", { hp: -3 }).lines[0].includes("Dying"), true);

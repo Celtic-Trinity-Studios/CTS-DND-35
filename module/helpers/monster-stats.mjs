@@ -5,7 +5,11 @@
  */
 
 import { stripHtml } from "./monster-equipment.mjs";
-import { getSizeMods } from "./size-rules.mjs";
+import { getSizeIndex, getSizeMods } from "./size-rules.mjs";
+import { buildAttackItems, collectAttacks, titleCase } from "./monster-attacks.mjs";
+import { acIn, acOffsets, abilitiesIn, monsterProfile } from "./monster-profile.mjs";
+import { parseInnateCasting, parseMonsterSlas, preferredSpellLevel, saveFromText, slaFields, slaKey, slaNameVariants, slaNote } from "./monster-sla.mjs";
+import { hasPowerfulBuild } from "./phb-rest.mjs";
 import { breathWeaponItem, parseMonsterBreathWeapons } from "./breath-weapons.mjs";
 
 const SIZE_MAP = {
@@ -132,9 +136,6 @@ const DRAGON_AGES = [
   "great wyrm",
 ];
 
-const NATURAL_ATTACK_RE =
-  /^(bite|claw|claws|slam|gore|sting|tentacle|tentacles|wing|wings|tail|tail slap|hoof|hooves|talon|talons|pincer|pincers|rake|slap|constrict|touch|incorporeal touch)\b/i;
-
 function abilityMod(score) {
   return Math.floor((Number(score) - 10) / 2);
 }
@@ -170,7 +171,7 @@ function parseAbilities(text) {
   const abilities = {};
   const keys = ["str", "dex", "con", "int", "wis", "cha"];
   const match = String(text || "").match(
-    /\bStr\s*(\d+|—|-).*?\bDex\s*(\d+|—|-).*?\bCon\s*(\d+|—|-).*?\bInt\s*(\d+|—|-).*?\bWis\s*(\d+|—|-).*?\bCha\s*(\d+|—|-)/i,
+    /\bStr\s*(\d+|—|-).*?\bDex\s*(\d+|—|-).*?\bCon\s*(\d+|—|-).*?\bInt[\s_]*(\d+|—|-).*?\bWis\s*(\d+|—|-).*?\bCha\s*(\d+|—|-)/i,
   );
   keys.forEach((key, index) => {
     const raw = match?.[index + 1];
@@ -263,28 +264,6 @@ function featInitBonus(names) {
   return 0;
 }
 
-function featToughnessHp(names) {
-  return names.reduce((sum, name) => {
-    if (/^epic toughness$/i.test(name)) return sum + 30;
-    if (/^toughness$/i.test(name)) return sum + 3;
-    return sum;
-  }, 0);
-}
-
-function featAttackBonus(names) {
-  return names.some((name) => /^epic prowess$/i.test(name)) ? 1 : 0;
-}
-
-function hasWeaponFocus(names, attackName) {
-  const label = String(attackName || "").trim().toLowerCase();
-  return names.some((name) => {
-    const match = String(name).match(/^weapon focus\s*\(([^)]+)\)/i);
-    if (!match) return false;
-    const choice = match[1].trim().toLowerCase();
-    return label.includes(choice) || choice.includes(label);
-  });
-}
-
 function parseSkillKey(label) {
   const raw = String(label || "").trim().toLowerCase().replace(/\s+/g, " ");
   if (SKILL_NAME_TO_KEY[raw]) return SKILL_NAME_TO_KEY[raw];
@@ -371,27 +350,10 @@ function parseSpellResistance(row) {
   return fromBlock ? Number(fromBlock[1]) : 0;
 }
 
-function parseCasterLevel(row) {
-  const text = `${row?.special_qualities || ""} ${row?.stat_block || ""} ${stripHtml(row?.full_text || "")}`;
-  const match = text.match(/caster level\s+(\d+)/i) || text.match(/spells\s*\(caster level\s+(\d+)/i);
-  return match ? Number(match[1]) : 0;
-}
-
 export function dragonAgeRank(name) {
   const age = String(name || "").split(",").slice(1).join(",").trim().toLowerCase();
   const idx = DRAGON_AGES.indexOf(age);
   return idx;
-}
-
-function slaAppliesToAge(note, ageRank) {
-  const text = String(note || "").toLowerCase();
-  if (!text || ageRank < 0) return true;
-  if (/great wyrm/.test(text) && !/or older/.test(text)) return ageRank >= DRAGON_AGES.indexOf("great wyrm");
-  const older = text.match(/(wyrmling|very young|young adult|young|juvenile|mature adult|adult|very old|old|ancient|wyrm)\s+or older/);
-  if (older) return ageRank >= DRAGON_AGES.indexOf(older[1]);
-  const exact = text.match(/\b(wyrmling|very young|young adult|young|juvenile|mature adult|adult|very old|old|ancient|wyrm|great wyrm)\b/);
-  if (exact && /only/.test(text)) return ageRank === DRAGON_AGES.indexOf(exact[1]);
-  return true;
 }
 
 function normalizeSpellName(name) {
@@ -501,49 +463,43 @@ export function parseSpellsKnown(fullText) {
   return found;
 }
 
-export function parseSpellLikeAbilities(fullText, ageRank) {
-  const text = stripHtml(fullText);
-  const match = text.match(/Spell-Like Abilities:\s*(.+?)(?:\.\s+(?:The DCs|Skills:|Caster level|Sample |Immunit|Sorcerer Spells|Possessions:)|$)/i);
-  if (!match) return [];
-  const found = [];
-  const body = match[1].replace(/\.\s*$/, "");
-  const groups = [];
-  {
-    let current = "";
-    let depth = 0;
-    for (const ch of body) {
-      if (ch === "(") depth += 1;
-      if (ch === ")") depth = Math.max(0, depth - 1);
-      if (ch === ";" && depth === 0) {
-        if (current.trim()) groups.push(current.trim());
-        current = "";
-      } else {
-        current += ch;
-      }
-    }
-    if (current.trim()) groups.push(current.trim());
-  }
-  for (const group of groups) {
-    const usesMatch = group.match(/^(at will|constant|\d+\s*\/\s*day)\s*[-—:]\s*(.+)$/i);
-    const usesText = usesMatch ? usesMatch[1] : "";
-    const listText = usesMatch ? usesMatch[2] : group;
-    const perDay = /at will|constant/i.test(usesText) ? 0 : firstInt(usesText, 0);
-    for (const raw of splitCommaRespectingParens(listText)) {
-      const piece = cleanSpellLabel(raw);
-      if (!piece) continue;
-      const noteMatch = piece.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
-      const name = cleanSpellLabel(noteMatch ? noteMatch[1] : piece);
-      const note = noteMatch ? noteMatch[2] : "";
-      if (!looksLikeSpellName(name)) continue;
-      if (!slaAppliesToAge(note, ageRank)) continue;
-      found.push({
-        name,
-        uses: perDay > 0 ? { value: perDay, max: perDay, per: "day" } : { value: 0, max: 0, per: /at will/i.test(usesText) ? "will" : "" },
-        note,
-      });
-    }
-  }
-  return found;
+export function parseSpellLikeAbilities(fullText, ageRank, listed = "") {
+  return parseMonsterSlas(fullText, { ageRank: ageRank ?? -1, listed });
+}
+
+/** Stat block fields kept on the actor so runtime rules can read them. */
+function rowFields(row = {}) {
+  const clean = (v) => stripHtml(v || "");
+  const desc = clean(row.descriptor);
+  return {
+    name: clean(row.name),
+    sizeType: `${clean(row.size)} ${clean(row.type)}${desc && !/^none$/i.test(desc) ? ` (${desc})` : ""}`.trim(),
+    hd: clean(row.hit_dice),
+    ac: clean(row.armor_class),
+    babGrapple: `${clean(row.base_attack)}/${clean(row.grapple)}`,
+    attack: clean(row.attack),
+    fullAttack: clean(row.full_attack),
+    specialAttacks: clean(row.special_attacks) || "-",
+    specialQualities: clean(row.special_qualities) || "-",
+    abilities: clean(row.abilities).replace(/_/g, " "),
+    feats: [row.feats, row.bonus_feats, row.epic_feats].map(clean).filter((f) => f && !/^none$/i.test(f)).join(", "),
+    advancement: clean(row.advancement),
+    cr: clean(row.challenge_rating),
+  };
+}
+
+function rowProfile(row, abilities, sizeKey) {
+  return monsterProfile({
+    name: row?.name || "",
+    items: [],
+    system: {
+      abilities,
+      attributes: {},
+      traits: { size: sizeKey },
+      details: { biography: row?.full_text || row?.stat_block || "", creatureType: row?.type || "", creatureSubtype: row?.descriptor || "" },
+      rules: { monsters: { name: row?.name || "", fields: rowFields(row || {}) } },
+    },
+  });
 }
 
 function equippedAcBonus(equipmentItems = []) {
@@ -586,32 +542,6 @@ function featItem(name) {
   };
 }
 
-function naturalWeaponItem({ name, quantity, damageFormula, damageType, attackMisc, secondary, twoHanded, critRange, description }) {
-  return {
-    name,
-    type: "weapon",
-    img: "icons/svg/combat.svg",
-    system: {
-      description: description || "",
-      quantity: Math.max(1, quantity || 1),
-      equipped: true,
-      proficient: true,
-      weaponType: "natural",
-      weaponSubtype: "melee",
-      natural: true,
-      secondary: !!secondary,
-      twoHanded: !!twoHanded,
-      damageFormula,
-      damageType: damageType || "",
-      attackMisc: attackMisc || 0,
-      enhancement: 0,
-      critRange: critRange || 20,
-      critMultiplier: 2,
-      damage: { parts: damageFormula ? [[damageFormula, damageType || ""]] : [] },
-    },
-  };
-}
-
 function attackItem({ name, damageFormula, damageType, saveAbility, saveDc, description, spellLike = true }) {
   return {
     name,
@@ -630,55 +560,39 @@ function attackItem({ name, damageFormula, damageType, saveAbility, saveDc, desc
   };
 }
 
-function titleCaseAttack(name) {
-  return String(name || "")
-    .trim()
-    .replace(/\b\w/g, (ch) => ch.toUpperCase())
-    .replace(/\bSlap\b/, "Slap");
-}
+const gearKey = (name) => String(name || "").toLowerCase().replace(/\+\d+|masterwork|[^a-z]/g, "");
 
-function parseNaturalAttacks(row, abilities, bab, sizeKey, feats) {
-  const source = stripHtml(row?.full_attack || row?.attack || "");
-  if (!source) return [];
-  const sizeAttack = getSizeMods(sizeKey).attack || 0;
-  const strMod = abilities.str?.mod || 0;
-  const dexMod = abilities.dex?.mod || 0;
-  const epic = featAttackBonus(feats);
-  const found = [];
-  const chunks = source.split(/,| and /i).map((part) => part.trim()).filter(Boolean);
-  for (const chunk of chunks) {
-    const match =
-      chunk.match(/^(?:(\d+)\s+)?(.+?)\s+([+-]\d+)(?:\s*\/\s*[+-]\d+)*\s*(?:\(([^)]*)\))?\s*(melee|ranged)?/i) ||
-      chunk.match(/^(?:(\d+)\s+)?(.+?)\s+([+-]\d+)/i);
-    if (!match) continue;
-    const quantity = match[1] ? Number(match[1]) : 1;
-    const rawName = match[2].replace(/^(melee|ranged)\s+/i, "").trim();
-    if (!NATURAL_ATTACK_RE.test(rawName)) continue;
-    const printed = signed(match[3], 0);
-    const dmgText = match[4] || "";
-    const dice = (dmgText.match(/\b(\d+d\d+)\b/i) || [])[1] || "";
-    const critRange = /19\s*-\s*20/.test(dmgText) ? 19 : /18\s*-\s*20/.test(dmgText) ? 18 : 20;
-    const ranged = /ranged/i.test(chunk);
-    const ability = ranged ? dexMod : strMod;
-    const focus = hasWeaponFocus(feats, rawName) ? 1 : 0;
-    const full = bab + ability + sizeAttack + epic + focus;
-    const secondary = printed <= full - 4;
-    const twoHanded = /tail slap/i.test(rawName);
-    found.push(
-      naturalWeaponItem({
-        name: titleCaseAttack(rawName.replace(/s$/i, (m) => (quantity > 1 ? "" : m))),
-        quantity,
-        damageFormula: dice,
-        damageType: /bite|claw|talon|gore|sting/i.test(rawName) ? "piercing" : /slam|tail/i.test(rawName) ? "bludgeoning" : "",
-        attackMisc: printed - full + (secondary ? 5 : 0),
-        secondary,
-        twoHanded,
-        critRange,
-        description: chunk,
-      }),
-    );
-  }
-  return found;
+function parseNaturalAttacks(row, abilities, bab, sizeKey, feats, equipment = []) {
+  const { attacks } = collectAttacks(stripHtml(row?.full_attack || ""), stripHtml(row?.attack || ""));
+  if (!attacks.length) return [];
+  const featText = [feats.join(", "), row?.bonus_feats, row?.epic_feats].join(", ");
+  const base = {
+    bab, str: abilities.str.mod, dex: abilities.dex.mod, size: sizeKey, type: row?.type || "",
+    finesse: /weapon finesse/i.test(featText), multiattack: /multiattack/i.test(featText),
+    noStr: abilitiesIn(row?.abilities).none.includes("str"),
+  };
+  const built = buildAttackItems(attacks, base);
+  const gear = equipment.filter((item) => item?.type === "weapon" && item.system);
+  const out = [];
+  attacks.forEach((a, i) => {
+    const item = built[i];
+    const key = gearKey(a.name.replace(/ \d+$/, ""));
+    const ranged = /ranged/i.test(a.mode);
+    const free = gear.filter((g) => !g.system.rules?.monsters);
+    const sameMode = (g) => /ranged|thrown/i.test(String(g.system.weaponSubtype)) === ranged || (ranged && g.system.thrown === true);
+    const named = (g) => { const k = gearKey(g.name); return k && (k === key || k.includes(key) || key.includes(k)); };
+    const match = free.find((g) => named(g) && sameMode(g)) || free.find(named) || (!a.natural && a.enhancement ? free.find((g) => Number(g.system.enhancement) === a.enhancement && sameMode(g) && !attacks.some((o) => gearKey(o.name) === gearKey(g.name))) : null);
+    if (match) {
+      if (a.bonus != null && a.hasDamage) {
+        match.system.rules = { ...(match.system.rules || {}), monsters: { ...item.system.rules.monsters, gear: true, mode: a.mode, stored: String(match.system.damageFormula || "").trim(), enh: Number(match.system.enhancement) || 0, critRange: a.critRange, critMult: a.critMult } };
+      }
+      return;
+    }
+    if (!a.natural && gear.some((g) => named(g) && sameMode(g))) return;
+    if (item.system.range) item.system.range = { value: item.system.range, units: "ft" };
+    out.push(item);
+  });
+  return out;
 }
 
 function parseBreathAndSpecialAttacks(row) {
@@ -729,36 +643,34 @@ export function buildMonsterActorSystem(row, options = {}) {
   const feats = featNames(row);
   const ac = parseAcParts(row?.armor_class);
   const equipped = equippedAcBonus(options.equipmentItems);
-  const sizeAttack = getSizeMods(sizeKey).attack || 0;
   const dexMod = abilities.dex.mod;
-  const derivedAc =
-    10 +
-    equipped.armor +
-    equipped.shield +
-    dexMod +
-    sizeAttack +
-    ac.naturalArmor +
-    ac.bonuses.deflection +
-    ac.bonuses.insight +
-    ac.bonuses.dodge +
-    ac.bonuses.luck +
-    ac.bonuses.sacred +
-    ac.bonuses.profane;
-  ac.bonuses.misc = ac.normal - derivedAc;
+  const offsets = acOffsets(acIn(ac.text) || { normal: ac.normal, touch: null, flatFooted: null, bonuses: {} }, { dex: dexMod, size: sizeKey, natural: ac.naturalArmor, ...equipped });
+  ac.bonuses.misc = offsets.bonuses.misc || 0;
   ac.bonuses.armor = 0;
   ac.bonuses.shield = 0;
 
   const printedBab = signed(row?.base_attack, 0);
   const printedGrapple = signed(row?.grapple, 0);
-  const sizeGrapple = getSizeMods(sizeKey).grapple || 0;
+  const qualitiesItem = featureItem("Special Qualities", stripHtml(row?.special_qualities || ""));
+  const big = hasPowerfulBuild({ race: "", items: [qualitiesItem, ...feats.map(featItem)] });
+  const sizeGrapple = getSizeMods(big ? getSizeIndex(sizeKey) + 1 : sizeKey).grapple || 0;
+  const grappleOffset = /\d/.test(String(row?.grapple || "")) ? printedGrapple - (printedBab + abilities.str.mod + sizeGrapple) : 0;
+  const profile = rowProfile(row, abilities, sizeKey);
+  const def = profile.defenses;
+  const energy = parseEnergy(`${row?.special_qualities || ""}, ${row?.special_attacks || ""}`);
+  for (const k of Object.keys(energy.resist)) {
+    energy.resist[k] = Math.max(energy.resist[k], def.resist[k] || 0);
+    energy.immune[k] = energy.immune[k] || Boolean(def.immune[k]);
+    energy.vulnerable[k] = energy.vulnerable[k] || (Boolean(def.vulnerable[k]) && !energy.immune[k] && !energy.resist[k]);
+  }
   const saves = parseSaves(row?.saves);
   const printedInit = signed(row?.initiative, dexMod);
-  const sr = parseSpellResistance(row);
-  const casterLevel = parseCasterLevel(row);
+  const sr = parseSpellResistance(row) || def.sr;
+  const casting = profile.casting;
   const hpFormula = options.hpFormula || "";
   const avgHp = Math.max(0, Math.floor(Number(options.avgHp) || 0));
-  const toughness = featToughnessHp(feats);
-  const hpMax = Math.max(0, avgHp - toughness);
+  // Printed hit points already include Toughness; the runtime hook records that.
+  const hpMax = avgHp;
   const reachMatch = String(row?.reach || "").match(/(\d+)\s*ft/i);
   const qualities = `${row?.special_qualities || ""}, ${row?.special_attacks || ""}`;
 
@@ -774,11 +686,11 @@ export function buildMonsterActorSystem(row, options = {}) {
         bonuses: ac.bonuses,
       },
       init: { value: printedInit, bonus: printedInit - dexMod - featInitBonus(feats), total: printedInit },
-      bab: { value: printedBab, total: printedBab, effectBonus: printedBab },
+      bab: { value: printedBab, total: printedBab, effectBonus: 0 },
       grapple: {
         value: printedGrapple,
         total: printedGrapple,
-        effectBonus: printedGrapple - (printedBab + abilities.str.mod + sizeGrapple),
+        effectBonus: 0,
       },
       sr: { value: sr, formula: "" },
       speed: parseSpeed(row?.speed),
@@ -789,7 +701,10 @@ export function buildMonsterActorSystem(row, options = {}) {
       },
       senses: parseSenses(qualities),
       dr: parseDamageReduction(qualities),
-      energy: parseEnergy(qualities),
+      energy,
+      fastHealing: def.fastHealing,
+      regeneration: def.regeneration,
+      regenerationBypass: def.regenerationBypass,
     },
     details: {
       alignment: parseAlignment(row?.alignment),
@@ -815,20 +730,33 @@ export function buildMonsterActorSystem(row, options = {}) {
     skills: parseSkills(row?.skills, abilities, sizeKey),
     currency: { cp: 0, sp: 0, gp: 0, pp: 0 },
     spellcasting: { classes: {} },
+    rules: {
+      monsters: {
+        built: true,
+        name: row?.name || "",
+        bab: printedBab,
+        grapple: grappleOffset,
+        ac: offsets.bonuses,
+        flat: offsets.flat,
+        dex: dexMod,
+        fields: rowFields(row || {}),
+      },
+    },
   };
 
-  if (casterLevel > 0) {
+  if (casting) {
     const dragon = /\bdragon\b/i.test(row?.type || "") || /\bDragon,/.test(row?.name || "");
     system.spellcasting.classes.innate = {
-      className: dragon ? "Dragon" : "Innate",
+      className: dragon ? "Dragon" : casting.cls && casting.cls !== "sorcerer" ? titleCase(casting.cls) : "Innate",
       type: "spontaneous",
       preparation: "spontaneous",
-      ability: "cha",
-      classLevel: casterLevel,
-      casterLevel,
-      spellsPerDay: sorcererSlots(casterLevel),
+      ability: casting.ability || "cha",
+      classLevel: casting.casterLevel,
+      casterLevel: casting.casterLevel,
+      spellsPerDay: casting.perDay ? { ...casting.perDay } : sorcererSlots(casting.casterLevel),
       spellsKnown: {},
       expended: {},
+      ...(casting.perDay ? { fixedSlots: true, dcBase: casting.dcBase || 0 } : {}),
     };
   }
 
@@ -847,17 +775,8 @@ export function buildMonsterCombatItems(row, options = {}) {
   const sizeKey = sizeKeyFromRow(row);
   const feats = featNames(row);
   const bab = signed(row?.base_attack, 0);
-  const equipmentNames = new Set(
-    (options.equipmentItems || [])
-      .filter((item) => item?.type === "weapon")
-      .map((item) => String(item.name || "").trim().toLowerCase()),
-  );
-
   for (const feat of feats) items.push(featItem(feat));
-  for (const attack of parseNaturalAttacks(row, abilities, bab, sizeKey, feats)) {
-    if (equipmentNames.has(String(attack.name || "").trim().toLowerCase())) continue;
-    items.push(attack);
-  }
+  items.push(...parseNaturalAttacks(row, abilities, bab, sizeKey, feats, options.equipmentItems || []));
   items.push(...parseBreathAndSpecialAttacks(row));
 
   const qualities = stripHtml(row?.special_qualities || "");
@@ -870,55 +789,59 @@ export function buildMonsterCombatItems(row, options = {}) {
   const spellIndex = options.spellIndex || new Map();
   const ageRank = dragonAgeRank(row?.name);
   const seenSpells = new Set();
-  for (const known of parseSpellsKnown(row?.full_text || "")) {
-    const spellRow = lookupSpell(spellIndex, known.name);
-    const key = normalizeSpellName(known.name);
+  const html = row?.full_text || row?.stat_block || "";
+  const listed = stripHtml(row?.special_attacks || "") || "-";
+  const casting = parseInnateCasting(html, listed, row?.name || "");
+  const findSpell = (name) => {
+    for (const v of slaNameVariants(name)) {
+      const hit = lookupSpell(spellIndex, v);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const knownList = parseSpellsKnown(row?.full_text || "");
+  const known = casting ? (knownList.length ? knownList : casting.spells || []) : [];
+  for (const k of known) {
+    const spellRow = findSpell(k.name);
+    const key = slaKey(k.name);
     if (seenSpells.has(key)) continue;
     seenSpells.add(key);
-    if (spellRow) items.push(spellItemFromRow(spellRow, { spellLevel: known.level, casterClass: "innate" }));
+    if (spellRow) items.push(spellItemFromRow(spellRow, { spellLevel: k.level, casterClass: "innate" }));
     else {
       items.push({
-        name: known.name.replace(/\b\w/g, (ch) => ch.toUpperCase()),
+        name: k.name.replace(/\b\w/g, (ch) => ch.toUpperCase()),
         type: "spell",
         img: "icons/svg/book.svg",
-        system: { description: "", spellLevel: known.level, school: "", prepared: false, casterClass: "innate" },
+        system: { description: "", spellLevel: k.level, school: "", prepared: false, casterClass: "innate" },
       });
     }
   }
-  for (const sla of parseSpellLikeAbilities(row?.full_text || "", ageRank)) {
-    const spellRow = lookupSpell(spellIndex, sla.name);
-    const key = `sla:${normalizeSpellName(sla.name)}`;
+  for (const sla of rowProfile(row, abilities, sizeKey).slas) {
+    const spellRow = findSpell(sla.name);
+    const key = `sla:${slaKey(sla.name)}`;
     if (seenSpells.has(key)) continue;
     seenSpells.add(key);
-    const extras = {
-      casterClass: "innate",
-      uses: sla.uses,
-      description: sla.note ? `<p>Spell-like ability (${sla.note}).</p>` : "<p>Spell-like ability.</p>",
-    };
-    if (spellRow) items.push(spellItemFromRow(spellRow, extras));
-    else {
-      items.push({
-        name: sla.name.replace(/\b\w/g, (ch) => ch.toUpperCase()),
-        type: "spell",
-        img: "icons/svg/book.svg",
-        system: {
-          description: extras.description,
-          spellLevel: 0,
-          school: "",
-          prepared: false,
-          casterClass: "innate",
-          uses: sla.uses,
-        },
-      });
+    const level = spellRow ? preferredSpellLevel(spellRow.level) : 0;
+    const info = { ...sla, casterLevel: sla.casterLevel || casting?.casterLevel || 0 };
+    const note = slaNote(info);
+    const item = spellRow
+      ? spellItemFromRow(spellRow, { spellLevel: level })
+      : { name: titleCase(sla.name), type: "spell", img: "icons/svg/book.svg", system: { description: "", spellLevel: 0, school: "" } };
+    Object.assign(item.system, slaFields(info, { level, save: saveFromText(spellRow?.saving_throw) }));
+    item.system.description = `${note}${item.system.description || ""}`;
+    if (spellRow) {
+      item.system.classLevels = spellRow.level || "";
+      item.system.range = { value: spellRow.range || "" };
     }
+    items.push(item);
   }
 
-  const casterLevel = parseCasterLevel(row);
-  if (casterLevel > 0 && !parseSpellsKnown(row?.full_text || "").length) {
+  if (casting && !known.length) {
+    const cls = casting.cls || "sorcerer";
     items.push(
       featureItem(
         "Spells",
-        `Casts spells as a sorcerer of caster level ${casterLevel}. Choose spells from the sorcerer/wizard list.`,
+        `Casts spells as a ${cls} of caster level ${casting.casterLevel}. Choose spells from the ${cls === "sorcerer" ? "sorcerer/wizard" : cls} list.`,
       ),
     );
   }

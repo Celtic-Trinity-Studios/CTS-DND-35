@@ -450,6 +450,8 @@ export async function syncAllTokenDisplayNamesForExistingWorld() {
   }
 }
 
+let lastTurnId = "";
+
 export function registerTokenCombatHooks() {
   const safeDrawThreat = (token) => {
     try {
@@ -561,6 +563,19 @@ export function registerTokenCombatHooks() {
     if (!actor) return;
     const activeGM = game.users?.activeGM;
     if (activeGM ? game.user?.id !== activeGM.id : !actor.isOwner) return;
+    // Reordering initiative can shift the turn index without changing whose turn it is.
+    const turnId = `${combat.id}:${combat.round}:${combat.combatant.id}`;
+    if (lastTurnId === turnId && options?.direction === undefined) return;
+    lastTurnId = turnId;
+    let flow = null;
+    if (activeGM) {
+      try {
+        flow = await import("../utils/combat-initiative.mjs");
+        if (options?.ctsCombatStart) await flow.onCombatStart(combat);
+      } catch (err) {
+        console.warn("CTS 3.5e SRD | Could not start combat tracking.", err);
+      }
+    }
     for (const combatant of combat.combatants || []) {
       if (combatant?.actor) await clearMartialBoosts(combatant.actor);
     }
@@ -587,6 +602,11 @@ export function registerTokenCombatHooks() {
       await processCritFumbleTurnStart(combat, actor);
     } catch (err) {
       console.warn("CTS 3.5e SRD | Could not refresh the turn.", err);
+    }
+    try {
+      await flow?.onCombatTurn(combat, actor);
+    } catch (err) {
+      console.warn("CTS 3.5e SRD | Turn start rules failed.", err);
     }
   });
 }

@@ -41,7 +41,7 @@ export function formulaContextFromActor(actor) {
     cl: Math.floor(n(system.spellcasting?.casterLevel ?? system.details?.cl ?? hd)),
     level: Math.floor(n(system.details?.level?.value)),
     hd,
-    hp: Math.floor(n(system.attributes?.hp?.max ?? system.attributes?.hp?.value)),
+    hp: Math.floor(n(system.attributes?.hp?.max ?? system.attributes?.hp?.value) - n(actor?.flags?.["cts-dnd-35"]?.hpAdjustApplied)),
   };
 }
 
