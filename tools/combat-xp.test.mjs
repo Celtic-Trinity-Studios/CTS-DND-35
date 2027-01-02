@@ -65,9 +65,18 @@ assert.equal(isCombatantDefeated({ actor: { system: { attributes: { hp: { value:
 assert.equal(isCombatantDefeated({ actor: { system: { attributes: { hp: { value: 1, max: 12 } } } } }), false);
 assert.equal(isCombatantDefeated({ actor: { system: { attributes: { hp: { value: 0, max: 0 } } } } }), false);
 
-// Classification
-assert.equal(classifyCombatant({ actor: { type: "character" }, token: { disposition: 1 } }), "recipient");
-assert.equal(classifyCombatant({ actor: { type: "npc", hasPlayerOwner: true }, token: { disposition: 1 } }), "recipient");
+// Classification: only party window members receive XP
+const partyFlags = () => ({ "cts-dnd-35": { partyWindow: true } });
+assert.equal(classifyCombatant({ actor: { type: "character", flags: partyFlags() }, token: { disposition: 1 } }), "recipient");
+assert.equal(classifyCombatant({ actor: { type: "character", flags: partyFlags() }, token: { disposition: -1 } }), "recipient");
+assert.equal(classifyCombatant({ actor: { type: "npc", flags: partyFlags() }, token: { disposition: 0 } }), "recipient");
+assert.equal(
+  classifyCombatant({ actor: { type: "npc", isToken: true }, token: { disposition: 1, baseActor: { type: "npc", flags: partyFlags() } } }),
+  "recipient"
+);
+assert.equal(classifyCombatant({ actor: { type: "character", hasPlayerOwner: true }, token: { disposition: 1 } }), "neutral");
+assert.equal(classifyCombatant({ actor: { type: "npc", hasPlayerOwner: true }, token: { disposition: 1 } }), "neutral");
+assert.equal(classifyCombatant({ actor: { type: "npc", hasPlayerOwner: true }, token: { disposition: 0 } }), "neutral");
 assert.equal(classifyCombatant({ actor: { type: "npc" }, token: { disposition: -1 } }), "enemy");
 assert.equal(classifyCombatant({ actor: { type: "npc" }, token: { disposition: 0 } }), "enemy");
 assert.equal(classifyCombatant({ actor: { type: "npc" }, token: { disposition: 1 } }), "neutral");
@@ -114,11 +123,15 @@ assert.equal(full.baseShare, 500);
 assert.equal(full.rows[0].awarded, 500);
 assert.equal(full.rows[1].awarded, 500);
 
-// Recipient deduplication in CombatXpDialog (linked PC, unlinked PC token, two unlinked NPC allies, off-scene PC)
-const prevApp = globalThis.Application;
-const prevGame = globalThis.game;
+// Recipients in CombatXpDialog come only from the party window
+const prevGlobals = Object.fromEntries(
+  ["Application", "game", "foundry", "ui"].map((k) => [k, globalThis[k]])
+);
 try {
-  globalThis.Application = class {};
+  globalThis.Application = class {
+    render() {}
+    close() {}
+  };
   const { CombatXpDialog } = await import("../module/apps/combat-xp-dialog.mjs");
 
   const makeActor = (id, name, extra = {}) => ({
@@ -129,54 +142,89 @@ try {
     hasPlayerOwner: true,
     isToken: false,
     system: { details: { level: { value: 1, xp: 0, xpNext: 1000 } } },
+    async update(patch) {
+      if ("system.details.level.xp" in patch) this.system.details.level.xp = patch["system.details.level.xp"];
+    },
     ...extra,
   });
+  const collection = (list) => Object.assign([...list], { get: (id) => list.find((a) => a.id === id) });
+  const xpOf = (a) => a.system.details.level.xp;
 
-  const snarf = makeActor("pc1", "Snarf snarf");
-  const absentPc = makeActor("pc2", "Benchwarmer");
-  const unlinkedBase = makeActor("pc3", "Unlinked PC");
-  const liveScene = { tokens: new Map([["t3", {}], ["t4", {}], ["t5", {}]]) };
+  const snarf = makeActor("pc1", "Snarf snarf", { flags: partyFlags() });
+  const absentPc = makeActor("pc2", "Benchwarmer", { flags: partyFlags() });
+  const unlinkedBase = makeActor("pc3", "Unlinked PC", { flags: partyFlags() });
+  const outsider = makeActor("pc4", "Outsider");
+  const outsiderAway = makeActor("pc5", "Outsider Away");
   const unlinkedTokenActor = makeActor("pc3", "Unlinked PC", {
     uuid: "Scene.s1.Token.t3.Actor.pc3",
     isToken: true,
-    token: { id: "t3", actorId: "pc3", parent: liveScene },
+    token: { id: "t3", actorId: "pc3" },
   });
-  const ally1 = makeActor("npc1", "Wolf", {
+  const wolfBase = makeActor("npc1", "Wolf", { type: "npc" });
+  const ally = makeActor("npc1", "Wolf", {
     type: "npc",
     uuid: "Scene.s1.Token.t4.Actor.npc1",
     isToken: true,
-    token: { id: "t4", actorId: "npc1", parent: liveScene },
+    token: { id: "t4", actorId: "npc1" },
   });
-  const ally2 = makeActor("npc1", "Wolf", {
+  const foe = makeActor("npc2", "Goblin", {
     type: "npc",
-    uuid: "Scene.s1.Token.t5.Actor.npc1",
-    isToken: true,
-    token: { id: "t5", actorId: "npc1", parent: liveScene },
+    hasPlayerOwner: false,
+    system: { details: { xpValue: 300, level: { value: 1, xp: 0 } } },
   });
 
-  globalThis.game = { actors: [snarf, absentPc, unlinkedBase] };
-  const dialog = new CombatXpDialog({
+  const chat = [];
+  const warnings = [];
+  globalThis.foundry = { documents: { ChatMessage: { create: async (m) => chat.push(m) } } };
+  globalThis.ui = { notifications: { warn: (m) => warnings.push(m), info() {}, error: (m) => assert.fail(m) } };
+  globalThis.game = {
+    actors: collection([snarf, absentPc, unlinkedBase, outsider, outsiderAway, wolfBase, foe]),
+    i18n: { localize: (k) => k, format: (k) => k },
+  };
+  const combat = {
     id: "combat1",
     combatants: [
       { id: "c1", actorId: "pc1", actor: snarf, token: { disposition: 1 } },
       { id: "c2", actorId: "pc1", actor: snarf, token: { disposition: 1 } },
-      { id: "c3", actorId: "pc3", actor: unlinkedTokenActor, token: { disposition: 1 } },
-      { id: "c4", actorId: "npc1", actor: ally1, token: { disposition: 1 } },
-      { id: "c5", actorId: "npc1", actor: ally2, token: { disposition: 1 } },
+      { id: "c3", actorId: "pc3", actor: unlinkedTokenActor, token: { disposition: -1 } },
+      { id: "c4", actorId: "npc1", actor: ally, token: { disposition: 1 } },
+      { id: "c5", actorId: "pc4", actor: outsider, token: { disposition: 1 } },
+      { id: "c6", actorId: "npc2", actor: foe, defeated: true, token: { disposition: -1 } },
     ],
-  });
+  };
+  const dialog = new CombatXpDialog(combat);
 
-  assert.equal(dialog.recipients.filter((r) => r.name === "Snarf snarf").length, 1);
-  assert.equal(dialog.recipients.filter((r) => r.name === "Unlinked PC").length, 1);
-  assert.equal(dialog.recipients.filter((r) => r.name === "Wolf").length, 2);
-  assert.equal(dialog.recipients.filter((r) => r.name === "Benchwarmer").length, 1);
-  assert.equal(dialog.recipients.find((r) => r.name === "Snarf snarf").inCombat, true);
-  assert.equal(dialog.recipients.find((r) => r.name === "Benchwarmer").inCombat, false);
+  assert.deepEqual(dialog.recipients.map((r) => r.id), ["pc1", "pc3", "pc2"]);
+  assert.deepEqual(dialog.recipients.map((r) => r.inCombat), [true, true, false]);
+  assert.ok(dialog.recipients.every((r) => r.included));
+  assert.deepEqual(dialog.enemies.map((e) => [e.id, e.included]), [["c6", true], ["c5", false], ["c4", false]]);
+
+  const root = { querySelector: () => null };
+  dialog.bonusXp = 100;
+
+  // A member removed while the dialog is open is dropped before any XP is awarded.
+  absentPc.flags = {};
+  await dialog._onAward(root);
+  assert.deepEqual(warnings, ["CTSDND35.CombatXp.PartyChanged"]);
+  assert.deepEqual(dialog.recipients.map((r) => r.id), ["pc1", "pc3"]);
+  assert.equal(xpOf(snarf), 0);
+
+  await dialog._onAward(root);
+  assert.equal(chat.length, 1);
+  assert.equal(xpOf(snarf), 200);
+  assert.equal(xpOf(unlinkedBase), 200);
+  for (const a of [absentPc, outsider, outsiderAway, unlinkedTokenActor, wolfBase, ally, foe]) {
+    assert.equal(xpOf(a), 0, `${a.uuid} should get no XP`);
+  }
+
+  // An empty party window means no recipients.
+  globalThis.game.actors = collection([outsider, outsiderAway, wolfBase, foe]);
+  assert.equal(new CombatXpDialog(combat).recipients.length, 0);
 } finally {
-  if (prevApp === undefined) delete globalThis.Application;
-  else globalThis.Application = prevApp;
-  if (prevGame === undefined) delete globalThis.game;
-  else globalThis.game = prevGame;
+  for (const [k, v] of Object.entries(prevGlobals)) {
+    if (v === undefined) delete globalThis[k];
+    else globalThis[k] = v;
+  }
 }
 
 console.log("combat-xp ok");

@@ -9,6 +9,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.52.0] — 2027-01-02
+
+- Combat XP now goes only to actors listed in the party window. To include someone, check List in the party window on their Factions tab. If the party window is empty, no one receives combat XP.
+- Every party member starts selected in the XP window, including members who were not in the fight. Uncheck anyone who should skip that award.
+
 ## [0.51.0] — 2027-01-02
 
 - Character sheets have an optional Tabs on Top layout. Click Tabs on Top in the sheet's title bar to move the tabs to the top and give each tab the whole window. The character header moves into the Stats tab, which also shows touch AC, flat-footed AC, BAB, grapple, and weapon damage. Classic Layout switches back.

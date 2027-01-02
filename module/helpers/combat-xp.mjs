@@ -5,6 +5,7 @@
 
 import { hasExplicitNpcXp, monsterXpForCr } from "./house-rules.mjs";
 import { xpToReachNextLevel } from "./open-rules.mjs";
+import { actorIsPartyWindowMember } from "./party-window.mjs";
 
 export const DEFAULT_INITIATIVE_FORMULA = "1d20 + @attributes.init.total";
 
@@ -87,18 +88,39 @@ export function isCombatantDefeated(combatant) {
 }
 
 /**
- * Classify a combatant as "recipient" (party/PC), "enemy", or "neutral".
+ * Resolve the world actor behind a combatant. Unlinked tokens map back to their base actor.
+ * @param {object | null | undefined} combatant
+ * @param {{ get?: (id: string) => object | undefined } | null} [worldActors]
+ * @returns {object | null}
+ */
+export function worldActorForCombatant(combatant, worldActors = null) {
+  const actor = combatant?.actor ?? null;
+  const token = combatant?.token ?? actor?.token ?? null;
+  const actorId = combatant?.actorId ?? token?.actorId ?? actor?.id;
+  const worldActor = actorId ? worldActors?.get?.(actorId) : null;
+  if (worldActor) return worldActor;
+  if (actor?.isToken) return token?.baseActor ?? actor.token?.baseActor ?? null;
+  return actor;
+}
+
+/**
+ * Classify a combatant as "recipient" (party window member), "enemy", or "neutral".
+ * Only party window members receive XP, whatever their token disposition.
  * Foundry token dispositions: -1 HOSTILE, 0 NEUTRAL, 1 FRIENDLY, -2 SECRET.
  * @param {object | null | undefined} combatant
+ * @param {{ get?: (id: string) => object | undefined } | null} [worldActors]
  * @returns {"recipient" | "enemy" | "neutral"}
  */
-export function classifyCombatant(combatant) {
+export function classifyCombatant(combatant, worldActors = null) {
+  if (actorIsPartyWindowMember(worldActorForCombatant(combatant, worldActors))) return "recipient";
+
   const actor = combatant?.actor;
   const disposition = combatant?.token?.disposition ?? actor?.prototypeToken?.disposition ?? 0;
   const hasPlayerOwner = Boolean(actor?.hasPlayerOwner);
 
-  if (actor?.type === "character" && disposition !== -1) return "recipient";
-  if (hasPlayerOwner && disposition !== -1) return "recipient";
+  // Characters and player-owned allies outside the party are never auto-counted as foes.
+  if (actor?.type === "character" && disposition !== -1) return "neutral";
+  if (hasPlayerOwner && disposition !== -1) return "neutral";
   if (disposition === -1) return "enemy";
   if (actor?.type === "npc" && disposition !== 1) return "enemy";
   return "neutral";

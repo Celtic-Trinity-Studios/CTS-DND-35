@@ -77,7 +77,7 @@ export class CTSDND35Combat extends Combat {
 
     const alreadyAwarded = Boolean(this.getFlag(SYSTEM_ID, "xpAwarded"));
     const hasEnemies = Array.from(this.combatants ?? []).some(
-      (c) => classifyCombatant(c) === "enemy"
+      (c) => classifyCombatant(c, game.actors) === "enemy"
     );
 
     if (alreadyAwarded || !hasEnemies) {

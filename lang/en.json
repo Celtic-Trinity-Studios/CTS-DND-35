@@ -497,6 +497,7 @@
     "CombatXp.GmOnly": "Only the GM can distribute encounter XP.",
     "CombatXp.NoCombat": "There is no active combat encounter.",
     "CombatXp.NoRecipients": "Select at least one recipient to award XP.",
+    "CombatXp.PartyChanged": "The party changed. Review the updated XP split and award again.",
     "CombatXp.AwardedNotice": "Distributed {xp} XP to {count} recipient(s).",
 
     "Loot.Title": "Loot",

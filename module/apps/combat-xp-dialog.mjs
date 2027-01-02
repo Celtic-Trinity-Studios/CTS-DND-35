@@ -1,6 +1,6 @@
 /**
  * CTS 3.5e SRD — Combat XP Distribution Dialog
- * Snapshots defeated enemies and party recipients from an encounter, computes
+ * Snapshots defeated enemies from an encounter and recipients from the party window, computes
  * per-character XP (with optional 3.5e SRD multiclass XP penalty), updates actor
  * sheets, posts a chat summary, and optionally ends the encounter.
  */
@@ -9,12 +9,13 @@ import {
   calculateXpDistribution,
   classifyCombatant,
   isCombatantDefeated,
+  worldActorForCombatant,
   xpForCombatant,
 } from "../helpers/combat-xp.mjs";
+import { actorIsPartyWindowMember, collectPartyWindowActors } from "../helpers/party-window.mjs";
 import { splitXpByClassPercentage, xpLevelFromEcl, xpToReachNextLevelForCurve } from "../helpers/house-rules.mjs";
 import { applyActorXpGain, getActorClassXpInputs, getActorEffectiveCharacterLevel, getActorLaBuyoffXp, getActorSpellCraftingPool, getActorXpSplitInputs, getClassXpOptions, getActorLaBuyoffPercent } from "../utils/class-xp.mjs";
 import { getHouseRules } from "../utils/house-rules.mjs";
-import { actorForPersist } from "../utils/persist-actor.mjs";
 
 const SYSTEM_ID = "cts-dnd-35";
 const BaseApplication = globalThis.foundry?.appv1?.api?.Application ?? globalThis.Application;
@@ -27,7 +28,7 @@ function _escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function _buildRecipientRow(id, actor, included, inCombat) {
+function _buildRecipientRow(actor, inCombat) {
   const details = actor?.system?.details ?? {};
   const level = Math.max(1, Math.floor(Number(details.level?.value) || 1));
   const classLevelXp = Boolean(getHouseRules().classLevelXp);
@@ -39,8 +40,7 @@ function _buildRecipientRow(id, actor, included, inCombat) {
   const xpNext = Math.max(0, Math.floor(Number(details.level?.xpNext) || 0)) || xpToReachNextLevelForCurve(ecl, getHouseRules().xpCurve, 1);
   const multiclassPenaltyPct = Math.max(0, Math.floor(Number(details.xpPenalty?.percent) || 0));
   return {
-    id,
-    actorUuid: actor?.uuid ?? "",
+    id: actor?.id ?? "",
     name: actor?.name ?? "Unknown",
     img: actor?.img || "icons/svg/mystery-man.svg",
     level,
@@ -50,7 +50,7 @@ function _buildRecipientRow(id, actor, included, inCombat) {
     classXpInputs,
     laPercent: getActorLaBuyoffPercent(actor),
     laXp: getActorLaBuyoffXp(actor),
-    included,
+    included: true,
     inCombat,
   };
 }
@@ -89,22 +89,14 @@ export class CombatXpDialog extends BaseApplication {
     this._submitting = false;
 
     const enemies = [];
-    const recipients = [];
-    const seenRecipientKeys = new Set();
-    const seenBaseActorIds = new Set();
+    const partyIdsInCombat = new Set();
     const xpCurve = getHouseRules().xpCurve;
 
     for (const combatant of combat?.combatants ?? []) {
-      const role = classifyCombatant(combatant);
+      const role = classifyCombatant(combatant, game.actors);
       const actor = combatant.actor;
-      if (role === "recipient" && actor) {
-        const persist = actorForPersist(actor) ?? actor;
-        const persistKey = persist.uuid || persist.id;
-        if (seenRecipientKeys.has(persistKey)) continue;
-        seenRecipientKeys.add(persistKey);
-        if (persist.id) seenBaseActorIds.add(persist.id);
-        if (combatant.actorId) seenBaseActorIds.add(combatant.actorId);
-        recipients.push(_buildRecipientRow(combatant.id, persist, true, true));
+      if (role === "recipient") {
+        partyIdsInCombat.add(worldActorForCombatant(combatant, game.actors)?.id);
       } else {
         const defeated = isCombatantDefeated(combatant);
         const cr = actor?.system?.details?.cr ?? actor?.system?.details?.challengeRating ?? "";
@@ -121,15 +113,11 @@ export class CombatXpDialog extends BaseApplication {
       }
     }
 
-    // Also include other player-owned characters from the world (unchecked) in case they weren't in the tracker.
-    for (const actor of game.actors ?? []) {
-      if (actor.type !== "character" || !actor.hasPlayerOwner) continue;
-      const actorKey = actor.uuid || actor.id;
-      if (seenRecipientKeys.has(actorKey) || (actor.id && seenBaseActorIds.has(actor.id))) continue;
-      seenRecipientKeys.add(actorKey);
-      if (actor.id) seenBaseActorIds.add(actor.id);
-      recipients.push(_buildRecipientRow(`world-${actor.id}`, actor, false, false));
-    }
+    // Only actors listed in the party window can receive XP. It goes to the world actor,
+    // which is the sheet the party window opens.
+    const recipients = collectPartyWindowActors(game.actors ?? []).map((actor) =>
+      _buildRecipientRow(actor, partyIdsInCombat.has(actor.id))
+    );
 
     // Sort enemies: defeated enemies first, then active enemies, then neutrals.
     enemies.sort((a, b) => {
@@ -364,6 +352,16 @@ export class CombatXpDialog extends BaseApplication {
 
   async _onAward(root) {
     if (this._submitting) return;
+
+    // Someone may have left the party while this dialog was open.
+    const stillInParty = this.recipients.filter((r) => actorIsPartyWindowMember(game.actors?.get?.(r.id)));
+    if (stillInParty.length !== this.recipients.length) {
+      this.recipients = stillInParty;
+      ui.notifications?.warn(game.i18n.localize("CTSDND35.CombatXp.PartyChanged"));
+      this.render();
+      return;
+    }
+
     const calc = calculateXpDistribution({
       enemies: this.enemies,
       recipients: this.recipients,
@@ -391,10 +389,8 @@ export class CombatXpDialog extends BaseApplication {
       for (const recip of this.recipients) {
         const preview = rowById.get(recip.id);
         if (!preview?.included || preview.awarded <= 0) continue;
-        let actor = recip.actorUuid ? await fromUuid(recip.actorUuid) : null;
-        if (actor?.actor) actor = actor.actor;
-        actor = actorForPersist(actor);
-        if (!actor) continue;
+        const actor = game.actors?.get?.(recip.id);
+        if (!actorIsPartyWindowMember(actor)) continue;
 
         const split = await applyActorXpGain(actor, preview.awarded);
         if (split.totalAllocated > 0) {

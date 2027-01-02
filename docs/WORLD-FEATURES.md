@@ -8,6 +8,8 @@ Attack and spell chat cards include **Apply damage**, **save**, and **spell resi
 
 Gear sheets now store identification, charges, containers, and formula Changes. The Inventory tab lists backpacks, sacks, pouches, and magic bags as containers so gear can be packed, unpacked, and sorted. Trap and object actors use the NPC sheet with extra hardness or trap DCs. The party window starts in the bottom left above the player list and shows a damage estimate and AC for actors listed on their Factions tab. Party faction membership changes prices and reactions and does not by itself put anyone in that window. Hovering a token shows the same damage estimate. There is no member limit. The list scrolls when the window is shorter than the party. Drag the title bar to move it, drag the corner to resize it, and use the Settings **Party** button to show or hide it.
 
+Combat XP goes only to actors listed in the party window. End an encounter and choose **End & Award XP**, or click **Award XP** in the combat tracker. Add extra experience in the **Bonus / Story XP** field. It joins the enemy XP total and follows the chosen distribution. Every party member starts selected, and you can uncheck anyone who should sit out that award.
+
 ## Inside Foundry (fastest)
 
 While playing, open the **in-game help window**:
