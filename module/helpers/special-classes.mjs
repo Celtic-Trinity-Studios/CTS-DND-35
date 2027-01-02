@@ -455,6 +455,36 @@ export async function registerImportedSoulmelds() {
   return registerImportedSoulmeldDocuments(mergeChoiceListsWithWorld(packDocs, worldDocs));
 }
 
+let soulmeldLoad = null;
+let soulmeldWaiting = null;
+
+/**
+ * Finding soulmelds means reading every feature's description, so wait until
+ * an actor actually has meldshaper levels before downloading them.
+ */
+export function deferImportedSoulmelds() {
+  soulmeldWaiting ??= new Set();
+}
+
+function requestImportedSoulmelds(actor) {
+  if (!soulmeldWaiting) return;
+  soulmeldWaiting.add(actor);
+  soulmeldLoad ??= registerImportedSoulmelds()
+    .catch((err) => {
+      console.warn("CTS 3.5e SRD | Unable to load imported soulmelds.", err);
+      return 0;
+    })
+    .then((added) => {
+      const actors = [...soulmeldWaiting];
+      soulmeldWaiting = null;
+      if (!added) return;
+      for (const waiting of actors) {
+        waiting.prepareData?.();
+        if (waiting._sheet?.rendered) waiting._sheet.render(false);
+      }
+    });
+}
+
 export function warlockInvocationPickGain(fromLevel, toLevel) {
   return Math.max(0, warlockInvocationsKnown(toLevel) - warlockInvocationsKnown(fromLevel));
 }
@@ -651,6 +681,7 @@ export function buildSpecialClassState(actor, systemData = {}) {
   const conScore = systemData.abilities?.con?.effective ?? systemData.abilities?.con?.value ?? 10;
   for (const kind of ["incarnate", "soulborn", "totemist"]) {
     if (!levels[kind]) continue;
+    requestImportedSoulmelds(actor);
     const profile = meldshaperProfile(kind, levels[kind], { conScore, characterLevel: characterLevel || levels[kind] });
     if (!profile) continue;
     state.meldshapers.push({

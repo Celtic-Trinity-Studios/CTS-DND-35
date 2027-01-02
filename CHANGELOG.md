@@ -9,6 +9,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.55.0] — 2027-01-02
+
+- GMs can push settings to players from the new Player Settings button in the Settings sidebar. Send performance, sheet layout, combat bar, and other per-player options to everyone or to chosen players.
+- Pushed settings can apply once or stay locked until the GM releases them. Players who are offline receive them at their next login.
+- Worlds with large imported compendiums load much faster. Login now downloads only imported deities, and imported soulmelds load when a character needs them.
+- Recalculating characters is faster, which speeds up login and sheet updates in worlds with many NPCs.
+
 ## [0.54.0] — 2027-01-02
 
 - Clicking anywhere on the collapsed party window opens it again. Dragging the collapsed bar still moves it, and the window keeps its normal height when you reopen it.

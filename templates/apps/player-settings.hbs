@@ -1,0 +1,79 @@
+<form class="cts-ps-form">
+  <div class="cts-ps-body">
+    <p class="notes">Choose values to send to your players' browsers. Online players get them now and offline players get them at their next login. GM settings are left alone.</p>
+
+    <div class="form-group">
+      <label for="cts-ps-scope">Send to</label>
+      <select id="cts-ps-scope" name="scope">
+        <option value="all" {{#if everyone}}selected{{/if}}>All players</option>
+        <option value="some" {{#unless everyone}}selected{{/unless}}>Chosen players</option>
+      </select>
+    </div>
+    <div class="cts-ps-players" {{#if everyone}}hidden{{/if}}>
+      {{#each players}}
+      <label><input type="checkbox" data-user="{{this.id}}" {{checked this.checked}} /> {{this.name}} <span class="cts-ps-muted">{{#if this.online}}(online){{else}}(offline){{/if}}</span></label>
+      {{else}}
+      <p class="notes">This world has no player accounts yet.</p>
+      {{/each}}
+    </div>
+
+    <div class="form-group">
+      <label for="cts-ps-mode">How</label>
+      <select id="cts-ps-mode" name="mode">
+        <option value="once" {{#unless locked}}selected{{/unless}}>Push once</option>
+        <option value="lock" {{#if locked}}selected{{/if}}>Lock</option>
+      </select>
+      <p class="notes">Push once lets players change the value afterward. Lock keeps your value until you release it.</p>
+    </div>
+
+    <div class="cts-ps-tools">
+      <button type="button" data-ps="preset"><i class="fa-solid fa-gauge-simple"></i> Fill in low-end PC values</button>
+      <button type="button" data-ps="clear"><i class="fa-solid fa-eraser"></i> Clear choices</button>
+    </div>
+
+    {{#each groups}}
+    <fieldset>
+      <legend>{{this.label}}</legend>
+      {{#each this.rows}}
+      <div class="form-group" title="{{this.hint}}">
+        <label for="cts-ps-{{this.field}}">{{this.label}}{{#if this.reload}} <span class="cts-ps-muted">(reload)</span>{{/if}}</label>
+        <select id="cts-ps-{{this.field}}" name="{{this.field}}">
+          <option value="">Leave unchanged</option>
+          {{#each this.options}}
+          <option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>
+          {{/each}}
+        </select>
+      </div>
+      {{/each}}
+    </fieldset>
+    {{/each}}
+
+    <fieldset>
+      <legend>Pushed settings</legend>
+      {{#if hasActive}}
+      <table class="cts-ps-active">
+        <thead><tr><th>Setting</th><th>Value</th><th>Players</th><th>Mode</th><th></th></tr></thead>
+        <tbody>
+          {{#each active}}
+          <tr>
+            <td>{{this.label}}</td>
+            <td>{{this.value}}</td>
+            <td>{{this.target}}</td>
+            <td>{{#if this.locked}}<i class="fa-solid fa-lock"></i> Locked{{else}}Once{{/if}}</td>
+            <td><a data-release="{{this.id}}" title="Release" aria-label="Release {{this.label}}"><i class="fa-solid fa-xmark"></i></a></td>
+          </tr>
+          {{/each}}
+        </tbody>
+      </table>
+      <p class="notes">Releasing a setting leaves players on their current value and lets them change it.</p>
+      <button type="button" data-ps="release-all"><i class="fa-solid fa-unlock"></i> Release all</button>
+      {{else}}
+      <p class="notes">Nothing has been pushed yet.</p>
+      {{/if}}
+    </fieldset>
+  </div>
+
+  <footer class="sheet-footer flexrow">
+    <button type="submit"><i class="fa-solid fa-paper-plane"></i> Push to players</button>
+  </footer>
+</form>

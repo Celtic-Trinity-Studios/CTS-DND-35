@@ -268,6 +268,18 @@ function injectSidebarButtons() {
       GmToolsApp.open();
     });
     anchor.insertAdjacentElement("afterend", gmBtn);
+    if (game.ctsdnd35?.openPlayerSettings && !document.querySelector("#cts-dnd-35-player-settings-sidebar")) {
+      const pushBtn = document.createElement("button");
+      pushBtn.type = "button";
+      pushBtn.id = "cts-dnd-35-player-settings-sidebar";
+      pushBtn.className = anchor.className || "button";
+      pushBtn.innerHTML = `<i class="fa-solid fa-sliders"></i> <span>Player Settings</span>`;
+      pushBtn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        game.ctsdnd35.openPlayerSettings();
+      });
+      gmBtn.insertAdjacentElement("afterend", pushBtn);
+    }
   }
   if (!document.querySelector("#cts-dnd-35-party-hud-sidebar")) {
     const partyBtn = document.createElement("button");

@@ -5,7 +5,7 @@
  */
 
 import { CTSDND35 } from "./config.mjs";
-import { characterSkillCatalog } from "./imported-skills.mjs";
+import { catalogSkillDefinition, characterSkillCatalog } from "./imported-skills.mjs";
 
 export const SPECIALTY_PARENT_KEYS = Object.freeze(["crf", "prf", "pro", "klo"]);
 export const SPECIALTY_KEY_SEP = "--";
@@ -132,16 +132,21 @@ export function readSpecialty(key, data = {}) {
   };
 }
 
+const SPECIALTY_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
+
 export function listSkillSpecialties(skills = {}, parentKey = "") {
   const out = [];
-  for (const [key, data] of Object.entries(skills || {})) {
-    if (characterSkillCatalog()[key]) continue;
+  if (!skills || (parentKey && !isSpecialtyParentKey(parentKey))) return out;
+  for (const key of Object.keys(skills)) {
+    const data = skills[key];
+    if (!isSpecialtyParentKey(data?.parent) && !key.includes(SPECIALTY_KEY_SEP)) continue;
+    if (catalogSkillDefinition(key)) continue;
     const spec = readSpecialty(key, data);
     if (!spec) continue;
     if (parentKey && spec.parent !== parentKey) continue;
     out.push(spec);
   }
-  out.sort((a, b) => a.specialty.localeCompare(b.specialty, undefined, { sensitivity: "base" }));
+  if (out.length > 1) out.sort((a, b) => SPECIALTY_COLLATOR.compare(a.specialty, b.specialty));
   return out;
 }
 
@@ -152,8 +157,8 @@ export function actorSkillKeys(skills = {}) {
 }
 
 export function skillDefinitionForKey(key, skills = {}) {
-  const catalog = characterSkillCatalog(skills);
-  if (catalog[key]) return { key, ...catalog[key], specialty: null, parent: null };
+  const def = catalogSkillDefinition(key, skills);
+  if (def) return { key, ...def, specialty: null, parent: null };
   const spec = readSpecialty(key, skills?.[key]);
   if (!spec) return null;
   const parentDef = CTSDND35.skills[spec.parent];

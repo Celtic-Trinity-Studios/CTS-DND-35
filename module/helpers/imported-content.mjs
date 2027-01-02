@@ -7,7 +7,7 @@ import { CTSDND35 } from "./config.mjs";
 import { hydrateRacesUsedByActors, registerCompendiumRaces } from "./compendium-races.mjs";
 import { registerImportedSkills } from "./imported-skills.mjs";
 import { registerImportedDeities } from "./deities.mjs";
-import { registerImportedSoulmelds } from "./special-classes.mjs";
+import { deferImportedSoulmelds } from "./special-classes.mjs";
 
 export async function registerImportedContent() {
   CTSDND35.importedSkills ??= {};
@@ -17,6 +17,7 @@ export async function registerImportedContent() {
   if (typeof game !== "undefined") await hydrateRacesUsedByActors(game.actors);
   const skills = await registerImportedSkills();
   const deities = await registerImportedDeities();
-  const soulmelds = await registerImportedSoulmelds();
-  return { races, skills, deities, soulmelds };
+  // Loaded on demand when an actor with meldshaper levels is prepared.
+  deferImportedSoulmelds();
+  return { races, skills, deities };
 }

@@ -87,6 +87,8 @@ import {
   showWelcomeScreen,
 } from "./apps/welcome-app.mjs";
 import { CritFumbleSettingsApp } from "./apps/crit-fumble-settings-app.mjs";
+import { PlayerSettingsApp } from "./apps/player-settings-app.mjs";
+import { registerPlayerSettingsPush } from "./hooks/player-settings.mjs";
 import { HouseRulesApp } from "./apps/house-rules-app.mjs";
 import { HouseRulesWikiApp } from "./apps/house-rules-wiki-app.mjs";
 import { registerHouseRulesSetting } from "./utils/house-rules.mjs";
@@ -742,6 +744,9 @@ Hooks.once("init", function () {
     restricted: true,
   });
 
+  registerPlayerSettingsPush(PlayerSettingsApp);
+  game.ctsdnd35.openPlayerSettings = () => PlayerSettingsApp.open();
+
   game.settings.register("cts-dnd-35", "hideCompendiumPacks", {
     name: game.i18n.localize("CTSDND35.CompendiumSearch.HideSettingName"),
     hint: game.i18n.localize("CTSDND35.CompendiumSearch.HideSettingHint"),
@@ -984,7 +989,10 @@ Hooks.once("ready", async function () {
     const { registerImportedContent } = await import("./helpers/imported-content.mjs");
     await registerImportedContent();
     for (const actor of game.actors ?? []) actor.prepareData();
-    for (const token of canvas?.tokens?.placeables ?? []) token.actor?.prepareData?.();
+    // Linked tokens share the actor that was just prepared.
+    for (const token of canvas?.tokens?.placeables ?? []) {
+      if (!token.document?.actorLink) token.actor?.prepareData?.();
+    }
   } catch (err) {
     console.warn("CTS 3.5e SRD | Unable to register imported content.", err);
   }

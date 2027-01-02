@@ -78,6 +78,31 @@ function actorSkillHasProgress(data) {
   return (Number(data.ranks) || 0) !== 0 || (Number(data.misc) || 0) !== 0;
 }
 
+function actorOnlySkillDefinition(key, data) {
+  if (!key || String(key).includes("--") || !actorSkillHasProgress(data)) return undefined;
+  return {
+    label: normalizeLabel(data.label) || key,
+    ability: ABILITY_ALIASES[String(data.ability || "").toLowerCase()] || "int",
+    untrained: data.untrained !== false,
+  };
+}
+
+/**
+ * Look up one skill from the same catalog `characterSkillCatalog` builds,
+ * without rebuilding the whole catalog. Actor preparation calls this in loops.
+ * @param {string} key
+ * @param {Record<string, object>} [actorSkills]
+ * @returns {object|undefined}
+ */
+export function catalogSkillDefinition(key, actorSkills = {}) {
+  const srd = CTSDND35.skills?.[key];
+  if (srd) return srd;
+  if (!key) return undefined;
+  const imported = CTSDND35.importedSkills?.[key];
+  if (imported) return imported;
+  return actorOnlySkillDefinition(key, actorSkills?.[key]);
+}
+
 /**
  * SRD skills plus imported skills, and any extra skill already used on the actor.
  * @param {Record<string, object>} [actorSkills]
@@ -89,21 +114,18 @@ export function characterSkillCatalog(actorSkills = {}) {
     if (!key || catalog[key]) continue;
     catalog[key] = def;
   }
-  for (const [key, data] of Object.entries(actorSkills || {})) {
-    if (!key || catalog[key] || String(key).includes("--")) continue;
-    if (!actorSkillHasProgress(data)) continue;
-    catalog[key] = {
-      label: normalizeLabel(data.label) || key,
-      ability: ABILITY_ALIASES[String(data.ability || "").toLowerCase()] || "int",
-      untrained: data.untrained !== false,
-    };
+  if (actorSkills) {
+    for (const key of Object.keys(actorSkills)) {
+      if (catalog[key]) continue;
+      const def = actorOnlySkillDefinition(key, actorSkills[key]);
+      if (def) catalog[key] = def;
+    }
   }
   return catalog;
 }
 
 export function skillLabelForKey(key, actorSkills = {}) {
-  const catalog = characterSkillCatalog(actorSkills);
-  return catalog[key]?.label || "";
+  return catalogSkillDefinition(key, actorSkills)?.label || "";
 }
 
 /**

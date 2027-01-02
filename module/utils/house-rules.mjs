@@ -28,6 +28,38 @@ function safeGet(key, fallback) {
  * @returns {typeof DEFAULT_HOUSE_RULES}
  */
 export function getHouseRules() {
+  const signature = storedRulesSignature();
+  if (signature === null) return readHouseRules();
+  if (signature !== cachedSignature) {
+    cachedRules = readHouseRules();
+    cachedSignature = signature;
+  }
+  return { ...cachedRules };
+}
+
+const RULE_SETTING_IDS = [
+  SETTING_KEY, "enableCritFumbleRules", "critFumbleAutoApplyKill", "critFumbleAutoEndTurn",
+  "critFumbleAutoApplyEffects", "maxFlawsPerCharacter", "enforceD35Diagonals",
+].map((key) => `${SYSTEM_ID}.${key}`);
+let cachedSignature = null;
+let cachedRules = null;
+
+/**
+ * Foundry builds a new Setting document for every unset key it reads, and actor
+ * preparation reads house rules many times. Reuse the result until a stored value changes.
+ */
+function storedRulesSignature() {
+  const settings = globalThis.game?.settings;
+  const storage = settings?.storage?.get?.("world");
+  if (typeof storage?.[Symbol.iterator] !== "function" || !settings.settings?.has?.(RULE_SETTING_IDS[0])) return null;
+  let signature = `${settings.settings.size}`;
+  for (const doc of storage) {
+    if (RULE_SETTING_IDS.includes(doc.key)) signature += `|${doc.key}=${doc._source?.value}`;
+  }
+  return signature;
+}
+
+function readHouseRules() {
   const stored = safeGet(SETTING_KEY, null);
   const base = stored && typeof stored === "object" ? { ...stored } : {};
 

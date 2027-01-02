@@ -418,11 +418,14 @@ const DOCUMENT_BATCH = 100;
 
 // Use Foundry's multi-ID query for large catalogs. One socket request per
 // feature at ready can queue thousands of requests ahead of a wizard render.
-async function loadDocumentsById(pack, ids) {
+// Each ID query scans the pack, so a filtered subset goes in fewer, larger requests.
+const FILTERED_DOCUMENT_BATCH = 1000;
+
+async function loadDocumentsById(pack, ids, batchSize = DOCUMENT_BATCH) {
   const idList = [...ids].filter(Boolean);
   const docs = [];
-  for (let i = 0; i < idList.length; i += DOCUMENT_BATCH) {
-    const chunk = idList.slice(i, i + DOCUMENT_BATCH);
+  for (let i = 0; i < idList.length; i += batchSize) {
+    const chunk = idList.slice(i, i + batchSize);
     if (typeof pack.getDocuments === "function" && (chunk.length > 4 || !pack.getDocument)) {
       try {
         const loaded = await pack.getDocuments({ _id__in: chunk });
@@ -704,8 +707,8 @@ export async function getCompendiumItemChoiceDocs(
   }));
 }
 
-async function loadPackWinnerDocuments(pack, ids, wantType) {
-  const docs = await loadDocumentsById(pack, ids);
+async function loadPackWinnerDocuments(pack, ids, wantType, batchSize) {
+  const docs = await loadDocumentsById(pack, ids, batchSize);
   return wantType ? docs.filter((doc) => doc.type === wantType) : docs;
 }
 
@@ -721,16 +724,22 @@ async function loadPackWinnerDocuments(pack, ids, wantType) {
  * @param {string[]} [options.preferredIds]
  * @param {string} [options.systemId]
  * @param {boolean} [options.includeWorld]
+ * @param {string[]} [options.fields]  Extra index fields read by `filter`.
+ * @param {(entry: object) => boolean} [options.filter]  Hydrate only matching index entries.
+ * @param {string} [options.filterKey]  Cache name for `filter`.
  * @returns {Promise<Array>}
  */
 export async function getCompendiumItemDocuments(
   packs,
-  { itemType, preferredIds = [], systemId = DEFAULT_SYSTEM_ID, includeWorld = true } = {}
+  {
+    itemType, preferredIds = [], systemId = DEFAULT_SYSTEM_ID, includeWorld = true,
+    fields = [], filter = null, filterKey = "",
+  } = {}
 ) {
   const wantType = String(itemType || "").trim();
-  const runtimeCache = typeof game !== "undefined" && packs === game.packs;
+  const runtimeCache = typeof game !== "undefined" && packs === game.packs && (!filter || Boolean(filterKey));
   const cacheKey = runtimeCache
-    ? `${wantType}|${preferredIds.join(",")}|${systemId}|${includeWorld ? 1 : 0}|${packIndexGeneration}`
+    ? `${wantType}|${preferredIds.join(",")}|${systemId}|${includeWorld ? 1 : 0}|${filter ? filterKey : ""}|${packIndexGeneration}`
     : "";
   if (cacheKey && itemDocumentCache.has(cacheKey)) return itemDocumentCache.get(cacheKey);
 
@@ -741,10 +750,12 @@ export async function getCompendiumItemDocuments(
       preferredIds,
       systemId,
       includeWorld,
+      fields,
     });
     const winnersByPack = new Map();
     for (const row of indexed) {
       if (!row?.pack) continue;
+      if (filter && !filter(row.entry)) continue;
       if (!winnersByPack.has(row.pack)) winnersByPack.set(row.pack, new Set());
       const id = row.entry?._id || row.entry?.id;
       if (id) winnersByPack.get(row.pack).add(id);
@@ -752,7 +763,9 @@ export async function getCompendiumItemDocuments(
 
     const docs = [];
     const loadedPacks = await Promise.all(
-      [...winnersByPack.entries()].map(([pack, ids]) => loadPackWinnerDocuments(pack, ids, wantType))
+      [...winnersByPack.entries()].map(([pack, ids]) => loadPackWinnerDocuments(
+        pack, ids, wantType, filter ? FILTERED_DOCUMENT_BATCH : DOCUMENT_BATCH
+      ))
     );
 
     const chosen = new Map();

@@ -123,10 +123,16 @@ export function registerImportedDeityDocuments(docs) {
 export async function registerImportedDeities() {
   const { getCompendiumItemDocuments } = await import("./compendium-packs.mjs");
   const { mergeChoiceListsWithWorld } = await import("./spell-list.mjs");
-  const packDocs = await getCompendiumItemDocuments(game.packs, { itemType: "feature" });
+  const isDeity = (doc) => String(doc?.system?.featureType || "").toLowerCase() === "deity";
+  // Pick deities from the index so login never downloads every class feature.
+  const packDocs = await getCompendiumItemDocuments(game.packs, {
+    itemType: "feature",
+    fields: ["system.featureType"],
+    filter: isDeity,
+    filterKey: "deity",
+  });
   const worldDocs = Array.from(game.items ?? []).filter((doc) => doc?.type === "feature");
-  const deities = mergeChoiceListsWithWorld(packDocs, worldDocs)
-    .filter((doc) => String(doc?.system?.featureType || "").toLowerCase() === "deity");
+  const deities = mergeChoiceListsWithWorld(packDocs, worldDocs).filter(isDeity);
   return registerImportedDeityDocuments(deities);
 }
 
