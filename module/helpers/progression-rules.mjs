@@ -1028,13 +1028,16 @@ function isAdvisoryNarrativeClause(clause) {
 
 export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLevel, knownFeatNames, allFeatNames, featName, featType, actor, skillCatalog = {} }) {
   const epicFeat = isEpicFeatType(featType);
-  const raw = stripHlMarkup(prereqText);
+  const namedPrereq = /^giant'?s toughness$/i.test(String(featName || "").trim()) ? "Base Fort save bonus +8" : "";
+  let raw = stripHlMarkup(prereqText);
+  if ((!raw || raw.toLowerCase() === "none") && namedPrereq) raw = namedPrereq;
   if (!raw || raw.toLowerCase() === "none") {
     if (epicFeat && !isEpicLevelUnlocked(totalLevel)) {
       return { ok: false, reasons: [`Combined level ${EPIC_MIN_COMBINED_LEVEL}+ required (Epic feat)`], warnings: [] };
     }
     return { ok: true, reasons: [], warnings: [] };
   }
+  if (namedPrereq && !/\bbase\s+fort/i.test(raw)) raw = `${raw}; ${namedPrereq}`;
 
   const reasons = [];
   const warnings = [];
@@ -1065,6 +1068,20 @@ export function evaluateFeatPrerequisites({ prereqText, abilities, bab, totalLev
     const needBab = Number(babMatch[1]) || 0;
     const haveBab = Number(bab) || 0;
     if (haveBab < needBab) reasons.push(`BAB +${needBab} required`);
+  }
+
+  const saveMatchers = [
+    ["fort", /\bbase\s+fort(?:itude)?\s+save(?:\s+bonus)?\s*\+?\s*([0-9]+)/i, "Fort"],
+    ["ref", /\bbase\s+ref(?:lex(?:es)?)?\s+save(?:\s+bonus)?\s*\+?\s*([0-9]+)/i, "Ref"],
+    ["will", /\bbase\s+will\s+save(?:\s+bonus)?\s*\+?\s*([0-9]+)/i, "Will"],
+  ];
+  for (const [key, rx, label] of saveMatchers) {
+    const match = raw.match(rx);
+    if (!match) continue;
+    const need = Number(match[1]) || 0;
+    const save = actor?.system?.attributes?.savingThrows?.[key] || {};
+    const have = Math.floor(Number(save.baseUsed ?? save.classBase ?? save.base) || 0);
+    if (have < need) reasons.push(`Base ${label} save +${need} required`);
   }
 
   const charLevelMatch = raw.match(/\bcharacter level\s*([0-9]+)/i)

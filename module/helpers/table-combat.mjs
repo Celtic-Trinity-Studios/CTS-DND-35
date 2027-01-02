@@ -5,6 +5,7 @@
  */
 
 import { toughnessHpFromBonuses } from "./item-bonuses.mjs";
+import { normalizeWeaponKey } from "./weapon-mode.mjs";
 
 const FINESSE_WEAPONS = [
   "rapier", "dagger", "short sword", "kukri", "sai", "siangham", "spiked chain", "whip",
@@ -59,7 +60,7 @@ function choices(feats, pattern) {
 }
 
 export function analyzeFeats(items = []) {
-  const feats = [...items].filter((item) => item.type === "feat");
+  const feats = [...items].filter((item) => item.type === "feat" || item.type === "feature");
   return {
     improvedInitiative: hasFeat(feats, /^improved initiative$/i),
     greatFortitude: hasFeat(feats, /^great fortitude$/i),
@@ -73,6 +74,7 @@ export function analyzeFeats(items = []) {
     powerAttack: hasFeat(feats, /^power attack$/i),
     combatExpertise: hasFeat(feats, /^combat expertise$/i),
     twf: feats.some((feat) => featNameKey(feat.name) === "two weapon fighting"),
+    twoWeaponDefense: feats.some((feat) => featNameKey(feat.name) === "two weapon defense"),
     itwf: feats.some((feat) => featNameKey(feat.name) === "improved two weapon fighting"),
     gtwf: feats.some((feat) => featNameKey(feat.name) === "greater two weapon fighting"),
     oversizedTwf: feats.some((feat) => featNameKey(feat.name) === "oversized two weapon fighting"),
@@ -131,10 +133,18 @@ export function isFinesseWeapon(system = {}, name = "") {
   return FINESSE_WEAPONS.some((weapon) => label.includes(weapon));
 }
 
+function weaponMatchLabel(name) {
+  const normalized = normalizeWeaponKey(name);
+  return normalized || String(name || "").trim().toLowerCase();
+}
+
 export function weaponChosen(name, selections = []) {
-  const label = String(name || "").trim().toLowerCase();
+  const label = weaponMatchLabel(name);
   if (!label) return false;
-  return selections.some((choice) => choice && (label.includes(choice) || choice.includes(label)));
+  return selections.some((choice) => {
+    const picked = weaponMatchLabel(choice);
+    return Boolean(picked && (label.includes(picked) || picked.includes(label)));
+  });
 }
 
 function flag(value) {

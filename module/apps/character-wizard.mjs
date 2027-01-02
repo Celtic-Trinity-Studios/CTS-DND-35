@@ -3297,9 +3297,9 @@ export class CharacterWizard extends BaseApplication {
               }
             },
             savingThrows: {
-              fort: { ...(this.actor.system?.attributes?.savingThrows?.fort || {}), base: classSave.fort },
-              ref: { ...(this.actor.system?.attributes?.savingThrows?.ref || {}), base: classSave.ref },
-              will: { ...(this.actor.system?.attributes?.savingThrows?.will || {}), base: classSave.will }
+              fort: { ...(this.actor.system?.attributes?.savingThrows?.fort || {}), base: classSave.fort, classBase: classSave.fort, baseUsed: classSave.fort },
+              ref: { ...(this.actor.system?.attributes?.savingThrows?.ref || {}), base: classSave.ref, classBase: classSave.ref, baseUsed: classSave.ref },
+              will: { ...(this.actor.system?.attributes?.savingThrows?.will || {}), base: classSave.will, classBase: classSave.will, baseUsed: classSave.will }
             }
           },
           spellcasting: {

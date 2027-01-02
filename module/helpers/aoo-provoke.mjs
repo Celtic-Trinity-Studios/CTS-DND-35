@@ -3,6 +3,7 @@
  */
 
 import { tokenDistanceFt } from "./combat-resolution.mjs";
+import { threateningReachFt } from "./weapon-range.mjs";
 
 const BLOCKING_CONDITIONS = ["dead", "dying", "unconscious", "helpless", "paralyzed", "petrified", "stunned"];
 
@@ -39,11 +40,7 @@ export function sameToken(a, b) {
 }
 
 export function reachFtForAoo(actor) {
-  const raw = actor?.system?.traits?.reachFt;
-  if (raw === null || raw === undefined || raw === "") return 5;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return 5;
-  return Math.max(0, n);
+  return threateningReachFt(actor);
 }
 
 export function cannotMakeAoo(actor) {

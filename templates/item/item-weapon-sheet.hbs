@@ -63,6 +63,10 @@
       </div>
       <div class="flexrow" style="gap:8px;">
         <div class="form-group flex-grow">
+          <label>Range (ft)</label>
+          <input type="number" name="system.range.value" value="{{system.range.value}}" min="0" step="5" title="Range increment in feet. Thrown weapons use five increments; bows and crossbows use ten." placeholder="—" />
+        </div>
+        <div class="form-group flex-grow">
           <label>Range increments</label>
           <input type="number" name="system.rangeIncrements" value="{{system.rangeIncrements}}" min="1" step="1" title="How many increments away. Each after the first is −2." />
         </div>

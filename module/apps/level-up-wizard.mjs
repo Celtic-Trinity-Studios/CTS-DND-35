@@ -987,10 +987,70 @@ export class LevelUpWizard extends BaseApplication {
     return total;
   }
 
+  /** Base saves after the class level this wizard is about to grant. */
+  _projectedBaseSaves() {
+    const selected = this._selectedClass();
+    const hr = getHouseRules();
+    const fractional = Boolean(this.actor.system?.details?.fractional) || Boolean(hr.fractionalBabSaves);
+    const gestalt = Boolean(this.actor.system?.details?.gestalt) || Boolean(hr.gestaltCampaign);
+    const selectedName = String(selected?.name || "").trim().toLowerCase();
+    const classSave = { fort: 0, ref: 0, will: 0 };
+    const bestSave = { fort: 0, ref: 0, will: 0 };
+    const hasGoodSave = { fort: false, ref: false, will: false };
+    let anyClassSave = false;
+    let matched = false;
+    for (const cls of this.actor.items.filter((item) => item.type === "class")) {
+      const name = String(cls.name || "");
+      const gaining = Boolean(selectedName) && name.trim().toLowerCase() === selectedName;
+      if (gaining) matched = true;
+      const level = Math.floor(Number(cls.system?.level) || 0) + (gaining ? 1 : 0);
+      if (level <= 0) continue;
+      const progression = resolveClassCombatProgression(name, cls.system || {});
+      for (const key of ["fort", "ref", "will"]) {
+        const prog = progression.saves?.[key] === "high" ? "high" : "low";
+        const table = CTSDND35.saveProgression[prog];
+        if (prog === "high") hasGoodSave[key] = true;
+        let saveValue = table[Math.min(level, 20) - 1] || 0;
+        if (fractional) saveValue = prog === "high" ? level / 2 : level / 3;
+        classSave[key] += saveValue;
+        bestSave[key] = Math.max(bestSave[key], fractional ? (prog === "high" ? 2 + Math.floor(level / 2) : Math.floor(level / 3)) : saveValue);
+      }
+      anyClassSave = true;
+    }
+    if (selected && !matched) {
+      const progression = resolveClassCombatProgression(selected.name, selected.system || {});
+      for (const key of ["fort", "ref", "will"]) {
+        const prog = progression.saves?.[key] === "high" ? "high" : "low";
+        const table = CTSDND35.saveProgression[prog];
+        if (prog === "high") hasGoodSave[key] = true;
+        let saveValue = table[0] || 0;
+        if (fractional) saveValue = prog === "high" ? 0.5 : 1 / 3;
+        classSave[key] += saveValue;
+        bestSave[key] = Math.max(bestSave[key], fractional ? (prog === "high" ? 2 : 0) : saveValue);
+      }
+      anyClassSave = true;
+    }
+    if (fractional) {
+      for (const key of ["fort", "ref", "will"]) classSave[key] = Math.floor(classSave[key]) + (hasGoodSave[key] ? 2 : 0);
+    }
+    if (gestalt) {
+      for (const key of ["fort", "ref", "will"]) classSave[key] = bestSave[key];
+    }
+    if (!anyClassSave) {
+      return {
+        fort: Math.floor(Number(this.actor.system?.attributes?.savingThrows?.fort?.baseUsed ?? this.actor.system?.attributes?.savingThrows?.fort?.base) || 0),
+        ref: Math.floor(Number(this.actor.system?.attributes?.savingThrows?.ref?.baseUsed ?? this.actor.system?.attributes?.savingThrows?.ref?.base) || 0),
+        will: Math.floor(Number(this.actor.system?.attributes?.savingThrows?.will?.baseUsed ?? this.actor.system?.attributes?.savingThrows?.will?.base) || 0),
+      };
+    }
+    return classSave;
+  }
+
   _evaluateFeatPrerequisites(feat) {
     const projectedAbilities = Object.fromEntries(
       ABILITY_KEYS.map((k) => [k, { value: this._projectedAbilityScore(k) }])
     );
+    const baseSaves = this._projectedBaseSaves();
     return evaluateFeatPrerequisites({
       prereqText: feat.prerequisites,
       abilities: projectedAbilities,
@@ -1000,7 +1060,20 @@ export class LevelUpWizard extends BaseApplication {
       allFeatNames: this._allFeatNames ??= this.featChoices.map((f) => f.name),
       featName: feat.name,
       featType: feat.featType,
-      actor: this.actor,
+      actor: {
+        system: {
+          ...(this.actor.system || {}),
+          attributes: {
+            ...(this.actor.system?.attributes || {}),
+            savingThrows: {
+              fort: { ...(this.actor.system?.attributes?.savingThrows?.fort || {}), base: baseSaves.fort, classBase: baseSaves.fort, baseUsed: baseSaves.fort },
+              ref: { ...(this.actor.system?.attributes?.savingThrows?.ref || {}), base: baseSaves.ref, classBase: baseSaves.ref, baseUsed: baseSaves.ref },
+              will: { ...(this.actor.system?.attributes?.savingThrows?.will || {}), base: baseSaves.will, classBase: baseSaves.will, baseUsed: baseSaves.will },
+            },
+          },
+        },
+        items: this.actor.items,
+      },
       skillCatalog: characterSkillCatalog(this.actor?.system?.skills)
     });
   }

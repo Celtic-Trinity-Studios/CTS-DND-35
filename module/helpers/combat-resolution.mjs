@@ -11,6 +11,7 @@ import { getSizeMods } from "./size-rules.mjs";
 import { computeVitalityFromHp } from "./status-effects.mjs";
 import { buildCriticalDamageFormula } from "./house-rules.mjs";
 import { analyzeFeats, resolveRoundModifiers, resolveTwf } from "./table-combat.mjs";
+import { applyLiveRangeToAttack, resolveAttackCombatRange } from "./weapon-range.mjs";
 
 export const UNARMED_ATTACK_ID = "__unarmed__";
 
@@ -425,7 +426,7 @@ function buildUnarmedDerived(actor) {
  * @param {object} actor
  * @returns {Array<object>}
  */
-export function collectAvailableAttacks(actor) {
+export function collectAvailableAttacks(actor, { distanceFt = null } = {}) {
   if (!actor) return [];
   const items = [...(actor.items || [])];
   const rows = [];
@@ -441,11 +442,24 @@ export function collectAvailableAttacks(actor) {
     const breathWeapon = item.system?.breathWeapon === true
       || item.system?.breathWeapon === "true"
       || /breath weapon/i.test(String(item.name || ""));
-    const mode = classifyAttackMode(breathWeapon ? { ...item.system, breathWeapon: true } : item.system);
+    let mode = classifyAttackMode(breathWeapon ? { ...item.system, breathWeapon: true } : item.system);
     const returning = truthy(item.system?.returning);
     const consumeAmmo = !returning && truthy(item.system?.consumeAmmo);
     const quantity = Math.max(0, Math.floor(Number(item.system?.quantity) || 0));
     const breathRange = Math.max(0, Math.floor(Number(item.system?.breath?.size || item.system?.range) || 0));
+    const combatRange = resolveAttackCombatRange(actor, item, { distanceFt, isRanged: Boolean(mode.isRanged) });
+    if (combatRange.thrownFromMelee) {
+      mode = { ...mode, key: "thrown", isRanged: true, isThrown: true, label: "Thrown" };
+    }
+    const rangedAttack = applyLiveRangeToAttack({
+      item,
+      mode,
+      attackBonuses: [...derived.attackBonuses],
+      attackLabel: derived.attackLabel || derived.attackBonuses.map(formatSigned).join("/"),
+      primaryBonus: derived.attackBonuses[0],
+      notes: Array.isArray(derived.notes) ? [...derived.notes] : [],
+      incrementFt: combatRange.incrementFt,
+    }, distanceFt);
 
     rows.push({
       id: item.id || item._id,
@@ -455,10 +469,10 @@ export function collectAvailableAttacks(actor) {
       itemType: item.type,
       isUnarmedFallback: false,
       mode,
-      attackBonuses: [...derived.attackBonuses],
-      attackLabel: derived.attackLabel || derived.attackBonuses.map(formatSigned).join("/"),
-      primaryBonus: derived.attackBonuses[0],
-      primaryBonusLabel: formatSigned(derived.attackBonuses[0]),
+      attackBonuses: [...(rangedAttack.attackBonuses || derived.attackBonuses)],
+      attackLabel: rangedAttack.attackLabel || derived.attackLabel || derived.attackBonuses.map(formatSigned).join("/"),
+      primaryBonus: rangedAttack.primaryBonus ?? derived.attackBonuses[0],
+      primaryBonusLabel: formatSigned(rangedAttack.primaryBonus ?? derived.attackBonuses[0]),
       baseDamageFormula: derived.baseDamageFormula || derived.damageFormula || "0",
       damageFormula: derived.damageFormula || "0",
       damageType: derived.damageType || "",
@@ -466,13 +480,16 @@ export function collectAvailableAttacks(actor) {
       multiplier: derived.multiplier ?? 2,
       critLabel: "",
       nonlethal: Boolean(derived.nonlethal),
-      notes: Array.isArray(derived.notes) ? [...derived.notes] : [],
+      notes: Array.isArray(rangedAttack.notes) ? [...rangedAttack.notes] : [],
       consumeAmmo,
       quantity,
       outOfAmmo: consumeAmmo && quantity <= 0,
       canFullAttack: derived.attackBonuses.length > 1,
       derived,
-      rangeFt: breathWeapon && breathRange ? breathRange : null,
+      rangeFt: breathWeapon && breathRange ? breathRange : combatRange.rangeFt,
+      reachFt: combatRange.reachFt,
+      minReachFt: combatRange.minReachFt,
+      incrementFt: combatRange.incrementFt,
       breathWeapon,
       special: item.type === "attack",
     });
@@ -511,6 +528,8 @@ export function collectAvailableAttacks(actor) {
       outOfAmmo: false,
       canFullAttack: derived.attackBonuses.length > 1,
       derived,
+      reachFt: resolveActorReachFt(actor),
+      minReachFt: 0,
       special: false,
     });
   }
@@ -571,7 +590,7 @@ export function resolveActorReachFt(actor, fallback = 5) {
  * @param {{ isRanged?: boolean, distanceFt?: number|null, reachFt?: number }} [opts]
  * @returns {boolean}
  */
-export function isAttackOutOfReach({ isRanged = false, distanceFt = null, reachFt = 5, rangeFt = null } = {}) {
+export function isAttackOutOfReach({ isRanged = false, distanceFt = null, reachFt = 5, rangeFt = null, minReachFt = 0 } = {}) {
   if (distanceFt === null || distanceFt === undefined || distanceFt === "") return false;
   const dist = Number(distanceFt);
   if (!Number.isFinite(dist)) return false;
@@ -583,7 +602,9 @@ export function isAttackOutOfReach({ isRanged = false, distanceFt = null, reachF
   }
   const reach = Number(reachFt);
   const reachLimit = Number.isFinite(reach) ? Math.max(0, reach) : 5;
-  return dist > reachLimit;
+  if (dist > reachLimit) return true;
+  const minReach = Number(minReachFt);
+  return Number.isFinite(minReach) && minReach > 0 && dist + 0.01 < minReach;
 }
 
 /**

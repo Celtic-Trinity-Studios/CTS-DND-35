@@ -398,7 +398,7 @@ export class CombatWindow extends BaseApplication {
     const tempDamage = Math.floor(Number(this.state.tempDamage) || 0);
     const knowledgeDevotionBonus = peekKnowledgeDevotionBonus(attacker, target);
     attacker.prepareData?.();
-    const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker)).map((rawAtk) => {
+    const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker, { distanceFt })).map((rawAtk) => {
       const atkSneak = this._sneakState(attacker, target, {
         flanking,
         distanceFt,
@@ -411,12 +411,14 @@ export class CombatWindow extends BaseApplication {
       const flankBonus = !atk.mode.isRanged && flanking && !sheetFlanking ? flankAmt : 0;
       const totalModShift = tempAttack + flankBonus + knowledgeDevotionBonus;
       const adjustedBonuses = atk.attackBonuses.map((b) => b + totalModShift);
-      const rangeLimit = atk.rangeFt ?? reachFt;
+      const attackReach = atk.reachFt ?? reachFt;
+      const rangeLimit = atk.rangeFt ?? attackReach;
       const outOfReach = isAttackOutOfReach({
         isRanged: Boolean(atk.mode?.isRanged),
         distanceFt,
-        reachFt,
+        reachFt: attackReach,
         rangeFt: atk.rangeFt ?? null,
+        minReachFt: atk.minReachFt || 0,
       });
       const effectiveDamage = composeDamageFormula(atk.damageFormula, tempDamage + knowledgeDevotionBonus, 1);
 
@@ -958,7 +960,15 @@ export class CombatWindow extends BaseApplication {
         return;
       }
 
-      const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker));
+      const attackerTokenForRange = this._getAttackerToken();
+      const targetTokenForRange = this._getTargetToken();
+      const gridSizeForRange = canvas?.grid?.size || 100;
+      const gridDistForRange = Number(canvas?.scene?.grid?.distance) || 5;
+      const distanceForRange =
+        attackerTokenForRange && targetTokenForRange
+          ? tokenDistanceFt(attackerTokenForRange, targetTokenForRange, gridSizeForRange, gridDistForRange)
+          : null;
+      const attacks = appendWarlockAttacks(attacker, collectAvailableAttacks(attacker, { distanceFt: distanceForRange }));
       const rawAttack = attacks.find((a) => a.id === attackId);
       if (!rawAttack) return;
       if (rawAttack.breathWeapon && rawAttack.item) {
@@ -1001,18 +1011,19 @@ export class CombatWindow extends BaseApplication {
         isAttackOutOfReach({
           isRanged: Boolean(attack.mode?.isRanged),
           distanceFt,
-          reachFt,
+          reachFt: attack.reachFt ?? reachFt,
           rangeFt: attack.rangeFt ?? null,
+          minReachFt: attack.minReachFt || 0,
         })
       ) {
-        const limit = attack.rangeFt ?? reachFt;
+        const limit = attack.rangeFt ?? attack.reachFt ?? reachFt;
         const warn = attack.rangeFt
           ? `${attack.name} is out of range (${distanceFt} ft away, range ${limit} ft).`
           : game.i18n?.format?.("CTSDND35.CombatWindow.OutOfReach", {
               name: attack.name,
               distance: distanceFt,
-              reach: reachFt,
-            }) || `${attack.name} is out of reach (${distanceFt} ft away, reach ${reachFt} ft).`;
+              reach: limit,
+            }) || `${attack.name} is out of reach (${distanceFt} ft away, reach ${limit} ft).`;
         ui.notifications?.warn(warn);
         return;
       }

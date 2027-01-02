@@ -60,8 +60,14 @@ export function isRepeatableChoiceFeat(name) {
   return featChoiceSpec(name)?.repeatable === true;
 }
 
+function isFeatChoiceItem(item) {
+  if (!item) return false;
+  if (!item.type || item.type === "feat") return true;
+  return item.type === "feature" && Boolean(featChoiceSpec(item.name));
+}
+
 export function featNeedsChoice(feat) {
-  if (!feat || (feat.type && feat.type !== "feat")) return false;
+  if (!isFeatChoiceItem(feat)) return false;
   if (!featChoiceSpec(feat.name)) return false;
   return !featChoiceValue(feat);
 }
@@ -138,7 +144,7 @@ export function recordedFeatChoices(items, featPattern) {
   const out = [];
   const seen = new Set();
   for (const item of itemsOf(items)) {
-    if (item?.type && item.type !== "feat") continue;
+    if (!isFeatChoiceItem(item)) continue;
     if (!featPattern.test(baseFeatName(item?.name))) continue;
     const choice = featChoiceValue(item);
     const key = normalizeChoice(choice);
@@ -202,7 +208,7 @@ export function actorHasFeatChoice(actor, featName, choice = "") {
   const base = baseFeatName(featName).toLowerCase();
   const wanted = normalizeChoice(choice);
   return itemsOf(actor).some((item) => {
-    if (item?.type !== "feat") return false;
+    if (!isFeatChoiceItem(item)) return false;
     if (baseFeatName(item.name).toLowerCase() !== base) return false;
     if (!wanted) return true;
     return choiceMatches(featChoiceValue(item) || item.name, wanted);
@@ -290,7 +296,7 @@ async function writeFeatChoice(item, choice) {
 }
 
 async function promptOwnedFeatChoice(item) {
-  if (!item?.isEmbedded || item.type !== "feat" || !featNeedsChoice(item)) return;
+  if (!item?.isEmbedded || !featNeedsChoice(item)) return;
   const actor = item.actor;
   if (!actor?.isOwner) return;
   const choice = await chooseFeatOption({ feat: item, actor });
@@ -315,7 +321,7 @@ export function registerFeatChoiceHooks() {
 
   HooksRef.on("createItem", (item, _options, userId) => {
     if (globalThis.game?.user?.id !== userId) return;
-    if (!item?.isEmbedded || item.type !== "feat" || !featNeedsChoice(item)) return;
+    if (!item?.isEmbedded || !featNeedsChoice(item)) return;
     enqueuePrompt(() => promptOwnedFeatChoice(item));
   });
 

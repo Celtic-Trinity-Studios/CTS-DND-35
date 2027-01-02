@@ -11,6 +11,7 @@ import {
   resolveIncomingDamage,
   tokenDistanceFt,
 } from "../helpers/combat-resolution.mjs";
+import { applyLiveRangeToAttack, resolveAttackCombatRange } from "../helpers/weapon-range.mjs";
 import { resolveKnowledgeDevotion } from "../helpers/knowledge-devotion.mjs";
 import { isBreathWeaponItem } from "../helpers/breath-weapons.mjs";
 import {
@@ -229,6 +230,9 @@ export class CTSDND35Item extends Item {
     systemData.enhancement ??= 0;
     systemData.weaponSubtype ??= systemData.actionType === "rwak" ? "ranged" : "melee";
     normalizeWeaponSystem(this.name, systemData);
+    if (systemData.range != null && typeof systemData.range !== "object") {
+      systemData.range = { value: systemData.range, units: "ft" };
+    }
     systemData.proficient = systemData.proficient !== false && systemData.proficient !== "false";
     systemData.finesse = asBool(systemData.finesse);
     systemData.twoHanded = asBool(systemData.twoHanded);
@@ -360,7 +364,11 @@ export class CTSDND35Item extends Item {
   async _rollAttack(actor) {
     const ChatMessageDoc = foundry?.documents?.ChatMessage ?? globalThis.ChatMessage;
     const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
-    const derived = this.system.derived;
+    const derived = {
+      ...this.system.derived,
+      attackBonuses: [...(this.system.derived?.attackBonuses || [])],
+      notes: [...(this.system.derived?.notes || [])],
+    };
     const speaker = ChatMessageDoc.getSpeaker({ actor });
     if (!derived?.attackBonuses?.length) {
       return ChatMessageDoc.create({
@@ -383,7 +391,7 @@ export class CTSDND35Item extends Item {
     const targetName = targetToken?.name || targetActor?.name || "";
     const showExactAc = Boolean(game.user?.isGM || targetActor?.isOwner);
 
-    const attackMode = classifyAttackMode(this.system);
+    let attackMode = classifyAttackMode(this.system);
     const attackerTokenForReach = actor.getActiveTokens?.()?.[0] ?? null;
     const gridSize = canvas?.grid?.size || 100;
     const gridDist = Number(canvas?.scene?.grid?.distance) || 5;
@@ -391,22 +399,44 @@ export class CTSDND35Item extends Item {
       attackerTokenForReach && targetToken
         ? tokenDistanceFt(attackerTokenForReach, targetToken, gridSize, gridDist)
         : null;
-    const reachFt = resolveActorReachFt(actor);
+    const combatRange = resolveAttackCombatRange(actor, this, {
+      distanceFt,
+      isRanged: Boolean(attackMode.isRanged),
+    });
+    if (combatRange.thrownFromMelee) {
+      attackMode = { ...attackMode, key: "thrown", isRanged: true, isThrown: true, label: "Thrown" };
+    }
+    const reachFt = combatRange.reachFt ?? resolveActorReachFt(actor);
     if (
       isAttackOutOfReach({
         isRanged: Boolean(attackMode.isRanged),
         distanceFt,
         reachFt,
+        rangeFt: combatRange.rangeFt,
+        minReachFt: combatRange.minReachFt || 0,
       })
     ) {
-      const warn =
-        game.i18n?.format?.("CTSDND35.CombatWindow.OutOfReach", {
-          name: this.name,
-          distance: distanceFt,
-          reach: reachFt,
-        }) || `${this.name} is out of reach (${distanceFt} ft away, reach ${reachFt} ft).`;
+      const limit = combatRange.rangeFt ?? reachFt;
+      const warn = attackMode.isRanged && combatRange.rangeFt
+        ? `${this.name} is out of range (${distanceFt} ft away, range ${limit} ft).`
+        : game.i18n?.format?.("CTSDND35.CombatWindow.OutOfReach", {
+            name: this.name,
+            distance: distanceFt,
+            reach: reachFt,
+          }) || `${this.name} is out of reach (${distanceFt} ft away, reach ${reachFt} ft).`;
       ui.notifications?.warn(warn);
       return null;
+    }
+    if (attackMode.isRanged && distanceFt != null) {
+      const live = applyLiveRangeToAttack({
+        item: this,
+        mode: attackMode,
+        attackBonuses: [...(derived.attackBonuses || [])],
+        notes: [...(derived.notes || [])],
+        incrementFt: combatRange.incrementFt,
+      }, distanceFt);
+      derived.attackBonuses = live.attackBonuses;
+      derived.notes = live.notes;
     }
     const flanked = !attackMode.isRanged && detectFlanking(actor) && !actorHasClassFeature(actor, /improved uncanny dodge/i);
     if (targetActor) {

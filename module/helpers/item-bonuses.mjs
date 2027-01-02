@@ -1166,6 +1166,17 @@ function classTableBonus(description, level, headerRx) {
   return 0;
 }
 
+/** Skill Focus still grants its chosen-skill bonus when the imported text is missing. */
+function applySkillFocusFallback(item, bonuses) {
+  const name = String(item?.name || "").trim();
+  const epic = /^epic skill focus\b/i.test(name);
+  if (!epic && !/^skill focus\b/i.test(name)) return;
+  if (Object.keys(bonuses.skills || {}).length) return;
+  const selection = String(item?.system?.selection || "").trim() || parenChoice(name);
+  if (!selection) return;
+  addSkill(bonuses, skillKeyFromLabel(selection) || selection.toLowerCase(), epic ? 10 : 3);
+}
+
 /** SRD feat names whose always-on numbers still apply when the item text is missing. */
 function applySrdFeatFallback(item, bonuses) {
   const name = String(item?.name || "").trim();
@@ -1227,6 +1238,7 @@ export function collectActorItemBonuses(items = [], systemData = {}) {
     }
     const bonuses = bonusesFromItem(item);
     if (item.type === "feat") applySrdFeatFallback(item, bonuses);
+    if (item.type === "feat" || item.type === "feature") applySkillFocusFallback(item, bonuses);
     if (item.type === "feature") {
       const namedInit = srdInitiativeBonusForName(item?.name);
       if (namedInit && !bonuses.init) bonuses.init = namedInit;

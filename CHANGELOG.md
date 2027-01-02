@@ -9,6 +9,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.48.0] — 2027-01-01
+
+- Spiked chain and other reach weapons use their real reach, including a spiked chain's ability to strike adjacent foes. Ranged and thrown weapons use their range increment against the live target distance, and the weapon sheet has a Range (ft) field.
+- Skill Focus and Weapon Focus add their bonuses when the feat is stored as a feature. Weapon Focus also matches names such as Chain, spiked with Spiked Chain.
+- Two-Weapon Defense adds its shield bonus to AC while two weapons or a double weapon are equipped, and the combat tab lists that bonus.
+- The character wizard and level-up wizard require the listed base save for feats such as Giant's Toughness. That check uses the base save, not the total after ability modifiers.
+
 ## [0.47.0] — 2027-01-01
 
 - Improved Initiative now adds its +4 initiative bonus when a class grants it as a feature, including imported writeups that name the feat without the usual +4 sentence. Superior Initiative still uses the higher bonus, and the two do not stack.

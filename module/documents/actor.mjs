@@ -74,6 +74,7 @@ import {
   resolveTwf,
   turningProfile,
 } from "../helpers/table-combat.mjs";
+import { wieldsTwoWeaponsOrDouble } from "../helpers/weapon-range.mjs";
 import { collectActorItemBonuses } from "../helpers/item-bonuses.mjs";
 import { actorHasClassFeature } from "../helpers/martial-maneuvers.mjs";
 import { concealmentFromActiveFeatures } from "../helpers/feature-toggles.mjs";
@@ -1347,6 +1348,15 @@ export class CTSDND35Actor extends Actor {
     if (bon.shield) shieldBonus = combineTypedBonus(shieldBonus, Math.floor(Number(bon.shield) || 0), { stackAll });
     if (systemData.attributes.combat?.shieldSpell) {
       shieldBonus = combineTypedBonus(shieldBonus, 4, { stackAll });
+    }
+    const featsForAc = systemData.attributes.featProfile || {};
+    if (featsForAc.twoWeaponDefense && wieldsTwoWeaponsOrDouble(this.items)) {
+      const posture = String(systemData.attributes.combat?.posture || "normal");
+      const twd = posture === "fightingDefensively" || posture === "totalDefense" ? 2 : 1;
+      shieldBonus = combineTypedBonus(shieldBonus, twd, { stackAll });
+      const notes = systemData.attributes.featNotes || [];
+      notes.push(`Two-Weapon Defense +${twd} shield AC`);
+      systemData.attributes.featNotes = notes;
     }
 
     if (systemData.attributes.combat?.flatFooted && (systemData.attributes.ac.dexMode || "normal") === "normal" && !actorHasClassFeature(this, /(?:^|\b)uncanny dodge\b/i)) {
