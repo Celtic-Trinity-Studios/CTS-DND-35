@@ -1,0 +1,49 @@
+{{!-- Resistances Tab Partial: damage reduction and energy resistance --}}
+<div class="cts-resistances-tab">
+<h3>Damage reduction</h3>
+{{#each system.attributes.dr}}
+<div class="flexrow cts-dr-row" data-index="{{@index}}">
+  <input type="number" name="system.attributes.dr.{{@index}}.amount" value="{{this.amount}}" min="0" step="1" title="DR amount" aria-label="DR amount" />
+  <span class="cts-dr-sep">/</span>
+  <input type="text" name="system.attributes.dr.{{@index}}.bypass" value="{{this.bypass}}" placeholder="Bypassed by: magic, silver, adamantine…" title="Bypassed by" aria-label="Bypassed by" class="flex-grow" />
+  <button type="button" class="cts-icon-btn cts-remove-dr" data-index="{{@index}}" title="Remove"><i class="fas fa-trash"></i></button>
+</div>
+{{else}}
+<p class="notes">No damage reduction.</p>
+{{/each}}
+<button type="button" class="cts-btn secondary cts-add-dr"><i class="fas fa-plus"></i> Add DR</button>
+
+<h3>Energy resistance</h3>
+<div class="combat-stats mb-md cts-energy-grid">
+  <div class="stat-box">
+    <div class="stat-label">Fire</div>
+    <input type="number" name="system.attributes.energy.resist.fire" value="{{system.attributes.energy.resist.fire}}" min="0" step="1" />
+    <label class="notes"><input type="checkbox" data-energy-immune="fire" {{#if system.attributes.energy.immune.fire}}checked{{/if}} /> Immune</label>
+    <label class="notes"><input type="checkbox" data-energy-vulnerable="fire" {{#if system.attributes.energy.vulnerable.fire}}checked{{/if}} /> Vulnerable</label>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Cold</div>
+    <input type="number" name="system.attributes.energy.resist.cold" value="{{system.attributes.energy.resist.cold}}" min="0" step="1" />
+    <label class="notes"><input type="checkbox" data-energy-immune="cold" {{#if system.attributes.energy.immune.cold}}checked{{/if}} /> Immune</label>
+    <label class="notes"><input type="checkbox" data-energy-vulnerable="cold" {{#if system.attributes.energy.vulnerable.cold}}checked{{/if}} /> Vulnerable</label>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Acid</div>
+    <input type="number" name="system.attributes.energy.resist.acid" value="{{system.attributes.energy.resist.acid}}" min="0" step="1" />
+    <label class="notes"><input type="checkbox" data-energy-immune="acid" {{#if system.attributes.energy.immune.acid}}checked{{/if}} /> Immune</label>
+    <label class="notes"><input type="checkbox" data-energy-vulnerable="acid" {{#if system.attributes.energy.vulnerable.acid}}checked{{/if}} /> Vulnerable</label>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Electricity</div>
+    <input type="number" name="system.attributes.energy.resist.electricity" value="{{system.attributes.energy.resist.electricity}}" min="0" step="1" />
+    <label class="notes"><input type="checkbox" data-energy-immune="electricity" {{#if system.attributes.energy.immune.electricity}}checked{{/if}} /> Immune</label>
+    <label class="notes"><input type="checkbox" data-energy-vulnerable="electricity" {{#if system.attributes.energy.vulnerable.electricity}}checked{{/if}} /> Vulnerable</label>
+  </div>
+  <div class="stat-box">
+    <div class="stat-label">Sonic</div>
+    <input type="number" name="system.attributes.energy.resist.sonic" value="{{system.attributes.energy.resist.sonic}}" min="0" step="1" />
+    <label class="notes"><input type="checkbox" data-energy-immune="sonic" {{#if system.attributes.energy.immune.sonic}}checked{{/if}} /> Immune</label>
+    <label class="notes"><input type="checkbox" data-energy-vulnerable="sonic" {{#if system.attributes.energy.vulnerable.sonic}}checked{{/if}} /> Vulnerable</label>
+  </div>
+</div>
+</div>

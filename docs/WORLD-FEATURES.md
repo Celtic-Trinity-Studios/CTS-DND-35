@@ -64,7 +64,7 @@ The token uses the equipped light with the longest shadowy radius. Item sheets c
 
 ## Mounts and vehicles
 
-A character or NPC can link a mount, ride it, and roll Ride tasks from the Combat tab. While mounted, land speed comes from the mount. SRD horses, ponies, donkeys, mules, riding dogs, saddles, saddlebags, feed, and barding can be added from **Settings → GM Tools → Mounts & vehicles**.
+A character or NPC can link a mount, ride it, and roll Ride tasks from the Mount tab. While mounted, land speed comes from the mount. SRD horses, ponies, donkeys, mules, riding dogs, saddles, saddlebags, feed, and barding can be added from **Settings → GM Tools → Mounts & vehicles**.
 
 Carts, wagons, carriages, sleds, and SRD ships are vehicle actors. The vehicle sheet tracks hit points, hardness, cargo, crew, passengers, draft animals, and travel speed. Cargo goes on the vehicle Inventory tab.
 

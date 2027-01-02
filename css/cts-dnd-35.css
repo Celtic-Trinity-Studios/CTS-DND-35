@@ -12165,7 +12165,14 @@ button.cts-open-changelog {
   border: 0;
   background: transparent;
   color: inherit;
-  cursor: move;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cts-party-window button.cts-pw-pill:hover,
+.cts-pw-pill:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
 }
 
 .cts-party-window button.cts-pw-resize,
@@ -12379,3 +12386,32 @@ button.cts-open-changelog {
 .cts-full-page .cts-fp-attack-bonus { text-align: center; color: #f2dc98; }
 .cts-full-page .cts-fp-attack-damage { text-align: center; }
 .cts-full-page .cts-attack-lines .cts-line-controls { justify-content: flex-end; }
+
+/* Resistances tab */
+.cts-resistances-tab > h3:first-child,
+.cts-mount-panel:first-child { margin-top: 0; }
+.cts-resistances-tab .cts-dr-row { align-items: center; gap: 6px; margin-bottom: 6px; }
+.cts-resistances-tab .cts-dr-row input[type="number"] { flex: 0 0 72px; width: 72px; text-align: center; }
+.cts-resistances-tab .cts-dr-sep { flex: 0 0 auto; font-weight: 700; }
+.cts-dnd-35 .cts-resistances-tab .cts-add-dr { width: auto; margin: 4px 0 12px; }
+.cts-dnd-35 .cts-energy-grid .stat-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 100px;
+  padding: 8px 6px;
+}
+.cts-dnd-35 .cts-energy-grid .stat-box input[type="number"] { width: 60px; }
+.cts-dnd-35 .cts-energy-grid .stat-box label {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 88px;
+  margin: 0;
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+}
+.cts-dnd-35 .cts-energy-grid .stat-box input[type="checkbox"] { flex: 0 0 auto; width: 16px; height: 16px; margin: 0; }

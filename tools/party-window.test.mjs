@@ -172,3 +172,75 @@ test("party window template and styles support drag, resize, and row alignment",
   assert.match(hud, /createItem/);
   assert.match(hud, /_syncDockedScroll/);
 });
+
+test("clicking the collapsed party window expands it, and dragging it does not", async () => {
+  const store = new Map();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => store.set(key, String(value)),
+      removeItem: (key) => store.delete(key),
+    },
+  });
+  const { PartyWindow } = await import("../module/apps/party-hud.mjs");
+  const listeners = new Map();
+  const doc = {
+    addEventListener: (type, fn) => listeners.set(type, fn),
+    removeEventListener: (type) => listeners.delete(type),
+  };
+  const captured = [];
+  const root = {
+    ownerDocument: doc,
+    style: {},
+    classList: { add() {}, remove() {} },
+    getBoundingClientRect: () => ({ left: 20, top: 300, width: 240, height: 32 }),
+    setPointerCapture: (id) => captured.push(id),
+    closest: () => null,
+  };
+  const pill = {
+    dataset: { pwAction: "expand" },
+    closest: (sel) => (["[data-pw-drag]", "[data-pw-action]", ".cts-pw-pill"].includes(sel) ? pill : null),
+  };
+  const pointer = (x, y) => ({ button: 0, pointerId: 1, clientX: x, clientY: y, target: pill, preventDefault() {} });
+  // Browsers deliver the click to whichever element holds pointer capture.
+  const click = () =>
+    PartyWindow._onClick({ target: captured.length ? root : pill, preventDefault() {}, stopPropagation() {} });
+
+  const saved = { refresh: PartyWindow.refresh, save: PartyWindow._saveLayout };
+  PartyWindow.refresh = () => {};
+  PartyWindow._saveLayout = (layout) => {
+    PartyWindow.layout = layout;
+  };
+  PartyWindow._root = root;
+  PartyWindow.hidden = false;
+  PartyWindow.collapsed = true;
+  PartyWindow.layout = null;
+  globalThis.innerWidth = 1200;
+  globalThis.innerHeight = 800;
+
+  try {
+    PartyWindow._onPointerDown(pointer(100, 310));
+    listeners.get("pointermove")(pointer(200, 250));
+    listeners.get("pointerup")(pointer(200, 250));
+    assert.deepEqual(captured, [1]);
+    assert.equal(PartyWindow.layout.left, 120);
+    await click();
+    assert.equal(PartyWindow.collapsed, true);
+    assert.equal(listeners.size, 0);
+
+    captured.length = 0;
+    PartyWindow._onPointerDown(pointer(200, 250));
+    listeners.get("pointermove")(pointer(201, 251));
+    listeners.get("pointerup")(pointer(201, 251));
+    assert.deepEqual(captured, []);
+    await click();
+    assert.equal(PartyWindow.collapsed, false);
+    assert.equal(store.get("cts-dnd-35.partyWindowCollapsed"), "0");
+  } finally {
+    PartyWindow.refresh = saved.refresh;
+    PartyWindow._saveLayout = saved.save;
+    PartyWindow._root = null;
+    PartyWindow.layout = null;
+  }
+});

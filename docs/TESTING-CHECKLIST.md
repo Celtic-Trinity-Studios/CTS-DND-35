@@ -33,7 +33,7 @@ Use this to regression-test **what the system already implements** after updates
 
 | ✓ | Step | Expected |
 |---|------|----------|
-| ☐ | Create **Character** and **NPC** actors; open sheets. | Tabs render (Main, Combat, Skills, Features, Inventory, Status, Details); no blank sheet. |
+| ☐ | Create **Character** and **NPC** actors; open sheets. | Tabs render (Main, Combat, Resistances, Skills, Features, Inventory, Mount, Status, Details); no blank sheet. |
 | ☐ | **Character:** header **Level** matches sum of **Class** item levels. | Totals stay in sync when you add or level classes. |
 | ☐ | **NPC:** Inventory shows merchant block when applicable; Bio/identity where duplicated. | Matches your sheet layout; saves without errors. |
 | ☐ | As a **player**, click an owned character portrait and upload an image. | Sheet portrait and token image both update. A GM must be online if the player cannot upload files. |
@@ -78,7 +78,7 @@ Use this to regression-test **what the system already implements** after updates
 | ☐ | Add **armor** item; open item sheet — set **AC bonus**, **max Dex**, **check penalty** (magnitude), **ASF %**, **speed penalty** (or leave blank for medium/heavy defaults), **weight**, **equipped** ON. | Item saves; actor Combat shows ASF total and encumbrance line items update. |
 | ☐ | Equip **shield** with its own ACP/ASF. | **Effective check penalty** uses worse of armor vs load rules; **ASF** sums shield + body armor (cap 100% display). |
 | ☐ | **Max Dex to AC:** armor max Dex **+2**, Str/load would allow more — Dex mod **+4**. | AC uses **+2** from Dex; **effective max Dex** shows on Combat when capped. |
-| ☐ | Add inventory **weight** on weapons/equipment/consumables (lb × qty). | **Carried (lb)** on Combat matches manual sum. |
+| ☐ | Add inventory **weight** on weapons/equipment/consumables (lb × qty). | **Carried** on Inventory matches manual sum. |
 | ☐ | Add a **Backpack** and put rope or another item in it from the Inventory tab. | The backpack appears under Containers, the packed item leaves the loose list, and Take out returns it. Sort by name or weight reorders the lists. |
 | ☐ | Push carried weight into **medium** then **heavy** load for actor **Str** (vs SRD table). | **Load band** updates; max Dex from load (+3 / +1) combines with armor cap (minimum cap wins). |
 | ☐ | **Overload:** weight above heavy max. | Load **overload**; land speed forced toward **5 ft** rule path; no errors. |

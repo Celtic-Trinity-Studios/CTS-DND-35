@@ -223,6 +223,25 @@ test("character sheet template and preloader wire actor-class-tab partial", () =
   assert.match(templatesMjs, /actor-class-tab\.hbs/);
 });
 
+test("resistances and mount have their own sheet tabs", () => {
+  const read = (file) => fs.readFileSync(path.join(rootDir, file), "utf8");
+  const combat = read("templates/actor/parts/actor-combat.hbs");
+  const resistances = read("templates/actor/parts/actor-resistances.hbs");
+  assert.doesNotMatch(combat, /encumbrance\.weightLb|cts-add-dr|data-energy-immune/);
+  for (const marker of ["cts-add-dr", "cts-remove-dr", "system.attributes.energy.resist.fire", "data-energy-immune", "data-energy-vulnerable"]) {
+    assert.ok(resistances.includes(marker), `${marker} is missing from the Resistances tab`);
+  }
+  assert.match(read("module/helpers/templates.mjs"), /actor-resistances\.hbs/);
+  for (const file of ["actor-character-sheet.hbs", "actor-npc-sheet.hbs"]) {
+    const sheet = read(`templates/actor/${file}`);
+    for (const [tab, partial] of [["resistances", "actor-resistances"], ["mount", "actor-mounts"]]) {
+      assert.match(sheet, new RegExp(`<a class="item" data-tab="${tab}"`));
+      assert.match(sheet, new RegExp(`data-group="primary" data-tab="${tab}">\\s*\\{\\{> "[^"]*${partial}\\.hbs"`));
+      assert.equal(sheet.split(`${partial}.hbs`).length, 2);
+    }
+  }
+});
+
 test("NPC sheet uses card layout with classes, level up, skills, and NPC-only sections", () => {
   const npcHbs = fs.readFileSync(path.join(rootDir, "templates/actor/actor-npc-sheet.hbs"), "utf8");
   const actorSheetJs = fs.readFileSync(path.join(rootDir, "module/sheets/actor-sheet.mjs"), "utf8");

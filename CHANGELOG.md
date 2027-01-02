@@ -9,6 +9,13 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.54.0] — 2027-01-02
+
+- Clicking anywhere on the collapsed party window opens it again. Dragging the collapsed bar still moves it, and the window keeps its normal height when you reopen it.
+- Character and NPC sheets have a Resistances tab for damage reduction, energy resistance, immunities, and vulnerabilities.
+- Mount and riding controls have their own Mount tab on character and NPC sheets.
+- Carried weight is shown on the Inventory tab and no longer appears on the Combat tab.
+
 ## [0.53.0] — 2027-01-02
 
 - Character sheets open in the Tabs on Top layout by default. Click Classic Layout in the sheet's title bar to switch back.

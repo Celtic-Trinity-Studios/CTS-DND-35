@@ -103,6 +103,7 @@
   <nav class="sheet-tabs tabs cts-pc-sheet-tabs" data-group="primary">
     <a class="item active" data-tab="main"><i class="fas fa-user"></i> {{#if fullPage}}Stats{{else}}Main{{/if}}</a>
     <a class="item" data-tab="combat"><i class="fas fa-fist-raised"></i> Combat</a>
+    <a class="item" data-tab="resistances" title="Damage reduction, energy resistance, immunities, and vulnerabilities"><i class="fas fa-shield-halved"></i> Resistances</a>
     <a class="item" data-tab="skills"><i class="fas fa-list"></i> Skills</a>
     <a class="item cts-languages-tab-item {{#if languageOpenSlots}}has-open{{/if}}" data-tab="languages" title="Languages known, open slots, and literacy">
       <i class="fas fa-comments"></i> Languages{{#if languageOpenSlots}} <span class="cts-class-tab-lvl">{{languageOpenSlots}}</span>{{/if}}
@@ -110,6 +111,7 @@
     <a class="item" data-tab="features"><i class="fas fa-star"></i> Features</a>
     <a class="item" data-tab="factions"><i class="fas fa-flag"></i> Factions</a>
     <a class="item" data-tab="inventory"><i class="fas fa-backpack"></i> Inventory</a>
+    <a class="item" data-tab="mount" title="Link and ride a mount, and roll Ride checks"><i class="fas fa-horse"></i> Mount</a>
     <a class="item" data-tab="status"><i class="fas fa-heart-pulse"></i> Status</a>
     <a class="item" data-tab="details"><i class="fas fa-id-card"></i> Details</a>
     {{#each classTabs}}
@@ -197,7 +199,10 @@
 
     <div class="tab" data-group="primary" data-tab="combat">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-combat.hbs"}}
-      {{> "systems/cts-dnd-35/templates/actor/parts/actor-mounts.hbs"}}
+    </div>
+
+    <div class="tab" data-group="primary" data-tab="resistances">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-resistances.hbs"}}
     </div>
 
     <div class="tab" data-group="primary" data-tab="skills">
@@ -268,6 +273,10 @@
 
     <div class="tab" data-group="primary" data-tab="inventory">
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-inventory.hbs"}}
+    </div>
+
+    <div class="tab" data-group="primary" data-tab="mount">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-mounts.hbs"}}
     </div>
 
     <div class="tab" data-group="primary" data-tab="status">

@@ -12,6 +12,7 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/actor/parts/actor-class-tab.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-class-xp.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-combat.hbs",
+    "systems/cts-dnd-35/templates/actor/parts/actor-resistances.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-mounts.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-features.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-feature-toggle.hbs",

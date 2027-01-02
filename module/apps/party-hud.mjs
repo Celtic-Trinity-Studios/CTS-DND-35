@@ -252,7 +252,11 @@ class PartyWindowController {
       foundry?.applications?.handlebars?.renderTemplate ?? globalThis.renderTemplate;
     if (typeof renderTpl !== "function") return;
     const html = await renderTpl(TEMPLATE_PATH, context);
+    // Kept so the first drag of the collapsed bar can save a full-size height.
+    const expandedHtml =
+      context.collapsed && !this.layout ? await renderTpl(TEMPLATE_PATH, { ...context, collapsed: false }) : "";
     if (seq !== this._renderSeq) return;
+    this._expandedHtml = expandedHtml;
     root.innerHTML = html;
     this._observePlayers();
     this._applyDock();
@@ -279,8 +283,33 @@ class PartyWindowController {
     return game.actors?.get?.(actorId) ?? null;
   }
 
+  /** Height to remember when a drag starts, even while the window is collapsed. */
+  _dragHeight(rect) {
+    if (this.layout?.height) return this.layout.height;
+    if (!this.collapsed || !this._expandedHtml) return rect.height;
+    const probe = document.createElement("div");
+    probe.className = "cts-party-window-root";
+    probe.style.visibility = "hidden";
+    probe.style.width = `${rect.width}px`;
+    probe.style.maxHeight = this._root.style.maxHeight;
+    probe.innerHTML = this._expandedHtml;
+    document.body.appendChild(probe);
+    const height = Math.round(probe.getBoundingClientRect().height);
+    probe.remove();
+    return height || rect.height;
+  }
+
+  _capturePointer(pointerId) {
+    try {
+      this._root?.setPointerCapture?.(pointerId);
+    } catch {
+      // Some browsers throw if the pointer is already released.
+    }
+  }
+
   _onPointerDown(ev) {
     if (ev.button !== 0 || this.hidden) return;
+    this._suppressClick = false;
     const resize = ev.target?.closest?.("[data-pw-resize]");
     const drag = ev.target?.closest?.("[data-pw-drag]");
     if (!resize && !drag) return;
@@ -289,6 +318,7 @@ class PartyWindowController {
     const rect = this._currentRect();
     if (!rect) return;
     ev.preventDefault();
+    this._endDrag();
     this._drag = {
       mode: resize ? "resize" : "move",
       pointerId: ev.pointerId,
@@ -298,16 +328,30 @@ class PartyWindowController {
         left: rect.left,
         top: rect.top,
         width: rect.width,
-        height: this.layout?.height || rect.height,
+        height: this._dragHeight(rect),
       },
       moved: false,
     };
-    this._root?.setPointerCapture?.(ev.pointerId);
+    // Capturing the pointer on the root retargets the following click to the root,
+    // which would swallow clicks on the collapsed bar. Wait until a real drag starts
+    // and track the pointer on the document until then.
+    const target = this._root?.ownerDocument ?? this._root;
     const move = (moveEv) => this._onPointerMove(moveEv);
-    const up = (upEv) => this._onPointerUp(upEv, move, up);
-    this._root?.addEventListener("pointermove", move);
-    this._root?.addEventListener("pointerup", up);
-    this._root?.addEventListener("pointercancel", up);
+    const up = (upEv) => this._onPointerUp(upEv);
+    target?.addEventListener("pointermove", move, true);
+    target?.addEventListener("pointerup", up, true);
+    target?.addEventListener("pointercancel", up, true);
+    this._drag.unbind = () => {
+      target?.removeEventListener("pointermove", move, true);
+      target?.removeEventListener("pointerup", up, true);
+      target?.removeEventListener("pointercancel", up, true);
+    };
+    if (resize) this._capturePointer(ev.pointerId);
+  }
+
+  _endDrag() {
+    this._drag?.unbind?.();
+    this._drag = null;
   }
 
   _onPointerMove(ev) {
@@ -315,8 +359,11 @@ class PartyWindowController {
     if (!drag || ev.pointerId !== drag.pointerId) return;
     const dx = ev.clientX - drag.startX;
     const dy = ev.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-    drag.moved = true;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 4) return;
+      drag.moved = true;
+      this._capturePointer(drag.pointerId);
+    }
     this._suppressClick = true;
     if (drag.mode === "resize") {
       this._saveLayout({
@@ -336,14 +383,17 @@ class PartyWindowController {
     this._applyPlacedLayout();
   }
 
-  _onPointerUp(ev, move, up) {
+  _onPointerUp(ev) {
     const drag = this._drag;
     if (drag && ev.pointerId !== drag.pointerId) return;
-    this._root?.removeEventListener("pointermove", move);
-    this._root?.removeEventListener("pointerup", up);
-    this._root?.removeEventListener("pointercancel", up);
-    if (drag?.moved) this._suppressClick = true;
-    this._drag = null;
+    this._endDrag();
+    if (drag?.moved) {
+      this._suppressClick = true;
+      // A click is not guaranteed after a drag, so drop the suppression if none arrives.
+      setTimeout(() => {
+        if (!this._drag) this._suppressClick = false;
+      }, 0);
+    }
   }
 
   async _onClick(ev) {

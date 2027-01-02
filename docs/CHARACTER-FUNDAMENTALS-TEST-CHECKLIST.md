@@ -8,7 +8,7 @@ Use this after pulling changes that touch **`module/documents/actor.mjs`**, **`m
 
 For each row: run the steps, then check **Expected**. Note failures with Foundry version, module list, and console errors.
 
-**PC character sheet** uses **tabs** (Main, Combat, Skills, Features, Inventory, Status, Details). **Main** has the quick combat strip (HP / AC / Init) and attacks/saves. **Combat** embeds the full `actor-combat.hbs` partial (temp HP, negative levels, save bases, speed, etc.). **Status** has inner **Conditions | Spells** toggles (condition grid + vitality/notes vs spell item list), then **Buff** items. **Details** holds identity, senses, polymorph, and ability damage/drain/aging.
+**PC character sheet** uses **tabs** (Main, Combat, Resistances, Skills, Features, Inventory, Mount, Status, Details). **Main** has the quick combat strip (HP / AC / Init) and attacks/saves. **Combat** embeds the full `actor-combat.hbs` partial (temp HP, negative levels, save bases, speed, etc.). **Resistances** holds damage reduction and energy resistance. **Mount** holds mount and riding controls. **Status** has inner **Conditions | Spells** toggles (condition grid + vitality/notes vs spell item list), then **Buff** items. **Details** holds identity, senses, polymorph, and ability damage/drain/aging.
 
 ---
 

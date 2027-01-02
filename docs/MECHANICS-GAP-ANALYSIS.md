@@ -81,7 +81,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Monster racial HD vs class levels | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Spellcasting progression metadata | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Multiclass spellcaster “combined slots” (UM rules) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
-| Familiar / animal companion / mount as linked actors | **Present** | Familiars can be created from GM Tools. A rider links a mount actor on the Combat tab, and mounted speed, Ride tasks, saddles, barding, and quadruped carrying are on the sheet. |
+| Familiar / animal companion / mount as linked actors | **Present** | Familiars can be created from GM Tools. A rider links a mount actor on the Mount tab, and mounted speed, Ride tasks, saddles, barding, and quadruped carrying are on the sheet. |
 | Rebuilding / alternative class replacement levels | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 
 ---
@@ -225,7 +225,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Grapple size modifier table | **Present** | Size is included in the grapple modifier. |
 | Trip, bull rush, overrun, disarm, sunder, feint | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Improved Trip / Stand from prone interactions | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
-| Mounted combat | **Present** | The Combat tab links a mount, applies mount speed, and rolls Ride tasks. Mounted melee gets +1 against a smaller unmounted foe. |
+| Mounted combat | **Present** | The Mount tab links a mount, applies mount speed, and rolls Ride tasks. Mounted melee gets +1 against a smaller unmounted foe. |
 | Mounted archery / charge / leap | **Present** | Mount gait sets the ranged penalty. Mounted Archery halves it. A charging lance doubles damage, and Spirited Charge triples it. Leap is a Ride DC 15 task. |
 | Reach weapons & threatened squares | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Flanking (+2 melee) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
@@ -292,7 +292,7 @@ The Combat tab **Rules** list (`module/helpers/phb-rest.mjs`) rolls the remainin
 | Thrown weapon returning / replenishing | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Charges / per-day item uses | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
 | Staff / wand / potion identification | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
-| Weight & encumbrance | **Present** | Carried weight and the load band are on the Combat tab. |
+| Weight & encumbrance | **Present** | Carried weight and the load band are on the Inventory tab. The load band, speed tier, and check penalty are also on the Combat tab. |
 | Load limits by Strength | **Present** | Carrying capacity comes from Strength. |
 | Medium / heavy encumbrance penalties | **Present** | Medium and heavy load reduce speed and add the check penalty. |
 | Body slots (ring ×2, head, eyes, …) | **Present** | Supported on the sheet, the attack or spell card, or the Combat tab Rules list. |
