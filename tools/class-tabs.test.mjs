@@ -247,7 +247,9 @@ test("NPC sheet uses card layout with classes, level up, skills, and NPC-only se
   assert.match(npcHbs, /data-tab="factions"/);
   assert.match(npcHbs, /actor-factions-relations\.hbs/);
   assert.match(npcHbs, /actor-faction-items-block\.hbs/);
-  assert.match(npcHbs, /cts-npc-root-pane--factions[\s\S]*actor-faction-items-block\.hbs/);
+  assert.match(npcHbs, /data-tab="features"[\s\S]*data-tab="factions"[\s\S]*data-tab="inventory"/);
+  assert.match(npcHbs, /data-group="primary" data-tab="factions"[\s\S]*actor-faction-items-block\.hbs/);
+  assert.doesNotMatch(npcHbs, /cts-npc-root-tabs[\s\S]*data-tab="factions"[\s\S]*cts-npc-root-body/);
   assert.match(npcHbs, /items\.attacks/);
   // Sheet builds classTabs and defaults to main for NPCs
   assert.match(actorSheetJs, /this\.actor\.type === "character" \|\| this\.actor\.type === "npc"/);

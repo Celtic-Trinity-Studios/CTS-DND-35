@@ -9,6 +9,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.50.0] — 2027-01-02
+
+- NPC sheets put the Factions tab after Features, with the other character tabs.
+
 ## [0.49.0] — 2027-01-02
 
 - Character and NPC sheets have a Factions tab for faction membership, prices, and reactions.
