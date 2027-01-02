@@ -25,6 +25,12 @@ test("tabs-on-top Stats tab keeps every classic field and control", () => {
   }
 });
 
+test("tabs-on-top is the default character sheet layout", () => {
+  const main = read("module/cts-dnd-35.mjs");
+  const setting = main.slice(main.indexOf('"actorSheetLayout"'));
+  assert.match(setting.slice(0, setting.indexOf("onChange")), /default: "fullpage"/);
+});
+
 test("tabs-on-top layout keeps the standard sheet size", () => {
   const js = read("module/sheets/actor-sheet.mjs");
   const apply = js.slice(js.indexOf("async applySheetLayout"), js.indexOf("get template()"));

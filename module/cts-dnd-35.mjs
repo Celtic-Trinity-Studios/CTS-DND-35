@@ -451,10 +451,10 @@ Hooks.once("init", function () {
     config: true,
     type: String,
     choices: {
-      classic: "Classic",
       fullpage: "Tabs on Top",
+      classic: "Classic",
     },
-    default: "classic",
+    default: "fullpage",
     onChange: () => {
       const sheets = new Set(Object.values(ui.windows ?? {}));
       for (const actor of game.actors ?? []) if (actor._sheet) sheets.add(actor._sheet);

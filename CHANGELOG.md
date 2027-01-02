@@ -9,6 +9,10 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.53.0] — 2027-01-02
+
+- Character sheets open in the Tabs on Top layout by default. Click Classic Layout in the sheet's title bar to switch back.
+
 ## [0.52.0] — 2027-01-02
 
 - Combat XP now goes only to actors listed in the party window. To include someone, check List in the party window on their Factions tab. If the party window is empty, no one receives combat XP.
