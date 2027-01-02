@@ -476,6 +476,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     context.sheetVisualTheme = game.settings.get("cts-dnd-35", "actorSheetVisualTheme") || "angled";
     context.isGM = Boolean(game.user?.isGM);
+    context.partyWindowMember = this.actor?.getFlag?.("cts-dnd-35", "partyWindow") === true;
     context.canGmAddItems = Boolean(this.isEditable && game.user?.isGM);
     context.gmAddKinds = [
       { kind: "class", label: "Class", title: "Add a class to this character" },
@@ -1463,6 +1464,14 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const master = game.items?.get(itemId);
       if (!master || master.type !== "faction") return;
       await addActorToFaction(this.actor, master);
+    });
+
+    html.on("change", ".cts-party-window-member", async (ev) => {
+      ev.preventDefault();
+      if (!this.isEditable || !game.user?.isGM) return;
+      const listed = Boolean(ev.currentTarget.checked);
+      if (listed) await this.actor.setFlag("cts-dnd-35", "partyWindow", true);
+      else await this.actor.unsetFlag("cts-dnd-35", "partyWindow");
     });
 
     html.on("click", ".cts-merchant-add-item-btn", async (ev) => {

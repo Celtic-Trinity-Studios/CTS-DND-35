@@ -12,6 +12,8 @@ export const PARTY_WINDOW_LAYOUT_KEY = "cts-dnd-35.partyWindowLayout";
 export const PARTY_WINDOW_MIN_WIDTH = 220;
 export const PARTY_WINDOW_MIN_HEIGHT = 96;
 export const PARTY_FACTION_NAME = "party";
+export const PARTY_WINDOW_FLAG_SCOPE = "cts-dnd-35";
+export const PARTY_WINDOW_MEMBER_FLAG = "partyWindow";
 
 const PARTY_WINDOW_TYPES = new Set(["character", "npc"]);
 
@@ -33,14 +35,25 @@ export function actorHasPartyFaction(actor) {
 }
 
 /**
- * Party window members: world characters and NPCs in the Party faction.
+ * True when the actor is explicitly listed in the party window.
+ * Party faction membership is for prices and reactions, not window listing.
+ * @param {object | null | undefined} actor
+ * @returns {boolean}
+ */
+export function actorHasPartyWindowFlag(actor) {
+  const flags = actor?.flags?.[PARTY_WINDOW_FLAG_SCOPE];
+  return flags?.[PARTY_WINDOW_MEMBER_FLAG] === true;
+}
+
+/**
+ * Party window members: world characters and NPCs with the party-window flag.
  * @param {object | null | undefined} actor
  * @returns {boolean}
  */
 export function actorIsPartyWindowMember(actor) {
   if (!actor || actor.pack || actor.isToken) return false;
   if (!PARTY_WINDOW_TYPES.has(String(actor.type ?? ""))) return false;
-  return actorHasPartyFaction(actor);
+  return actorHasPartyWindowFlag(actor);
 }
 
 /**

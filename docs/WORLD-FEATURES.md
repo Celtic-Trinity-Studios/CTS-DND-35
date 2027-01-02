@@ -6,7 +6,7 @@ Open **Settings → GM Tools** for statblock import, treasure, encounters, craft
 
 Attack and spell chat cards include **Apply damage**, **save**, and **spell resistance** buttons. Target a token first.
 
-Gear sheets now store identification, charges, containers, and formula Changes. The Inventory tab lists backpacks, sacks, pouches, and magic bags as containers so gear can be packed, unpacked, and sorted. Trap and object actors use the NPC sheet with extra hardness or trap DCs. The party window starts in the bottom left above the player list and shows a damage estimate and AC for every character and NPC in the Party faction. Hovering a token shows the same damage estimate. There is no member limit. The list scrolls when the window is shorter than the party. Drag the title bar to move it, drag the corner to resize it, and use the Settings **Party** button to show or hide it.
+Gear sheets now store identification, charges, containers, and formula Changes. The Inventory tab lists backpacks, sacks, pouches, and magic bags as containers so gear can be packed, unpacked, and sorted. Trap and object actors use the NPC sheet with extra hardness or trap DCs. The party window starts in the bottom left above the player list and shows a damage estimate and AC for actors listed on their Factions tab. Party faction membership changes prices and reactions and does not by itself put anyone in that window. Hovering a token shows the same damage estimate. There is no member limit. The list scrolls when the window is shorter than the party. Drag the title bar to move it, drag the corner to resize it, and use the Settings **Party** button to show or hide it.
 
 ## Inside Foundry (fastest)
 
@@ -152,7 +152,7 @@ Use this when you want a macro button or session flow that skips opening the NPC
 
 ## Trade and faction price modifiers
 
-Characters and NPCs can carry **Faction** items and use **Trade & factions** tab rows (race-based modifiers). Those percentages stack with listed **gear** bonuses from faction affiliations and affect **merchant prices** the same way they affect adjusted gear prices elsewhere in the system.
+Characters and NPCs can carry **Faction** items on the **Factions** tab and use **Trade** tab rows (race-based modifiers). Those percentages stack with listed **gear** bonuses from faction affiliations and affect **merchant prices** the same way they affect adjusted gear prices elsewhere in the system.
 
 Practical tips:
 

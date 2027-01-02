@@ -106,6 +106,7 @@
       <i class="fas fa-comments"></i> Languages{{#if languageOpenSlots}} <span class="cts-class-tab-lvl">{{languageOpenSlots}}</span>{{/if}}
     </a>
     <a class="item" data-tab="features"><i class="fas fa-star"></i> Features</a>
+    <a class="item" data-tab="factions"><i class="fas fa-flag"></i> Factions</a>
     <a class="item" data-tab="inventory"><i class="fas fa-backpack"></i> Inventory</a>
     <a class="item" data-tab="status"><i class="fas fa-heart-pulse"></i> Status</a>
     <a class="item" data-tab="details"><i class="fas fa-id-card"></i> Details</a>
@@ -251,9 +252,12 @@
           </div>
           {{/each}}
         </div>
-        {{> "systems/cts-dnd-35/templates/actor/parts/actor-faction-items-block.hbs"}}
       </div>
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-template-items-block.hbs"}}
+    </div>
+
+    <div class="tab" data-group="primary" data-tab="factions">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-faction-items-block.hbs"}}
     </div>
 
     <div class="tab" data-group="primary" data-tab="inventory">

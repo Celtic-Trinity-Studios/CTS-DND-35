@@ -17,13 +17,14 @@ import { fileURLToPath } from "node:url";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("only Party-faction characters and NPCs belong in the party window", () => {
+test("party window lists only actors flagged for the window", () => {
   assert.equal(
     actorIsPartyWindowMember({
       type: "character",
       hasPlayerOwner: true,
       name: "A",
       items: [{ type: "faction", name: "Party" }],
+      flags: { "cts-dnd-35": { partyWindow: true } },
     }),
     true,
   );
@@ -32,7 +33,7 @@ test("only Party-faction characters and NPCs belong in the party window", () => 
       type: "character",
       hasPlayerOwner: true,
       name: "B",
-      items: [{ type: "faction", name: "Cult of Asmodeus" }],
+      items: [{ type: "faction", name: "Party" }],
     }),
     false,
   );
@@ -44,28 +45,25 @@ test("only Party-faction characters and NPCs belong in the party window", () => 
       name: "Wolf",
       system: { details: { groups: "Party" } },
     }),
-    true,
-  );
-  assert.equal(
-    actorIsPartyWindowMember({ type: "npc", folder: { name: "Party" }, name: "Stray Wolf" }),
     false,
   );
   assert.equal(
     actorIsPartyWindowMember({
       type: "npc",
       name: "Guide",
-      system: { details: { factionAffiliations: [{ name: "party" }] } },
+      items: [{ type: "faction", name: "Party" }],
+      flags: { "cts-dnd-35": { partyWindow: true } },
     }),
     true,
   );
   assert.equal(
-    actorIsPartyWindowMember({ type: "vehicle", items: [{ type: "faction", name: "Party" }], name: "Cart" }),
+    actorIsPartyWindowMember({ type: "vehicle", flags: { "cts-dnd-35": { partyWindow: true } }, name: "Cart" }),
     false,
   );
   assert.equal(
     actorIsPartyWindowMember({
       type: "character",
-      items: [{ type: "faction", name: "Party" }],
+      flags: { "cts-dnd-35": { partyWindow: true } },
       isToken: true,
     }),
     false,
@@ -74,21 +72,28 @@ test("only Party-faction characters and NPCs belong in the party window", () => 
 
 test("collectPartyWindowActors sorts members by name", () => {
   const members = collectPartyWindowActors([
-    { id: "2", type: "character", name: "Zed", items: [{ type: "faction", name: "Party" }] },
+    { id: "2", type: "character", name: "Zed", flags: { "cts-dnd-35": { partyWindow: true } } },
     { id: "1", type: "npc", name: "Ash", system: { details: { groups: "Party, Town" } } },
-    { id: "3", type: "npc", folderName: "Party", name: "Orc" },
+    { id: "3", type: "npc", folderName: "Party", name: "Orc", items: [{ type: "faction", name: "Party" }] },
     { id: "4", type: "character", hasPlayerOwner: true, name: "Pat" },
+    { id: "5", type: "character", name: "Ann", flags: { "cts-dnd-35": { partyWindow: true } } },
   ]);
-  assert.deepEqual(members.map((actor) => actor.name), ["Ash", "Zed"]);
+  assert.deepEqual(members.map((actor) => actor.name), ["Ann", "Zed"]);
 });
 
 test("party window has no member cap", () => {
   const actors = Array.from({ length: 9 }, (_, index) => ({
     id: String(index + 1),
-    type: index % 2 === 0 ? "character" : "npc",
+    type: "character",
     name: `Member ${index + 1}`,
-    items: [{ type: "faction", name: "Party" }],
+    flags: { "cts-dnd-35": { partyWindow: true } },
   }));
+  actors.push({
+    id: "npc-price",
+    type: "npc",
+    name: "Shopkeep",
+    items: [{ type: "faction", name: "Party" }],
+  });
   assert.equal(collectPartyWindowActors(actors).length, 9);
 });
 

@@ -3298,8 +3298,18 @@ select.cts-actor-group-filter {
 }
 
 .sheet-body .cts-factions-column .cts-faction-hint,
-.cts-npc-root-pane--trade .cts-factions-column .cts-faction-hint {
+.cts-npc-root-pane--trade .cts-factions-column .cts-faction-hint,
+.cts-npc-root-pane--factions .cts-factions-column .cts-faction-hint {
   max-width: 48rem;
+}
+
+.cts-party-window-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: #f2ead2;
+  font-size: 13px;
 }
 
 .cts-line {
@@ -3585,6 +3595,7 @@ select.cts-actor-group-filter {
 }
 
 .cts-card-sheet .cts-npc-root-pane--trade.active,
+.cts-card-sheet .cts-npc-root-pane--factions.active,
 .cts-card-sheet .cts-npc-root-pane--merchant.active {
   display: block;
   overflow-y: auto;
@@ -4297,6 +4308,10 @@ select.cts-actor-group-filter {
 .cts-card-sheet .cts-npc-root-pane--trade input[type="number"],
 .cts-card-sheet .cts-npc-root-pane--trade select,
 .cts-card-sheet .cts-npc-root-pane--trade textarea,
+.cts-card-sheet .cts-npc-root-pane--factions input[type="text"],
+.cts-card-sheet .cts-npc-root-pane--factions input[type="number"],
+.cts-card-sheet .cts-npc-root-pane--factions select,
+.cts-card-sheet .cts-npc-root-pane--factions textarea,
 .cts-card-sheet .cts-npc-root-pane--merchant input[type="text"],
 .cts-card-sheet .cts-npc-root-pane--merchant input[type="number"],
 .cts-card-sheet .cts-npc-root-pane--merchant select,
@@ -4309,6 +4324,7 @@ select.cts-actor-group-filter {
 
 .cts-card-sheet .sheet-body select option,
 .cts-card-sheet .cts-npc-root-pane--trade select option,
+.cts-card-sheet .cts-npc-root-pane--factions select option,
 .cts-card-sheet .cts-npc-root-pane--merchant select option {
   background: #151d30;
   color: #f2ead2;
@@ -4318,6 +4334,8 @@ select.cts-actor-group-filter {
 .cts-card-sheet .sheet-body textarea::placeholder,
 .cts-card-sheet .cts-npc-root-pane--trade input::placeholder,
 .cts-card-sheet .cts-npc-root-pane--trade textarea::placeholder,
+.cts-card-sheet .cts-npc-root-pane--factions input::placeholder,
+.cts-card-sheet .cts-npc-root-pane--factions textarea::placeholder,
 .cts-card-sheet .cts-npc-root-pane--merchant input::placeholder,
 .cts-card-sheet .cts-npc-root-pane--merchant textarea::placeholder {
   color: rgba(242, 234, 210, 0.48);

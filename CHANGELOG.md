@@ -9,6 +9,11 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.49.0] — 2027-01-02
+
+- Character and NPC sheets have a Factions tab for faction membership, prices, and reactions.
+- The party window starts empty. A GM lists someone with List in the party window on that actor's Factions tab. Party faction membership still changes prices and reactions.
+
 ## [0.48.0] — 2027-01-01
 
 - Spiked chain and other reach weapons use their real reach, including a spiked chain's ability to strike adjacent foes. Ranged and thrown weapons use their range increment against the live target distance, and the weapon sheet has a Range (ft) field.

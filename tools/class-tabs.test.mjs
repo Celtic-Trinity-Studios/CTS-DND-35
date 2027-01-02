@@ -213,6 +213,9 @@ test("buildClassTabEntries attaches matching spellcasting summary and ignores co
 
 test("character sheet template and preloader wire actor-class-tab partial", () => {
   const sheetHbs = fs.readFileSync(path.join(rootDir, "templates/actor/actor-character-sheet.hbs"), "utf8");
+  assert.match(sheetHbs, /data-tab="factions"/);
+  assert.match(sheetHbs, /actor-faction-items-block\.hbs/);
+  assert.doesNotMatch(sheetHbs, /data-tab="features"[\s\S]*actor-faction-items-block\.hbs[\s\S]*data-tab="factions"/);
   const templatesMjs = fs.readFileSync(path.join(rootDir, "module/helpers/templates.mjs"), "utf8");
   assert.match(sheetHbs, /actor-class-tab\.hbs/);
   assert.match(sheetHbs, /data-cts-jump-tab/);
@@ -241,8 +244,10 @@ test("NPC sheet uses card layout with classes, level up, skills, and NPC-only se
   assert.match(npcHbs, /name="system\.details\.source"/);
   assert.match(npcHbs, /actor-merchant\.hbs/);
   assert.match(npcHbs, /data-tab="trade"/);
+  assert.match(npcHbs, /data-tab="factions"/);
   assert.match(npcHbs, /actor-factions-relations\.hbs/);
   assert.match(npcHbs, /actor-faction-items-block\.hbs/);
+  assert.match(npcHbs, /cts-npc-root-pane--factions[\s\S]*actor-faction-items-block\.hbs/);
   assert.match(npcHbs, /items\.attacks/);
   // Sheet builds classTabs and defaults to main for NPCs
   assert.match(actorSheetJs, /this\.actor\.type === "character" \|\| this\.actor\.type === "npc"/);

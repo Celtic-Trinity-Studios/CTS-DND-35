@@ -1,6 +1,12 @@
 <div class="cts-column cts-factions-column">
   <h3><i class="fas fa-flag"></i> Factions</h3>
-  <p class="cts-faction-hint">Create <strong>Faction</strong> items from the Items sidebar (or a compendium), then add them below or drag them onto this actor. Double-click an entry or edit from the Items directory to change name / <strong>Gear %</strong> — the sheet updates automatically.</p>
+  <p class="cts-faction-hint">Create <strong>Faction</strong> items from the Items sidebar (or a compendium), then add them below or drag them onto this actor. Double-click an entry or edit from the Items directory to change name / <strong>Gear %</strong> — the sheet updates automatically. Faction membership changes prices and reactions. It does not put this actor in the party window.</p>
+  {{#if isGM}}
+  <label class="cts-party-window-flag">
+    <input type="checkbox" class="cts-party-window-member" {{#if partyWindowMember}}checked{{/if}} {{#unless editable}}disabled{{/unless}} />
+    List in the party window
+  </label>
+  {{/if}}
   {{#if editable}}
     {{#if availableWorldFactions.length}}
     <div class="cts-faction-add-row">

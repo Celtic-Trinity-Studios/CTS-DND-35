@@ -1,7 +1,8 @@
 <form class="{{cssClass}} cts-card-sheet cts-npc-card-sheet sheet-theme--{{sheetVisualTheme}}" autocomplete="off">
   <nav class="cts-npc-root-tabs tabs" data-group="root">
     <a class="item active" data-tab="character"><i class="fas fa-user-shield"></i> Character</a>
-    <a class="item" data-tab="trade"><i class="fas fa-coins"></i> Trade &amp; Factions</a>
+    <a class="item" data-tab="trade"><i class="fas fa-coins"></i> Trade</a>
+    <a class="item" data-tab="factions"><i class="fas fa-flag"></i> Factions</a>
     <a class="item" data-tab="merchant"><i class="fas fa-store"></i> Merchant</a>
     <a class="item" data-tab="quests"><i class="fas fa-scroll"></i> Quests</a>
   </nav>
@@ -251,8 +252,11 @@
     </div>
 
     <div class="tab cts-npc-root-pane cts-npc-root-pane--trade" data-group="root" data-tab="trade">
-      {{> "systems/cts-dnd-35/templates/actor/parts/actor-faction-items-block.hbs"}}
       {{> "systems/cts-dnd-35/templates/actor/parts/actor-factions-relations.hbs"}}
+    </div>
+
+    <div class="tab cts-npc-root-pane cts-npc-root-pane--factions" data-group="root" data-tab="factions">
+      {{> "systems/cts-dnd-35/templates/actor/parts/actor-faction-items-block.hbs"}}
     </div>
 
     <div class="tab cts-npc-root-pane cts-npc-root-pane--merchant" data-group="root" data-tab="merchant">
