@@ -1,0 +1,20 @@
+<section class="cts-talk-app-inner">
+  <header class="cts-talk-header">
+    <img src="{{speaker.img}}" alt="" width="72" height="72" />
+    <div>
+      <h2>{{speaker.name}}</h2>
+      <p>{{speaker.system.details.race}}</p>
+    </div>
+  </header>
+  <div class="cts-talk-body">
+    {{{biography}}}
+  </div>
+  <footer class="cts-talk-actions">
+    {{#if isMerchant}}
+    <button type="button" class="cts-talk-shop">{{localize "CTSDND35.MerchantOpenShop"}}</button>
+    {{/if}}
+    {{#if isQuestGiver}}
+    <button type="button" class="cts-talk-quests">{{localize "CTSDND35.QuestOpen"}}</button>
+    {{/if}}
+  </footer>
+</section>

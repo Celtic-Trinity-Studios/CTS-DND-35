@@ -9,6 +9,12 @@ When shipping a new version, add a section at the top before tagging.
 
 Notes for 0.14.91 and earlier were reconstructed from each release's commit messages.
 
+## [0.51.0] — 2027-01-02
+
+- Character sheets have an optional Tabs on Top layout. Click Tabs on Top in the sheet's title bar to move the tabs to the top and give each tab the whole window. The character header moves into the Stats tab, which also shows touch AC, flat-footed AC, BAB, grapple, and weapon damage. Classic Layout switches back.
+- Players can talk to an NPC by double-clicking its token or using Talk on the token HUD. The Talk window shows that NPC's biography.
+- Faction items can price goods by faction relations. Turn on Price by faction relations on a faction's Trade tab to set a discount or markup for each customer faction. Fill in races adds the usual attitudes between known races.
+
 ## [0.50.0] — 2027-01-02
 
 - NPC sheets put the Factions tab after Features, with the other character tabs.

@@ -7,6 +7,20 @@ import { actorFactionFilterTokens, syncActorGroupsFromFactionItems } from "../ut
 import { getItemAndActorFromHookArgs, getUpdateItemHookContext } from "../utils/item-hook-args.mjs";
 import { isFactionBulkPushActive } from "../utils/faction-bulk-push-guard.mjs";
 import { propagateFactionSnapshotToAllActors, redrawOpenFactionSheets } from "../utils/faction-propagation.mjs";
+import { actorHasRelationFaction, FACTION_RELATIONS_FLAG, FACTION_RELATIONS_SCOPE, isLegacyRelationRow } from "../utils/faction-relations.mjs";
+
+/** Drop stand-in race rows once faction relations handle the same prices. */
+async function _clearLegacyRelationRows() {
+  const gm = game.users?.activeGM ?? game.user;
+  if (!game.user?.isGM || gm?.id !== game.user.id) return;
+  const updates = [];
+  for (const actor of game.actors ?? []) {
+    const rows = actor.system?.details?.raceModsSelling;
+    if (!Array.isArray(rows) || !rows.some(isLegacyRelationRow) || !actorHasRelationFaction(actor)) continue;
+    updates.push({ _id: actor.id, "system.details.raceModsSelling": rows.filter((r) => !isLegacyRelationRow(r)) });
+  }
+  if (updates.length) await Actor.implementation.updateDocuments(updates);
+}
 
 const _previousFactionNameByUuid = new Map();
 let _factionRedrawScheduled = false;
@@ -193,6 +207,10 @@ export function registerActorFactionGroupHooks() {
     default: ["Party", "Allies", "Neutral", "Hostiles"].join("\n"),
   });
 
+  Hooks.once("ready", () => {
+    _clearLegacyRelationRows().catch((err) => console.warn("CTS 3.5e SRD | Could not clear old race relation rows:", err));
+  });
+
   Hooks.on("renderActorDirectory", (app, html) => {
     const root = app?.element ?? _rootEl(html);
     if (!root) return;
@@ -236,6 +254,7 @@ export function registerActorFactionGroupHooks() {
     const isInitiator = !userId || userId === game.user?.id;
     const owner = actor ?? item?.actor ?? (item?.parent?.documentName === "Actor" ? item.parent : null);
     const c = changed ?? {};
+    if (c.flags?.[FACTION_RELATIONS_SCOPE]?.[FACTION_RELATIONS_FLAG]) _scheduleFactionSheetsRedraw();
     const factionFieldChanged = "name" in c || "img" in c || "system" in c;
     if (!factionFieldChanged) return;
 

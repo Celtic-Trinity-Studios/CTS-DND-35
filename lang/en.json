@@ -261,6 +261,10 @@
     "MerchantErrorMerchantFunds": "The merchant does not have enough coin on hand.",
     "MerchantErrorPurchaseOnly": "This merchant does not purchase goods from characters.",
 
+    "TalkTitle": "Talk",
+    "TalkOpen": "Talk",
+    "TalkErrorEmpty": "This person has nothing to say.",
+
     "QuestBoard": "Quests",
     "QuestOpen": "Open quests",
     "QuestEnable": "This NPC gives quests",

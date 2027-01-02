@@ -26,6 +26,7 @@ import { registerMerchantSockets } from "./hooks/merchant-socket.mjs";
 import { registerMerchantHooks } from "./hooks/merchant.mjs";
 import { registerQuestSockets } from "./hooks/quest-socket.mjs";
 import { registerQuestHooks } from "./hooks/quest.mjs";
+import { registerTalkHooks } from "./hooks/talk.mjs";
 import { registerCombatSockets } from "./hooks/combat-socket.mjs";
 import { registerLootSockets } from "./hooks/loot-socket.mjs";
 import { registerLootHooks } from "./hooks/loot.mjs";
@@ -70,6 +71,7 @@ import { RestDialog, applyActorRest } from "./apps/rest-dialog.mjs";
 import { LootApp } from "./apps/loot-app.mjs";
 import { MerchantApp } from "./apps/merchant-app.mjs";
 import { QuestApp } from "./apps/quest-app.mjs";
+import { TalkApp } from "./apps/talk-app.mjs";
 import { CTSDND35HelpApp } from "./apps/help-app.mjs";
 import { CTSDND35HelpMenuApp } from "./apps/help-menu-app.mjs";
 import {
@@ -241,6 +243,7 @@ Hooks.once("init", function () {
     adjustedGearPrice,
     openMerchantShop: (merchant, buyer) => MerchantApp.open(merchant, buyer),
     openQuestBoard: (giver, adventurer) => QuestApp.open(giver, adventurer),
+    openTalk: (speaker) => TalkApp.open(speaker),
     openLoot: (source, looter) => LootApp.open(source, looter),
     openCombatWindow: (options) => CombatWindow.open(options),
     openSpellcastingWindow: (options) => SpellcastingWindow.open(options),
@@ -437,6 +440,26 @@ Hooks.once("init", function () {
       for (const actor of game.actors) {
         const sheet = actor._sheet;
         if (sheet?.rendered && sheet instanceof CTSDND35ActorSheet) sheet.render(false);
+      }
+    },
+  });
+
+  game.settings.register("cts-dnd-35", "actorSheetLayout", {
+    name: "Character sheet layout",
+    hint: "Tabs on Top moves the character header into the Stats tab so every tab gets the whole sheet. You can also switch from the character sheet's title bar.",
+    scope: "client",
+    config: true,
+    type: String,
+    choices: {
+      classic: "Classic",
+      fullpage: "Tabs on Top",
+    },
+    default: "classic",
+    onChange: () => {
+      const sheets = new Set(Object.values(ui.windows ?? {}));
+      for (const actor of game.actors ?? []) if (actor._sheet) sheets.add(actor._sheet);
+      for (const sheet of sheets) {
+        if (sheet instanceof CTSDND35ActorSheet) sheet.applySheetLayout();
       }
     },
   });
@@ -817,6 +840,7 @@ Hooks.once("init", function () {
   registerLootHooks();
   registerMerchantHooks();
   registerQuestHooks();
+  registerTalkHooks();
   registerSceneLighting();
   registerTokenLightHooks();
   registerMountVehicleHooks();

@@ -5125,6 +5125,42 @@ select.cts-actor-group-filter {
   overflow-y: auto;
 }
 
+/* --- NPC talk --- */
+.cts-dnd-35.talk-app .window-content {
+  overflow-y: auto;
+}
+
+.cts-talk-app-inner,
+.cts-limited-sheet {
+  color: var(--cts-text);
+}
+
+.cts-talk-header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.cts-talk-header img {
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.cts-talk-header h2 {
+  margin: 0;
+}
+
+.cts-talk-body {
+  line-height: 1.45;
+}
+
+.cts-talk-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 /* --- Quest giver --- */
 .cts-dnd-35.quest-app .window-content {
   overflow-y: auto;
@@ -5410,6 +5446,102 @@ select.cts-actor-group-filter {
   color: #7a2323;
   padding: 2px 4px;
 }
+
+.cts-frel {
+  margin-bottom: 12px;
+}
+
+.cts-frel-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.cts-frel-toggle input[type="checkbox"] {
+  width: auto;
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.cts-frel h3 {
+  margin: 14px 0 6px;
+}
+
+.cts-frel-list {
+  border: 1px solid rgba(120, 100, 65, 0.28);
+  border-radius: 4px;
+}
+
+.cts-frel-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid rgba(120, 100, 65, 0.16);
+}
+
+.cts-frel-list .cts-frel-row:last-child {
+  border-bottom: none;
+}
+
+.cts-frel-row--same {
+  border: 1px solid rgba(120, 100, 65, 0.4);
+  border-radius: 4px;
+  margin-top: 8px;
+}
+
+.cts-frel-name {
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+
+.cts-frel-label {
+  flex: 0 0 110px;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.cts-frel-row.is-liked .cts-frel-label { color: #1f7a45; opacity: 1; }
+.cts-frel-row.is-disliked .cts-frel-label { color: #a8322a; opacity: 1; }
+
+.cts-frel input[type="number"] {
+  flex: 0 0 72px;
+  width: 72px;
+  text-align: right;
+}
+
+.cts-frel .cts-faction-member-controls .cts-btn {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+  padding: 4px 12px;
+}
+
+.cts-frel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 10px;
+}
+
+.cts-frel-chips-title {
+  flex: 1 0 100%;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.cts-frel-chip {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(200, 190, 160, 0.35);
+  white-space: nowrap;
+}
+
+.cts-frel-chip.is-liked { border-color: rgba(90, 190, 120, 0.6); background: rgba(60, 150, 90, 0.22); }
+.cts-frel-chip.is-disliked { border-color: rgba(220, 100, 90, 0.6); background: rgba(180, 60, 50, 0.22); }
 
 .cts-merchant-stock-table {
   width: 100%;
@@ -12163,3 +12295,87 @@ button.cts-open-changelog {
   white-space: nowrap;
 }
 
+
+/* --- Tabs-on-top character sheet layout --- */
+.cts-full-page .cts-card-header {
+  grid-template-columns: minmax(0, 1fr) 164px;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 12px 14px 14px;
+}
+.cts-full-page .cts-header-left { min-width: 0; }
+.cts-full-page .cts-card-header .cts-name-input[type="text"] { height: 36px; font-size: 26px; }
+.cts-full-page .cts-header-subline > input { flex: 1 1 100%; min-width: 0; }
+.cts-full-page .cts-header-subline > select { flex: 1 1 0; min-width: 0; }
+.cts-full-page .cts-header-subline .cts-deity-picker--compact { flex: 1 1 100%; }
+.cts-full-page .cts-header-meta { gap: 6px 12px; margin-top: 8px; }
+.cts-full-page .cts-header-meta .cts-header-level.has-classes { flex: 0 1 auto; }
+.cts-full-page .cts-header-meta > label { display: inline-flex; align-items: center; gap: 6px; }
+.cts-full-page .cts-header-meta > label input { width: 90px; }
+.cts-full-page .cts-portrait { width: 164px; height: 164px; object-position: center top; }
+.cts-full-page .cts-card-header > .cts-active-conditions-bar,
+.cts-full-page .cts-card-header > .cts-header-actions { grid-column: 1 / -1; margin: 0; }
+.cts-full-page .cts-header-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
+.cts-full-page .cts-tab-hint { margin: 8px 0 0; }
+.cts-dnd-35 .cts-full-page .cts-header-actions .cts-btn {
+  flex: 1 1 auto;
+  width: auto;
+  height: 30px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 12px;
+  line-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.cts-dnd-35 .cts-full-page .cts-header-actions .cts-btn i { margin: 0; }
+
+.cts-full-page .cts-abilities-panel {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cts-full-page .cts-ability-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 8px 4px;
+}
+.cts-full-page.sheet-theme--angled .cts-ability-tile {
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+  border: 1px solid rgba(201, 162, 39, 0.45);
+}
+.cts-full-page .cts-ability-value { width: 60px; margin: 0; padding: 0 4px; font-weight: 700; }
+.cts-full-page .cts-ability-mod { margin: 0; padding: 2px 10px; }
+
+.cts-full-page .cts-combat-panel { max-height: none; overflow: visible; padding: 10px 12px 12px; }
+.cts-full-page .cts-combat-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cts-full-page .cts-combat-grid .cts-stat-box--hp { grid-column: span 2; }
+.cts-full-page .cts-combat-grid .cts-stat-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.cts-full-page .cts-combat-grid .cts-stat-box strong { font-size: 19px; }
+.cts-full-page .cts-saves-row { margin-top: 8px; }
+.cts-full-page .cts-saves-row h4 { grid-column: 1 / -1; margin: 0; }
+.cts-full-page .cts-save-box { padding: 7px 4px; font-weight: 700; }
+.cts-full-page .cts-attack-lines h4 { margin-top: 10px; }
+.cts-full-page .cts-attack-lines .cts-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 110px 40px;
+  gap: 8px;
+  padding: 5px 4px;
+  font-size: 13px;
+}
+.cts-full-page .cts-attack-lines .item-roll { cursor: pointer; }
+.cts-full-page .cts-fp-attack-bonus { text-align: center; color: #f2dc98; }
+.cts-full-page .cts-fp-attack-damage { text-align: center; }
+.cts-full-page .cts-attack-lines .cts-line-controls { justify-content: flex-end; }

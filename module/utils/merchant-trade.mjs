@@ -47,7 +47,7 @@ export function computeSellPriceGp(item, buyerActor, merchantActor, merchantSett
   const base = Number(item?.system?.price) || 0;
   const mult = _parseMultiplier(merchantSettings?.sellMultiplier, 0.5);
   const adjustedBase = base * mult;
-  return adjustedGearPrice(adjustedBase, merchantActor, buyerActor);
+  return adjustedGearPrice(adjustedBase, merchantActor, buyerActor, { buyback: true });
 }
 
 /**

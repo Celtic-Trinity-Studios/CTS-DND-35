@@ -27,7 +27,11 @@
   {{#each items.factions}}
   <div class="cts-line item" data-item-id="{{this._id}}">
     <span class="item-name item-roll">{{this.name}}</span>
+    {{#if this.relations}}
+    <span class="cts-faction-pct" title="Gear price % when trading with another member of this faction">Same faction {{#if this.system.gearPct}}{{cts-sign this.system.gearPct}}{{else}}0{{/if}}%</span>
+    {{else}}
     <span class="cts-faction-pct" title="Gear price % when this actor buys">{{#if this.system.gearPct}}{{this.system.gearPct}}{{else}}0{{/if}}%</span>
+    {{/if}}
     <span class="cts-line-controls">
       {{#if ../editable}}
       <a class="item-edit" title="Edit faction"><i class="fas fa-edit"></i></a>
@@ -35,5 +39,13 @@
       {{/if}}
     </span>
   </div>
+  {{#if this.relations.rows.length}}
+  <div class="cts-frel-chips" aria-label="How {{this.name}} treats other factions">
+    <span class="cts-frel-chips-title">{{this.name}} prices for other factions</span>
+    {{#each this.relations.rows}}
+    <span class="cts-frel-chip {{this.tone}}" title="{{this.label}}">{{this.name}} <strong>{{this.text}}</strong></span>
+    {{/each}}
+  </div>
+  {{/if}}
   {{/each}}
 </div>

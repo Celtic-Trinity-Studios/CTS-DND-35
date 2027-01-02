@@ -31,7 +31,9 @@ import { PdfImportDialog } from "../apps/pdf-import-dialog.mjs";
 import { LootApp } from "../apps/loot-app.mjs";
 import { MerchantApp, resolveDefaultMerchantBuyer } from "../apps/merchant-app.mjs";
 import { QuestApp } from "../apps/quest-app.mjs";
+import { TalkApp } from "../apps/talk-app.mjs";
 import { normalizeQuestList } from "../utils/quest-giver.mjs";
+import { getNpcTalkHtml, isActorTalkable } from "../utils/npc-talk.mjs";
 import { CompendiumSearchApp } from "../apps/compendium-search-app.mjs";
 import { openSkillReference } from "../helpers/skill-reference.mjs";
 import { buildClassTabEntries, formatClassLevelSummary } from "../helpers/class-tabs.mjs";
@@ -73,6 +75,7 @@ import { normalizeActorSheetDropData } from "../helpers/compendium-drag.mjs";
 import { SRD_NPC_SERVICES, buildServiceItemData, isServiceItem, isUnlimitedService } from "../helpers/npc-services.mjs";
 import { isMerchantTradableItem } from "../utils/merchant-trade.mjs";
 import { findWorldMasterFaction, getFactionSourceUuids, resolveEffectiveFaction } from "../utils/faction-groups.mjs";
+import { describeRelationPct, readFactionRelations } from "../utils/faction-relations.mjs";
 import { addActorToFaction } from "../utils/faction-propagation.mjs";
 import { canOfferPlaceOnMap, startPlaceActorOnMap } from "../hooks/token-placement.mjs";
 import { PROCEDURES, hasPowerfulBuild, runProcedure } from "../helpers/phb-rest.mjs";
@@ -118,6 +121,21 @@ import {
 } from "../helpers/mount-vehicle-actions.mjs";
 import { SRD_MOUNTS } from "../helpers/srd-mounts-vehicles.mjs";
 
+const FULL_PAGE_LAYOUT_SETTING = "actorSheetLayout";
+
+function canUseFullPageLayout(actor) {
+  return actor?.type === "character" && Boolean(game.user?.isGM || actor.isOwner);
+}
+
+function usesFullPageLayout(actor) {
+  if (!canUseFullPageLayout(actor)) return false;
+  try {
+    return game.settings.get("cts-dnd-35", FULL_PAGE_LAYOUT_SETTING) === "fullpage";
+  } catch {
+    return false;
+  }
+}
+
 function applyInventoryWeightDisplay(row, weightPercent) {
   const percent = normalizeItemWeightPercent(weightPercent);
   const listedEach = Math.max(0, Number(row.system?.weight) || 0);
@@ -148,6 +166,7 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       object,
       foundry.utils.mergeObject(options, { tabs }),
     );
+    this._fullPageLayout = usesFullPageLayout(object);
     this._statusSubTab = "conditions";
     this._detailsSubTab = "identity";
     this._languageGmOverride = false;
@@ -189,7 +208,27 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         onclick: () => promptConvertActorType(this.actor),
       });
     }
+    if (canUseFullPageLayout(this.actor)) {
+      const fullPage = usesFullPageLayout(this.actor);
+      buttons.unshift({
+        label: fullPage ? "Classic Layout" : "Tabs on Top",
+        class: "cts-toggle-sheet-layout",
+        icon: "fas fa-table-columns",
+        onclick: () => game.settings.set("cts-dnd-35", FULL_PAGE_LAYOUT_SETTING, fullPage ? "classic" : "fullpage"),
+      });
+    }
     return buttons;
+  }
+
+  /** Reopen this sheet in the chosen layout so the header toggle label refreshes. */
+  async applySheetLayout() {
+    const fullPage = usesFullPageLayout(this.actor);
+    if (fullPage === this._fullPageLayout) return;
+    this._fullPageLayout = fullPage;
+    const wasOpen = this.rendered;
+    if (wasOpen) await this.close({ force: true });
+    if (this._tabs?.[0]) this._tabs[0].active = "main";
+    if (wasOpen) this.render(true);
   }
 
   /** @override */
@@ -247,6 +286,13 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       };
       context.system.questGiver ??= { enabled: false, quests: [] };
       context.system.questGiver.quests = normalizeQuestList(context.system.questGiver.quests);
+      const talkHtml = getNpcTalkHtml(this.actor);
+      context.canTalk = isActorTalkable(this.actor);
+      if (talkHtml) {
+        const enrich = foundry.applications?.ux?.TextEditor?.implementation?.enrichHTML
+          ?? TextEditor.enrichHTML;
+        context.talkBiography = await enrich(talkHtml, { async: true, secrets: false });
+      }
     }
 
     // Add system config
@@ -270,6 +316,22 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
       f.name = resolved.name;
       if (resolved.img) f.img = resolved.img;
       f.system = { ...(f.system ?? {}), gearPct: resolved.gearPct, description: resolved.description };
+      const rel = readFactionRelations(resolved.master ?? f);
+      if (rel.enabled) {
+        const names = new Map(allWorldFactions.map((w) => [w.uuid, w.name]));
+        f.system.gearPct = rel.samePct;
+        f.relations = {
+          rows: rel.relations
+            .map((r) => ({
+              name: names.get(r.uuid) ?? r.name,
+              pct: r.pct,
+              text: r.pct > 0 ? `+${r.pct}%` : `${r.pct}%`,
+              label: describeRelationPct(r.pct),
+              tone: r.pct < 0 ? "is-liked" : r.pct > 0 ? "is-disliked" : "",
+            }))
+            .sort((a, b) => a.pct - b.pct || a.name.localeCompare(b.name)),
+        };
+      }
       if (resolved.master?.uuid) existingFactionSourceIds.add(resolved.master.uuid);
       const resolvedName = String(resolved.name ?? "").trim().toLowerCase();
       if (resolvedName) existingFactionNames.add(resolvedName);
@@ -283,7 +345,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
         return true;
       })
       .map((f) => {
-        const gearPct = Number(f.system?.gearPct) || 0;
+        const rel = readFactionRelations(f);
+        const gearPct = rel.enabled ? rel.samePct : Number(f.system?.gearPct) || 0;
         return { id: f.id, name: f.name, gearPct, hasPct: gearPct !== 0 };
       })
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
@@ -538,6 +601,8 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     context.editable = this.isEditable;
     context.canEditXp = Boolean(this.isEditable && game.user?.isGM);
+
+    context.fullPage = usesFullPageLayout(this.actor);
 
     return context;
   }
@@ -910,6 +975,10 @@ export class CTSDND35ActorSheet extends foundry.appv1.sheets.ActorSheet {
   /** @override */
   activateListeners(html) {
     super.activateListeners(html);
+    html.find(".cts-limited-talk").click((ev) => {
+      ev.preventDefault();
+      TalkApp.open(this.actor);
+    });
     if (this.isEditable && !this._grantingArtificerInfusions) {
       this._grantingArtificerInfusions = true;
       grantArtificerInfusions(this.actor)

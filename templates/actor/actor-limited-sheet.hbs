@@ -6,4 +6,10 @@
   <p>HP {{system.attributes.hp.value}} / {{system.attributes.hp.max}}</p>
   <p>AC {{system.attributes.ac.normal}}</p>
   <p>{{system.details.creatureType}} {{system.details.race}}</p>
+  {{#if talkBiography}}
+  <div class="cts-talk-body">{{{talkBiography}}}</div>
+  {{/if}}
+  {{#if canTalk}}
+  <button type="button" class="cts-limited-talk">{{localize "CTSDND35.TalkOpen"}}</button>
+  {{/if}}
 </form>

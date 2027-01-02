@@ -8,6 +8,7 @@ export const preloadHandlebarsTemplates = async function () {
   return foundry.applications.handlebars.loadTemplates([
     // Actor partials
     "systems/cts-dnd-35/templates/actor/parts/actor-abilities.hbs",
+    "systems/cts-dnd-35/templates/actor/parts/actor-full-page-stats.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-class-tab.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-class-xp.hbs",
     "systems/cts-dnd-35/templates/actor/parts/actor-combat.hbs",
@@ -44,6 +45,7 @@ export const preloadHandlebarsTemplates = async function () {
     "systems/cts-dnd-35/templates/apps/combat-xp-dialog.hbs",
     "systems/cts-dnd-35/templates/apps/loot-app.hbs",
     "systems/cts-dnd-35/templates/quest-app.hbs",
+    "systems/cts-dnd-35/templates/talk-app.hbs",
     "systems/cts-dnd-35/templates/apps/item-wizard.hbs",
     "systems/cts-dnd-35/templates/apps/compendium-search.hbs",
     "systems/cts-dnd-35/templates/apps/house-rules.hbs",

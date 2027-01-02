@@ -32,7 +32,14 @@ import {
   normalizeCustomClassSpells,
   upsertSpellLevelInDescription,
 } from "../helpers/spell-list.mjs";
-import { findWorldMasterFaction } from "../utils/faction-groups.mjs";
+import { findWorldMasterFaction, normalizeFactionName } from "../utils/faction-groups.mjs";
+import {
+  FACTION_RELATIONS_PATH,
+  describeRelationPct,
+  normalizeFactionRelations,
+  readFactionRelations,
+} from "../utils/faction-relations.mjs";
+import { SAME_RACE_PCT, buildDefaultRaceRelations, hasDefaultRaceRelations } from "../utils/race-relations-data.mjs";
 import {
   ABILITY_KEYS,
   ABILITY_LABELS,
@@ -251,6 +258,7 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       context.factionAvailablePcs = availablePcs;
       context.factionAvailableNpcs = availableNpcs;
       context.hasAvailableFactionActors = availablePcs.length > 0 || availableNpcs.length > 0;
+      context.factionRelations = this._factionRelationsContext(canonical);
     }
 
     return context;
@@ -459,6 +467,19 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
       html.on("click", ".cts-faction-member-add", this._onFactionMemberAdd.bind(this));
       html.on("click", ".cts-faction-member-add-all-pcs", this._onFactionMemberAddAllPcs.bind(this));
       html.on("click", ".cts-faction-member-remove", this._onFactionMemberRemove.bind(this));
+      html.on("change", ".cts-frel-enabled", (ev) => this._onFactionRelationsToggle(ev));
+      html.on("change", ".cts-frel-same", (ev) => this._saveFactionRelations((d) => { d.samePct = Number(ev.currentTarget.value) || 0; }));
+      html.on("change", ".cts-frel-pct", (ev) => {
+        const index = Number(ev.currentTarget.closest("[data-index]")?.dataset.index);
+        const pct = Number(ev.currentTarget.value) || 0;
+        return this._saveFactionRelations((d) => { if (d.relations[index]) d.relations[index].pct = pct; });
+      });
+      html.on("click", ".cts-frel-remove", (ev) => {
+        const index = Number(ev.currentTarget.closest("[data-index]")?.dataset.index);
+        return this._saveFactionRelations((d) => { d.relations.splice(index, 1); });
+      });
+      html.on("click", ".cts-frel-add", () => this._onFactionRelationAdd());
+      html.on("click", ".cts-frel-defaults", () => this._onFactionRelationDefaults());
       if (!this.options?.submitOnChange) {
         html.on("change", 'input[name="name"], input[name="system.gearPct"]', () => {
           this.submit({ preventClose: true });
@@ -492,6 +513,7 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     if (
       event?.currentTarget?.closest?.(".cts-spell-list-editor") ||
       event?.target?.closest?.(".cts-spell-list-editor") ||
+      event?.target?.closest?.(".cts-frel") ||
       event?.target?.classList?.contains?.("cts-faction-member-select")
     ) {
       return;
@@ -754,6 +776,86 @@ export class CTSDND35ItemSheet extends foundry.appv1.sheets.ItemSheet {
     if (!game.user?.isGM && !actor.isOwner) return;
     const { removed } = await removeActorFromFaction(actor, this.item);
     if (removed > 0) await this.render(false);
+  }
+
+  _canonicalFaction() {
+    return this.item.parent ? (findWorldMasterFaction(this.item) ?? this.item) : this.item;
+  }
+
+  _otherWorldFactions(canonical) {
+    const self = normalizeFactionName(canonical.name);
+    return [...(game.items ?? [])].filter(
+      (f) => f.type === "faction" && f.uuid !== canonical.uuid && normalizeFactionName(f.name) !== self,
+    );
+  }
+
+  _factionRelationsContext(canonical) {
+    const data = readFactionRelations(canonical);
+    const others = this._otherWorldFactions(canonical);
+    const byUuid = new Map(others.map((f) => [f.uuid, f]));
+    const rows = data.relations
+      .map((r, index) => ({
+        index,
+        name: byUuid.get(r.uuid)?.name ?? r.name,
+        pct: r.pct,
+        label: describeRelationPct(r.pct),
+        tone: r.pct < 0 ? "is-liked" : r.pct > 0 ? "is-disliked" : "",
+      }))
+      .sort((a, b) => a.pct - b.pct || a.name.localeCompare(b.name));
+    const used = new Set(rows.map((r) => normalizeFactionName(r.name)));
+    const available = others
+      .filter((f) => !used.has(normalizeFactionName(f.name)))
+      .map((f) => ({ id: f.id, name: f.name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return {
+      enabled: data.enabled,
+      samePct: data.samePct,
+      rows,
+      available,
+      canEdit: Boolean(this.isEditable && game.user?.isGM),
+      canFillDefaults: buildDefaultRaceRelations(canonical.name, others).some((r) => !used.has(normalizeFactionName(r.name))),
+    };
+  }
+
+  async _saveFactionRelations(mutate) {
+    if (!this.isEditable || !game.user?.isGM) return;
+    const canonical = this._canonicalFaction();
+    const data = readFactionRelations(canonical);
+    mutate(data);
+    await canonical.update({ [FACTION_RELATIONS_PATH]: normalizeFactionRelations(data) });
+    if (canonical !== this.item) this.render(false);
+  }
+
+  async _onFactionRelationsToggle(ev) {
+    const enabled = Boolean(ev.currentTarget.checked);
+    const canonical = this._canonicalFaction();
+    const firstTime = !canonical.flags?.["cts-dnd-35"]?.factionRelations;
+    await this._saveFactionRelations((d) => {
+      d.enabled = enabled;
+      if (enabled && firstTime) {
+        d.samePct = Number(canonical.system?.gearPct) || (hasDefaultRaceRelations(canonical.name) ? SAME_RACE_PCT : 0);
+      }
+    });
+  }
+
+  async _onFactionRelationAdd() {
+    const root = this.element?.[0] ?? this.element;
+    const target = game.items?.get(root?.querySelector?.(".cts-frel-select")?.value);
+    if (!target) {
+      ui.notifications?.warn("Choose a faction to add.");
+      return;
+    }
+    const pct = Number(root.querySelector(".cts-frel-new-pct")?.value) || 0;
+    await this._saveFactionRelations((d) => { d.relations.push({ name: target.name, uuid: target.uuid, pct }); });
+  }
+
+  async _onFactionRelationDefaults() {
+    const canonical = this._canonicalFaction();
+    const defaults = buildDefaultRaceRelations(canonical.name, this._otherWorldFactions(canonical));
+    await this._saveFactionRelations((d) => {
+      const have = new Set(d.relations.map((r) => normalizeFactionName(r.name)));
+      d.relations.push(...defaults.filter((r) => !have.has(normalizeFactionName(r.name))));
+    });
   }
 
   /** Merge open sheet inputs into a plain snapshot (Gear % / name may be unsaved). */

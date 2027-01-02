@@ -154,6 +154,8 @@ Use this when you want a macro button or session flow that skips opening the NPC
 
 Characters and NPCs can carry **Faction** items on the **Factions** tab and use **Trade** tab rows (race-based modifiers). Those percentages stack with listed **gear** bonuses from faction affiliations and affect **merchant prices** the same way they affect adjusted gear prices elsewhere in the system.
 
+To price by who is trading with whom, open a Faction item's **Trade** tab and turn on **Price by faction relations**. Set the **Same faction** percentage and add other factions with their own percentages. When a member sells, the customer's factions decide the price: negative is a discount and positive is a markup. A liked customer is also paid more when selling back to that merchant. **Fill in races** adds the usual attitudes for known races. An actor with no such faction uses the one named after its Race field.
+
 Practical tips:
 
 - Put **race** strings on both buyer and seller when you rely on “race vs race” rows (NPC sheet Race field, buyer Identity race).

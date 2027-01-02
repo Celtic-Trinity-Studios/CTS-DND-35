@@ -10,6 +10,58 @@
       {{> "systems/cts-dnd-35/templates/item/parts/item-description-pane.hbs"}}
     </div>
     <div class="tab" data-group="primary" data-tab="details">
+      <div class="cts-frel">
+        <label class="cts-frel-toggle">
+          <input type="checkbox" class="cts-frel-enabled" {{#if factionRelations.enabled}}checked{{/if}} {{#unless factionRelations.canEdit}}disabled{{/unless}} />
+          Price by faction relations
+        </label>
+        {{#if factionRelations.enabled}}
+        <p class="notes">When a member of this faction sells, the price depends on the customer's factions. Negative = discount, positive = markup. A liked customer is also paid more when selling back.</p>
+        <div class="cts-frel-row cts-frel-row--same">
+          <span class="cts-frel-name">Same faction</span>
+          <span class="cts-frel-label">{{item.name}}</span>
+          <input type="number" class="cts-frel-same" value="{{factionRelations.samePct}}" step="1" aria-label="Same faction price %" {{#unless factionRelations.canEdit}}disabled{{/unless}} />
+          <span>%</span>
+        </div>
+
+        <h3>Other factions</h3>
+        {{#if factionRelations.canEdit}}
+        <div class="cts-faction-member-controls">
+          {{#if factionRelations.available.length}}
+          <select class="cts-faction-member-select cts-frel-select" aria-label="Choose a faction">
+            <option value="">— Choose faction —</option>
+            {{#each factionRelations.available}}
+            <option value="{{this.id}}">{{this.name}}</option>
+            {{/each}}
+          </select>
+          <input type="number" class="cts-frel-new-pct" value="0" step="1" aria-label="Price % for the chosen faction" />
+          <button type="button" class="cts-btn secondary cts-frel-add"><i class="fas fa-plus"></i> Add</button>
+          {{/if}}
+          {{#if factionRelations.canFillDefaults}}
+          <button type="button" class="cts-btn secondary cts-frel-defaults" title="Add missing races with their usual attitudes. Existing rows are kept."><i class="fas fa-magic"></i> Fill in races</button>
+          {{/if}}
+        </div>
+        {{/if}}
+        {{#if factionRelations.rows.length}}
+        <div class="cts-frel-list">
+          {{#each factionRelations.rows}}
+          <div class="cts-frel-row {{this.tone}}" data-index="{{this.index}}">
+            <span class="cts-frel-name">{{this.name}}</span>
+            <span class="cts-frel-label">{{this.label}}</span>
+            <input type="number" class="cts-frel-pct" value="{{this.pct}}" step="1" aria-label="{{this.name}} price %" {{#unless @root.factionRelations.canEdit}}disabled{{/unless}} />
+            <span>%</span>
+            {{#if @root.factionRelations.canEdit}}
+            <a class="cts-faction-member-remove cts-frel-remove" title="Remove {{this.name}}"><i class="fas fa-trash"></i></a>
+            {{/if}}
+          </div>
+          {{/each}}
+        </div>
+        {{else}}
+        <p class="notes"><em>No other factions added. Everyone outside this faction pays the normal price.</em></p>
+        {{/if}}
+        {{/if}}
+      </div>
+      {{#unless factionRelations.enabled}}
       <div class="form-group">
         <label>Gear price % (when the owning actor <strong>buys</strong> gear)</label>
         <input type="number" name="system.gearPct" value="{{system.gearPct}}" step="1" />
@@ -19,6 +71,7 @@
           <i class="fas fa-sync-alt"></i> {{localize "CTSDND35.FactionRefreshSheets"}}
         </button>
       </div>
+      {{/unless}}
     </div>
     <div class="tab" data-group="primary" data-tab="members">
       <h3>{{localize "CTSDND35.FactionMembersTitle"}}</h3>
